@@ -221,6 +221,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/ip-pools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List IP pools and their addresses
+         * @description Each pool with the sources that send through it and its addresses, with reverse DNS, state, warm-up and the mail of the last 24 hours.
+         */
+        get: operations["listIpPools"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/suppressions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List suppressed recipients
+         * @description The active records that stop mail to a recipient, the most recent first. A record is a recipient, a topic and a reason; a send is suppressed when any active record applies to it.
+         */
+        get: operations["listSuppressions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/stats/metrics": {
         parameters: {
             query?: never;
@@ -730,6 +770,76 @@ export interface components {
                 queries: components["schemas"]["DnsQuery"][];
             };
         };
+        IpAddress: {
+            /** @example 203.0.113.25 */
+            address: string;
+            /** @description What reverse DNS returns for the address, when it returns anything. */
+            ptr?: string;
+            /**
+             * @description matches when the PTR equals the HELO name and resolves back to the address.
+             * @enum {string}
+             */
+            ptr_state: "matches" | "missing" | "mismatch";
+            /** @enum {string} */
+            state: "active" | "warming" | "paused";
+            /** @description Present while the address warms up. */
+            warmup?: {
+                day: number;
+                days: number;
+                /** @description The most messages it may send today. */
+                daily_limit: number;
+            };
+            sent_24h: number;
+            /** @description Deferred attempts over attempts, 0 to 1. */
+            deferred_rate_24h?: number;
+        };
+        IpPool: {
+            id: string;
+            /** @example transactional */
+            name: string;
+            /** @description The sources that send through this pool. */
+            sources: components["schemas"]["Source"][];
+            ips: components["schemas"]["IpAddress"][];
+        };
+        IpPoolList: {
+            data: components["schemas"]["IpPool"][];
+        };
+        /**
+         * @description hard_bounce: the address or its domain does not exist. soft_bounce: repeated temporary failures, such as a full mailbox; always expires. complaint: the recipient reported a message as spam. unsubscribe: the recipient asked to stop the topic. manual: an operator or a rule decided.
+         * @enum {string}
+         */
+        SuppressionReason: "hard_bounce" | "soft_bounce" | "complaint" | "unsubscribe" | "manual";
+        Suppression: {
+            recipient: string;
+            /**
+             * @description A topic name, "*marketing" for every marketing message, or "*" for all mail.
+             * @example *
+             */
+            topic: string;
+            reason: components["schemas"]["SuppressionReason"];
+            /**
+             * @description The reference to what caused it, such as dsn:5.1.1 or the person who added it.
+             * @example dsn:5.1.1
+             */
+            evidence?: string;
+            /** @description The source whose message caused it, when one did. */
+            origin?: components["schemas"]["Source"];
+            /** Format: date-time */
+            occurred_at: string;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When it stops applying; absent for never.
+             */
+            expires_at?: string;
+        };
+        SuppressionList: {
+            data: components["schemas"]["Suppression"][];
+            total: number;
+            has_more: boolean;
+            next_cursor?: string;
+        };
         /** @description An error, as RFC 9457 problem details. */
         Problem: {
             /** @description A URI that identifies the problem type. */
@@ -1083,6 +1193,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DomainDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listIpPools: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pools. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IpPoolList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listSuppressions: {
+        parameters: {
+            query?: {
+                /** @description Part of the recipient address. */
+                q?: string;
+                reason?: components["schemas"]["SuppressionReason"][];
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of records. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuppressionList"];
                 };
             };
             default: components["responses"]["Problem"];

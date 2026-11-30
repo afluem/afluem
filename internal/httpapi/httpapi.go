@@ -203,6 +203,27 @@ func (Server) CheckDomain(context.Context, CheckDomainRequestObject) (CheckDomai
 	return nil, errNotImplemented
 }
 
+// ListIpPools is not implemented yet.
+func (Server) ListIpPools(context.Context, ListIpPoolsRequestObject) (ListIpPoolsResponseObject, error) {
+	return nil, errNotImplemented
+}
+
+// ListSuppressions is not implemented yet.
+func (Server) ListSuppressions(_ context.Context, req ListSuppressionsRequestObject) (ListSuppressionsResponseObject, error) {
+	p := req.Params
+	if p.Limit != nil && (*p.Limit < 1 || *p.Limit > 100) {
+		return nil, badRequest("limit must be between 1 and 100")
+	}
+	if p.Reason != nil {
+		for _, r := range *p.Reason {
+			if !r.Valid() {
+				return nil, badRequest("reason must be hard_bounce, soft_bounce, complaint, unsubscribe or manual")
+			}
+		}
+	}
+	return nil, errNotImplemented
+}
+
 // ListFindings is not implemented yet.
 func (Server) ListFindings(context.Context, ListFindingsRequestObject) (ListFindingsResponseObject, error) {
 	return nil, errNotImplemented

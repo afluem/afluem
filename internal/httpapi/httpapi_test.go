@@ -52,6 +52,8 @@ func TestAlphaOperationsAnswerNotImplemented(t *testing.T) {
 		"/v1/messages/msg_01?window=24h&status=returned&provider=gmail",
 		"/v1/domains",
 		"/v1/domains/dom_01",
+		"/v1/ip-pools",
+		"/v1/suppressions?q=lena&reason=hard_bounce&limit=25",
 		"/v1/stats/replies?class=returned&samples=2&source=key_01",
 	} {
 		rec := httptest.NewRecorder()
@@ -85,6 +87,8 @@ func TestStatsRejectParamsOutsideTheContract(t *testing.T) {
 		"/v1/stats/replies?class=all",
 		"/v1/stats/replies?samples=6",
 		"/v1/messages/msg_01?status=bogus",
+		"/v1/suppressions?reason=spam",
+		"/v1/suppressions?limit=0",
 	} {
 		rec := httptest.NewRecorder()
 		New().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))

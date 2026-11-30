@@ -16,7 +16,7 @@ import {
   useNavigate,
   useRouterState,
 } from "@tanstack/react-router";
-import { Activity, ChartColumn, Globe, Inbox, Layers } from "lucide-react";
+import { Activity, Ban, ChartColumn, Globe, Inbox, Layers, Server } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { Deferred } from "./infrastructure/deferred.tsx";
 import { Delivered } from "./infrastructure/delivered.tsx";
@@ -24,6 +24,7 @@ import { DomainPage } from "./infrastructure/domain.tsx";
 import { Domains } from "./infrastructure/domains.tsx";
 import { DOMAINS_PATH } from "./infrastructure/domains-model.ts";
 import { InstanceHealth } from "./infrastructure/instance-health.tsx";
+import { IPS_PATH, Ips } from "./infrastructure/ips.tsx";
 import { Message } from "./infrastructure/message.tsx";
 import { Messages } from "./infrastructure/messages.tsx";
 import { MESSAGES_PATH, parseMessagesSearch } from "./infrastructure/messages-model.ts";
@@ -38,6 +39,8 @@ import { Overview } from "./infrastructure/overview.tsx";
 import { QUEUES_PATH, Queues } from "./infrastructure/queues.tsx";
 import { Returned } from "./infrastructure/returned.tsx";
 import { Sent } from "./infrastructure/sent.tsx";
+import { Suppressions } from "./infrastructure/suppressions.tsx";
+import { parseSuppressionsSearch, SUPPRESSIONS_PATH } from "./infrastructure/suppressions-model.ts";
 import { queueQuery } from "./queries.ts";
 import { parseSearch, stringifySearch } from "./search.ts";
 import { parseWindow } from "./windows.ts";
@@ -90,6 +93,20 @@ function views(queued?: number): ShellView[] {
           href: DOMAINS_PATH,
           key: "d",
           icon: <Globe size={16} aria-hidden />,
+        },
+        {
+          id: "ips",
+          label: "IPs and pools",
+          href: IPS_PATH,
+          key: "i",
+          icon: <Server size={16} aria-hidden />,
+        },
+        {
+          id: "suppressions",
+          label: "Suppressions",
+          href: SUPPRESSIONS_PATH,
+          key: "u",
+          icon: <Ban size={16} aria-hidden />,
         },
       ],
     },
@@ -294,6 +311,32 @@ const domain = createRoute({
   },
 });
 
+const ips = createRoute({
+  getParentRoute: () => root,
+  path: IPS_PATH,
+  component: Ips,
+});
+
+const suppressions = createRoute({
+  getParentRoute: () => root,
+  path: SUPPRESSIONS_PATH,
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...parseSuppressionsSearch(search),
+    scenario: typeof search.scenario === "string" ? search.scenario : undefined,
+  }),
+  component: function SuppressionsRoute() {
+    const raw: Record<string, unknown> = suppressions.useSearch();
+    const navigate = suppressions.useNavigate();
+    const scenario = typeof raw.scenario === "string" ? raw.scenario : undefined;
+    return (
+      <Suppressions
+        search={parseSuppressionsSearch(raw)}
+        onSearchChange={(next) => navigate({ search: { ...next, scenario }, replace: true })}
+      />
+    );
+  },
+});
+
 const queues = createRoute({
   getParentRoute: () => root,
   path: QUEUES_PATH,
@@ -311,6 +354,8 @@ export const router = createRouter({
     queues,
     domains,
     domain,
+    ips,
+    suppressions,
     ...metricRoutes,
   ]),
   parseSearch,

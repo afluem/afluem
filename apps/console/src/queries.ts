@@ -11,6 +11,7 @@ import {
   type GetMessageQuery,
   type ListMessagesQuery,
   type ListReplyStatsQuery,
+  type ListSuppressionsQuery,
   type StatsMetricsQuery,
   type StatsQueueQuery,
   type StatsWindow,
@@ -109,3 +110,20 @@ export const domainsQuery = () =>
 
 export const domainQuery = (id: string) =>
   queryOptions({ queryKey: key("domains", id), queryFn: () => api.getDomain(id) });
+
+export const ipPoolsQuery = () =>
+  queryOptions({
+    queryKey: key("ip-pools"),
+    queryFn: () => api.listIpPools(),
+    refetchInterval: LIVE,
+  });
+
+/** The pages of the suppression list; the page in the URL decides how many are fetched. */
+export const suppressionsQuery = (query: Omit<ListSuppressionsQuery, "cursor" | "limit">) =>
+  infiniteQueryOptions({
+    queryKey: key("suppressions", query),
+    queryFn: ({ pageParam }) => api.listSuppressions({ ...query, limit: 25, cursor: pageParam }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => (last.has_more ? last.next_cursor : undefined),
+    placeholderData: keepPreviousData,
+  });

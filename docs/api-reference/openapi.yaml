@@ -335,6 +335,69 @@ paths:
                 $ref: "#/components/schemas/DomainDetail"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/ip-pools:
+    get:
+      operationId: listIpPools
+      summary: List IP pools and their addresses
+      description: >-
+        Each pool with the sources that send through it and its addresses,
+        with reverse DNS, state, warm-up and the mail of the last 24 hours.
+      tags: [IPs]
+      x-stability-level: alpha
+      responses:
+        "200":
+          description: The pools.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IpPoolList"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/suppressions:
+    get:
+      operationId: listSuppressions
+      summary: List suppressed recipients
+      description: >-
+        The active records that stop mail to a recipient, the most recent
+        first. A record is a recipient, a topic and a reason; a send is
+        suppressed when any active record applies to it.
+      tags: [Suppressions]
+      x-stability-level: alpha
+      parameters:
+        - name: q
+          in: query
+          description: Part of the recipient address.
+          schema:
+            type: string
+            maxLength: 200
+        - name: reason
+          in: query
+          style: form
+          explode: true
+          schema:
+            type: array
+            items:
+              $ref: "#/components/schemas/SuppressionReason"
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+        - name: cursor
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: One page of records.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuppressionList"
+        default:
+          $ref: "#/components/responses/Problem"
   /v1/stats/metrics:
     get:
       operationId: getStatsMetrics
@@ -1304,6 +1367,119 @@ components:
                   type: array
                   items:
                     $ref: "#/components/schemas/DnsQuery"
+    IpAddress:
+      type: object
+      required: [address, ptr_state, state, sent_24h]
+      properties:
+        address:
+          type: string
+          examples: [203.0.113.25]
+        ptr:
+          type: string
+          description: What reverse DNS returns for the address, when it returns anything.
+        ptr_state:
+          type: string
+          description: matches when the PTR equals the HELO name and resolves back to the address.
+          enum: [matches, missing, mismatch]
+        state:
+          type: string
+          enum: [active, warming, paused]
+        warmup:
+          type: object
+          required: [day, days, daily_limit]
+          description: Present while the address warms up.
+          properties:
+            day:
+              type: integer
+            days:
+              type: integer
+            daily_limit:
+              type: integer
+              description: The most messages it may send today.
+        sent_24h:
+          type: integer
+        deferred_rate_24h:
+          type: number
+          description: Deferred attempts over attempts, 0 to 1.
+    IpPool:
+      type: object
+      required: [id, name, ips, sources]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+          examples: [transactional]
+        sources:
+          type: array
+          description: The sources that send through this pool.
+          items:
+            $ref: "#/components/schemas/Source"
+        ips:
+          type: array
+          items:
+            $ref: "#/components/schemas/IpAddress"
+    IpPoolList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/IpPool"
+    SuppressionReason:
+      type: string
+      description: >-
+        hard_bounce: the address or its domain does not exist. soft_bounce:
+        repeated temporary failures, such as a full mailbox; always
+        expires. complaint: the recipient reported a message as spam.
+        unsubscribe: the recipient asked to stop the topic. manual: an
+        operator or a rule decided.
+      enum: [hard_bounce, soft_bounce, complaint, unsubscribe, manual]
+    Suppression:
+      type: object
+      required: [recipient, topic, reason, occurred_at, created_at]
+      properties:
+        recipient:
+          type: string
+        topic:
+          type: string
+          description: A topic name, "*marketing" for every marketing message, or "*" for all mail.
+          examples: ["*"]
+        reason:
+          $ref: "#/components/schemas/SuppressionReason"
+        evidence:
+          type: string
+          description: The reference to what caused it, such as dsn:5.1.1 or the person who added it.
+          examples: [dsn:5.1.1]
+        origin:
+          description: The source whose message caused it, when one did.
+          allOf:
+            - $ref: "#/components/schemas/Source"
+        occurred_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+          description: When it stops applying; absent for never.
+    SuppressionList:
+      type: object
+      required: [data, total, has_more]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Suppression"
+        total:
+          type: integer
+        has_more:
+          type: boolean
+        next_cursor:
+          type: string
     Problem:
       type: object
       description: An error, as RFC 9457 problem details.

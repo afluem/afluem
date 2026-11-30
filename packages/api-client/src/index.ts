@@ -22,6 +22,15 @@ export type ReplyStats = Schemas["ReplyStats"];
 export type ReplyStatsList = Schemas["ReplyStatsList"];
 export type Finding = Schemas["Finding"];
 export type Domain = Schemas["Domain"];
+export type IpPool = Schemas["IpPool"];
+export type IpPoolList = Schemas["IpPoolList"];
+export type IpAddress = Schemas["IpAddress"];
+export type Suppression = Schemas["Suppression"];
+export type SuppressionList = Schemas["SuppressionList"];
+export type SuppressionReason = Schemas["SuppressionReason"];
+export type ListSuppressionsQuery = NonNullable<
+  paths["/v1/suppressions"]["get"]["parameters"]["query"]
+>;
 export type DomainList = Schemas["DomainList"];
 export type DomainDetail = Schemas["DomainDetail"];
 export type DomainStatus = Schemas["DomainStatus"];

@@ -1,0 +1,144 @@
+import {
+  Card,
+  type Column,
+  DataTable,
+  EmptyState,
+  KeyValue,
+  PageHeader,
+  Progress,
+  Status,
+  type StatusKind,
+} from "@afluem/react";
+import { useQuery } from "@tanstack/react-query";
+import { CloudOff } from "lucide-react";
+import { useEffect } from "react";
+import { ApiError, type IpAddress, type IpPool } from "../api/index.ts";
+import { ipPoolsQuery } from "../queries.ts";
+import { formatCount, formatPercent } from "./metric-model.ts";
+import { placeholder } from "./placeholder.tsx";
+
+export const IPS_PATH = "/infrastructure/ips";
+
+type Row = IpAddress & { pool: string };
+
+const dash = <span className="af-muted">-</span>;
+
+function ipState(ip: IpAddress): { kind: StatusKind; word: string } {
+  if (ip.ptr_state === "missing") return { kind: "warn", word: "No PTR" };
+  if (ip.ptr_state === "mismatch") return { kind: "warn", word: "PTR mismatch" };
+  if (ip.state === "warming") return { kind: "info", word: "Warming" };
+  if (ip.state === "paused") return { kind: "unknown", word: "Paused" };
+  return { kind: "ok", word: "Active" };
+}
+
+const COLUMNS: Column<Row>[] = [
+  { id: "address", header: "IP", width: 160, mono: true, cell: (r) => r.address },
+  { id: "pool", header: "Pool", width: 140, mono: true, cell: (r) => r.pool },
+  { id: "ptr", header: "PTR", mono: true, cell: (r) => r.ptr ?? dash },
+  {
+    id: "status",
+    header: "Status",
+    width: 140,
+    cell: (r) => {
+      const s = ipState(r);
+      return <Status status={s.kind}>{s.word}</Status>;
+    },
+  },
+  {
+    id: "sent",
+    header: "Sent, 24h",
+    width: 110,
+    align: "end",
+    mono: true,
+    cell: (r) => formatCount(r.sent_24h),
+  },
+  {
+    id: "deferred",
+    header: "Deferred",
+    width: 100,
+    align: "end",
+    mono: true,
+    cell: (r) =>
+      r.deferred_rate_24h === undefined ? dash : `${formatPercent(r.deferred_rate_24h)}%`,
+  },
+];
+
+function PoolCard({ pool }: { pool: IpPool }) {
+  const warming = pool.ips.find((ip) => ip.warmup);
+  const sent = pool.ips.reduce((n, ip) => n + ip.sent_24h, 0);
+  return (
+    <Card
+      title={pool.name}
+      mono
+      aside={
+        warming?.warmup ? (
+          <Status status="info">{`Warming, day ${warming.warmup.day} of ${warming.warmup.days}`}</Status>
+        ) : (
+          <p>{`${pool.ips.length} IPs`}</p>
+        )
+      }
+      padded
+    >
+      {warming?.warmup ? (
+        <Progress label="Warm-up" value={warming.warmup.day} max={warming.warmup.days} />
+      ) : null}
+      <KeyValue
+        wide
+        items={[
+          { label: "Sent, 24h", value: formatCount(sent), mono: true },
+          ...(warming?.warmup
+            ? [
+                {
+                  label: "Warming IP",
+                  value: `${formatCount(warming.sent_24h)} of ${formatCount(warming.warmup.daily_limit)}`,
+                  mono: true,
+                },
+              ]
+            : []),
+          { label: "Sources", value: pool.sources.map((s) => s.name).join(", ") || "-" },
+        ]}
+      />
+    </Card>
+  );
+}
+
+/** The pools the instance sends through and each address in them. */
+export function Ips() {
+  const pools = useQuery(ipPoolsQuery());
+  const data = pools.data?.data;
+  const rows: Row[] = (data ?? []).flatMap((pool) =>
+    pool.ips.map((ip) => ({ ...ip, pool: pool.name })),
+  );
+
+  useEffect(() => {
+    document.title = "IPs and pools - afluem";
+  }, []);
+
+  return (
+    <>
+      <PageHeader crumbs="Infrastructure" title="IPs and pools" />
+      {pools.isError && !data ? (
+        <EmptyState
+          icon={<CloudOff size={16} aria-hidden />}
+          title="IPs and pools did not load."
+          description={`Nothing was changed. ${pools.error instanceof ApiError ? `The API answered ${pools.error.status}: ` : ""}${pools.error.message}`}
+        />
+      ) : (
+        <>
+          <div className="af-columns">
+            {(data ?? []).map((pool) => (
+              <PoolCard key={pool.id} pool={pool} />
+            ))}
+          </div>
+          <DataTable
+            label="IPs"
+            columns={COLUMNS}
+            rows={rows}
+            rowKey={(r) => r.address}
+            {...(data ? {} : placeholder(COLUMNS, 4))}
+          />
+        </>
+      )}
+    </>
+  );
+}

@@ -5,9 +5,11 @@ import { checkDomain, getDomain, listDomains } from "./domains.ts";
 import { logAt } from "./engine.ts";
 import { findings } from "./findings.ts";
 import { instance } from "./instance.ts";
+import { ipPools } from "./ip-pools.ts";
 import { messageDetail } from "./message-detail.ts";
 import { listMessages } from "./messages.ts";
 import { deliveryStats, metricsReport, queueSnapshot, replyStats, sourceStats } from "./stats.ts";
+import { listSuppressions } from "./suppressions.ts";
 
 /** The one clock of the mock; tests fix it with vi.setSystemTime. */
 export function mockNow(): Date {
@@ -75,6 +77,8 @@ export const mockApi: Api = {
       checkRange(query);
       return messageDetail(log(), id, query);
     }),
+  listIpPools: () => answer(() => ipPools(log())),
+  listSuppressions: (query) => answer(() => listSuppressions(log(), query)),
   listDomains: () => answer(() => listDomains(mockNow())),
   getDomain: (id) => answer(() => getDomain(id, mockNow())),
   checkDomain: (id) => answer(() => checkDomain(id, mockNow())),

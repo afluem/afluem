@@ -36,6 +36,7 @@ import {
 import { stringifySearch } from "../search.ts";
 import { BUCKET_LABEL, SOURCE_TYPE_LABEL, WINDOW_LABEL } from "./copy.ts";
 import { domainPath } from "./domains-model.ts";
+import { IPS_PATH } from "./ips.tsx";
 import { MESSAGES_PATH } from "./messages-model.ts";
 import { metricPath } from "./metric-model.ts";
 import {
@@ -84,13 +85,15 @@ function findingAction(f: Finding) {
   const href =
     f.subject.type === "domain"
       ? domainPath(f.subject.id)
-      : f.subject.type === "provider"
-        ? QUEUES_PATH
-        : undefined;
+      : f.subject.type === "ip"
+        ? IPS_PATH
+        : f.subject.type === "provider"
+          ? QUEUES_PATH
+          : undefined;
   if (!href) return undefined;
   return (
     <Button size="sm" render={<a href={href} />}>
-      {f.subject.type === "domain" ? "Fix" : "Queues"}
+      {f.subject.type === "provider" ? "Queues" : "Fix"}
     </Button>
   );
 }

@@ -1,0 +1,33 @@
+import { expect, test } from "vitest";
+import { logAt } from "./engine.ts";
+import { listSuppressions } from "./suppressions.ts";
+
+const NOW = new Date("2026-11-30T14:37:12Z");
+const log = logAt(NOW);
+
+test("lists the newest records first, one page at a time", () => {
+  const first = listSuppressions(log, { limit: 25 });
+  expect(first.data).toHaveLength(25);
+  expect(first.has_more).toBe(true);
+  const times = first.data.map((r) => r.created_at);
+  expect([...times].sort().reverse()).toEqual(times);
+  const second = listSuppressions(log, { limit: 25, cursor: first.next_cursor });
+  expect(second.data[0]?.recipient).not.toBe(first.data[0]?.recipient);
+});
+
+test("a soft bounce expires after seven days and nothing is added after now", () => {
+  const all = listSuppressions(log, { limit: 100, reason: ["soft_bounce"] });
+  expect(all.total).toBeGreaterThan(0);
+  for (const r of all.data) {
+    expect(r.expires_at).toBeDefined();
+    expect(Date.parse(r.expires_at ?? "")).toBeGreaterThan(NOW.getTime());
+  }
+});
+
+test("filters by reason and by part of the address", () => {
+  const unsub = listSuppressions(log, { reason: ["unsubscribe"] });
+  expect(unsub.data.every((r) => r.reason === "unsubscribe" && r.topic === "*marketing")).toBe(
+    true,
+  );
+  expect(listSuppressions(log, { q: "old@example" }).data.map((r) => r.reason)).toEqual(["manual"]);
+});

@@ -5,8 +5,10 @@ import type {
   FindingList,
   GetMessageQuery,
   Instance,
+  IpPoolList,
   ListMessagesQuery,
   ListReplyStatsQuery,
+  ListSuppressionsQuery,
   MessageDetail,
   MessageList,
   MessageStatus,
@@ -17,6 +19,7 @@ import type {
   StatsMetricsQuery,
   StatsQueueQuery,
   StatsWindow,
+  SuppressionList,
 } from "@afluem/api-client";
 
 export type {
@@ -34,10 +37,14 @@ export type {
   FindingList,
   GetMessageQuery,
   Instance,
+  IpAddress,
+  IpPool,
+  IpPoolList,
   Listener,
   ListenerState,
   ListMessagesQuery,
   ListReplyStatsQuery,
+  ListSuppressionsQuery,
   Message,
   MessageDetail,
   MessageList,
@@ -65,6 +72,9 @@ export type {
   StatsMetricsQuery,
   StatsQueueQuery,
   StatsWindow,
+  Suppression,
+  SuppressionList,
+  SuppressionReason,
   TranscriptLine,
 } from "@afluem/api-client";
 
@@ -82,6 +92,8 @@ export interface Api {
   getStatsQueue(query: StatsQueueQuery): Promise<QueueSnapshot>;
   listFindings(): Promise<FindingList>;
   listDomains(): Promise<DomainList>;
+  listIpPools(): Promise<IpPoolList>;
+  listSuppressions(query: ListSuppressionsQuery): Promise<SuppressionList>;
   getDomain(id: string): Promise<DomainDetail>;
   checkDomain(id: string): Promise<DomainDetail>;
   listMessages(query: ListMessagesQuery): Promise<MessageList>;

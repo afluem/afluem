@@ -1,0 +1,41 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { createQueryClient } from "../queries.ts";
+import { Ips } from "./ips.tsx";
+import { Suppressions } from "./suppressions.tsx";
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-11-30T14:37:12Z"));
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+const wrap = (node: React.ReactNode) =>
+  render(<QueryClientProvider client={createQueryClient()}>{node}</QueryClientProvider>);
+
+test("IPs and pools shows the warm-up and an address without PTR", async () => {
+  wrap(<Ips />);
+  expect(await screen.findByText("Warming, day 9 of 30")).toBeTruthy();
+  const row = (
+    await within(screen.getByRole("table", { name: "IPs" })).findByText("203.0.113.25")
+  ).closest("tr");
+  expect(row?.textContent).toContain("No PTR");
+});
+
+test("Suppressions filtered by reason shows only that reason", async () => {
+  wrap(<Suppressions search={{ reason: ["unsubscribe"] }} onSearchChange={() => {}} />);
+  const table = screen.getByRole("table", { name: "Suppressions" });
+  await within(table).findAllByText("Unsubscribed");
+  expect(within(table).queryByText("Hard bounce")).toBeNull();
+  expect(screen.getByRole("button", { name: "Remove Reason filter" })).toBeTruthy();
+});
+
+test("a search that matches nothing says so", async () => {
+  wrap(<Suppressions search={{ q: "nobody-here" }} onSearchChange={() => {}} />);
+  expect(await screen.findByText('No suppressed address matches "nobody-here".')).toBeTruthy();
+});

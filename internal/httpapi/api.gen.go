@@ -146,6 +146,48 @@ func (e HealthStatus) Valid() bool {
 	}
 }
 
+// Defines values for IpAddressPtrState.
+const (
+	IpAddressPtrStateMatches  IpAddressPtrState = "matches"
+	IpAddressPtrStateMismatch IpAddressPtrState = "mismatch"
+	IpAddressPtrStateMissing  IpAddressPtrState = "missing"
+)
+
+// Valid indicates whether the value is a known member of the IpAddressPtrState enum.
+func (e IpAddressPtrState) Valid() bool {
+	switch e {
+	case IpAddressPtrStateMatches:
+		return true
+	case IpAddressPtrStateMismatch:
+		return true
+	case IpAddressPtrStateMissing:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IpAddressState.
+const (
+	IpAddressStateActive  IpAddressState = "active"
+	IpAddressStatePaused  IpAddressState = "paused"
+	IpAddressStateWarming IpAddressState = "warming"
+)
+
+// Valid indicates whether the value is a known member of the IpAddressState enum.
+func (e IpAddressState) Valid() bool {
+	switch e {
+	case IpAddressStateActive:
+		return true
+	case IpAddressStatePaused:
+		return true
+	case IpAddressStateWarming:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListenerName.
 const (
 	ListenerNameSmtp        ListenerName = "smtp"
@@ -491,6 +533,33 @@ func (e StatsWindow) Valid() bool {
 	}
 }
 
+// Defines values for SuppressionReason.
+const (
+	SuppressionReasonComplaint   SuppressionReason = "complaint"
+	SuppressionReasonHardBounce  SuppressionReason = "hard_bounce"
+	SuppressionReasonManual      SuppressionReason = "manual"
+	SuppressionReasonSoftBounce  SuppressionReason = "soft_bounce"
+	SuppressionReasonUnsubscribe SuppressionReason = "unsubscribe"
+)
+
+// Valid indicates whether the value is a known member of the SuppressionReason enum.
+func (e SuppressionReason) Valid() bool {
+	switch e {
+	case SuppressionReasonComplaint:
+		return true
+	case SuppressionReasonHardBounce:
+		return true
+	case SuppressionReasonManual:
+		return true
+	case SuppressionReasonSoftBounce:
+		return true
+	case SuppressionReasonUnsubscribe:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TranscriptLineFrom.
 const (
 	TranscriptLineFromC TranscriptLineFrom = "C"
@@ -802,6 +871,54 @@ type Instance struct {
 
 	// Version Examples: v0.1.0
 	Version string `json:"version"`
+}
+
+// IpAddress defines model for IpAddress.
+type IpAddress struct {
+	// Address Examples: 203.0.113.25
+	Address string `json:"address"`
+
+	// DeferredRate24h Deferred attempts over attempts, 0 to 1.
+	DeferredRate24h *float32 `json:"deferred_rate_24h,omitempty"`
+
+	// Ptr What reverse DNS returns for the address, when it returns anything.
+	Ptr *string `json:"ptr,omitempty"`
+
+	// PtrState matches when the PTR equals the HELO name and resolves back to the address.
+	PtrState IpAddressPtrState `json:"ptr_state"`
+	Sent24h  int               `json:"sent_24h"`
+	State    IpAddressState    `json:"state"`
+
+	// Warmup Present while the address warms up.
+	Warmup *struct {
+		// DailyLimit The most messages it may send today.
+		DailyLimit int `json:"daily_limit"`
+		Day        int `json:"day"`
+		Days       int `json:"days"`
+	} `json:"warmup,omitempty"`
+}
+
+// IpAddressPtrState matches when the PTR equals the HELO name and resolves back to the address.
+type IpAddressPtrState string
+
+// IpAddressState defines model for IpAddress.State.
+type IpAddressState string
+
+// IpPool defines model for IpPool.
+type IpPool struct {
+	Id  string      `json:"id"`
+	Ips []IpAddress `json:"ips"`
+
+	// Name Examples: transactional
+	Name string `json:"name"`
+
+	// Sources The sources that send through this pool.
+	Sources []Source `json:"sources"`
+}
+
+// IpPoolList defines model for IpPoolList.
+type IpPoolList struct {
+	Data []IpPool `json:"data"`
 }
 
 // Listener defines model for Listener.
@@ -1228,6 +1345,43 @@ type SourceType string
 // StatsWindow defines model for StatsWindow.
 type StatsWindow string
 
+// Suppression defines model for Suppression.
+type Suppression struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// Evidence The reference to what caused it, such as dsn:5.1.1 or the person who added it.
+	//
+	// Examples: dsn:5.1.1
+	Evidence *string `json:"evidence,omitempty"`
+
+	// ExpiresAt When it stops applying; absent for never.
+	ExpiresAt  *time.Time `json:"expires_at,omitempty"`
+	OccurredAt time.Time  `json:"occurred_at"`
+
+	// Origin The source whose message caused it, when one did.
+	Origin *Source `json:"origin,omitempty"`
+
+	// Reason hard_bounce: the address or its domain does not exist. soft_bounce: repeated temporary failures, such as a full mailbox; always expires. complaint: the recipient reported a message as spam. unsubscribe: the recipient asked to stop the topic. manual: an operator or a rule decided.
+	Reason    SuppressionReason `json:"reason"`
+	Recipient string            `json:"recipient"`
+
+	// Topic A topic name, "*marketing" for every marketing message, or "*" for all mail.
+	//
+	// Examples: *
+	Topic string `json:"topic"`
+}
+
+// SuppressionList defines model for SuppressionList.
+type SuppressionList struct {
+	Data       []Suppression `json:"data"`
+	HasMore    bool          `json:"has_more"`
+	NextCursor *string       `json:"next_cursor,omitempty"`
+	Total      int           `json:"total"`
+}
+
+// SuppressionReason hard_bounce: the address or its domain does not exist. soft_bounce: repeated temporary failures, such as a full mailbox; always expires. complaint: the recipient reported a message as spam. unsubscribe: the recipient asked to stop the topic. manual: an operator or a rule decided.
+type SuppressionReason string
+
 // TranscriptLine defines model for TranscriptLine.
 type TranscriptLine struct {
 	// From C is what the instance sent, S what the receiving server replied.
@@ -1455,6 +1609,15 @@ type ListSourceStatsParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListSuppressionsParams defines parameters for ListSuppressions.
+type ListSuppressionsParams struct {
+	// Q Part of the recipient address.
+	Q      *string              `form:"q,omitempty" json:"q,omitempty"`
+	Reason *[]SuppressionReason `form:"reason,omitempty" json:"reason,omitempty"`
+	Limit  *int                 `form:"limit,omitempty" json:"limit,omitempty"`
+	Cursor *string              `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// ListDomains List sending domains
@@ -1475,6 +1638,9 @@ type ServerInterface interface {
 	// GetInstance Show the state of this instance
 	// (GET /v1/instance)
 	GetInstance(w http.ResponseWriter, r *http.Request)
+	// ListIpPools List IP pools and their addresses
+	// (GET /v1/ip-pools)
+	ListIpPools(w http.ResponseWriter, r *http.Request)
 	// ListMessages List messages
 	// (GET /v1/messages)
 	ListMessages(w http.ResponseWriter, r *http.Request, params ListMessagesParams)
@@ -1496,6 +1662,9 @@ type ServerInterface interface {
 	// ListSourceStats Count messages by source over a window
 	// (GET /v1/stats/sources)
 	ListSourceStats(w http.ResponseWriter, r *http.Request, params ListSourceStatsParams)
+	// ListSuppressions List suppressed recipients
+	// (GET /v1/suppressions)
+	ListSuppressions(w http.ResponseWriter, r *http.Request, params ListSuppressionsParams)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -1606,6 +1775,20 @@ func (siw *ServerInterfaceWrapper) GetInstance(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetInstance(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListIpPools operation middleware
+func (siw *ServerInterfaceWrapper) ListIpPools(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListIpPools(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2427,6 +2610,78 @@ func (siw *ServerInterfaceWrapper) ListSourceStats(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// ListSuppressions operation middleware
+func (siw *ServerInterfaceWrapper) ListSuppressions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListSuppressionsParams
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "reason" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reason", r.URL.Query(), &params.Reason, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reason"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reason", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSuppressions(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -2558,6 +2813,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/domains", wrapper.ListDomains)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/domains/{id}", wrapper.GetDomain)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/domains/{id}/check", wrapper.CheckDomain)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/ip-pools", wrapper.ListIpPools)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/suppressions", wrapper.ListSuppressions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/stats/metrics", wrapper.GetStatsMetrics)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/stats/queue", wrapper.GetStatsQueue)
 
@@ -2785,6 +3042,44 @@ type GetInstancedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetInstancedefaultApplicationProblemPlusJSONResponse) VisitGetInstanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIpPoolsRequestObject struct {
+}
+
+type ListIpPoolsResponseObject interface {
+	VisitListIpPoolsResponse(w http.ResponseWriter) error
+}
+
+type ListIpPools200JSONResponse IpPoolList
+
+func (response ListIpPools200JSONResponse) VisitListIpPoolsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIpPoolsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListIpPoolsdefaultApplicationProblemPlusJSONResponse) VisitListIpPoolsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -3070,6 +3365,45 @@ func (response ListSourceStatsdefaultApplicationProblemPlusJSONResponse) VisitLi
 	return err
 }
 
+type ListSuppressionsRequestObject struct {
+	Params ListSuppressionsParams
+}
+
+type ListSuppressionsResponseObject interface {
+	VisitListSuppressionsResponse(w http.ResponseWriter) error
+}
+
+type ListSuppressions200JSONResponse SuppressionList
+
+func (response ListSuppressions200JSONResponse) VisitListSuppressionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSuppressionsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListSuppressionsdefaultApplicationProblemPlusJSONResponse) VisitListSuppressionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// ListDomains List sending domains
@@ -3090,6 +3424,9 @@ type StrictServerInterface interface {
 	// GetInstance Show the state of this instance
 	// (GET /v1/instance)
 	GetInstance(ctx context.Context, request GetInstanceRequestObject) (GetInstanceResponseObject, error)
+	// ListIpPools List IP pools and their addresses
+	// (GET /v1/ip-pools)
+	ListIpPools(ctx context.Context, request ListIpPoolsRequestObject) (ListIpPoolsResponseObject, error)
 	// ListMessages List messages
 	// (GET /v1/messages)
 	ListMessages(ctx context.Context, request ListMessagesRequestObject) (ListMessagesResponseObject, error)
@@ -3111,6 +3448,9 @@ type StrictServerInterface interface {
 	// ListSourceStats Count messages by source over a window
 	// (GET /v1/stats/sources)
 	ListSourceStats(ctx context.Context, request ListSourceStatsRequestObject) (ListSourceStatsResponseObject, error)
+	// ListSuppressions List suppressed recipients
+	// (GET /v1/suppressions)
+	ListSuppressions(ctx context.Context, request ListSuppressionsRequestObject) (ListSuppressionsResponseObject, error)
 }
 
 type StrictHandlerFunc func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error)
@@ -3300,6 +3640,30 @@ func (sh *strictHandler) GetInstance(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// ListIpPools operation middleware
+func (sh *strictHandler) ListIpPools(w http.ResponseWriter, r *http.Request) {
+	var request ListIpPoolsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListIpPools(ctx, request.(ListIpPoolsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListIpPools")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListIpPoolsResponseObject); ok {
+		if err := validResponse.VisitListIpPoolsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListMessages operation middleware
 func (sh *strictHandler) ListMessages(w http.ResponseWriter, r *http.Request, params ListMessagesParams) {
 	var request ListMessagesRequestObject
@@ -3476,6 +3840,32 @@ func (sh *strictHandler) ListSourceStats(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListSourceStatsResponseObject); ok {
 		if err := validResponse.VisitListSourceStatsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListSuppressions operation middleware
+func (sh *strictHandler) ListSuppressions(w http.ResponseWriter, r *http.Request, params ListSuppressionsParams) {
+	var request ListSuppressionsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListSuppressions(ctx, request.(ListSuppressionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListSuppressions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListSuppressionsResponseObject); ok {
+		if err := validResponse.VisitListSuppressionsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
