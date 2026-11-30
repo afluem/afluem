@@ -31,6 +31,13 @@ export function words(log: Log, i: number) {
   return { to, subject, id };
 }
 
+/** When a deferred message is tried again: 2s after now before its first try, then on its next 15-minute step. */
+export function nextAttempt(log: Log, i: number) {
+  if ((log.attempts[i] ?? 0) === 0) return log.now + 2;
+  const created = log.created[i] ?? 0;
+  return created + 0.3 + (Math.floor((log.now - created) / 900) + 1) * 900;
+}
+
 export function toMessage(log: Log, i: number): Message {
   const source = SOURCES[log.source[i] ?? 0];
   const provider = PROVIDERS[log.provider[i] ?? 0];
@@ -58,6 +65,7 @@ export function toMessage(log: Log, i: number): Message {
         }
       : {}),
     attempts: status === DEFERRED || reply ? (log.attempts[i] ?? 0) : 0,
+    ...(status === DEFERRED ? { next_attempt_at: iso(Math.ceil(nextAttempt(log, i))) } : {}),
   };
 }
 

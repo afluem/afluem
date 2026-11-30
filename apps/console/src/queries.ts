@@ -172,3 +172,12 @@ export const sendingLimitsQuery = () =>
     queryFn: () => api.getSendingLimits(),
     refetchInterval: LIVE,
   });
+
+/** The 4xx replies of one provider over the last 24 hours, the most frequent first. */
+export const queueRepliesQuery = (provider: string) =>
+  queryOptions({
+    queryKey: key("stats", "replies", "queue", provider),
+    queryFn: () =>
+      api.listReplyStats({ window: "24h", class: "deferred", provider: [provider], limit: 10 }),
+    refetchInterval: LIVE,
+  });

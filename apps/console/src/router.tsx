@@ -38,6 +38,7 @@ import {
   parseMetricSearch,
 } from "./infrastructure/metric-model.ts";
 import { Overview } from "./infrastructure/overview.tsx";
+import { QueuePage } from "./infrastructure/queue.tsx";
 import { QUEUES_PATH, Queues } from "./infrastructure/queues.tsx";
 import { Returned } from "./infrastructure/returned.tsx";
 import { Sent } from "./infrastructure/sent.tsx";
@@ -144,6 +145,7 @@ export function pageOf(path: string) {
   if (path.startsWith(`${MESSAGES_PATH}/`)) return "messages";
   if (path.startsWith(`${DOMAINS_PATH}/`)) return "domains";
   if (path.startsWith(`${WEBHOOKS_PATH}/`)) return "webhooks";
+  if (path.startsWith(`${QUEUES_PATH}/`)) return "queues";
   return PAGES.find((page) => page.href === path)?.id ?? "";
 }
 
@@ -376,6 +378,15 @@ const domain = createRoute({
   },
 });
 
+const queue = createRoute({
+  getParentRoute: () => root,
+  path: `${QUEUES_PATH}/$provider`,
+  component: function QueueRoute() {
+    const { provider } = queue.useParams();
+    return <QueuePage provider={provider} />;
+  },
+});
+
 const webhooks = createRoute({
   getParentRoute: () => root,
   path: WEBHOOKS_PATH,
@@ -480,6 +491,7 @@ export const router = createRouter({
     settings,
     instanceSettings,
     sendingLimits,
+    queue,
     webhooks,
     webhook,
     webhookDelivery,

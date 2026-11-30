@@ -1201,6 +1201,9 @@ type Message struct {
 	// LastReply The reply to the latest finished attempt; absent before the first one.
 	LastReply *Reply `json:"last_reply,omitempty"`
 
+	// NextAttemptAt When the instance tries again; present while the message is deferred.
+	NextAttemptAt *time.Time `json:"next_attempt_at,omitempty"`
+
 	// Provider The mailbox provider of the recipient, resolved from its MX hosts at delivery.
 	Provider DimensionValue `json:"provider"`
 	Source   Source         `json:"source"`

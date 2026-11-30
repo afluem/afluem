@@ -121,7 +121,11 @@ tools without shell activation; call tools directly only inside
   to that endpoint. Deferred reads
   the deferrals over the range; what waits now is
   Queues (`queues.tsx`, from `/v1/stats/queue`), whose count the sidebar
-  shows. The pages read `/v1/stats/metrics`, `/v1/stats/queue`,
+  shows; a provider in its age matrix or rate table opens that
+  provider's queue (`queue.tsx`, `/infrastructure/queues/<provider>`):
+  its findings, counts, ages, the 4xx replies of the last 24 hours and
+  the deferred messages with their next try, each opening the message
+  within that list. The pages read `/v1/stats/metrics`, `/v1/stats/queue`,
   `/v1/stats/replies` and `/v1/findings`.
 - Settings (`/settings`, `G S` or Settings in the view menu) renders
   `SettingsShell` in place of the sidebar; "Back to app" and `Esc` return

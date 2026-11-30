@@ -1107,6 +1107,10 @@ components:
           description: The reply to the latest finished attempt; absent before the first one.
           allOf:
             - $ref: "#/components/schemas/Reply"
+        next_attempt_at:
+          type: string
+          format: date-time
+          description: When the instance tries again; present while the message is deferred.
         attempts:
           type: integer
           minimum: 0

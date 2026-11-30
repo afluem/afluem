@@ -661,6 +661,11 @@ export interface components {
             status: components["schemas"]["MessageStatus"];
             /** @description The reply to the latest finished attempt; absent before the first one. */
             last_reply?: components["schemas"]["Reply"];
+            /**
+             * Format: date-time
+             * @description When the instance tries again; present while the message is deferred.
+             */
+            next_attempt_at?: string;
             /** @description Delivery attempts that finished. */
             attempts: number;
         };

@@ -120,3 +120,12 @@ test("replies split into deferred and returned, with samples and the deferrals f
   const total = metricsReport(log, { window: "7d", metrics: ["returned"] }).totals.returned;
   expect(returned.data.reduce((n, r) => n + r.count, 0)).toBe(total);
 });
+
+test("a deferred message says when it is tried again, after now", () => {
+  const { data } = listMessages(log, { window: "24h", status: ["deferred"], limit: 50 });
+  expect(data.length).toBeGreaterThan(0);
+  for (const m of data)
+    expect(Date.parse(m.next_attempt_at ?? "")).toBeGreaterThan(Date.parse("2026-11-30T14:37:12Z"));
+  const delivered = listMessages(log, { window: "24h", status: ["delivered"], limit: 5 }).data;
+  expect(delivered.every((m) => m.next_attempt_at === undefined)).toBe(true);
+});

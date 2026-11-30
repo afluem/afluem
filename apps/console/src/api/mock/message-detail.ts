@@ -2,7 +2,7 @@ import { ApiError } from "../errors.ts";
 import type { GetMessageQuery, MessageDetail, Session, TranscriptLine } from "../types.ts";
 import { QUEUE_LIFETIME, R, REPLIES, SOURCES } from "./catalog.ts";
 import { DEFERRED, DELIVERED, type Log, NONE, RETURNED } from "./engine.ts";
-import { findMessage, matchList, toMessage, words } from "./messages.ts";
+import { findMessage, matchList, nextAttempt, toMessage, words } from "./messages.ts";
 import { noise } from "./random.ts";
 import { iso } from "./stats.ts";
 
@@ -117,7 +117,7 @@ export function messageDetail(log: Log, id: string, query: GetMessageQuery): Mes
       meta.code >= 400 &&
       meta.code < 500 &&
       (!final || log.status[i] === DEFERRED || last === R.expired)
-        ? (starts[k + 1] ?? (log.status[i] === DEFERRED ? start + 900 : undefined))
+        ? (starts[k + 1] ?? (log.status[i] === DEFERRED ? nextAttempt(log, i) : undefined))
         : undefined;
     return {
       number: k + 1,
@@ -141,12 +141,7 @@ export function messageDetail(log: Log, id: string, query: GetMessageQuery): Mes
     };
   });
   const created = log.created[i] ?? 0;
-  const nextAttempt =
-    log.status[i] === DEFERRED
-      ? starts.length === 0
-        ? log.now + 2
-        : (starts[starts.length - 1] ?? created) + 900
-      : undefined;
+  const retryAt = log.status[i] === DEFERRED ? nextAttempt(log, i) : undefined;
   const detail: MessageDetail = {
     ...message,
     message_id: `<${id.toLowerCase()}@${source?.domain ?? "example.com"}>`,
@@ -154,7 +149,7 @@ export function messageDetail(log: Log, id: string, query: GetMessageQuery): Mes
     ip,
     dkim_domain: source?.domain ?? "example.com",
     expires_at: iso(created + QUEUE_LIFETIME),
-    ...(nextAttempt !== undefined ? { next_attempt_at: isoMs(nextAttempt) } : {}),
+    ...(retryAt !== undefined ? { next_attempt_at: isoMs(retryAt) } : {}),
     ...(finished !== undefined ? { finished_at: isoMs(finished) } : {}),
     headers: [
       { name: "From", value: source?.from ?? "" },
