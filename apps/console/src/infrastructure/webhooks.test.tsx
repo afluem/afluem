@@ -1,5 +1,6 @@
+import { ToastProvider } from "@afluem/react";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { logAt } from "../api/mock/engine.ts";
 import { listWebhookDeliveries } from "../api/mock/webhooks.ts";
@@ -21,7 +22,11 @@ afterEach(() => {
 });
 
 const wrap = (node: React.ReactNode) =>
-  render(<QueryClientProvider client={createQueryClient()}>{node}</QueryClientProvider>);
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <ToastProvider>{node}</ToastProvider>
+    </QueryClientProvider>,
+  );
 
 test("lists each endpoint, linked to its page", async () => {
   wrap(<Webhooks />);
@@ -55,4 +60,23 @@ test("a delivery shows its attempts, the request and the response", async () => 
 test("an unknown delivery says so", async () => {
   wrap(<WebhookDeliveryPage id="wh_01" deliveryId="whd_01NOPED" />);
   expect(await screen.findByText("This delivery is not in the last 24 hours.")).toBeTruthy();
+});
+
+test("Redeliver now on a retrying delivery records a manual attempt", async () => {
+  const id =
+    listWebhookDeliveries(logAt(NOW), "wh_01", { status: ["retrying"], limit: 1 }).data[0]?.id ??
+    "";
+  wrap(<WebhookDeliveryPage id="wh_01" deliveryId={id} />);
+  const button = await screen.findByRole("button", { name: "Redeliver now" });
+  await vi.waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(button);
+  expect(await screen.findByText(/^Redelivered\. /)).toBeTruthy();
+});
+
+test("Disable marks the endpoint as disabled by hand", async () => {
+  wrap(<WebhookPage id="wh_01" search={{}} onSearchChange={() => {}} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Disable" }));
+  expect(await screen.findByText("Disabled by hand")).toBeTruthy();
+  fireEvent.click(await screen.findByRole("button", { name: "Enable" }));
+  expect(await screen.findByRole("button", { name: "Disable" })).toBeTruthy();
 });

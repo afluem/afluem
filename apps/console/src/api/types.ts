@@ -141,6 +141,9 @@ export interface Api {
     query: ListWebhookDeliveriesQuery,
   ): Promise<WebhookDeliveryList>;
   getWebhookDelivery(id: string, deliveryId: string): Promise<WebhookDeliveryDetail>;
+  disableWebhook(id: string): Promise<Webhook>;
+  enableWebhook(id: string): Promise<Webhook>;
+  redeliverWebhook(id: string, deliveryId: string): Promise<WebhookDeliveryDetail>;
   listSuppressions(query: ListSuppressionsQuery): Promise<SuppressionList>;
   getSuppression(recipient: string): Promise<SuppressionDetail>;
   getDomain(id: string): Promise<DomainDetail>;

@@ -10,17 +10,19 @@ import {
   Status,
   Timeline,
   type TimelineItem,
+  useToast,
 } from "@afluem/react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CloudOff, RefreshCw } from "lucide-react";
 import { useEffect } from "react";
 import {
   ApiError,
+  api,
   type HttpExchange,
   type WebhookAttempt,
   type WebhookDeliveryDetail,
 } from "../api/index.ts";
-import { webhookDeliveryQuery } from "../queries.ts";
+import { webhookDeliveryQuery, webhookQuery } from "../queries.ts";
 import { failure } from "./copy.ts";
 import { MESSAGES_PATH, stamp } from "./messages-model.ts";
 import { DELIVERY_STATUS, duration, hostOf, webhookPath } from "./webhooks-model.ts";
@@ -44,7 +46,7 @@ function attemptItem(a: WebhookAttempt, next?: string): TimelineItem {
     id: String(a.number),
     status,
     title: `Attempt ${a.number}: ${code ?? (a.error ? ERROR_WORD[a.error] : "-")}`,
-    detail: `${what}${next ? ` Next try at ${stamp(next)}.` : ""}`,
+    detail: `${a.redelivered ? "Redelivered. " : ""}${what}${next ? ` Next try at ${stamp(next)}.` : ""}`,
     time: time(a.started_at),
   };
 }
@@ -81,6 +83,28 @@ export interface WebhookDeliveryPageProps {
 /** One delivery of an event: each try, then the request as sent and the response as received. */
 export function WebhookDeliveryPage({ id, deliveryId }: WebhookDeliveryPageProps) {
   const delivery = useQuery(webhookDeliveryQuery(id, deliveryId));
+  const hook = useQuery(webhookQuery(id));
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const redeliver = useMutation({
+    mutationFn: () => api.redeliverWebhook(id, deliveryId),
+    onSuccess: (next) => {
+      queryClient.setQueryData(webhookDeliveryQuery(id, deliveryId).queryKey, next);
+      const last = next.attempt_log[next.attempt_log.length - 1];
+      toast.add({
+        kind: next.status === "delivered" ? "ok" : "fail",
+        title: `Redelivered, ${last?.response_code ?? "no response"}`,
+      });
+      return queryClient.invalidateQueries({ queryKey: ["webhooks"] });
+    },
+    onError: (error: Error) =>
+      toast.add({
+        kind: "fail",
+        title: "The event was not redelivered.",
+        description: error.message,
+      }),
+  });
+  const off = hook.data?.status === "disabled";
   const d = delivery.data;
 
   useEffect(() => {
@@ -111,7 +135,22 @@ export function WebhookDeliveryPage({ id, deliveryId }: WebhookDeliveryPageProps
   const last = d?.attempt_log[d.attempt_log.length - 1];
   return (
     <>
-      <PageHeader crumbs="Webhooks" title={d?.event_type ?? "-"} mono />
+      <PageHeader
+        crumbs="Webhooks"
+        title={d?.event_type ?? "-"}
+        mono
+        actions={
+          <Button
+            variant="primary"
+            onClick={() => redeliver.mutate()}
+            loading={redeliver.isPending}
+            disabled={!d || !hook.data || off}
+          >
+            <RefreshCw size={16} aria-hidden />
+            Redeliver now
+          </Button>
+        }
+      />
       {!d ? (
         <div aria-busy="true" className="af-split af-split--narrow">
           <Card title="Attempts" className="af-paper">

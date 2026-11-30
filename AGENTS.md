@@ -87,7 +87,9 @@ tools without shell activation; call tools directly only inside
   `bounce` returns, a domain ending `onmicrosoft.com` defers, the rest
   are delivered), and keeps the message it made until the page reloads,
   so its link opens; Check DNS now does the same for a domain, and the
-  queue actions keep their state in `mock/queue-control.ts`.
+  queue actions keep their state in `mock/queue-control.ts` and the
+  webhook actions theirs in `mock/webhooks.ts`. The Overview warns about
+  an endpoint only while failed tries keep it off.
 - The Infrastructure sidebar (`views()` in `src/router.tsx`) is three
   named groups (`{ group }` entries): Now (Overview, Messages, Queues),
   Delivery (Metrics) and Setup (Domains, IPs and pools, Suppressions,
@@ -129,7 +131,11 @@ tools without shell activation; call tools directly only inside
   from `/v1/webhooks`) lists each endpoint; an endpoint shows its
   deliveries of the last 24 hours, filterable by status, and its
   settings; a delivery shows each try, the request as sent and the
-  response as received. A finding about a domain links to it from the
+  response as received. Disable and Enable (`/v1/webhooks/{id}/disable`,
+  `/enable`) turn an endpoint off and on, with Undo; events while it is
+  off are not sent and its pending tries stop. Redeliver now
+  (`.../deliveries/{delivery_id}/redeliver`) adds one attempt outside the
+  schedule, marked as redelivered; a disabled endpoint refuses it. A finding about a domain links to it from the
   Overview, one about an IP to that address, and one about a webhook
   to that endpoint. Deferred reads
   the deferrals over the range; what waits now is

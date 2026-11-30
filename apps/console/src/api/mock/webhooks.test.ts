@@ -49,3 +49,25 @@ test("an unknown endpoint or delivery answers 404", () => {
   expect(() => getWebhook(log, "wh_99")).toThrow(ApiError);
   expect(() => getWebhookDelivery(log, "wh_01", "whd_01NOPED")).toThrow(ApiError);
 });
+
+test("Disable stops an endpoint by hand, Redeliver then answers 409, and Enable sends again", async () => {
+  const { disableWebhook, enableWebhook, redeliverWebhook } = await import("./webhooks.ts");
+  const first = listWebhookDeliveries(log, "wh_01", { limit: 1 }).data[0];
+  const off = disableWebhook(log, "wh_01", log.now - 60);
+  expect(off).toMatchObject({ status: "disabled", disabled_reason: "operator" });
+  expect(() => redeliverWebhook(log, "wh_01", first?.id ?? "", log.now)).toThrow(ApiError);
+  expect(enableWebhook(log, "wh_01", log.now).status).toBe("enabled");
+});
+
+test("Redeliver now adds a manual attempt; a working endpoint takes it, a failing one does not", async () => {
+  const { enableWebhook, redeliverWebhook } = await import("./webhooks.ts");
+  const retrying = listWebhookDeliveries(log, "wh_01", { status: ["retrying"], limit: 1 }).data[0];
+  const fixed = redeliverWebhook(log, "wh_01", retrying?.id ?? "", log.now);
+  expect(fixed.status).toBe("delivered");
+  expect(fixed.attempt_log.at(-1)).toMatchObject({ response_code: 200, redelivered: true });
+  enableWebhook(log, "wh_02", log.now);
+  const failed = listWebhookDeliveries(log, "wh_02", { limit: 1 }).data[0];
+  const still = redeliverWebhook(log, "wh_02", failed?.id ?? "", log.now);
+  expect(still.attempt_log.at(-1)).toMatchObject({ response_code: 404, redelivered: true });
+  expect(still.status).not.toBe("delivered");
+});

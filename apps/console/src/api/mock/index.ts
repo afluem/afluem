@@ -13,7 +13,15 @@ import { instanceSettings, sendingLimits } from "./settings.ts";
 import { deliveryStats, metricsReport, queueSnapshot, replyStats, sourceStats } from "./stats.ts";
 import { getSuppression, listSuppressions } from "./suppressions.ts";
 import { sendTest, testMessage } from "./test-sends.ts";
-import { getWebhook, getWebhookDelivery, listWebhookDeliveries, listWebhooks } from "./webhooks.ts";
+import {
+  disableWebhook,
+  enableWebhook,
+  getWebhook,
+  getWebhookDelivery,
+  listWebhookDeliveries,
+  listWebhooks,
+  redeliverWebhook,
+} from "./webhooks.ts";
 
 /** The one clock of the mock; tests fix it with vi.setSystemTime. */
 export function mockNow(): Date {
@@ -97,6 +105,10 @@ export const mockApi: Api = {
   listWebhooks: () => answer(() => listWebhooks(log())),
   getWebhook: (id) => answer(() => getWebhook(log(), id)),
   listWebhookDeliveries: (id, query) => answer(() => listWebhookDeliveries(log(), id, query)),
+  disableWebhook: (id) => answer(() => disableWebhook(log(), id, mockNow().getTime() / 1000)),
+  enableWebhook: (id) => answer(() => enableWebhook(log(), id, mockNow().getTime() / 1000)),
+  redeliverWebhook: (id, deliveryId) =>
+    answer(() => redeliverWebhook(log(), id, deliveryId, mockNow().getTime() / 1000)),
   getWebhookDelivery: (id, deliveryId) => answer(() => getWebhookDelivery(log(), id, deliveryId)),
   getIp: (address) => answer(() => ipDetail(log(), address)),
   listIpPools: () => answer(() => ipPools(log())),

@@ -103,26 +103,60 @@ function events(log: Log): Event[] {
   return out;
 }
 
+interface Off {
+  from: number;
+  to?: number;
+  reason: "failing" | "operator";
+}
+
+const toggles = new Map<string, { disabled: boolean; at: number }[]>();
+const redelivered = new Map<string, number[]>();
+
+/** When the endpoint was off: since it failed, and each Disable until the next Enable. */
+function offIntervals(log: Log, hook: MockWebhook): Off[] {
+  const out: Off[] = [];
+  if (hook.disabledHoursAgo !== undefined) {
+    out.push({ from: log.now - hook.disabledHoursAgo * 3600, reason: "failing" });
+  }
+  for (const t of toggles.get(hook.id) ?? []) {
+    const open = out.find((o) => o.to === undefined);
+    if (t.disabled && !open) out.push({ from: t.at, reason: "operator" });
+    if (!t.disabled && open) open.to = t.at;
+  }
+  return out;
+}
+
+const offAt = (offs: Off[], t: number) =>
+  offs.some((o) => t >= o.from && (o.to === undefined || t < o.to));
+
 interface Plan {
   attempts: WebhookAttempt[];
   status: WebhookDelivery["status"];
   next?: number;
 }
 
-/** What each try got: most succeed at once, a few time out once, a few keep getting 503. */
-function plan(log: Log, hook: MockWebhook, e: Event): Plan {
+/**
+ * What each try got: most succeed at once, a few time out once, a few keep getting 503, and a
+ * failing endpoint answers 404. Tries stop while the endpoint is off; Redeliver now adds one.
+ */
+function plan(log: Log, hook: MockWebhook, e: Event, id: string): Plan {
   const r = (salt: number) => noise(e.at * 7 + (log.cellIndex[e.i] ?? 0) * 131 + salt * 65_537);
-  const disabledAt =
-    hook.disabledHoursAgo === undefined ? undefined : log.now - hook.disabledHoursAgo * 3600;
+  const offs = offIntervals(log, hook);
   const roll = r(1);
   const attempts: WebhookAttempt[] = [];
-  for (let k = 0; k < TRIES.length; k += 1) {
+  let result: Plan | undefined;
+  for (let k = 0; k < TRIES.length && !result; k += 1) {
     const start = e.at + (TRIES[k] ?? 0);
-    if (start > log.now || (disabledAt !== undefined && start > disabledAt)) {
-      const stopped = disabledAt !== undefined && start > disabledAt;
-      return stopped || attempts.length === 0
-        ? { attempts, status: stopped ? "failed" : "retrying" }
-        : { attempts, status: "retrying", next: start };
+    if (offAt(offs, start)) {
+      result = { attempts, status: "failed" };
+      break;
+    }
+    if (start > log.now) {
+      result =
+        attempts.length === 0
+          ? { attempts, status: "retrying" }
+          : { attempts, status: "retrying", next: start };
+      break;
     }
     const n = k + 1;
     if (hook.disabledHoursAgo !== undefined) {
@@ -132,9 +166,7 @@ function plan(log: Log, hook: MockWebhook, e: Event): Plan {
         response_code: 404,
         duration_ms: Math.round(90 + r(n) * 60),
       });
-      continue;
-    }
-    if (roll < 0.0015) {
+    } else if (roll < 0.0015) {
       attempts.push({
         number: n,
         started_at: isoMs(start),
@@ -142,21 +174,31 @@ function plan(log: Log, hook: MockWebhook, e: Event): Plan {
         duration_ms: Math.round(900 + r(n) * 600),
         ...(k === 0 ? { retry_after_seconds: TRIES[1] } : {}),
       });
-      continue;
-    }
-    if (roll < 0.005 && k === 0) {
+    } else if (roll < 0.005 && k === 0) {
       attempts.push({ number: n, started_at: isoMs(start), duration_ms: 30_000, error: "timeout" });
-      continue;
+    } else {
+      attempts.push({
+        number: n,
+        started_at: isoMs(start),
+        response_code: 200,
+        duration_ms: Math.round(40 + r(n) * 140),
+      });
+      result = { attempts, status: "delivered" };
     }
-    attempts.push({
-      number: n,
-      started_at: isoMs(start),
-      response_code: 200,
-      duration_ms: Math.round(40 + r(n) * 140),
-    });
-    return { attempts, status: "delivered" };
   }
-  return { attempts, status: "failed" };
+  let plan: Plan = result ?? { attempts, status: "failed" };
+  for (const at of redelivered.get(id) ?? []) {
+    const ok = hook.disabledHoursAgo === undefined;
+    attempts.push({
+      number: attempts.length + 1,
+      started_at: isoMs(at),
+      response_code: ok ? 200 : 404,
+      duration_ms: Math.round(40 + noise(at) * 140),
+      redelivered: true,
+    });
+    if (ok) plan = { attempts, status: "delivered" };
+  }
+  return plan;
 }
 
 function find(id: string): MockWebhook {
@@ -185,28 +227,22 @@ function toDelivery(log: Log, hook: MockWebhook, e: Event, p: Plan): WebhookDeli
 }
 
 function hookEvents(log: Log, hook: MockWebhook) {
-  const disabledAt =
-    hook.disabledHoursAgo === undefined ? undefined : log.now - hook.disabledHoursAgo * 3600;
-  return events(log).filter(
-    (e) => hook.types.includes(e.type) && (disabledAt === undefined || e.at <= disabledAt),
-  );
+  const offs = offIntervals(log, hook);
+  return events(log).filter((e) => hook.types.includes(e.type) && !offAt(offs, e.at));
 }
 
 function toWebhook(log: Log, hook: MockWebhook): Webhook {
   const list = hookEvents(log, hook);
   let delivered = 0;
-  for (const e of list) if (plan(log, hook, e).status === "delivered") delivered += 1;
+  for (const e of list)
+    if (plan(log, hook, e, deliveryId(log, hook, e)).status === "delivered") delivered += 1;
+  const off = offIntervals(log, hook).find((o) => o.to === undefined);
   const first = list[0];
   return {
     id: hook.id,
     url: hook.url,
-    status: hook.disabledHoursAgo === undefined ? "enabled" : "disabled",
-    ...(hook.disabledHoursAgo !== undefined
-      ? {
-          disabled_at: iso(log.now - hook.disabledHoursAgo * 3600),
-          disabled_reason: "failing" as const,
-        }
-      : {}),
+    status: off ? "disabled" : "enabled",
+    ...(off ? { disabled_at: isoMs(off.from), disabled_reason: off.reason } : {}),
     events: hook.events,
     secret_hint: hook.secret,
     retry: { tries: TRIES.length, window_seconds: DAY },
@@ -231,7 +267,7 @@ export function listWebhookDeliveries(
   const hook = find(id);
   const wanted = query.status ?? [];
   const rows = hookEvents(log, hook)
-    .map((e) => ({ e, p: plan(log, hook, e) }))
+    .map((e) => ({ e, p: plan(log, hook, e, deliveryId(log, hook, e)) }))
     .filter(({ p }) => wanted.length === 0 || wanted.includes(p.status));
   const offset = Number(query.cursor?.replace(/^o/, "") ?? 0) || 0;
   const limit = query.limit ?? 25;
@@ -246,19 +282,15 @@ export function listWebhookDeliveries(
 
 const REASON: Record<number, string> = { 200: "OK", 404: "Not Found", 503: "Service Unavailable" };
 
-export function getWebhookDelivery(
-  log: Log,
-  id: string,
-  deliveryId: string,
-): WebhookDeliveryDetail {
+export function getWebhookDelivery(log: Log, id: string, wanted: string): WebhookDeliveryDetail {
   const hook = find(id);
-  const match = /^whd_(\d{2})([0-9A-Z]+)([DFR])$/.exec(deliveryId);
+  const match = /^whd_(\d{2})([0-9A-Z]+)([DFR])$/.exec(wanted);
   const type = match ? KIND[match[3] ?? ""] : undefined;
   const i = match && `wh_${match[1]}` === hook.id ? findMessage(log, `msg_${match[2]}`) : -1;
   const e =
     i < 0 || !type ? undefined : hookEvents(log, hook).find((x) => x.i === i && x.type === type);
-  if (!e) throw new ApiError(404, `No delivery ${deliveryId} in the last 24 hours.`);
-  const p = plan(log, hook, e);
+  if (!e) throw new ApiError(404, `No delivery ${wanted} in the last 24 hours.`);
+  const p = plan(log, hook, e, wanted);
   const d = toDelivery(log, hook, e, p);
   const last = p.attempts[p.attempts.length - 1];
   const url = new URL(hook.url);
@@ -329,4 +361,32 @@ export function getWebhookDelivery(
         }
       : {}),
   };
+}
+
+function toggle(log: Log, id: string, disabled: boolean, now: number): Webhook {
+  const hook = find(id);
+  const list = toggles.get(id) ?? [];
+  list.push({ disabled, at: now });
+  toggles.set(id, list);
+  return toWebhook(log, hook);
+}
+
+export const disableWebhook = (log: Log, id: string, now: number) => toggle(log, id, true, now);
+
+export const enableWebhook = (log: Log, id: string, now: number) => toggle(log, id, false, now);
+
+/** Sends a delivery's event again now, outside the retry schedule. */
+export function redeliverWebhook(
+  log: Log,
+  id: string,
+  delivery: string,
+  now: number,
+): WebhookDeliveryDetail {
+  const hook = find(id);
+  getWebhookDelivery(log, id, delivery);
+  if (offIntervals(log, hook).some((o) => o.to === undefined)) {
+    throw new ApiError(409, `${new URL(hook.url).host} is disabled.`);
+  }
+  redelivered.set(delivery, [...(redelivered.get(delivery) ?? []), now]);
+  return getWebhookDelivery(log, id, delivery);
 }

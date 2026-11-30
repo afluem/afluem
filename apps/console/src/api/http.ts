@@ -46,6 +46,16 @@ export function createHttpApi(baseUrl = window.location.origin): Api {
       unwrap(await client.GET("/v1/webhooks/{id}", { params: { path: { id } } })),
     listWebhookDeliveries: async (id, query) =>
       unwrap(await client.GET("/v1/webhooks/{id}/deliveries", { params: { path: { id }, query } })),
+    disableWebhook: async (id) =>
+      unwrap(await client.POST("/v1/webhooks/{id}/disable", { params: { path: { id } } })),
+    enableWebhook: async (id) =>
+      unwrap(await client.POST("/v1/webhooks/{id}/enable", { params: { path: { id } } })),
+    redeliverWebhook: async (id, deliveryId) =>
+      unwrap(
+        await client.POST("/v1/webhooks/{id}/deliveries/{delivery_id}/redeliver", {
+          params: { path: { id, delivery_id: deliveryId } },
+        }),
+      ),
     getWebhookDelivery: async (id, deliveryId) =>
       unwrap(
         await client.GET("/v1/webhooks/{id}/deliveries/{delivery_id}", {

@@ -12,11 +12,12 @@ import {
   PanelSection,
   Status,
   Toolbar,
+  useToast,
 } from "@afluem/react";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { CloudOff, RefreshCw, Webhook as WebhookIcon } from "lucide-react";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CloudOff, Pause, Play, RefreshCw, Webhook as WebhookIcon } from "lucide-react";
 import { useEffect } from "react";
-import { ApiError, type WebhookDelivery } from "../api/index.ts";
+import { ApiError, api, type WebhookDelivery } from "../api/index.ts";
 import { webhookDeliveriesQuery, webhookQuery } from "../queries.ts";
 import { failure } from "./copy.ts";
 import { stamp } from "./messages-model.ts";
@@ -29,6 +30,7 @@ import {
   type DeliveriesSearch,
   deliveryPath,
   duration,
+  hostOf,
   retryWindow,
   WEBHOOKS_PATH,
 } from "./webhooks-model.ts";
@@ -93,6 +95,26 @@ export interface WebhookPageProps {
 /** One endpoint: its deliveries over the last 24 hours and how it is set up. */
 export function WebhookPage({ id, search, onSearchChange }: WebhookPageProps) {
   const hook = useQuery(webhookQuery(id));
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["webhooks"] });
+  const toggle = useMutation({
+    mutationFn: (disable: boolean) => (disable ? api.disableWebhook(id) : api.enableWebhook(id)),
+    onSuccess: (next, disable) => {
+      toast.add({
+        kind: "ok",
+        title: `${disable ? "Disabled" : "Enabled"} ${hostOf(next.url)}`,
+        undo: () => toggle.mutate(!disable),
+      });
+      return refresh();
+    },
+    onError: (error: Error, disable) =>
+      toast.add({
+        kind: "fail",
+        title: disable ? "The webhook was not disabled." : "The webhook was not enabled.",
+        description: error.message,
+      }),
+  });
   const w = hook.data;
   const wanted = search.page ?? 1;
   const go = (changes: Partial<DeliveriesSearch>) =>
@@ -135,7 +157,26 @@ export function WebhookPage({ id, search, onSearchChange }: WebhookPageProps) {
 
   return (
     <>
-      <PageHeader crumbs="Webhooks" title={w?.url ?? "-"} mono />
+      <PageHeader
+        crumbs="Webhooks"
+        title={w?.url ?? "-"}
+        mono
+        actions={
+          w ? (
+            <Button
+              onClick={() => toggle.mutate(w.status === "enabled")}
+              loading={toggle.isPending}
+            >
+              {w.status === "enabled" ? (
+                <Pause size={16} aria-hidden />
+              ) : (
+                <Play size={16} aria-hidden />
+              )}
+              {w.status === "enabled" ? "Disable" : "Enable"}
+            </Button>
+          ) : undefined
+        }
+      />
       <div className="af-split">
         <div className="af-stack">
           <Toolbar
@@ -212,7 +253,16 @@ export function WebhookPage({ id, search, onSearchChange }: WebhookPageProps) {
                   ),
                 },
                 ...(w?.disabled_at
-                  ? [{ label: "Disabled", value: stamp(w.disabled_at), mono: true }]
+                  ? [
+                      { label: "Disabled", value: stamp(w.disabled_at), mono: true },
+                      {
+                        label: "Reason",
+                        value:
+                          w.disabled_reason === "operator"
+                            ? "Disabled by hand"
+                            : `${w.retry.tries} failed tries`,
+                      },
+                    ]
                   : []),
                 { label: "Events", value: w?.events.join(", ") ?? "-", mono: true },
                 {

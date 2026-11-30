@@ -298,6 +298,21 @@ func (Server) ResumeQueue(context.Context, ResumeQueueRequestObject) (ResumeQueu
 	return nil, errNotImplemented
 }
 
+// DisableWebhook is not implemented yet.
+func (Server) DisableWebhook(context.Context, DisableWebhookRequestObject) (DisableWebhookResponseObject, error) {
+	return nil, errNotImplemented
+}
+
+// EnableWebhook is not implemented yet.
+func (Server) EnableWebhook(context.Context, EnableWebhookRequestObject) (EnableWebhookResponseObject, error) {
+	return nil, errNotImplemented
+}
+
+// RedeliverWebhook is not implemented yet.
+func (Server) RedeliverWebhook(context.Context, RedeliverWebhookRequestObject) (RedeliverWebhookResponseObject, error) {
+	return nil, errNotImplemented
+}
+
 // ListFindings is not implemented yet.
 func (Server) ListFindings(context.Context, ListFindingsRequestObject) (ListFindingsResponseObject, error) {
 	return nil, errNotImplemented

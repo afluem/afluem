@@ -1,6 +1,7 @@
 import type { Finding } from "../types.ts";
 import { INCIDENT_SECONDS, M365, PROVIDERS } from "./catalog.ts";
 import { type Log, NONE } from "./engine.ts";
+import { getWebhook } from "./webhooks.ts";
 
 const DAY = 24 * 3600 * 1000;
 
@@ -30,6 +31,24 @@ function providerFinding(log: Log): Finding | null {
     subject: { type: "provider", id: "microsoft_365", name: "Microsoft 365" },
     since: since.toISOString(),
   };
+}
+
+/** A warning while an endpoint is off because its tries failed; one disabled by hand is not. */
+function webhookFindings(log: Log): Finding[] {
+  const hook = getWebhook(log, "wh_02");
+  if (hook.status !== "disabled" || hook.disabled_reason !== "failing") return [];
+  return [
+    {
+      id: "fnd_webhook",
+      severity: "warn",
+      code: "webhook_disabled",
+      title: "The crm.example.net webhook is disabled",
+      detail:
+        "A message.returned delivery got 404 on 5 tries over 24 hours. Its events are not sent.",
+      subject: { type: "webhook", id: "wh_02", name: "crm.example.net" },
+      since: hook.disabled_at ?? new Date(log.now * 1000).toISOString(),
+    },
+  ];
 }
 
 export function findings(now: Date, log: Log): Finding[] {
@@ -66,15 +85,6 @@ export function findings(now: Date, log: Log): Finding[] {
       subject: { type: "domain", id: "dom_02", name: "example.org" },
       since: ago(2 * DAY),
     },
-    {
-      id: "fnd_webhook",
-      severity: "warn",
-      code: "webhook_disabled",
-      title: "The crm.example.net webhook is disabled",
-      detail:
-        "A message.returned delivery got 404 on 5 tries over 24 hours. Its events are not sent.",
-      subject: { type: "webhook", id: "wh_02", name: "crm.example.net" },
-      since: ago(3 * 3600 * 1000),
-    },
+    ...webhookFindings(log),
   ];
 }

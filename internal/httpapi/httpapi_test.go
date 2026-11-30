@@ -147,3 +147,13 @@ func TestQueueActionsAnswerNotImplemented(t *testing.T) {
 		}
 	}
 }
+
+func TestWebhookActionsAnswerNotImplemented(t *testing.T) {
+	for _, path := range []string{"/v1/webhooks/wh_01/disable", "/v1/webhooks/wh_01/enable", "/v1/webhooks/wh_01/deliveries/whd_01/redeliver"} {
+		rec := httptest.NewRecorder()
+		New().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, path, nil))
+		if rec.Code != http.StatusNotImplemented {
+			t.Errorf("%s: %d %s", path, rec.Code, rec.Body)
+		}
+	}
+}

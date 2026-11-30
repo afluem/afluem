@@ -689,6 +689,77 @@ paths:
                 $ref: "#/components/schemas/QueueState"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/webhooks/{id}/disable:
+    post:
+      operationId: disableWebhook
+      summary: Stop sending events to an endpoint
+      description: Events that happen while it is disabled are not sent, and pending tries stop.
+      tags: [Webhooks]
+      x-stability-level: alpha
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The endpoint, disabled.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Webhook"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/webhooks/{id}/enable:
+    post:
+      operationId: enableWebhook
+      summary: Send events to an endpoint again
+      description: Events from now on are sent; those that happened while it was disabled are not.
+      tags: [Webhooks]
+      x-stability-level: alpha
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The endpoint, enabled.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Webhook"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/webhooks/{id}/deliveries/{delivery_id}/redeliver:
+    post:
+      operationId: redeliverWebhook
+      summary: Send a delivery's event again now
+      description: One more attempt, outside the retry schedule. A disabled endpoint answers 409.
+      tags: [Webhooks]
+      x-stability-level: alpha
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: delivery_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The delivery with the new attempt.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookDeliveryDetail"
+        default:
+          $ref: "#/components/responses/Problem"
   /v1/stats/metrics:
     get:
       operationId: getStatsMetrics
@@ -1914,6 +1985,9 @@ components:
           type: string
           description: Why there was no response.
           enum: [timeout, connection_refused, tls]
+        redelivered:
+          type: boolean
+          description: Sent by Redeliver now, outside the retry schedule.
         retry_after_seconds:
           type: integer
     HttpExchange:
