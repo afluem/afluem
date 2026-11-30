@@ -24,8 +24,14 @@ export function createHttpApi(baseUrl = window.location.origin): Api {
       unwrap(await client.GET("/v1/stats/delivery", { params: { query: { window } } })),
     listSourceStats: async (window, limit) =>
       unwrap(await client.GET("/v1/stats/sources", { params: { query: { window, limit } } })),
-    listReplyStats: async (window, limit) =>
-      unwrap(await client.GET("/v1/stats/replies", { params: { query: { window, limit } } })),
+    listReplyStats: async (query) =>
+      unwrap(await client.GET("/v1/stats/replies", { params: { query } })),
+    getStatsMetrics: async (query) =>
+      unwrap(await client.GET("/v1/stats/metrics", { params: { query } })),
+    getStatsQueue: async (query) =>
+      unwrap(await client.GET("/v1/stats/queue", { params: { query } })),
+    getMessage: async (id, query) =>
+      unwrap(await client.GET("/v1/messages/{id}", { params: { path: { id }, query } })),
     listFindings: async () => unwrap(await client.GET("/v1/findings")),
     listMessages: async (query) => unwrap(await client.GET("/v1/messages", { params: { query } })),
   };

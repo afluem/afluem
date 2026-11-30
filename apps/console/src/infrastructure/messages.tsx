@@ -22,11 +22,12 @@ import {
   STATS_WINDOWS,
   type StatsWindow,
 } from "../api/index.ts";
-import { messagesQuery, sourceStatsQuery } from "../queries.ts";
+import { messagesQuery, metricsQuery, sourceStatsQuery } from "../queries.ts";
 import {
   changeMessagesSearch,
   fullTime,
   type MessagesSearch,
+  messageHref,
   messageTime,
   PAGE_SIZE,
   STATUS_KIND,
@@ -102,15 +103,33 @@ export interface MessagesProps {
 }
 
 export function Messages({ search, onSearchChange }: MessagesProps) {
-  const { window, q, status, source, sort } = search;
+  const { window, q, status, source, sort, provider, sending_domain, ip_pool, start, end } = search;
+  const range = start && end ? { start, end } : { window };
   const wanted = search.page ?? 1;
   const go = (changes: Partial<MessagesSearch>) =>
     onSearchChange(changeMessagesSearch(search, changes));
 
   const list = useInfiniteQuery(
-    messagesQuery({ window, q, status, source, sort: sort ?? "-created_at" }, PAGE_SIZE),
+    messagesQuery(
+      {
+        ...range,
+        q,
+        status,
+        source,
+        provider,
+        sending_domain,
+        ip_pool,
+        sort: sort ?? "-created_at",
+      },
+      PAGE_SIZE,
+    ),
   );
   const sources = useQuery(sourceStatsQuery(window));
+  const providers = useQuery(
+    metricsQuery({ ...range, metrics: ["sent"], group_by: "provider", limit: 20 }, false),
+  );
+  const providerName = (id: string) =>
+    providers.data?.rows.find((r) => r.key?.id === id)?.key?.label ?? id;
   const { data, hasNextPage, isFetchingNextPage, isPlaceholderData, fetchNextPage } = list;
   const loaded = data?.pages.length ?? 0;
 
@@ -150,8 +169,14 @@ export function Messages({ search, onSearchChange }: MessagesProps) {
   const total = data?.pages[0]?.total ?? 0;
   const sourceName = (id: string) =>
     sources.data?.data.find((s) => s.source.id === id)?.source.name ?? id;
-  const filtered = Boolean(q || status || source);
-  const cols = columns(window);
+  const filtered = Boolean(q || status || source || provider || sending_domain || ip_pool);
+  const extra = [
+    { key: "provider", label: "Provider", values: provider },
+    { key: "sending_domain", label: "Sending domain", values: sending_domain },
+    { key: "ip_pool", label: "IP pool", values: ip_pool },
+  ] as const;
+  const span = start && end ? Date.parse(end) - Date.parse(start) : 0;
+  const cols = columns(start && end ? (span > 86_400_000 ? "7d" : "24h") : window);
 
   return (
     <>
@@ -207,12 +232,31 @@ export function Messages({ search, onSearchChange }: MessagesProps) {
             </Menu.Popup>
           </Menu.Root>
         )}
+        {extra.map((f) =>
+          f.values ? (
+            <FilterChip
+              key={f.key}
+              label={f.label}
+              value={(f.key === "provider" ? f.values.map(providerName) : f.values).join(" or ")}
+              onRemove={() => go({ [f.key]: undefined })}
+            />
+          ) : null,
+        )}
+        {start && end ? (
+          <FilterChip
+            label="Range"
+            value={`${start.slice(5, 16).replace("T", " ")} to ${end.slice(5, 16).replace("T", " ")}`}
+            onRemove={() => go({ start: undefined, end: undefined })}
+          />
+        ) : null}
       </Toolbar>
       <DataTable
         label="Messages"
         columns={cols}
         rows={rows}
         rowKey={(m) => m.id}
+        rowHref={(m) => messageHref(m.id, search)}
+        rowNavigation
         sort={sort ?? "-created_at"}
         onSortChange={(next) => go({ sort: next === "created_at" ? "created_at" : undefined })}
         pending={isPlaceholderData}
@@ -226,7 +270,16 @@ export function Messages({ search, onSearchChange }: MessagesProps) {
                 action={
                   <Button
                     size="sm"
-                    onClick={() => go({ q: undefined, status: undefined, source: undefined })}
+                    onClick={() =>
+                      go({
+                        q: undefined,
+                        status: undefined,
+                        source: undefined,
+                        provider: undefined,
+                        sending_domain: undefined,
+                        ip_pool: undefined,
+                      })
+                    }
                   >
                     Clear filters
                   </Button>
@@ -245,6 +298,7 @@ export function Messages({ search, onSearchChange }: MessagesProps) {
               step={PAGE_SIZE}
               loading={isFetchingNextPage || (loaded < wanted && hasNextPage)}
               onLoadMore={() => go({ page: wanted + 1 })}
+              keysHint
             />
           ) : undefined
         }

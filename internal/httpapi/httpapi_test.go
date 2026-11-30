@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestHealth(t *testing.T) {
@@ -43,6 +45,12 @@ func TestAlphaOperationsAnswerNotImplemented(t *testing.T) {
 		"/v1/stats/replies",
 		"/v1/findings",
 		"/v1/messages?window=1h&q=lena&status=deferred&status=returned&source=key_01&sort=created_at&limit=25&cursor=abc",
+		"/v1/messages?provider=gmail&sending_domain=example.com&ip_pool=bulk",
+		"/v1/stats/metrics?metrics=sent,delivered_rate&group_by=provider&compare=previous_period&trend_points=12&provider=gmail",
+		"/v1/stats/metrics?metrics=sent&" + recentRange(),
+		"/v1/stats/queue?provider=microsoft_365",
+		"/v1/messages/msg_01?window=24h&status=returned&provider=gmail",
+		"/v1/stats/replies?class=returned&samples=2&source=key_01",
 	} {
 		rec := httptest.NewRecorder()
 		New().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
@@ -64,6 +72,17 @@ func TestStatsRejectParamsOutsideTheContract(t *testing.T) {
 		"/v1/messages?sort=subject",
 		"/v1/messages?limit=500",
 		"/v1/messages?q=" + strings.Repeat("a", 201),
+		"/v1/stats/metrics",
+		"/v1/stats/metrics?metrics=sent,bogus",
+		"/v1/stats/metrics?metrics=sent&group_by=country",
+		"/v1/stats/metrics?metrics=sent&trend_points=25",
+		"/v1/stats/metrics?metrics=sent&window=24h&" + recentRange(),
+		"/v1/stats/metrics?metrics=sent&start=" + stamp(time.Now().Add(-time.Hour)),
+		"/v1/stats/metrics?metrics=sent&start=" + stamp(time.Now()) + "&end=" + stamp(time.Now().Add(-time.Hour)),
+		"/v1/stats/metrics?metrics=sent&start=" + stamp(time.Now().Add(-9*24*time.Hour)) + "&end=" + stamp(time.Now().Add(-8*24*time.Hour)),
+		"/v1/stats/replies?class=all",
+		"/v1/stats/replies?samples=6",
+		"/v1/messages/msg_01?status=bogus",
 	} {
 		rec := httptest.NewRecorder()
 		New().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
@@ -71,4 +90,11 @@ func TestStatsRejectParamsOutsideTheContract(t *testing.T) {
 			t.Errorf("%s: %d %s", path, rec.Code, rec.Body)
 		}
 	}
+}
+
+func stamp(t time.Time) string { return url.QueryEscape(t.UTC().Format(time.RFC3339)) }
+
+func recentRange() string {
+	now := time.Now()
+	return "start=" + stamp(now.Add(-2*time.Hour)) + "&end=" + stamp(now)
 }

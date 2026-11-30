@@ -144,6 +144,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/messages/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show one message and every delivery attempt
+         * @description One message with its headers and each SMTP session the instance held for it, with what was said. Pass the search, filters, range and sort of the list the message was opened from to get where it sits in that list and the messages before and after it.
+         */
+        get: operations["getMessage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/stats/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Compute delivery metrics over time or by dimension
+         * @description Counts, rates and latencies of the messages accepted in a range, either per bucket of time (group_by=time) or per value of one dimension, with the same metrics for the range of the same length before it when compare=previous_period. The range is a window that ends now, or start and end, at most 7 days long and within the last 7 days. Rates are numbers from 0 to 1 and are null when nothing was sent; latencies are seconds.
+         */
+        get: operations["getStatsMetrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/stats/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show the messages waiting in the queue now
+         * @description The deferred messages at this moment, by mailbox provider and by how long they have waited, with the sending rate of the last 10 minutes against the limit set for each provider.
+         */
+        get: operations["getStatsQueue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -239,13 +299,20 @@ export interface components {
             category?: components["schemas"]["ReplyCategory"];
             /** @description Delivery attempts that got this reply. */
             count: number;
+            /** Format: date-time */
+            last_seen_at?: string;
+            /** @description The mailbox provider that gave this reply most often. */
+            top_provider?: components["schemas"]["DimensionValue"];
+            /** @description With class=returned, how many of these messages were deferred with the same cause first. */
+            deferred_first?: number;
+            samples?: components["schemas"]["ReplySampleText"][];
         };
         ReplyStatsList: components["schemas"]["WindowBounds"] & {
             data: components["schemas"]["ReplyStats"][];
         };
         FindingSubject: {
             /** @enum {string} */
-            type: "domain" | "ip" | "pool" | "listener" | "queue";
+            type: "domain" | "ip" | "pool" | "listener" | "queue" | "provider";
             id: string;
             /** @description How the subject is written in the console, such as example.com or 203.0.113.25. */
             name: string;
@@ -353,6 +420,10 @@ export interface components {
             /** @description The Subject header, decoded; empty when the message has none. */
             subject: string;
             source: components["schemas"]["Source"];
+            /** @description The mailbox provider of the recipient, resolved from its MX hosts at delivery. */
+            provider: components["schemas"]["DimensionValue"];
+            /** @example transactional */
+            ip_pool: string;
             status: components["schemas"]["MessageStatus"];
             /** @description The reply to the latest finished attempt; absent before the first one. */
             last_reply?: components["schemas"]["Reply"];
@@ -366,6 +437,181 @@ export interface components {
             has_more: boolean;
             /** @description Present when has_more is true. */
             next_cursor?: string;
+        };
+        /**
+         * @description Counts are integers. delivered_first_attempt, delivered_tls, attempts_* and latency_* count delivered messages; deferral_attempts counts 4xx replies; returned_recipient, returned_policy and returned_expired split returned by cause; sources, sending_domains and peak_per_minute describe sent. *_rate are shares from 0 to 1; latency_p50 and latency_p95 are seconds from acceptance to the 2xx reply. New names may appear.
+         * @enum {string}
+         */
+        MetricName: "sent" | "delivered" | "deferred" | "returned" | "delivered_rate" | "deferred_rate" | "returned_rate" | "delivered_first_attempt" | "first_attempt_rate" | "delivered_tls" | "tls_rate" | "latency_p50" | "latency_p95" | "deferral_attempts" | "returned_recipient" | "returned_policy" | "returned_expired" | "suppressions_added" | "attempts_1" | "attempts_2" | "attempts_3_5" | "attempts_6_plus" | "latency_under_1s" | "latency_1s_5s" | "latency_5s_30s" | "latency_30s_5m" | "latency_over_5m" | "sources" | "sending_domains" | "peak_per_minute";
+        /**
+         * @default time
+         * @enum {string}
+         */
+        MetricDimension: "time" | "provider" | "sending_domain" | "source" | "ip_pool";
+        /** @description One property per requested metric. */
+        MetricValues: {
+            [key: string]: number | null;
+        };
+        DimensionValue: {
+            /** @example microsoft_365 */
+            id: string;
+            /** @example Microsoft 365 */
+            label: string;
+        };
+        MetricRow: {
+            /**
+             * Format: date-time
+             * @description The start of the bucket, with group_by=time.
+             */
+            start?: string;
+            /** @description False for a bucket that is still filling. */
+            complete?: boolean;
+            key?: components["schemas"]["DimensionValue"];
+            values: components["schemas"]["MetricValues"];
+            /** @description The same bucket or value in the previous period, with compare=previous_period. */
+            previous?: components["schemas"]["MetricValues"];
+            /** @description The first metric over the range, oldest first, with trend_points. */
+            trend?: (number | null)[];
+        };
+        MetricsReport: {
+            /** Format: date-time */
+            start: string;
+            /** Format: date-time */
+            end: string;
+            /**
+             * @description The length of a bucket; 5 minutes up to 2 hours, 1 hour up to 36 hours, 6 hours beyond.
+             * @example 3600
+             */
+            resolution_seconds: number;
+            /**
+             * Format: date-time
+             * @description Buckets that start at or after this time are still filling.
+             */
+            complete_until: string;
+            totals: components["schemas"]["MetricValues"];
+            /** @description The totals of the range before, with compare=previous_period. */
+            previous?: components["schemas"]["MetricValues"];
+            rows: components["schemas"]["MetricRow"][];
+            /** @description Every value past limit, together, when the dimension has more. */
+            other?: components["schemas"]["MetricValues"];
+        };
+        QueueAgeBucket: {
+            /** @example 20m */
+            label: string;
+            min_seconds: number;
+            /** @description Absent for the last bucket. */
+            max_seconds?: number;
+        };
+        QueueProviderRow: {
+            provider: components["schemas"]["DimensionValue"];
+            total: number;
+            /** @description One count per age bucket, in their order. */
+            counts: number[];
+            /** @description Messages sent to this provider per minute over the last 10 minutes. */
+            rate_per_minute: number;
+            /** @description The limit set for this provider, when one is. */
+            limit_per_minute?: number;
+        };
+        QueueSnapshot: {
+            /** Format: date-time */
+            as_of: string;
+            total: number;
+            /** @description Messages no attempt has finished for yet. */
+            never_attempted: number;
+            retrying: number;
+            /** @description How long the oldest message has waited; 0 when the queue is empty. */
+            oldest_seconds: number;
+            /** @description Messages whose queue lifetime ends within 24 hours. */
+            expiring_24h: number;
+            age_buckets: components["schemas"]["QueueAgeBucket"][];
+            /** @description The providers with messages in the queue or a limit, the most messages first. */
+            providers: components["schemas"]["QueueProviderRow"][];
+        };
+        ReplySampleText: {
+            /** @description The reply as the receiving server wrote it, with the recipient address replaced by <recipient>. */
+            text: string;
+            count: number;
+            /** Format: date-time */
+            last_seen_at: string;
+        };
+        TranscriptLine: {
+            /**
+             * @description C is what the instance sent, S what the receiving server replied.
+             * @enum {string}
+             */
+            from: "C" | "S";
+            /** @description The command or the reply as sent, with the recipient address replaced by <recipient> in replies. */
+            text: string;
+            /** @description How long the step took. */
+            ms?: number;
+        };
+        Session: {
+            number: number;
+            /** Format: date-time */
+            started_at: string;
+            /**
+             * @description The receiving host and port.
+             * @example mx1.example.net:25
+             */
+            mx: string;
+            /**
+             * @description The address the instance sent from.
+             * @example 203.0.113.26
+             */
+            ip: string;
+            /**
+             * @description The TLS version of the session, when it used one.
+             * @example TLS 1.3
+             */
+            tls?: string;
+            reply?: components["schemas"]["Reply"];
+            /** @description The last reply of the session, or what failed when no reply came. */
+            reply_text: string;
+            duration_ms: number;
+            /**
+             * Format: date-time
+             * @description When the instance tries again, after a 4xx.
+             */
+            next_attempt_at?: string;
+            transcript: components["schemas"]["TranscriptLine"][];
+        };
+        MessageHeader: {
+            name: string;
+            value: string;
+        };
+        MessageNeighbors: {
+            /** @description Where the message sits in the list it was opened from. */
+            position: number;
+            total: number;
+            /** @description The message above it in that list. */
+            previous_id?: string;
+            /** @description The message below it in that list. */
+            next_id?: string;
+        };
+        MessageDetail: components["schemas"]["Message"] & {
+            /** @description The Message-ID header. */
+            message_id: string;
+            size_bytes: number;
+            /** @description The address the last session used, or will use. */
+            ip: string;
+            /** @description The d= of the DKIM signature the instance added. */
+            dkim_domain?: string;
+            /** Format: date-time */
+            next_attempt_at?: string;
+            /**
+             * Format: date-time
+             * @description When a deferred message stops being retried and is returned.
+             */
+            expires_at: string;
+            /**
+             * Format: date-time
+             * @description When it was delivered or returned.
+             */
+            finished_at?: string;
+            headers: components["schemas"]["MessageHeader"][];
+            /** @description Oldest first. */
+            sessions: components["schemas"]["Session"][];
+            neighbors?: components["schemas"]["MessageNeighbors"];
         };
         /** @description An error, as RFC 9457 problem details. */
         Problem: {
@@ -393,6 +639,18 @@ export interface components {
         };
     };
     parameters: {
+        /** @description The start of a fixed range, inclusive. Use with end, instead of window. */
+        Start: string;
+        /** @description The end of a fixed range, exclusive. */
+        End: string;
+        /** @description Keep messages from any of these sources, by source id. */
+        SourceFilter: string[];
+        /** @description Keep messages to any of these mailbox providers, by provider id. */
+        ProviderFilter: string[];
+        /** @description Keep messages sent from any of these domains. */
+        SendingDomainFilter: string[];
+        /** @description Keep messages sent through any of these IP pools. */
+        IpPoolFilter: string[];
         /** @description How far back to count from now. Buckets are 5 minutes for 1h, 1 hour for 24h and 6 hours for 7d. */
         Window: components["schemas"]["StatsWindow"];
         /** @description The most rows to return. */
@@ -501,8 +759,24 @@ export interface operations {
             query?: {
                 /** @description How far back to count from now. Buckets are 5 minutes for 1h, 1 hour for 24h and 6 hours for 7d. */
                 window?: components["parameters"]["Window"];
+                /** @description The start of a fixed range, inclusive. Use with end, instead of window. */
+                start?: components["parameters"]["Start"];
+                /** @description The end of a fixed range, exclusive. */
+                end?: components["parameters"]["End"];
                 /** @description The most rows to return. */
                 limit?: components["parameters"]["Limit"];
+                /** @description Keep 4xx replies (deferred) or 5xx replies and expiries (returned). */
+                class?: "deferred" | "returned";
+                /** @description How many reply texts to return with each row, the most frequent first. */
+                samples?: number;
+                /** @description Keep messages from any of these sources, by source id. */
+                source?: components["parameters"]["SourceFilter"];
+                /** @description Keep messages to any of these mailbox providers, by provider id. */
+                provider?: components["parameters"]["ProviderFilter"];
+                /** @description Keep messages sent from any of these domains. */
+                sending_domain?: components["parameters"]["SendingDomainFilter"];
+                /** @description Keep messages sent through any of these IP pools. */
+                ip_pool?: components["parameters"]["IpPoolFilter"];
             };
             header?: never;
             path?: never;
@@ -553,7 +827,17 @@ export interface operations {
                 /** @description Keep messages in any of these states. */
                 status?: components["schemas"]["MessageStatus"][];
                 /** @description Keep messages from any of these sources, by source id. */
-                source?: string[];
+                source?: components["parameters"]["SourceFilter"];
+                /** @description Keep messages to any of these mailbox providers, by provider id. */
+                provider?: components["parameters"]["ProviderFilter"];
+                /** @description Keep messages sent from any of these domains. */
+                sending_domain?: components["parameters"]["SendingDomainFilter"];
+                /** @description Keep messages sent through any of these IP pools. */
+                ip_pool?: components["parameters"]["IpPoolFilter"];
+                /** @description The start of a fixed range, inclusive. Use with end, instead of window. */
+                start?: components["parameters"]["Start"];
+                /** @description The end of a fixed range, exclusive. */
+                end?: components["parameters"]["End"];
                 /** @description By the time the message was accepted, newest first by default. */
                 sort?: "created_at" | "-created_at";
                 /** @description The most messages to return. */
@@ -574,6 +858,122 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MessageList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getMessage: {
+        parameters: {
+            query?: {
+                /** @description How far back to count from now. Buckets are 5 minutes for 1h, 1 hour for 24h and 6 hours for 7d. */
+                window?: components["parameters"]["Window"];
+                /** @description The start of a fixed range, inclusive. Use with end, instead of window. */
+                start?: components["parameters"]["Start"];
+                /** @description The end of a fixed range, exclusive. */
+                end?: components["parameters"]["End"];
+                q?: string;
+                status?: components["schemas"]["MessageStatus"][];
+                /** @description Keep messages from any of these sources, by source id. */
+                source?: components["parameters"]["SourceFilter"];
+                /** @description Keep messages to any of these mailbox providers, by provider id. */
+                provider?: components["parameters"]["ProviderFilter"];
+                /** @description Keep messages sent from any of these domains. */
+                sending_domain?: components["parameters"]["SendingDomainFilter"];
+                /** @description Keep messages sent through any of these IP pools. */
+                ip_pool?: components["parameters"]["IpPoolFilter"];
+                sort?: "created_at" | "-created_at";
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The message. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getStatsMetrics: {
+        parameters: {
+            query: {
+                /** @description How far back to count from now. Buckets are 5 minutes for 1h, 1 hour for 24h and 6 hours for 7d. */
+                window?: components["parameters"]["Window"];
+                /** @description The start of a fixed range, inclusive. Use with end, instead of window. */
+                start?: components["parameters"]["Start"];
+                /** @description The end of a fixed range, exclusive. */
+                end?: components["parameters"]["End"];
+                /** @description The metrics to compute, comma separated. */
+                metrics: components["schemas"]["MetricName"][];
+                /** @description time returns one row per bucket, every bucket of the range included; a dimension returns one row per value, the most messages first, and the rest in other. */
+                group_by?: components["schemas"]["MetricDimension"];
+                compare?: "none" | "previous_period";
+                /** @description With a dimension, the first metric over this many buckets for each row. */
+                trend_points?: number;
+                /** @description The most rows to return. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Keep messages from any of these sources, by source id. */
+                source?: components["parameters"]["SourceFilter"];
+                /** @description Keep messages to any of these mailbox providers, by provider id. */
+                provider?: components["parameters"]["ProviderFilter"];
+                /** @description Keep messages sent from any of these domains. */
+                sending_domain?: components["parameters"]["SendingDomainFilter"];
+                /** @description Keep messages sent through any of these IP pools. */
+                ip_pool?: components["parameters"]["IpPoolFilter"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The metrics of the range. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetricsReport"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getStatsQueue: {
+        parameters: {
+            query?: {
+                /** @description Keep messages from any of these sources, by source id. */
+                source?: components["parameters"]["SourceFilter"];
+                /** @description Keep messages to any of these mailbox providers, by provider id. */
+                provider?: components["parameters"]["ProviderFilter"];
+                /** @description Keep messages sent from any of these domains. */
+                sending_domain?: components["parameters"]["SendingDomainFilter"];
+                /** @description Keep messages sent through any of these IP pools. */
+                ip_pool?: components["parameters"]["IpPoolFilter"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The queue now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueSnapshot"];
                 };
             };
             default: components["responses"]["Problem"];

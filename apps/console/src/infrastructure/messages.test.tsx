@@ -38,6 +38,15 @@ test("shows 25 messages and how many match", async () => {
   expect(bodyRows()).toHaveLength(25);
 });
 
+test("each row opens its message with the list kept in the URL", async () => {
+  renderMessages({ window: "24h", status: ["returned"] });
+  await screen.findByText(/^25 of /);
+  const link = bodyRows()[0]?.querySelector("a.af-rowlink");
+  expect(link?.getAttribute("href")).toMatch(
+    /^\/infrastructure\/messages\/msg_[0-9A-Z]+\?window=24h&status=returned$/,
+  );
+});
+
 test("fetches every page the URL asks for", async () => {
   renderMessages({ window: "24h", page: 3 });
   expect(await screen.findByText(/^75 of /, {}, { timeout: 3000 })).toBeTruthy();

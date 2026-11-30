@@ -104,7 +104,27 @@ paths:
       x-stability-level: alpha
       parameters:
         - $ref: "#/components/parameters/Window"
+        - $ref: "#/components/parameters/Start"
+        - $ref: "#/components/parameters/End"
         - $ref: "#/components/parameters/Limit"
+        - name: class
+          in: query
+          description: Keep 4xx replies (deferred) or 5xx replies and expiries (returned).
+          schema:
+            type: string
+            enum: [deferred, returned]
+        - name: samples
+          in: query
+          description: How many reply texts to return with each row, the most frequent first.
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 5
+            default: 0
+        - $ref: "#/components/parameters/SourceFilter"
+        - $ref: "#/components/parameters/ProviderFilter"
+        - $ref: "#/components/parameters/SendingDomainFilter"
+        - $ref: "#/components/parameters/IpPoolFilter"
       responses:
         "200":
           description: The replies, the most frequent first.
@@ -164,15 +184,12 @@ paths:
             type: array
             items:
               $ref: "#/components/schemas/MessageStatus"
-        - name: source
-          in: query
-          description: Keep messages from any of these sources, by source id.
-          style: form
-          explode: true
-          schema:
-            type: array
-            items:
-              type: string
+        - $ref: "#/components/parameters/SourceFilter"
+        - $ref: "#/components/parameters/ProviderFilter"
+        - $ref: "#/components/parameters/SendingDomainFilter"
+        - $ref: "#/components/parameters/IpPoolFilter"
+        - $ref: "#/components/parameters/Start"
+        - $ref: "#/components/parameters/End"
         - name: sort
           in: query
           description: By the time the message was accepted, newest first by default.
@@ -202,8 +219,208 @@ paths:
                 $ref: "#/components/schemas/MessageList"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/messages/{id}:
+    get:
+      operationId: getMessage
+      summary: Show one message and every delivery attempt
+      description: >-
+        One message with its headers and each SMTP session the instance
+        held for it, with what was said. Pass the search, filters, range
+        and sort of the list the message was opened from to get where it
+        sits in that list and the messages before and after it.
+      tags: [Messages]
+      x-stability-level: alpha
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: "#/components/parameters/Window"
+        - $ref: "#/components/parameters/Start"
+        - $ref: "#/components/parameters/End"
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 200
+        - name: status
+          in: query
+          style: form
+          explode: true
+          schema:
+            type: array
+            items:
+              $ref: "#/components/schemas/MessageStatus"
+        - $ref: "#/components/parameters/SourceFilter"
+        - $ref: "#/components/parameters/ProviderFilter"
+        - $ref: "#/components/parameters/SendingDomainFilter"
+        - $ref: "#/components/parameters/IpPoolFilter"
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [created_at, -created_at]
+            default: -created_at
+      responses:
+        "200":
+          description: The message.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageDetail"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/stats/metrics:
+    get:
+      operationId: getStatsMetrics
+      summary: Compute delivery metrics over time or by dimension
+      description: >-
+        Counts, rates and latencies of the messages accepted in a range,
+        either per bucket of time (group_by=time) or per value of one
+        dimension, with the same metrics for the range of the same length
+        before it when compare=previous_period. The range is a window
+        that ends now, or start and end, at most 7 days long and within
+        the last 7 days. Rates are numbers from 0 to 1 and are null when
+        nothing was sent; latencies are seconds.
+      tags: [Stats]
+      x-stability-level: alpha
+      parameters:
+        - $ref: "#/components/parameters/Window"
+        - $ref: "#/components/parameters/Start"
+        - $ref: "#/components/parameters/End"
+        - name: metrics
+          in: query
+          required: true
+          description: The metrics to compute, comma separated.
+          style: form
+          explode: false
+          schema:
+            type: array
+            minItems: 1
+            maxItems: 32
+            items:
+              $ref: "#/components/schemas/MetricName"
+        - name: group_by
+          in: query
+          description: >-
+            time returns one row per bucket, every bucket of the range
+            included; a dimension returns one row per value, the most
+            messages first, and the rest in other.
+          schema:
+            $ref: "#/components/schemas/MetricDimension"
+        - name: compare
+          in: query
+          schema:
+            type: string
+            enum: [none, previous_period]
+            default: none
+        - name: trend_points
+          in: query
+          description: With a dimension, the first metric over this many buckets for each row.
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 24
+            default: 0
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/SourceFilter"
+        - $ref: "#/components/parameters/ProviderFilter"
+        - $ref: "#/components/parameters/SendingDomainFilter"
+        - $ref: "#/components/parameters/IpPoolFilter"
+      responses:
+        "200":
+          description: The metrics of the range.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetricsReport"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/stats/queue:
+    get:
+      operationId: getStatsQueue
+      summary: Show the messages waiting in the queue now
+      description: >-
+        The deferred messages at this moment, by mailbox provider and by
+        how long they have waited, with the sending rate of the last 10
+        minutes against the limit set for each provider.
+      tags: [Stats]
+      x-stability-level: alpha
+      parameters:
+        - $ref: "#/components/parameters/SourceFilter"
+        - $ref: "#/components/parameters/ProviderFilter"
+        - $ref: "#/components/parameters/SendingDomainFilter"
+        - $ref: "#/components/parameters/IpPoolFilter"
+      responses:
+        "200":
+          description: The queue now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QueueSnapshot"
+        default:
+          $ref: "#/components/responses/Problem"
 components:
   parameters:
+    Start:
+      name: start
+      in: query
+      description: The start of a fixed range, inclusive. Use with end, instead of window.
+      schema:
+        type: string
+        format: date-time
+    End:
+      name: end
+      in: query
+      description: The end of a fixed range, exclusive.
+      schema:
+        type: string
+        format: date-time
+    SourceFilter:
+      name: source
+      in: query
+      description: Keep messages from any of these sources, by source id.
+      style: form
+      explode: true
+      schema:
+        type: array
+        maxItems: 20
+        items:
+          type: string
+    ProviderFilter:
+      name: provider
+      in: query
+      description: Keep messages to any of these mailbox providers, by provider id.
+      style: form
+      explode: true
+      schema:
+        type: array
+        maxItems: 20
+        items:
+          type: string
+    SendingDomainFilter:
+      name: sending_domain
+      in: query
+      description: Keep messages sent from any of these domains.
+      style: form
+      explode: true
+      schema:
+        type: array
+        maxItems: 20
+        items:
+          type: string
+    IpPoolFilter:
+      name: ip_pool
+      in: query
+      description: Keep messages sent through any of these IP pools.
+      style: form
+      explode: true
+      schema:
+        type: array
+        maxItems: 20
+        items:
+          type: string
     Window:
       name: window
       in: query
@@ -395,6 +612,20 @@ components:
           type: integer
           minimum: 1
           description: Delivery attempts that got this reply.
+        last_seen_at:
+          type: string
+          format: date-time
+        top_provider:
+          description: The mailbox provider that gave this reply most often.
+          allOf:
+            - $ref: "#/components/schemas/DimensionValue"
+        deferred_first:
+          type: integer
+          description: With class=returned, how many of these messages were deferred with the same cause first.
+        samples:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReplySampleText"
     ReplyStatsList:
       allOf:
         - $ref: "#/components/schemas/WindowBounds"
@@ -411,7 +642,7 @@ components:
       properties:
         type:
           type: string
-          enum: [domain, ip, pool, listener, queue]
+          enum: [domain, ip, pool, listener, queue, provider]
         id:
           type: string
         name:
@@ -542,7 +773,7 @@ components:
             - $ref: "#/components/schemas/ReplyCategory"
     Message:
       type: object
-      required: [id, created_at, from, to, subject, source, status, attempts]
+      required: [id, created_at, from, to, subject, source, provider, ip_pool, status, attempts]
       properties:
         id:
           type: string
@@ -564,6 +795,13 @@ components:
           description: The Subject header, decoded; empty when the message has none.
         source:
           $ref: "#/components/schemas/Source"
+        provider:
+          description: The mailbox provider of the recipient, resolved from its MX hosts at delivery.
+          allOf:
+            - $ref: "#/components/schemas/DimensionValue"
+        ip_pool:
+          type: string
+          examples: [transactional]
         status:
           $ref: "#/components/schemas/MessageStatus"
         last_reply:
@@ -593,6 +831,308 @@ components:
             next_cursor:
               type: string
               description: Present when has_more is true.
+    MetricName:
+      type: string
+      description: >-
+        Counts are integers. delivered_first_attempt, delivered_tls,
+        attempts_* and latency_* count delivered messages; deferral_attempts
+        counts 4xx replies; returned_recipient, returned_policy and
+        returned_expired split returned by cause; sources, sending_domains
+        and peak_per_minute describe sent. *_rate are shares from 0 to 1;
+        latency_p50 and latency_p95 are seconds from acceptance to the 2xx
+        reply. New names may appear.
+      enum:
+        - sent
+        - delivered
+        - deferred
+        - returned
+        - delivered_rate
+        - deferred_rate
+        - returned_rate
+        - delivered_first_attempt
+        - first_attempt_rate
+        - delivered_tls
+        - tls_rate
+        - latency_p50
+        - latency_p95
+        - deferral_attempts
+        - returned_recipient
+        - returned_policy
+        - returned_expired
+        - suppressions_added
+        - attempts_1
+        - attempts_2
+        - attempts_3_5
+        - attempts_6_plus
+        - latency_under_1s
+        - latency_1s_5s
+        - latency_5s_30s
+        - latency_30s_5m
+        - latency_over_5m
+        - sources
+        - sending_domains
+        - peak_per_minute
+    MetricDimension:
+      type: string
+      enum: [time, provider, sending_domain, source, ip_pool]
+      default: time
+    MetricValues:
+      type: object
+      description: One property per requested metric.
+      additionalProperties:
+        type: [number, "null"]
+    DimensionValue:
+      type: object
+      required: [id, label]
+      properties:
+        id:
+          type: string
+          examples: [microsoft_365]
+        label:
+          type: string
+          examples: [Microsoft 365]
+    MetricRow:
+      type: object
+      required: [values]
+      properties:
+        start:
+          type: string
+          format: date-time
+          description: The start of the bucket, with group_by=time.
+        complete:
+          type: boolean
+          description: False for a bucket that is still filling.
+        key:
+          $ref: "#/components/schemas/DimensionValue"
+        values:
+          $ref: "#/components/schemas/MetricValues"
+        previous:
+          description: The same bucket or value in the previous period, with compare=previous_period.
+          allOf:
+            - $ref: "#/components/schemas/MetricValues"
+        trend:
+          type: array
+          description: The first metric over the range, oldest first, with trend_points.
+          items:
+            type: [number, "null"]
+    MetricsReport:
+      type: object
+      required: [start, end, resolution_seconds, complete_until, totals, rows]
+      properties:
+        start:
+          type: string
+          format: date-time
+        end:
+          type: string
+          format: date-time
+        resolution_seconds:
+          type: integer
+          description: The length of a bucket; 5 minutes up to 2 hours, 1 hour up to 36 hours, 6 hours beyond.
+          examples: [3600]
+        complete_until:
+          type: string
+          format: date-time
+          description: Buckets that start at or after this time are still filling.
+        totals:
+          $ref: "#/components/schemas/MetricValues"
+        previous:
+          description: The totals of the range before, with compare=previous_period.
+          allOf:
+            - $ref: "#/components/schemas/MetricValues"
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/MetricRow"
+        other:
+          description: Every value past limit, together, when the dimension has more.
+          allOf:
+            - $ref: "#/components/schemas/MetricValues"
+    QueueAgeBucket:
+      type: object
+      required: [label, min_seconds]
+      properties:
+        label:
+          type: string
+          examples: [20m]
+        min_seconds:
+          type: integer
+        max_seconds:
+          type: integer
+          description: Absent for the last bucket.
+    QueueProviderRow:
+      type: object
+      required: [provider, total, counts, rate_per_minute]
+      properties:
+        provider:
+          $ref: "#/components/schemas/DimensionValue"
+        total:
+          type: integer
+        counts:
+          type: array
+          description: One count per age bucket, in their order.
+          items:
+            type: integer
+        rate_per_minute:
+          type: number
+          description: Messages sent to this provider per minute over the last 10 minutes.
+        limit_per_minute:
+          type: integer
+          description: The limit set for this provider, when one is.
+    QueueSnapshot:
+      type: object
+      required: [as_of, total, never_attempted, retrying, oldest_seconds, expiring_24h, age_buckets, providers]
+      properties:
+        as_of:
+          type: string
+          format: date-time
+        total:
+          type: integer
+        never_attempted:
+          type: integer
+          description: Messages no attempt has finished for yet.
+        retrying:
+          type: integer
+        oldest_seconds:
+          type: integer
+          description: How long the oldest message has waited; 0 when the queue is empty.
+        expiring_24h:
+          type: integer
+          description: Messages whose queue lifetime ends within 24 hours.
+        age_buckets:
+          type: array
+          items:
+            $ref: "#/components/schemas/QueueAgeBucket"
+        providers:
+          type: array
+          description: The providers with messages in the queue or a limit, the most messages first.
+          items:
+            $ref: "#/components/schemas/QueueProviderRow"
+    ReplySampleText:
+      type: object
+      required: [text, count, last_seen_at]
+      properties:
+        text:
+          type: string
+          description: The reply as the receiving server wrote it, with the recipient address replaced by <recipient>.
+        count:
+          type: integer
+        last_seen_at:
+          type: string
+          format: date-time
+    TranscriptLine:
+      type: object
+      required: [from, text]
+      properties:
+        from:
+          type: string
+          description: C is what the instance sent, S what the receiving server replied.
+          enum: [C, S]
+        text:
+          type: string
+          description: The command or the reply as sent, with the recipient address replaced by <recipient> in replies.
+        ms:
+          type: number
+          description: How long the step took.
+    Session:
+      type: object
+      required: [number, started_at, mx, ip, duration_ms, reply_text, transcript]
+      properties:
+        number:
+          type: integer
+          minimum: 1
+        started_at:
+          type: string
+          format: date-time
+        mx:
+          type: string
+          description: The receiving host and port.
+          examples: [mx1.example.net:25]
+        ip:
+          type: string
+          description: The address the instance sent from.
+          examples: [203.0.113.26]
+        tls:
+          type: string
+          description: The TLS version of the session, when it used one.
+          examples: [TLS 1.3]
+        reply:
+          $ref: "#/components/schemas/Reply"
+        reply_text:
+          type: string
+          description: The last reply of the session, or what failed when no reply came.
+        duration_ms:
+          type: number
+        next_attempt_at:
+          type: string
+          format: date-time
+          description: When the instance tries again, after a 4xx.
+        transcript:
+          type: array
+          items:
+            $ref: "#/components/schemas/TranscriptLine"
+    MessageHeader:
+      type: object
+      required: [name, value]
+      properties:
+        name:
+          type: string
+        value:
+          type: string
+    MessageNeighbors:
+      type: object
+      required: [position, total]
+      properties:
+        position:
+          type: integer
+          minimum: 1
+          description: Where the message sits in the list it was opened from.
+        total:
+          type: integer
+        previous_id:
+          type: string
+          description: The message above it in that list.
+        next_id:
+          type: string
+          description: The message below it in that list.
+    MessageDetail:
+      allOf:
+        - $ref: "#/components/schemas/Message"
+        - type: object
+          required: [message_id, size_bytes, ip, headers, sessions, expires_at]
+          properties:
+            message_id:
+              type: string
+              description: The Message-ID header.
+            size_bytes:
+              type: integer
+            ip:
+              type: string
+              description: The address the last session used, or will use.
+            dkim_domain:
+              type: string
+              description: The d= of the DKIM signature the instance added.
+            next_attempt_at:
+              type: string
+              format: date-time
+            expires_at:
+              type: string
+              format: date-time
+              description: When a deferred message stops being retried and is returned.
+            finished_at:
+              type: string
+              format: date-time
+              description: When it was delivered or returned.
+            headers:
+              type: array
+              items:
+                $ref: "#/components/schemas/MessageHeader"
+            sessions:
+              type: array
+              description: Oldest first.
+              items:
+                $ref: "#/components/schemas/Session"
+            neighbors:
+              $ref: "#/components/schemas/MessageNeighbors"
     Problem:
       type: object
       description: An error, as RFC 9457 problem details.

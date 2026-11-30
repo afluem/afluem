@@ -72,10 +72,33 @@ tools without shell activation; call tools directly only inside
   `types.ts` has one method per operationId, `http.ts` calls the server
   and `mock/` answers from generated data. `api` in `index.ts` is the mock
   until the server implements the operations; nothing else imports
-  `mock/`. The mock derives every number from one source (`deliveryStats`
-  per bucket), so totals, sources, replies and the queue agree, and it is
-  deterministic for a given time. `?scenario=empty|error|slow|all-clear|update`
-  reaches every state in development (`src/api/scenario.ts`).
+  `mock/`. Every answer of the mock is computed from one log of the last
+  14 days (`mock/engine.ts`: one column per field, rebuilt once a minute,
+  the same for the same minute), so the Overview, the metric pages, the
+  queue, the replies and Messages count the same messages; `mock/catalog.ts`
+  holds the sources, providers and replies it draws from, and the mock
+  refuses a fixed range the server refuses.
+  `?scenario=empty|error|slow|all-clear|update` reaches every state in
+  development (`src/api/scenario.ts`).
+- The Infrastructure sidebar (`views()` in `src/router.tsx`) is Overview,
+  Messages and Queues (what happens now), then Metrics (how delivery
+  behaved). The sidebar always marks the page on screen, so the way back
+  is a sibling in it. Each metric of the Overview opens its tab of Metrics
+  (`/infrastructure/metrics/sent`, `delivered`, `deferred`, `returned`, in
+  `src/infrastructure`), built on `MetricPage` and `Breakdown` in
+  `metric-page.tsx`: the metrics as tabs with their sparklines, the range (a
+  window, or start and end), the filters (provider, sending domain, source,
+  IP pool), the comparison and the breakdown tab live in the URL
+  (`metric-model.ts`) with the names the API takes, and Messages opens
+  with the same range and filters. A breakdown row adds its value as a
+  filter. A row of Messages opens the message (`message.tsx`,
+  `/infrastructure/messages/<id>` and `/headers`, from
+  `/v1/messages/{id}`): the list it came from stays in the URL, so the
+  page shows its position and J and K open the next and previous message
+  of that list. Deferred reads the deferrals over the range; what waits now is
+  Queues (`queues.tsx`, from `/v1/stats/queue`), whose count the sidebar
+  shows. The pages read `/v1/stats/metrics`, `/v1/stats/queue`,
+  `/v1/stats/replies` and `/v1/findings`.
 - The console follows `design.md` of `afluem/design-system`: a page
   belongs to the Journeys or Infrastructure view, takes a free `G` letter,
   and does not explain itself (labels, values, states, counts and failure

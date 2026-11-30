@@ -8,7 +8,11 @@ import {
   ApiError,
   api,
   currentScenario,
+  type GetMessageQuery,
   type ListMessagesQuery,
+  type ListReplyStatsQuery,
+  type StatsMetricsQuery,
+  type StatsQueueQuery,
   type StatsWindow,
 } from "./api/index.ts";
 
@@ -50,7 +54,7 @@ export const sourceStatsQuery = (window: StatsWindow) =>
 export const replyStatsQuery = (window: StatsWindow) =>
   queryOptions({
     queryKey: key("stats", "replies", window),
-    queryFn: () => api.listReplyStats(window, 5),
+    queryFn: () => api.listReplyStats({ window, limit: 5 }),
     placeholderData: keepPreviousData,
   });
 
@@ -64,5 +68,38 @@ export const messagesQuery = (filter: Omit<ListMessagesQuery, "cursor" | "limit"
     queryFn: ({ pageParam }) => api.listMessages({ ...filter, limit, cursor: pageParam }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => (last.has_more ? last.next_cursor : undefined),
+    placeholderData: keepPreviousData,
+  });
+
+const LIVE = 30_000;
+
+export const metricsQuery = (query: StatsMetricsQuery, live: boolean) =>
+  queryOptions({
+    queryKey: key("stats", "metrics", query),
+    queryFn: () => api.getStatsMetrics(query),
+    placeholderData: keepPreviousData,
+    refetchInterval: live ? LIVE : false,
+  });
+
+export const queueQuery = (query: StatsQueueQuery) =>
+  queryOptions({
+    queryKey: key("stats", "queue", query),
+    queryFn: () => api.getStatsQueue(query),
+    placeholderData: keepPreviousData,
+    refetchInterval: LIVE,
+  });
+
+export const replyQuery = (query: ListReplyStatsQuery, live: boolean) =>
+  queryOptions({
+    queryKey: key("stats", "replies", query),
+    queryFn: () => api.listReplyStats(query),
+    placeholderData: keepPreviousData,
+    refetchInterval: live ? LIVE : false,
+  });
+
+export const messageQuery = (id: string, list: GetMessageQuery) =>
+  queryOptions({
+    queryKey: key("message", id, list),
+    queryFn: () => api.getMessage(id, list),
     placeholderData: keepPreviousData,
   });

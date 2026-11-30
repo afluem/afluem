@@ -188,14 +188,14 @@ importers:
         specifier: workspace:*
         version: link:../../packages/api-client
       '@afluem/react':
-        specifier: 0.5.0
-        version: 0.5.0(@afluem/ui@0.5.0)(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: 0.6.0
+        version: 0.6.0(@afluem/ui@0.6.0)(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@afluem/tokens':
-        specifier: 0.5.0
-        version: 0.5.0
+        specifier: 0.6.0
+        version: 0.6.0
       '@afluem/ui':
-        specifier: 0.5.0
-        version: 0.5.0
+        specifier: 0.6.0
+        version: 0.6.0
       '@tanstack/react-query':
         specifier: 5.107.1
         version: 5.107.1(@types/react@19.3.0)(react@19.3.1)
@@ -252,8 +252,8 @@ importers:
   docs:
     devDependencies:
       '@afluem/brand':
-        specifier: 0.5.0
-        version: 0.5.0
+        specifier: 0.6.0
+        version: 0.6.0
       mint:
         specifier: 4.3.34
         version: 4.3.34
@@ -273,21 +273,21 @@ importers:
 
 packages:
 
-  '@afluem/brand@0.5.0':
-    resolution: {integrity: sha512-kwH9LQR2c+WN/ynifflGntfxwP2HX7YibH82UUKtIVZWSIRC+DIK6Ahda9zc/RWkU0ikxxpakLWooPvVYhYcCA==}
+  '@afluem/brand@0.6.0':
+    resolution: {integrity: sha512-tHFz8u8fkV47DhQMgwDabVjiLz40Bk+wzV/x9r04bFXfnVjeeDirA/+RBG4kDIWp+0GAe9XA/eMFBpiHTaA8GA==}
 
-  '@afluem/react@0.5.0':
-    resolution: {integrity: sha512-3emj48NhOI60tqbeGFYIqLrUbhImpXT4QR0ezz67KSjxbrqs7AuyAoxlhowWiep6eDGBDT3fL6YzOqRQfEJwnw==}
+  '@afluem/react@0.6.0':
+    resolution: {integrity: sha512-GS5nY0hpoi98/eDckjThT3lDLBkT3V57j7tV5bS/Ta+GB9tY9MiUdUbQwNw6Mw8mDHd0/yNIDT4FSfI/njgPGA==}
     peerDependencies:
-      '@afluem/ui': ^0.5.0
+      '@afluem/ui': ^0.6.0
       react: ^19
       react-dom: ^19
 
-  '@afluem/tokens@0.5.0':
-    resolution: {integrity: sha512-U3cWjEcEVOStbFsWKQLyh7eDmx+occFVRRUb01Q2PjKjxG5fTbqWI0E/QaAv3i1wKs5y/cQSngjDMfCcX2XkdQ==}
+  '@afluem/tokens@0.6.0':
+    resolution: {integrity: sha512-7mZ3ha14f5sc5O+P7NEKylbbs9W/JNBDVP/yMOJkRQOCwhwGrW1tDvuwLWHlaQLXG7ajjjgw8SZCtomC7ZEzJQ==}
 
-  '@afluem/ui@0.5.0':
-    resolution: {integrity: sha512-sP42LM5wKuLfyu3Wah1AjEzke/xKkh3wH+5jbNRXV51jg2om0T2s83ANmZ+6JQb1Em+RHT80vJ93LlNvcl3gxA==}
+  '@afluem/ui@0.6.0':
+    resolution: {integrity: sha512-2PSdQ1QoxjTAHNYn0RKdkNkXIJVUP+4y9RKDgqtYdufBS5d9TYxEf7iuPrHJvzFkE8aGbuR9kAEbW1m4NVAOSQ==}
 
   '@babel/code-frame@7.29.7':
     resolution: {integrity: sha512-Aup7aUOfpbAUg2ROOJN6Iw5f9DMBlzu0mIkm/malLQFN/YQgO48wCj0Kxa3sEHJvPVFg7siR+qRInwXd2qhQKw==}
@@ -1804,11 +1804,11 @@ packages:
 
 snapshots:
 
-  '@afluem/brand@0.5.0': {}
+  '@afluem/brand@0.6.0': {}
 
-  '@afluem/react@0.5.0(@afluem/ui@0.5.0)(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@afluem/react@0.6.0(@afluem/ui@0.6.0)(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@afluem/ui': 0.5.0
+      '@afluem/ui': 0.6.0
       '@base-ui/react': 1.9.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
@@ -1817,11 +1817,11 @@ snapshots:
       - '@types/react'
       - date-fns
 
-  '@afluem/tokens@0.5.0': {}
+  '@afluem/tokens@0.6.0': {}
 
-  '@afluem/ui@0.5.0':
+  '@afluem/ui@0.6.0':
     dependencies:
-      '@afluem/tokens': 0.5.0
+      '@afluem/tokens': 0.6.0
       '@fontsource-variable/bricolage-grotesque': 5.3.0
       '@fontsource/ibm-plex-mono': 5.3.0
       '@fontsource/ibm-plex-sans': 5.3.0

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/afluem/afluem/internal/version"
 )
@@ -49,10 +50,76 @@ func (Server) ListSourceStats(_ context.Context, req ListSourceStatsRequestObjec
 
 // ListReplyStats is not implemented yet.
 func (Server) ListReplyStats(_ context.Context, req ListReplyStatsRequestObject) (ListReplyStatsResponseObject, error) {
-	if err := checkStatsParams(req.Params.Window, req.Params.Limit); err != nil {
+	p := req.Params
+	if err := checkStatsParams(p.Window, p.Limit); err != nil {
 		return nil, err
 	}
+	if err := checkRange(p.Window, p.Start, p.End); err != nil {
+		return nil, err
+	}
+	if p.Class != nil && !p.Class.Valid() {
+		return nil, badRequest("class must be deferred or returned")
+	}
+	if p.Samples != nil && (*p.Samples < 0 || *p.Samples > 5) {
+		return nil, badRequest("samples must be between 0 and 5")
+	}
 	return nil, errNotImplemented
+}
+
+// GetStatsMetrics is not implemented yet.
+func (Server) GetStatsMetrics(_ context.Context, req GetStatsMetricsRequestObject) (GetStatsMetricsResponseObject, error) {
+	p := req.Params
+	if err := checkStatsParams(p.Window, p.Limit); err != nil {
+		return nil, err
+	}
+	if err := checkRange(p.Window, p.Start, p.End); err != nil {
+		return nil, err
+	}
+	if len(p.Metrics) == 0 || len(p.Metrics) > 32 {
+		return nil, badRequest("metrics must name between 1 and 32 metrics")
+	}
+	for _, m := range p.Metrics {
+		if !m.Valid() {
+			return nil, badRequest("metrics has an unknown metric: " + string(m))
+		}
+	}
+	if p.GroupBy != nil && !p.GroupBy.Valid() {
+		return nil, badRequest("group_by must be time, provider, sending_domain, source or ip_pool")
+	}
+	if p.Compare != nil && !p.Compare.Valid() {
+		return nil, badRequest("compare must be none or previous_period")
+	}
+	if p.TrendPoints != nil && (*p.TrendPoints < 0 || *p.TrendPoints > 24) {
+		return nil, badRequest("trend_points must be between 0 and 24")
+	}
+	return nil, errNotImplemented
+}
+
+// GetStatsQueue is not implemented yet.
+func (Server) GetStatsQueue(context.Context, GetStatsQueueRequestObject) (GetStatsQueueResponseObject, error) {
+	return nil, errNotImplemented
+}
+
+// maxRange is the longest fixed range the stats and the message list take.
+const maxRange = 7 * 24 * time.Hour
+
+func checkRange(window *Window, start, end *time.Time) error {
+	if start == nil && end == nil {
+		return nil
+	}
+	if start == nil || end == nil {
+		return badRequest("start and end go together")
+	}
+	if window != nil {
+		return badRequest("use window or start and end, not both")
+	}
+	if !start.Before(*end) {
+		return badRequest("start must be before end")
+	}
+	if end.Sub(*start) > maxRange || time.Since(*start) > maxRange {
+		return badRequest("a range must be at most 7 days long and within the last 7 days")
+	}
+	return nil
 }
 
 // badRequest is a parameter the generated code accepts but the contract
@@ -82,6 +149,31 @@ func (Server) ListMessages(_ context.Context, req ListMessagesRequestObject) (Li
 	}
 	if p.Q != nil && len([]rune(*p.Q)) > 200 {
 		return nil, badRequest("q must be at most 200 characters")
+	}
+	if err := checkRange(p.Window, p.Start, p.End); err != nil {
+		return nil, err
+	}
+	if p.Sort != nil && !p.Sort.Valid() {
+		return nil, badRequest("sort must be created_at or -created_at")
+	}
+	if p.Status != nil {
+		for _, s := range *p.Status {
+			if !s.Valid() {
+				return nil, badRequest("status must be delivered, deferred or returned")
+			}
+		}
+	}
+	return nil, errNotImplemented
+}
+
+// GetMessage is not implemented yet.
+func (Server) GetMessage(_ context.Context, req GetMessageRequestObject) (GetMessageResponseObject, error) {
+	p := req.Params
+	if err := checkStatsParams(p.Window, nil); err != nil {
+		return nil, err
+	}
+	if err := checkRange(p.Window, p.Start, p.End); err != nil {
+		return nil, err
 	}
 	if p.Sort != nil && !p.Sort.Valid() {
 		return nil, badRequest("sort must be created_at or -created_at")

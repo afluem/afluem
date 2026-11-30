@@ -62,6 +62,7 @@ const (
 	FindingSubjectTypeIp       FindingSubjectType = "ip"
 	FindingSubjectTypeListener FindingSubjectType = "listener"
 	FindingSubjectTypePool     FindingSubjectType = "pool"
+	FindingSubjectTypeProvider FindingSubjectType = "provider"
 	FindingSubjectTypeQueue    FindingSubjectType = "queue"
 )
 
@@ -75,6 +76,8 @@ func (e FindingSubjectType) Valid() bool {
 	case FindingSubjectTypeListener:
 		return true
 	case FindingSubjectTypePool:
+		return true
+	case FindingSubjectTypeProvider:
 		return true
 	case FindingSubjectTypeQueue:
 		return true
@@ -155,6 +158,135 @@ func (e MessageStatus) Valid() bool {
 	case MessageStatusDelivered:
 		return true
 	case MessageStatusReturned:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MetricDimension.
+const (
+	MetricDimensionIpPool        MetricDimension = "ip_pool"
+	MetricDimensionProvider      MetricDimension = "provider"
+	MetricDimensionSendingDomain MetricDimension = "sending_domain"
+	MetricDimensionSource        MetricDimension = "source"
+	MetricDimensionTime          MetricDimension = "time"
+)
+
+// Valid indicates whether the value is a known member of the MetricDimension enum.
+func (e MetricDimension) Valid() bool {
+	switch e {
+	case MetricDimensionIpPool:
+		return true
+	case MetricDimensionProvider:
+		return true
+	case MetricDimensionSendingDomain:
+		return true
+	case MetricDimensionSource:
+		return true
+	case MetricDimensionTime:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MetricName.
+const (
+	MetricNameAttempts1             MetricName = "attempts_1"
+	MetricNameAttempts2             MetricName = "attempts_2"
+	MetricNameAttempts35            MetricName = "attempts_3_5"
+	MetricNameAttempts6Plus         MetricName = "attempts_6_plus"
+	MetricNameDeferralAttempts      MetricName = "deferral_attempts"
+	MetricNameDeferred              MetricName = "deferred"
+	MetricNameDeferredRate          MetricName = "deferred_rate"
+	MetricNameDelivered             MetricName = "delivered"
+	MetricNameDeliveredFirstAttempt MetricName = "delivered_first_attempt"
+	MetricNameDeliveredRate         MetricName = "delivered_rate"
+	MetricNameDeliveredTls          MetricName = "delivered_tls"
+	MetricNameFirstAttemptRate      MetricName = "first_attempt_rate"
+	MetricNameLatency1s5s           MetricName = "latency_1s_5s"
+	MetricNameLatency30s5m          MetricName = "latency_30s_5m"
+	MetricNameLatency5s30s          MetricName = "latency_5s_30s"
+	MetricNameLatencyOver5m         MetricName = "latency_over_5m"
+	MetricNameLatencyP50            MetricName = "latency_p50"
+	MetricNameLatencyP95            MetricName = "latency_p95"
+	MetricNameLatencyUnder1s        MetricName = "latency_under_1s"
+	MetricNamePeakPerMinute         MetricName = "peak_per_minute"
+	MetricNameReturned              MetricName = "returned"
+	MetricNameReturnedExpired       MetricName = "returned_expired"
+	MetricNameReturnedPolicy        MetricName = "returned_policy"
+	MetricNameReturnedRate          MetricName = "returned_rate"
+	MetricNameReturnedRecipient     MetricName = "returned_recipient"
+	MetricNameSendingDomains        MetricName = "sending_domains"
+	MetricNameSent                  MetricName = "sent"
+	MetricNameSources               MetricName = "sources"
+	MetricNameSuppressionsAdded     MetricName = "suppressions_added"
+	MetricNameTlsRate               MetricName = "tls_rate"
+)
+
+// Valid indicates whether the value is a known member of the MetricName enum.
+func (e MetricName) Valid() bool {
+	switch e {
+	case MetricNameAttempts1:
+		return true
+	case MetricNameAttempts2:
+		return true
+	case MetricNameAttempts35:
+		return true
+	case MetricNameAttempts6Plus:
+		return true
+	case MetricNameDeferralAttempts:
+		return true
+	case MetricNameDeferred:
+		return true
+	case MetricNameDeferredRate:
+		return true
+	case MetricNameDelivered:
+		return true
+	case MetricNameDeliveredFirstAttempt:
+		return true
+	case MetricNameDeliveredRate:
+		return true
+	case MetricNameDeliveredTls:
+		return true
+	case MetricNameFirstAttemptRate:
+		return true
+	case MetricNameLatency1s5s:
+		return true
+	case MetricNameLatency30s5m:
+		return true
+	case MetricNameLatency5s30s:
+		return true
+	case MetricNameLatencyOver5m:
+		return true
+	case MetricNameLatencyP50:
+		return true
+	case MetricNameLatencyP95:
+		return true
+	case MetricNameLatencyUnder1s:
+		return true
+	case MetricNamePeakPerMinute:
+		return true
+	case MetricNameReturned:
+		return true
+	case MetricNameReturnedExpired:
+		return true
+	case MetricNameReturnedPolicy:
+		return true
+	case MetricNameReturnedRate:
+		return true
+	case MetricNameReturnedRecipient:
+		return true
+	case MetricNameSendingDomains:
+		return true
+	case MetricNameSent:
+		return true
+	case MetricNameSources:
+		return true
+	case MetricNameSuppressionsAdded:
+		return true
+	case MetricNameTlsRate:
 		return true
 	default:
 		return false
@@ -266,6 +398,24 @@ func (e StatsWindow) Valid() bool {
 	}
 }
 
+// Defines values for TranscriptLineFrom.
+const (
+	TranscriptLineFromC TranscriptLineFrom = "C"
+	TranscriptLineFromS TranscriptLineFrom = "S"
+)
+
+// Valid indicates whether the value is a known member of the TranscriptLineFrom enum.
+func (e TranscriptLineFrom) Valid() bool {
+	switch e {
+	case TranscriptLineFromC:
+		return true
+	case TranscriptLineFromS:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListMessagesParamsSort.
 const (
 	ListMessagesParamsSortCreatedAt      ListMessagesParamsSort = "created_at"
@@ -278,6 +428,60 @@ func (e ListMessagesParamsSort) Valid() bool {
 	case ListMessagesParamsSortCreatedAt:
 		return true
 	case ListMessagesParamsSortMinusCreatedAt:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetMessageParamsSort.
+const (
+	GetMessageParamsSortCreatedAt      GetMessageParamsSort = "created_at"
+	GetMessageParamsSortMinusCreatedAt GetMessageParamsSort = "-created_at"
+)
+
+// Valid indicates whether the value is a known member of the GetMessageParamsSort enum.
+func (e GetMessageParamsSort) Valid() bool {
+	switch e {
+	case GetMessageParamsSortCreatedAt:
+		return true
+	case GetMessageParamsSortMinusCreatedAt:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetStatsMetricsParamsCompare.
+const (
+	GetStatsMetricsParamsCompareNone           GetStatsMetricsParamsCompare = "none"
+	GetStatsMetricsParamsComparePreviousPeriod GetStatsMetricsParamsCompare = "previous_period"
+)
+
+// Valid indicates whether the value is a known member of the GetStatsMetricsParamsCompare enum.
+func (e GetStatsMetricsParamsCompare) Valid() bool {
+	switch e {
+	case GetStatsMetricsParamsCompareNone:
+		return true
+	case GetStatsMetricsParamsComparePreviousPeriod:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListReplyStatsParamsClass.
+const (
+	ListReplyStatsParamsClassDeferred ListReplyStatsParamsClass = "deferred"
+	ListReplyStatsParamsClassReturned ListReplyStatsParamsClass = "returned"
+)
+
+// Valid indicates whether the value is a known member of the ListReplyStatsParamsClass enum.
+func (e ListReplyStatsParamsClass) Valid() bool {
+	switch e {
+	case ListReplyStatsParamsClassDeferred:
+		return true
+	case ListReplyStatsParamsClassReturned:
 		return true
 	default:
 		return false
@@ -317,6 +521,15 @@ type DeliveryStats struct {
 	// Totals Messages by their outcome now. sent is delivered plus deferred plus returned.
 	Totals OutcomeCounts `json:"totals"`
 	Window StatsWindow   `json:"window"`
+}
+
+// DimensionValue defines model for DimensionValue.
+type DimensionValue struct {
+	// Id Examples: microsoft_365
+	Id string `json:"id"`
+
+	// Label Examples: Microsoft 365
+	Label string `json:"label"`
 }
 
 // Finding defines model for Finding.
@@ -441,9 +654,15 @@ type Message struct {
 	// Id Examples: msg_01JDX4Q8ZK3V7Q2M
 	Id string `json:"id"`
 
+	// IpPool Examples: transactional
+	IpPool string `json:"ip_pool"`
+
 	// LastReply The reply to the latest finished attempt; absent before the first one.
 	LastReply *Reply `json:"last_reply,omitempty"`
-	Source    Source `json:"source"`
+
+	// Provider The mailbox provider of the recipient, resolved from its MX hosts at delivery.
+	Provider DimensionValue `json:"provider"`
+	Source   Source         `json:"source"`
 
 	// Status delivered: a receiving server accepted it with a 2xx reply. deferred: still in the queue, after a 4xx reply or before the first attempt finished. returned: it will not be delivered, after a 5xx reply or when the queue lifetime ran out.
 	Status MessageStatus `json:"status"`
@@ -455,6 +674,72 @@ type Message struct {
 	//
 	// Examples: lena@example.org
 	To string `json:"to"`
+}
+
+// MessageDetail defines model for MessageDetail.
+type MessageDetail struct {
+	// Attempts Delivery attempts that finished.
+	Attempts int `json:"attempts"`
+
+	// CreatedAt When the instance accepted the message.
+	CreatedAt time.Time `json:"created_at"`
+
+	// DkimDomain The d= of the DKIM signature the instance added.
+	DkimDomain *string `json:"dkim_domain,omitempty"`
+
+	// ExpiresAt When a deferred message stops being retried and is returned.
+	ExpiresAt time.Time `json:"expires_at"`
+
+	// FinishedAt When it was delivered or returned.
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
+
+	// From The envelope sender (MAIL FROM).
+	//
+	// Examples: bounce@example.com
+	From    string          `json:"from"`
+	Headers []MessageHeader `json:"headers"`
+
+	// Id Examples: msg_01JDX4Q8ZK3V7Q2M
+	Id string `json:"id"`
+
+	// Ip The address the last session used, or will use.
+	Ip string `json:"ip"`
+
+	// IpPool Examples: transactional
+	IpPool string `json:"ip_pool"`
+
+	// LastReply The reply to the latest finished attempt; absent before the first one.
+	LastReply *Reply `json:"last_reply,omitempty"`
+
+	// MessageId The Message-ID header.
+	MessageId     string            `json:"message_id"`
+	Neighbors     *MessageNeighbors `json:"neighbors,omitempty"`
+	NextAttemptAt *time.Time        `json:"next_attempt_at,omitempty"`
+
+	// Provider The mailbox provider of the recipient, resolved from its MX hosts at delivery.
+	Provider DimensionValue `json:"provider"`
+
+	// Sessions Oldest first.
+	Sessions  []Session `json:"sessions"`
+	SizeBytes int       `json:"size_bytes"`
+	Source    Source    `json:"source"`
+
+	// Status delivered: a receiving server accepted it with a 2xx reply. deferred: still in the queue, after a 4xx reply or before the first attempt finished. returned: it will not be delivered, after a 5xx reply or when the queue lifetime ran out.
+	Status MessageStatus `json:"status"`
+
+	// Subject The Subject header, decoded; empty when the message has none.
+	Subject string `json:"subject"`
+
+	// To The recipient (RCPT TO).
+	//
+	// Examples: lena@example.org
+	To string `json:"to"`
+}
+
+// MessageHeader defines model for MessageHeader.
+type MessageHeader struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
 }
 
 // MessageList defines model for MessageList.
@@ -476,8 +761,72 @@ type MessageList struct {
 	Window StatsWindow `json:"window"`
 }
 
+// MessageNeighbors defines model for MessageNeighbors.
+type MessageNeighbors struct {
+	// NextId The message below it in that list.
+	NextId *string `json:"next_id,omitempty"`
+
+	// Position Where the message sits in the list it was opened from.
+	Position int `json:"position"`
+
+	// PreviousId The message above it in that list.
+	PreviousId *string `json:"previous_id,omitempty"`
+	Total      int     `json:"total"`
+}
+
 // MessageStatus delivered: a receiving server accepted it with a 2xx reply. deferred: still in the queue, after a 4xx reply or before the first attempt finished. returned: it will not be delivered, after a 5xx reply or when the queue lifetime ran out.
 type MessageStatus string
+
+// MetricDimension defines model for MetricDimension.
+type MetricDimension string
+
+// MetricName Counts are integers. delivered_first_attempt, delivered_tls, attempts_* and latency_* count delivered messages; deferral_attempts counts 4xx replies; returned_recipient, returned_policy and returned_expired split returned by cause; sources, sending_domains and peak_per_minute describe sent. *_rate are shares from 0 to 1; latency_p50 and latency_p95 are seconds from acceptance to the 2xx reply. New names may appear.
+type MetricName string
+
+// MetricRow defines model for MetricRow.
+type MetricRow struct {
+	// Complete False for a bucket that is still filling.
+	Complete *bool           `json:"complete,omitempty"`
+	Key      *DimensionValue `json:"key,omitempty"`
+
+	// Previous The same bucket or value in the previous period, with compare=previous_period.
+	Previous *MetricValues `json:"previous,omitempty"`
+
+	// Start The start of the bucket, with group_by=time.
+	Start *time.Time `json:"start,omitempty"`
+
+	// Trend The first metric over the range, oldest first, with trend_points.
+	Trend *[]*float32 `json:"trend,omitempty"`
+
+	// Values One property per requested metric.
+	Values MetricValues `json:"values"`
+}
+
+// MetricValues One property per requested metric.
+type MetricValues map[string]*float32
+
+// MetricsReport defines model for MetricsReport.
+type MetricsReport struct {
+	// CompleteUntil Buckets that start at or after this time are still filling.
+	CompleteUntil time.Time `json:"complete_until"`
+	End           time.Time `json:"end"`
+
+	// Other Every value past limit, together, when the dimension has more.
+	Other *MetricValues `json:"other,omitempty"`
+
+	// Previous The totals of the range before, with compare=previous_period.
+	Previous *MetricValues `json:"previous,omitempty"`
+
+	// ResolutionSeconds The length of a bucket; 5 minutes up to 2 hours, 1 hour up to 36 hours, 6 hours beyond.
+	//
+	// Examples: 3600
+	ResolutionSeconds int         `json:"resolution_seconds"`
+	Rows              []MetricRow `json:"rows"`
+	Start             time.Time   `json:"start"`
+
+	// Totals One property per requested metric.
+	Totals MetricValues `json:"totals"`
+}
 
 // OutcomeCounts Messages by their outcome now. sent is delivered plus deferred plus returned.
 type OutcomeCounts struct {
@@ -512,6 +861,50 @@ type Problem struct {
 	Type string `json:"type"`
 }
 
+// QueueAgeBucket defines model for QueueAgeBucket.
+type QueueAgeBucket struct {
+	// Label Examples: 20m
+	Label string `json:"label"`
+
+	// MaxSeconds Absent for the last bucket.
+	MaxSeconds *int `json:"max_seconds,omitempty"`
+	MinSeconds int  `json:"min_seconds"`
+}
+
+// QueueProviderRow defines model for QueueProviderRow.
+type QueueProviderRow struct {
+	// Counts One count per age bucket, in their order.
+	Counts []int `json:"counts"`
+
+	// LimitPerMinute The limit set for this provider, when one is.
+	LimitPerMinute *int           `json:"limit_per_minute,omitempty"`
+	Provider       DimensionValue `json:"provider"`
+
+	// RatePerMinute Messages sent to this provider per minute over the last 10 minutes.
+	RatePerMinute float32 `json:"rate_per_minute"`
+	Total         int     `json:"total"`
+}
+
+// QueueSnapshot defines model for QueueSnapshot.
+type QueueSnapshot struct {
+	AgeBuckets []QueueAgeBucket `json:"age_buckets"`
+	AsOf       time.Time        `json:"as_of"`
+
+	// Expiring24h Messages whose queue lifetime ends within 24 hours.
+	Expiring24h int `json:"expiring_24h"`
+
+	// NeverAttempted Messages no attempt has finished for yet.
+	NeverAttempted int `json:"never_attempted"`
+
+	// OldestSeconds How long the oldest message has waited; 0 when the queue is empty.
+	OldestSeconds int `json:"oldest_seconds"`
+
+	// Providers The providers with messages in the queue or a limit, the most messages first.
+	Providers []QueueProviderRow `json:"providers"`
+	Retrying  int                `json:"retrying"`
+	Total     int                `json:"total"`
+}
+
 // Reply defines model for Reply.
 type Reply struct {
 	// Category Present for 4xx and 5xx replies.
@@ -527,6 +920,15 @@ type Reply struct {
 // ReplyCategory The likely cause of a 4xx or 5xx reply, from its enhanced status code or, without one, its reply code.
 type ReplyCategory string
 
+// ReplySampleText defines model for ReplySampleText.
+type ReplySampleText struct {
+	Count      int       `json:"count"`
+	LastSeenAt time.Time `json:"last_seen_at"`
+
+	// Text The reply as the receiving server wrote it, with the recipient address replaced by <recipient>.
+	Text string `json:"text"`
+}
+
 // ReplyStats defines model for ReplyStats.
 type ReplyStats struct {
 	// Category Present for 4xx and 5xx replies.
@@ -540,10 +942,18 @@ type ReplyStats struct {
 	// Count Delivery attempts that got this reply.
 	Count int `json:"count"`
 
+	// DeferredFirst With class=returned, how many of these messages were deferred with the same cause first.
+	DeferredFirst *int `json:"deferred_first,omitempty"`
+
 	// EnhancedCode The enhanced status code (RFC 3463), when the reply had one.
 	//
 	// Examples: 4.7.1
-	EnhancedCode *string `json:"enhanced_code,omitempty"`
+	EnhancedCode *string            `json:"enhanced_code,omitempty"`
+	LastSeenAt   *time.Time         `json:"last_seen_at,omitempty"`
+	Samples      *[]ReplySampleText `json:"samples,omitempty"`
+
+	// TopProvider The mailbox provider that gave this reply most often.
+	TopProvider *DimensionValue `json:"top_provider,omitempty"`
 }
 
 // ReplyStatsList defines model for ReplyStatsList.
@@ -556,6 +966,36 @@ type ReplyStatsList struct {
 	// To The end of the window, exclusive: the end of the bucket that holds the time of the request, so the last bucket may still be filling.
 	To     time.Time   `json:"to"`
 	Window StatsWindow `json:"window"`
+}
+
+// Session defines model for Session.
+type Session struct {
+	DurationMs float32 `json:"duration_ms"`
+
+	// Ip The address the instance sent from.
+	//
+	// Examples: 203.0.113.26
+	Ip string `json:"ip"`
+
+	// Mx The receiving host and port.
+	//
+	// Examples: mx1.example.net:25
+	Mx string `json:"mx"`
+
+	// NextAttemptAt When the instance tries again, after a 4xx.
+	NextAttemptAt *time.Time `json:"next_attempt_at,omitempty"`
+	Number        int        `json:"number"`
+	Reply         *Reply     `json:"reply,omitempty"`
+
+	// ReplyText The last reply of the session, or what failed when no reply came.
+	ReplyText string    `json:"reply_text"`
+	StartedAt time.Time `json:"started_at"`
+
+	// Tls The TLS version of the session, when it used one.
+	//
+	// Examples: TLS 1.3
+	Tls        *string          `json:"tls,omitempty"`
+	Transcript []TranscriptLine `json:"transcript"`
 }
 
 // Source defines model for Source.
@@ -601,6 +1041,21 @@ type SourceType string
 // StatsWindow defines model for StatsWindow.
 type StatsWindow string
 
+// TranscriptLine defines model for TranscriptLine.
+type TranscriptLine struct {
+	// From C is what the instance sent, S what the receiving server replied.
+	From TranscriptLineFrom `json:"from"`
+
+	// Ms How long the step took.
+	Ms *float32 `json:"ms,omitempty"`
+
+	// Text The command or the reply as sent, with the recipient address replaced by <recipient> in replies.
+	Text string `json:"text"`
+}
+
+// TranscriptLineFrom C is what the instance sent, S what the receiving server replied.
+type TranscriptLineFrom string
+
 // WindowBounds defines model for WindowBounds.
 type WindowBounds struct {
 	// From The start of the window, inclusive.
@@ -611,8 +1066,26 @@ type WindowBounds struct {
 	Window StatsWindow `json:"window"`
 }
 
+// End defines model for End.
+type End = time.Time
+
+// IpPoolFilter defines model for IpPoolFilter.
+type IpPoolFilter = []string
+
 // Limit defines model for Limit.
 type Limit = int
+
+// ProviderFilter defines model for ProviderFilter.
+type ProviderFilter = []string
+
+// SendingDomainFilter defines model for SendingDomainFilter.
+type SendingDomainFilter = []string
+
+// SourceFilter defines model for SourceFilter.
+type SourceFilter = []string
+
+// Start defines model for Start.
+type Start = time.Time
 
 // Window defines model for Window.
 type Window = StatsWindow
@@ -629,7 +1102,22 @@ type ListMessagesParams struct {
 	Status *[]MessageStatus `form:"status,omitempty" json:"status,omitempty"`
 
 	// Source Keep messages from any of these sources, by source id.
-	Source *[]string `form:"source,omitempty" json:"source,omitempty"`
+	Source *SourceFilter `form:"source,omitempty" json:"source,omitempty"`
+
+	// Provider Keep messages to any of these mailbox providers, by provider id.
+	Provider *ProviderFilter `form:"provider,omitempty" json:"provider,omitempty"`
+
+	// SendingDomain Keep messages sent from any of these domains.
+	SendingDomain *SendingDomainFilter `form:"sending_domain,omitempty" json:"sending_domain,omitempty"`
+
+	// IpPool Keep messages sent through any of these IP pools.
+	IpPool *IpPoolFilter `form:"ip_pool,omitempty" json:"ip_pool,omitempty"`
+
+	// Start The start of a fixed range, inclusive. Use with end, instead of window.
+	Start *Start `form:"start,omitempty" json:"start,omitempty"`
+
+	// End The end of a fixed range, exclusive.
+	End *End `form:"end,omitempty" json:"end,omitempty"`
 
 	// Sort By the time the message was accepted, newest first by default.
 	Sort *ListMessagesParamsSort `form:"sort,omitempty" json:"sort,omitempty"`
@@ -644,10 +1132,95 @@ type ListMessagesParams struct {
 // ListMessagesParamsSort defines parameters for ListMessages.
 type ListMessagesParamsSort string
 
+// GetMessageParams defines parameters for GetMessage.
+type GetMessageParams struct {
+	// Window How far back to count from now. Buckets are 5 minutes for 1h, 1 hour for 24h and 6 hours for 7d.
+	Window *Window `form:"window,omitempty" json:"window,omitempty"`
+
+	// Start The start of a fixed range, inclusive. Use with end, instead of window.
+	Start *Start `form:"start,omitempty" json:"start,omitempty"`
+
+	// End The end of a fixed range, exclusive.
+	End    *End             `form:"end,omitempty" json:"end,omitempty"`
+	Q      *string          `form:"q,omitempty" json:"q,omitempty"`
+	Status *[]MessageStatus `form:"status,omitempty" json:"status,omitempty"`
+
+	// Source Keep messages from any of these sources, by source id.
+	Source *SourceFilter `form:"source,omitempty" json:"source,omitempty"`
+
+	// Provider Keep messages to any of these mailbox providers, by provider id.
+	Provider *ProviderFilter `form:"provider,omitempty" json:"provider,omitempty"`
+
+	// SendingDomain Keep messages sent from any of these domains.
+	SendingDomain *SendingDomainFilter `form:"sending_domain,omitempty" json:"sending_domain,omitempty"`
+
+	// IpPool Keep messages sent through any of these IP pools.
+	IpPool *IpPoolFilter         `form:"ip_pool,omitempty" json:"ip_pool,omitempty"`
+	Sort   *GetMessageParamsSort `form:"sort,omitempty" json:"sort,omitempty"`
+}
+
+// GetMessageParamsSort defines parameters for GetMessage.
+type GetMessageParamsSort string
+
 // GetDeliveryStatsParams defines parameters for GetDeliveryStats.
 type GetDeliveryStatsParams struct {
 	// Window How far back to count from now. Buckets are 5 minutes for 1h, 1 hour for 24h and 6 hours for 7d.
 	Window *Window `form:"window,omitempty" json:"window,omitempty"`
+}
+
+// GetStatsMetricsParams defines parameters for GetStatsMetrics.
+type GetStatsMetricsParams struct {
+	// Window How far back to count from now. Buckets are 5 minutes for 1h, 1 hour for 24h and 6 hours for 7d.
+	Window *Window `form:"window,omitempty" json:"window,omitempty"`
+
+	// Start The start of a fixed range, inclusive. Use with end, instead of window.
+	Start *Start `form:"start,omitempty" json:"start,omitempty"`
+
+	// End The end of a fixed range, exclusive.
+	End *End `form:"end,omitempty" json:"end,omitempty"`
+
+	// Metrics The metrics to compute, comma separated.
+	Metrics []MetricName `form:"metrics" json:"metrics"`
+
+	// GroupBy time returns one row per bucket, every bucket of the range included; a dimension returns one row per value, the most messages first, and the rest in other.
+	GroupBy *MetricDimension              `form:"group_by,omitempty" json:"group_by,omitempty"`
+	Compare *GetStatsMetricsParamsCompare `form:"compare,omitempty" json:"compare,omitempty"`
+
+	// TrendPoints With a dimension, the first metric over this many buckets for each row.
+	TrendPoints *int `form:"trend_points,omitempty" json:"trend_points,omitempty"`
+
+	// Limit The most rows to return.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Source Keep messages from any of these sources, by source id.
+	Source *SourceFilter `form:"source,omitempty" json:"source,omitempty"`
+
+	// Provider Keep messages to any of these mailbox providers, by provider id.
+	Provider *ProviderFilter `form:"provider,omitempty" json:"provider,omitempty"`
+
+	// SendingDomain Keep messages sent from any of these domains.
+	SendingDomain *SendingDomainFilter `form:"sending_domain,omitempty" json:"sending_domain,omitempty"`
+
+	// IpPool Keep messages sent through any of these IP pools.
+	IpPool *IpPoolFilter `form:"ip_pool,omitempty" json:"ip_pool,omitempty"`
+}
+
+// GetStatsMetricsParamsCompare defines parameters for GetStatsMetrics.
+type GetStatsMetricsParamsCompare string
+
+// GetStatsQueueParams defines parameters for GetStatsQueue.
+type GetStatsQueueParams struct {
+	// Source Keep messages from any of these sources, by source id.
+	Source *SourceFilter `form:"source,omitempty" json:"source,omitempty"`
+
+	// Provider Keep messages to any of these mailbox providers, by provider id.
+	Provider *ProviderFilter `form:"provider,omitempty" json:"provider,omitempty"`
+
+	// SendingDomain Keep messages sent from any of these domains.
+	SendingDomain *SendingDomainFilter `form:"sending_domain,omitempty" json:"sending_domain,omitempty"`
+
+	// IpPool Keep messages sent through any of these IP pools.
+	IpPool *IpPoolFilter `form:"ip_pool,omitempty" json:"ip_pool,omitempty"`
 }
 
 // ListReplyStatsParams defines parameters for ListReplyStats.
@@ -655,9 +1228,36 @@ type ListReplyStatsParams struct {
 	// Window How far back to count from now. Buckets are 5 minutes for 1h, 1 hour for 24h and 6 hours for 7d.
 	Window *Window `form:"window,omitempty" json:"window,omitempty"`
 
+	// Start The start of a fixed range, inclusive. Use with end, instead of window.
+	Start *Start `form:"start,omitempty" json:"start,omitempty"`
+
+	// End The end of a fixed range, exclusive.
+	End *End `form:"end,omitempty" json:"end,omitempty"`
+
 	// Limit The most rows to return.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Class Keep 4xx replies (deferred) or 5xx replies and expiries (returned).
+	Class *ListReplyStatsParamsClass `form:"class,omitempty" json:"class,omitempty"`
+
+	// Samples How many reply texts to return with each row, the most frequent first.
+	Samples *int `form:"samples,omitempty" json:"samples,omitempty"`
+
+	// Source Keep messages from any of these sources, by source id.
+	Source *SourceFilter `form:"source,omitempty" json:"source,omitempty"`
+
+	// Provider Keep messages to any of these mailbox providers, by provider id.
+	Provider *ProviderFilter `form:"provider,omitempty" json:"provider,omitempty"`
+
+	// SendingDomain Keep messages sent from any of these domains.
+	SendingDomain *SendingDomainFilter `form:"sending_domain,omitempty" json:"sending_domain,omitempty"`
+
+	// IpPool Keep messages sent through any of these IP pools.
+	IpPool *IpPoolFilter `form:"ip_pool,omitempty" json:"ip_pool,omitempty"`
 }
+
+// ListReplyStatsParamsClass defines parameters for ListReplyStats.
+type ListReplyStatsParamsClass string
 
 // ListSourceStatsParams defines parameters for ListSourceStats.
 type ListSourceStatsParams struct {
@@ -682,9 +1282,18 @@ type ServerInterface interface {
 	// ListMessages List messages
 	// (GET /v1/messages)
 	ListMessages(w http.ResponseWriter, r *http.Request, params ListMessagesParams)
+	// GetMessage Show one message and every delivery attempt
+	// (GET /v1/messages/{id})
+	GetMessage(w http.ResponseWriter, r *http.Request, id string, params GetMessageParams)
 	// GetDeliveryStats Count messages by outcome over a window
 	// (GET /v1/stats/delivery)
 	GetDeliveryStats(w http.ResponseWriter, r *http.Request, params GetDeliveryStatsParams)
+	// GetStatsMetrics Compute delivery metrics over time or by dimension
+	// (GET /v1/stats/metrics)
+	GetStatsMetrics(w http.ResponseWriter, r *http.Request, params GetStatsMetricsParams)
+	// GetStatsQueue Show the messages waiting in the queue now
+	// (GET /v1/stats/queue)
+	GetStatsQueue(w http.ResponseWriter, r *http.Request, params GetStatsQueueParams)
 	// ListReplyStats Count delivery attempts by reply over a window
 	// (GET /v1/stats/replies)
 	ListReplyStats(w http.ResponseWriter, r *http.Request, params ListReplyStatsParams)
@@ -805,6 +1414,71 @@ func (siw *ServerInterfaceWrapper) ListMessages(w http.ResponseWriter, r *http.R
 		return
 	}
 
+	// ------------- Optional query parameter "provider" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "provider", r.URL.Query(), &params.Provider, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "provider"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "sending_domain" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "sending_domain", r.URL.Query(), &params.SendingDomain, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sending_domain"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sending_domain", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "ip_pool" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "ip_pool", r.URL.Query(), &params.IpPool, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "ip_pool"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ip_pool", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "start" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "start", r.URL.Query(), &params.Start, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "start"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "start", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "end" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "end", r.URL.Query(), &params.End, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "end"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "end", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "sort" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "sort", r.URL.Query(), &params.Sort, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
@@ -855,6 +1529,165 @@ func (siw *ServerInterfaceWrapper) ListMessages(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// GetMessage operation middleware
+func (siw *ServerInterfaceWrapper) GetMessage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetMessageParams
+
+	// ------------- Optional query parameter "window" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "window", r.URL.Query(), &params.Window, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "window"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "window", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "start" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "start", r.URL.Query(), &params.Start, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "start"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "start", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "end" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "end", r.URL.Query(), &params.End, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "end"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "end", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "source" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "source", r.URL.Query(), &params.Source, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "source"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "provider" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "provider", r.URL.Query(), &params.Provider, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "provider"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "sending_domain" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "sending_domain", r.URL.Query(), &params.SendingDomain, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sending_domain"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sending_domain", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "ip_pool" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "ip_pool", r.URL.Query(), &params.IpPool, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "ip_pool"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ip_pool", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "sort" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "sort", r.URL.Query(), &params.Sort, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sort"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sort", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMessage(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetDeliveryStats operation middleware
 func (siw *ServerInterfaceWrapper) GetDeliveryStats(w http.ResponseWriter, r *http.Request) {
 
@@ -888,6 +1721,254 @@ func (siw *ServerInterfaceWrapper) GetDeliveryStats(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// GetStatsMetrics operation middleware
+func (siw *ServerInterfaceWrapper) GetStatsMetrics(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetStatsMetricsParams
+
+	// ------------- Optional query parameter "window" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "window", r.URL.Query(), &params.Window, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "window"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "window", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "start" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "start", r.URL.Query(), &params.Start, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "start"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "start", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "end" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "end", r.URL.Query(), &params.End, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "end"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "end", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "metrics" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", false, true, "metrics", r.URL.Query(), &params.Metrics, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "metrics"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "metrics", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "group_by" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "group_by", r.URL.Query(), &params.GroupBy, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "group_by"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group_by", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "compare" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "compare", r.URL.Query(), &params.Compare, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "compare"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "compare", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "trend_points" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "trend_points", r.URL.Query(), &params.TrendPoints, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "trend_points"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "trend_points", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "source" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "source", r.URL.Query(), &params.Source, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "source"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "provider" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "provider", r.URL.Query(), &params.Provider, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "provider"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "sending_domain" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "sending_domain", r.URL.Query(), &params.SendingDomain, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sending_domain"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sending_domain", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "ip_pool" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "ip_pool", r.URL.Query(), &params.IpPool, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "ip_pool"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ip_pool", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetStatsMetrics(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetStatsQueue operation middleware
+func (siw *ServerInterfaceWrapper) GetStatsQueue(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetStatsQueueParams
+
+	// ------------- Optional query parameter "source" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "source", r.URL.Query(), &params.Source, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "source"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "provider" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "provider", r.URL.Query(), &params.Provider, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "provider"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "sending_domain" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "sending_domain", r.URL.Query(), &params.SendingDomain, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sending_domain"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sending_domain", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "ip_pool" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "ip_pool", r.URL.Query(), &params.IpPool, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "ip_pool"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ip_pool", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetStatsQueue(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListReplyStats operation middleware
 func (siw *ServerInterfaceWrapper) ListReplyStats(w http.ResponseWriter, r *http.Request) {
 
@@ -910,6 +1991,32 @@ func (siw *ServerInterfaceWrapper) ListReplyStats(w http.ResponseWriter, r *http
 		return
 	}
 
+	// ------------- Optional query parameter "start" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "start", r.URL.Query(), &params.Start, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "start"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "start", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "end" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "end", r.URL.Query(), &params.End, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "end"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "end", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "limit" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
@@ -919,6 +2026,84 @@ func (siw *ServerInterfaceWrapper) ListReplyStats(w http.ResponseWriter, r *http
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "class" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "class", r.URL.Query(), &params.Class, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "class"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "class", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "samples" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "samples", r.URL.Query(), &params.Samples, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "samples"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "samples", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "source" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "source", r.URL.Query(), &params.Source, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "source"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "provider" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "provider", r.URL.Query(), &params.Provider, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "provider"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "sending_domain" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "sending_domain", r.URL.Query(), &params.SendingDomain, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sending_domain"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sending_domain", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "ip_pool" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "ip_pool", r.URL.Query(), &params.IpPool, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "ip_pool"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ip_pool", Err: err})
 		}
 		return
 	}
@@ -1107,6 +2292,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/stats/replies", wrapper.ListReplyStats)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/findings", wrapper.ListFindings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/messages", wrapper.ListMessages)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/messages/{id}", wrapper.GetMessage)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/stats/metrics", wrapper.GetStatsMetrics)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/stats/queue", wrapper.GetStatsQueue)
 
 	return m
 }
@@ -1266,6 +2454,46 @@ func (response ListMessagesdefaultApplicationProblemPlusJSONResponse) VisitListM
 	return err
 }
 
+type GetMessageRequestObject struct {
+	Id     string `json:"id"`
+	Params GetMessageParams
+}
+
+type GetMessageResponseObject interface {
+	VisitGetMessageResponse(w http.ResponseWriter) error
+}
+
+type GetMessage200JSONResponse MessageDetail
+
+func (response GetMessage200JSONResponse) VisitGetMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMessagedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetMessagedefaultApplicationProblemPlusJSONResponse) VisitGetMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetDeliveryStatsRequestObject struct {
 	Params GetDeliveryStatsParams
 }
@@ -1294,6 +2522,84 @@ type GetDeliveryStatsdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetDeliveryStatsdefaultApplicationProblemPlusJSONResponse) VisitGetDeliveryStatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStatsMetricsRequestObject struct {
+	Params GetStatsMetricsParams
+}
+
+type GetStatsMetricsResponseObject interface {
+	VisitGetStatsMetricsResponse(w http.ResponseWriter) error
+}
+
+type GetStatsMetrics200JSONResponse MetricsReport
+
+func (response GetStatsMetrics200JSONResponse) VisitGetStatsMetricsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStatsMetricsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetStatsMetricsdefaultApplicationProblemPlusJSONResponse) VisitGetStatsMetricsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStatsQueueRequestObject struct {
+	Params GetStatsQueueParams
+}
+
+type GetStatsQueueResponseObject interface {
+	VisitGetStatsQueueResponse(w http.ResponseWriter) error
+}
+
+type GetStatsQueue200JSONResponse QueueSnapshot
+
+func (response GetStatsQueue200JSONResponse) VisitGetStatsQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStatsQueuedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetStatsQueuedefaultApplicationProblemPlusJSONResponse) VisitGetStatsQueueResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -1397,9 +2703,18 @@ type StrictServerInterface interface {
 	// ListMessages List messages
 	// (GET /v1/messages)
 	ListMessages(ctx context.Context, request ListMessagesRequestObject) (ListMessagesResponseObject, error)
+	// GetMessage Show one message and every delivery attempt
+	// (GET /v1/messages/{id})
+	GetMessage(ctx context.Context, request GetMessageRequestObject) (GetMessageResponseObject, error)
 	// GetDeliveryStats Count messages by outcome over a window
 	// (GET /v1/stats/delivery)
 	GetDeliveryStats(ctx context.Context, request GetDeliveryStatsRequestObject) (GetDeliveryStatsResponseObject, error)
+	// GetStatsMetrics Compute delivery metrics over time or by dimension
+	// (GET /v1/stats/metrics)
+	GetStatsMetrics(ctx context.Context, request GetStatsMetricsRequestObject) (GetStatsMetricsResponseObject, error)
+	// GetStatsQueue Show the messages waiting in the queue now
+	// (GET /v1/stats/queue)
+	GetStatsQueue(ctx context.Context, request GetStatsQueueRequestObject) (GetStatsQueueResponseObject, error)
 	// ListReplyStats Count delivery attempts by reply over a window
 	// (GET /v1/stats/replies)
 	ListReplyStats(ctx context.Context, request ListReplyStatsRequestObject) (ListReplyStatsResponseObject, error)
@@ -1545,6 +2860,33 @@ func (sh *strictHandler) ListMessages(w http.ResponseWriter, r *http.Request, pa
 	}
 }
 
+// GetMessage operation middleware
+func (sh *strictHandler) GetMessage(w http.ResponseWriter, r *http.Request, id string, params GetMessageParams) {
+	var request GetMessageRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMessage(ctx, request.(GetMessageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMessage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMessageResponseObject); ok {
+		if err := validResponse.VisitGetMessageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetDeliveryStats operation middleware
 func (sh *strictHandler) GetDeliveryStats(w http.ResponseWriter, r *http.Request, params GetDeliveryStatsParams) {
 	var request GetDeliveryStatsRequestObject
@@ -1564,6 +2906,58 @@ func (sh *strictHandler) GetDeliveryStats(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetDeliveryStatsResponseObject); ok {
 		if err := validResponse.VisitGetDeliveryStatsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetStatsMetrics operation middleware
+func (sh *strictHandler) GetStatsMetrics(w http.ResponseWriter, r *http.Request, params GetStatsMetricsParams) {
+	var request GetStatsMetricsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetStatsMetrics(ctx, request.(GetStatsMetricsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetStatsMetrics")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetStatsMetricsResponseObject); ok {
+		if err := validResponse.VisitGetStatsMetricsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetStatsQueue operation middleware
+func (sh *strictHandler) GetStatsQueue(w http.ResponseWriter, r *http.Request, params GetStatsQueueParams) {
+	var request GetStatsQueueRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetStatsQueue(ctx, request.(GetStatsQueueRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetStatsQueue")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetStatsQueueResponseObject); ok {
+		if err := validResponse.VisitGetStatsQueueResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

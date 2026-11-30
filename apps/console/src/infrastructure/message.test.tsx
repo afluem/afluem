@@ -1,0 +1,76 @@
+import { ShortcutsProvider } from "@afluem/react";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { logAt } from "../api/mock/engine.ts";
+import { listMessages } from "../api/mock/messages.ts";
+import { createQueryClient } from "../queries.ts";
+import { Message } from "./message.tsx";
+import type { MessagesSearch } from "./messages-model.ts";
+
+const NOW = new Date("2026-11-30T14:37:12Z");
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+function renderMessage(
+  id: string,
+  search: MessagesSearch,
+  tab: "timeline" | "headers" = "timeline",
+) {
+  const onNavigate = vi.fn();
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <ShortcutsProvider defaultEnabled>
+        <Message id={id} tab={tab} search={search} onNavigate={onNavigate} />
+      </ShortcutsProvider>
+    </QueryClientProvider>,
+  );
+  return { onNavigate };
+}
+
+const search: MessagesSearch = { window: "24h", status: ["returned"] };
+const list = () => listMessages(logAt(NOW), { window: "24h", status: ["returned"], limit: 3 });
+
+test("shows the steps of a message, its session and its facts", async () => {
+  const id = list().data[1]?.id ?? "";
+  renderMessage(id, search);
+  expect(await screen.findByText(`2 of ${list().total}`)).toBeTruthy();
+  expect(screen.getByText("Accepted from API key", { exact: false })).toBeTruthy();
+  expect(screen.getByRole("heading", { level: 2, name: "Session" })).toBeTruthy();
+  expect(screen.getByText(id, { selector: "dd" })).toBeTruthy();
+});
+
+test("J and K open the next and previous message of the same list", async () => {
+  const data = list().data;
+  const { onNavigate } = renderMessage(data[1]?.id ?? "", search);
+  await screen.findByText(/2 of/);
+  fireEvent.keyDown(document.body, { key: "j" });
+  expect(onNavigate).toHaveBeenLastCalledWith(
+    `/infrastructure/messages/${data[2]?.id}?window=24h&status=returned`,
+  );
+  fireEvent.keyDown(document.body, { key: "k" });
+  expect(onNavigate).toHaveBeenLastCalledWith(
+    `/infrastructure/messages/${data[0]?.id}?window=24h&status=returned`,
+  );
+});
+
+test("the headers tab shows the headers as sent", async () => {
+  renderMessage(list().data[0]?.id ?? "", search, "headers");
+  expect(await screen.findByText(/^From: /)).toBeTruthy();
+});
+
+test("a message outside the log says so and leads back to the list", async () => {
+  renderMessage("msg_ZZZZZZ001", search);
+  expect(await screen.findByText("This message is not in the last 14 days.")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Back to the list" }).getAttribute("href")).toBe(
+    "/infrastructure/messages?window=24h&status=returned",
+  );
+});

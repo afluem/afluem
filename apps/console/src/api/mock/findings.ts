@@ -1,10 +1,42 @@
 import type { Finding } from "../types.ts";
+import { INCIDENT_SECONDS, M365, PROVIDERS } from "./catalog.ts";
+import { type Log, NONE } from "./engine.ts";
 
 const DAY = 24 * 3600 * 1000;
 
-export function findings(now: Date): Finding[] {
+/** A provider that defers more than 1 in 10 attempts over the last hour. */
+function providerFinding(log: Log): Finding | null {
+  let sent = 0;
+  let deferred = 0;
+  let recent = 0;
+  for (let i = 0; i < log.size; i += 1) {
+    if (log.provider[i] !== M365) continue;
+    const age = log.now - (log.created[i] ?? 0);
+    if (age < 600) recent += 1;
+    if (age >= 3600) continue;
+    sent += 1;
+    if (log.firstDeferral[i] !== NONE) deferred += 1;
+  }
+  if (sent === 0 || deferred / sent < 0.1) return null;
+  const since = new Date((log.now - INCIDENT_SECONDS) * 1000);
+  const hhmm = since.toISOString().slice(11, 16);
+  const limit = PROVIDERS[M365]?.limitPerMinute ?? 0;
+  return {
+    id: "fnd_provider_m365",
+    severity: "warn",
+    code: "provider_deferring",
+    title: `Microsoft 365 is deferring 1 in ${Math.round(sent / deferred)} attempts`,
+    detail: `421 4.7.28 since ${hhmm}. ${(recent / 10).toFixed(1)} per minute against a limit of ${limit} for this provider.`,
+    subject: { type: "provider", id: "microsoft_365", name: "Microsoft 365" },
+    since: since.toISOString(),
+  };
+}
+
+export function findings(now: Date, log: Log): Finding[] {
   const ago = (ms: number) => new Date(now.getTime() - ms).toISOString();
+  const provider = providerFinding(log);
   return [
+    ...(provider ? [provider] : []),
     {
       id: "fnd_return_path",
       severity: "fail",

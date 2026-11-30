@@ -1,6 +1,6 @@
 import type { MessageStatus, StatsWindow } from "../api/index.ts";
 import { MESSAGE_STATUSES } from "../api/index.ts";
-import { many } from "../search.ts";
+import { many, stringifySearch } from "../search.ts";
 import { parseWindow } from "../windows.ts";
 
 export const MESSAGES_PATH = "/infrastructure/messages";
@@ -13,6 +13,11 @@ export interface MessagesSearch {
   q?: string;
   status?: MessageStatus[];
   source?: string[];
+  provider?: string[];
+  sending_domain?: string[];
+  ip_pool?: string[];
+  start?: string;
+  end?: string;
   sort?: "created_at";
   page?: number;
 }
@@ -27,6 +32,20 @@ export function parseMessagesSearch(raw: Record<string, unknown>): MessagesSearc
   if (status.length > 0) search.status = [...new Set(status)];
   const source = many(raw.source);
   if (source.length > 0) search.source = [...new Set(source)];
+  for (const key of ["provider", "sending_domain", "ip_pool"] as const) {
+    const values = [...new Set(many(raw[key]))];
+    if (values.length > 0) search[key] = values;
+  }
+  const stamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?Z$/;
+  if (
+    typeof raw.start === "string" &&
+    typeof raw.end === "string" &&
+    stamp.test(raw.start) &&
+    stamp.test(raw.end)
+  ) {
+    search.start = raw.start;
+    search.end = raw.end;
+  }
   if (raw.sort === "created_at") search.sort = "created_at";
   const page = Number(raw.page);
   if (Number.isInteger(page) && page > 1) search.page = page;
@@ -40,6 +59,10 @@ export function changeMessagesSearch(
 ): MessagesSearch {
   const next = { ...current, ...changes };
   if (!("page" in changes)) delete next.page;
+  if ("window" in changes) {
+    delete next.start;
+    delete next.end;
+  }
   for (const key of Object.keys(next) as (keyof MessagesSearch)[]) {
     const value = next[key];
     if (value === undefined || value === "" || (Array.isArray(value) && value.length === 0)) {
@@ -69,3 +92,31 @@ export function messageTime(iso: string, window: StatsWindow) {
 
 /** "2026-11-30 14:31:07 UTC", for the title of a time cell. */
 export const fullTime = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 19)} UTC`;
+
+/** The list a message was opened from, as the message operation takes it. */
+export function listQuery(search: MessagesSearch) {
+  const { window, start, end, q, status, source, provider, sending_domain, ip_pool, sort } = search;
+  return {
+    ...(start && end ? { start, end } : { window }),
+    q,
+    status,
+    source,
+    provider,
+    sending_domain,
+    ip_pool,
+    sort: sort ?? ("-created_at" as const),
+  };
+}
+
+/** A message, opened from a list: the list stays in the URL, without its page. */
+export function messageHref(id: string, search: MessagesSearch, tab?: "headers") {
+  const { page: _page, ...list } = search;
+  return `${MESSAGES_PATH}/${id}${tab ? `/${tab}` : ""}${stringifySearch({ ...list })}`;
+}
+
+export function listHref(search: MessagesSearch) {
+  return `${MESSAGES_PATH}${stringifySearch({ ...search })}`;
+}
+
+/** "11-30 14:28:40", in UTC. */
+export const stamp = (iso?: string) => (iso ? `${iso.slice(5, 10)} ${iso.slice(11, 19)}` : "-");

@@ -25,7 +25,7 @@ test("calls each operation at its path with its query", async () => {
   expect(last()).toBe("GET /v1/stats/delivery?window=7d");
   await api.listSourceStats("1h", 10);
   expect(last()).toBe("GET /v1/stats/sources?window=1h&limit=10");
-  await api.listReplyStats("24h", 5);
+  await api.listReplyStats({ window: "24h", limit: 5 });
   expect(last()).toBe("GET /v1/stats/replies?window=24h&limit=5");
   await api.listFindings();
   expect(last()).toBe("GET /v1/findings");

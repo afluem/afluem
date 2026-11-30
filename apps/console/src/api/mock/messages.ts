@@ -1,240 +1,113 @@
-import type {
-  ListMessagesQuery,
-  Message,
-  MessageList,
-  MessageStatus,
-  Reply,
-  SourceStats,
-  SourceStatsList,
-  SourceType,
-  StatsWindow,
-} from "../types.ts";
-import { DEFERRALS, deliveryStats, iso, RETURNS } from "./delivery.ts";
+import type { ListMessagesQuery, Message, MessageList, MessageStatus } from "../types.ts";
+import { NAMES, PROVIDERS, RECIPIENT_DOMAINS, REPLIES, SOURCES } from "./catalog.ts";
+import { DEFERRED, DELIVERED, type Log, NONE, select } from "./engine.ts";
 import { noise } from "./random.ts";
+import { iso, resolveRange } from "./stats.ts";
 
-interface MockSource {
-  type: SourceType;
-  id: string;
-  name: string;
-  from: string;
-  subjects: string[];
-  weights: Record<MessageStatus, number>;
+const STATUS: MessageStatus[] = ["delivered", "deferred", "returned"];
+
+const pick = <T>(list: readonly T[], r: number) =>
+  list[Math.floor(r * list.length) % list.length] as T;
+
+function cellOf(log: Log, i: number) {
+  return Math.floor((log.created[i] ?? 0) / 300) * 300;
 }
 
-const SOURCES: MockSource[] = [
-  {
-    type: "api_key",
-    id: "key_01",
-    name: "prod-billing",
-    from: "billing@example.com",
-    subjects: ["Invoice 2026-{n}", "Payment received", "Your receipt from Acme"],
-    weights: { delivered: 62, deferred: 48, returned: 40 },
-  },
-  {
-    type: "smtp_credential",
-    id: "smtp_01",
-    name: "smtp-relay-01",
-    from: "alerts@example.com",
-    subjects: ["Weekly digest", "Backup finished on db-{n}", "Disk usage above 80% on app-{n}"],
-    weights: { delivered: 11, deferred: 26, returned: 33 },
-  },
-  {
-    type: "journey",
-    id: "jrn_01",
-    name: "Welcome series",
-    from: "hello@example.com",
-    subjects: ["Welcome to Acme, {name}", "Three things to set up first", "Your first week"],
-    weights: { delivered: 9, deferred: 12, returned: 15 },
-  },
-  {
-    type: "journey",
-    id: "jrn_02",
-    name: "Renewal reminders",
-    from: "hello@example.com",
-    subjects: ["Your renewal is in 7 days", "Your plan renews tomorrow"],
-    weights: { delivered: 8, deferred: 6, returned: 5 },
-  },
-  {
-    type: "api_key",
-    id: "key_02",
-    name: "prod-auth",
-    from: "security@example.com",
-    subjects: ["Password reset", "Your sign-in code is {n}", "New sign-in from Firefox"],
-    weights: { delivered: 7, deferred: 5, returned: 4 },
-  },
-  {
-    type: "api_key",
-    id: "key_03",
-    name: "staging-app",
-    from: "staging@example.net",
-    subjects: ["[staging] Test message {n}"],
-    weights: { delivered: 3, deferred: 3, returned: 3 },
-  },
-];
-
-const NAMES = [
-  "lena",
-  "kim",
-  "joao",
-  "mia",
-  "rafael",
-  "ana",
-  "tiago",
-  "noor",
-  "sven",
-  "ines",
-  "omar",
-  "yuki",
-  "lucas",
-  "priya",
-  "hana",
-  "marta",
-  "ole",
-  "zoe",
-  "ravi",
-  "elif",
-  "ops",
-  "team",
-  "billing",
-  "support",
-  "hello",
-  "admin",
-  "it",
-  "finance",
-];
-
-const DOMAINS = ["example.com", "example.net", "example.org"];
-
-function pick<T>(list: readonly T[], r: number): T {
-  return list[Math.floor(r * list.length) % list.length] as T;
+function seed(log: Log, i: number) {
+  return (salt: number) =>
+    noise(cellOf(log, i) * 977 + (log.cellIndex[i] ?? 0) * 6151 + salt * 31_337);
 }
 
-function weighted<T>(list: readonly T[], weight: (item: T) => number, r: number): T {
-  const total = list.reduce((n, item) => n + weight(item), 0);
-  let at = r * total;
-  for (const item of list) {
-    at -= weight(item);
-    if (at < 0) return item;
-  }
-  return list[list.length - 1] as T;
-}
-
-function replyFrom([code, enhanced_code, category]: [number, string, Reply["category"], number]) {
-  return { code, enhanced_code, category };
-}
-
-function message(
-  start: number,
-  index: number,
-  status: MessageStatus,
-  span: number,
-  now: number,
-): Message {
-  const r = (salt: number) => noise(Math.floor(start / 60) * 7919 + index * 104_729 + salt);
-  const created = start + Math.floor(r(1) * span);
-  const source = weighted(SOURCES, (s) => s.weights[status], r(2));
-  const name = pick(NAMES, r(3));
-  const to = `${name}${r(4) < 0.3 ? Math.floor(r(5) * 90 + 10) : ""}@${pick(DOMAINS, r(6))}`;
-  const subject = pick(source.subjects, r(7))
+/** The recipient and subject of a message, drawn from where it sits in the log. */
+export function words(log: Log, i: number) {
+  const r = seed(log, i);
+  const source = SOURCES[log.source[i] ?? 0];
+  const name = pick(NAMES, r(1));
+  const to = `${name}${r(2) < 0.3 ? Math.floor(r(3) * 90 + 10) : ""}@${pick(RECIPIENT_DOMAINS, r(4))}`;
+  const subject = pick(source?.subjects ?? [""], r(5))
     .replace("{name}", name.charAt(0).toUpperCase() + name.slice(1))
-    .replace("{n}", String(1000 + Math.floor(r(8) * 9000)));
-  let attempts = 1;
-  let last_reply: Reply | undefined;
-  if (status === "delivered") {
-    attempts = r(9) < 0.02 ? 2 : 1;
-    last_reply = { code: 250, enhanced_code: "2.0.0" };
-  } else if (status === "deferred") {
-    if (now - created < 120 && r(9) < 0.5) {
-      attempts = 0;
-    } else {
-      attempts = 1 + Math.floor(r(10) * 4);
-      last_reply = replyFrom(weighted(DEFERRALS, (d) => d[3], r(11)));
-    }
-  } else {
-    attempts = r(9) < 0.1 ? 2 : 1;
-    last_reply = replyFrom(weighted(RETURNS, (d) => d[3], r(11)));
-  }
+    .replace("{n}", String(1000 + Math.floor(r(6) * 9000)));
+  const id = `msg_${cellOf(log, i).toString(36).toUpperCase()}${(log.cellIndex[i] ?? 0).toString(36).toUpperCase().padStart(3, "0")}`;
+  return { to, subject, id };
+}
+
+export function toMessage(log: Log, i: number): Message {
+  const source = SOURCES[log.source[i] ?? 0];
+  const provider = PROVIDERS[log.provider[i] ?? 0];
+  const last = log.last[i] ?? NONE;
+  const reply = last === NONE ? undefined : REPLIES[last];
+  const { to, subject, id } = words(log, i);
+  const status = log.status[i] ?? DELIVERED;
   return {
-    id: `msg_${created.toString(36).toUpperCase()}${index.toString(36).toUpperCase().padStart(3, "0")}`,
-    created_at: iso(created),
-    from: source.from,
+    id,
+    created_at: iso(log.created[i] ?? 0),
+    from: source?.from ?? "",
     to,
     subject,
-    source: { type: source.type, id: source.id, name: source.name },
-    status,
-    ...(last_reply ? { last_reply } : {}),
-    attempts,
+    source: { type: source?.type ?? "api_key", id: source?.id ?? "", name: source?.name ?? "" },
+    provider: { id: provider?.id ?? "other", label: provider?.label ?? "Other" },
+    ip_pool: source?.pool ?? "",
+    status: STATUS[status] ?? "delivered",
+    ...(reply
+      ? {
+          last_reply: {
+            code: reply.code,
+            enhanced_code: reply.enhanced,
+            ...(reply.category ? { category: reply.category } : {}),
+          },
+        }
+      : {}),
+    attempts: status === DEFERRED || reply ? (log.attempts[i] ?? 0) : 0,
   };
 }
 
-let cache: { key: string; log: Message[] } | undefined;
-
-/** Every message of the window, newest first, built from the same buckets as deliveryStats. */
-export function messageLog(window: StatsWindow, now: Date): Message[] {
-  const seconds = Math.floor(now.getTime() / 1000);
-  const key = `${window}|${seconds}`;
-  if (cache?.key === key) return cache.log;
-  const stats = deliveryStats(window, now);
-  const log: Message[] = [];
-  for (const bucket of stats.buckets) {
-    const start = Date.parse(bucket.start) / 1000;
-    const span = Math.max(1, Math.min(stats.bucket_seconds, seconds - start));
-    let index = 0;
-    for (const status of ["delivered", "deferred", "returned"] as const) {
-      for (let i = 0; i < bucket[status]; i += 1) {
-        log.push(message(start, index, status, span, seconds));
-        index += 1;
-      }
-    }
-  }
-  log.sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id));
-  cache = { key, log };
-  return log;
+/** The positions of a list, in its order: the same rules for the list and for a message opened from it. */
+export function matchList(log: Log, query: ListMessagesQuery) {
+  const range = resolveRange(
+    log,
+    query,
+    query.start ? 60 : query.window === "7d" ? 6 * 3600 : query.window === "1h" ? 300 : 3600,
+  );
+  const statuses = query.status ?? [];
+  const terms = (query.q ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  const matched = select(log, range.from, range.to, query).filter((i) => {
+    if (statuses.length && !statuses.includes(STATUS[log.status[i] ?? 0] ?? "delivered"))
+      return false;
+    if (terms.length === 0) return true;
+    const w = words(log, i);
+    const text = `${w.to} ${w.subject} ${w.id}`.toLowerCase();
+    return terms.every((t) => text.includes(t));
+  });
+  matched.sort((a, b) => (log.created[b] ?? 0) - (log.created[a] ?? 0) || b - a);
+  if (query.sort === "created_at") matched.reverse();
+  return { range, matched };
 }
 
-export function listMessages(query: ListMessagesQuery, now: Date): MessageList {
-  const window = query.window ?? "24h";
-  const stats = deliveryStats(window, now);
-  const words = (query.q ?? "").toLowerCase().split(/\s+/).filter(Boolean);
-  const statuses = query.status ?? [];
-  const sources = query.source ?? [];
-  const matched = messageLog(window, now).filter(
-    (m) =>
-      (statuses.length === 0 || statuses.includes(m.status)) &&
-      (sources.length === 0 || sources.includes(m.source.id)) &&
-      words.every((w) => `${m.to} ${m.subject} ${m.id}`.toLowerCase().includes(w)),
-  );
-  if (query.sort === "created_at") matched.reverse();
+export function listMessages(log: Log, query: ListMessagesQuery): MessageList {
+  const { range, matched } = matchList(log, query);
   const offset = Number(query.cursor?.replace(/^o/, "") ?? 0) || 0;
   const limit = query.limit ?? 25;
-  const data = matched.slice(offset, offset + limit);
   const has_more = offset + limit < matched.length;
   return {
-    window,
-    from: stats.from,
-    to: stats.to,
-    data,
+    window: range.window ?? "24h",
+    from: iso(range.from),
+    to: iso(range.to),
+    data: matched.slice(offset, offset + limit).map((i) => toMessage(log, i)),
     total: matched.length,
     has_more,
     ...(has_more ? { next_cursor: `o${offset + limit}` } : {}),
   };
 }
 
-export function sourceStats(window: StatsWindow, now: Date, limit = 10): SourceStatsList {
-  const stats = deliveryStats(window, now);
-  const rows = new Map<string, SourceStats>();
-  for (const m of messageLog(window, now)) {
-    const row = rows.get(m.source.id) ?? {
-      source: m.source,
-      sent: 0,
-      delivered: 0,
-      deferred: 0,
-      returned: 0,
-    };
-    row.sent += 1;
-    row[m.status] += 1;
-    rows.set(m.source.id, row);
+/** The position in the log of a message id, or -1. */
+export function findMessage(log: Log, id: string): number {
+  const match = /^msg_([0-9A-Z]+)([0-9A-Z]{3})$/.exec(id);
+  if (!match) return -1;
+  const cell = Number.parseInt(match[1] ?? "", 36);
+  const index = Number.parseInt(match[2] ?? "", 36);
+  for (let i = 0; i < log.size; i += 1) {
+    const created = log.created[i] ?? 0;
+    if (created >= cell && created < cell + 300 && log.cellIndex[i] === index) return i;
   }
-  const data = [...rows.values()].sort((a, b) => b.sent - a.sent);
-  return { window, from: stats.from, to: stats.to, data: data.slice(0, limit) };
+  return -1;
 }

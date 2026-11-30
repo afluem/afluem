@@ -5,6 +5,7 @@ import {
   type ShellPage,
   type ShellView,
 } from "@afluem/react";
+import { useQuery } from "@tanstack/react-query";
 import {
   createRootRoute,
   createRoute,
@@ -15,45 +16,87 @@ import {
   useNavigate,
   useRouterState,
 } from "@tanstack/react-router";
-import { Activity, Inbox, Layers } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Activity, ChartColumn, Inbox, Layers } from "lucide-react";
+import { type ReactNode, useMemo, useState } from "react";
+import { Deferred } from "./infrastructure/deferred.tsx";
+import { Delivered } from "./infrastructure/delivered.tsx";
 import { InstanceHealth } from "./infrastructure/instance-health.tsx";
+import { Message } from "./infrastructure/message.tsx";
 import { Messages } from "./infrastructure/messages.tsx";
 import { MESSAGES_PATH, parseMessagesSearch } from "./infrastructure/messages-model.ts";
+import {
+  METRICS_PATH,
+  type MetricPageId,
+  type MetricSearch,
+  metricPath,
+  parseMetricSearch,
+} from "./infrastructure/metric-model.ts";
 import { Overview } from "./infrastructure/overview.tsx";
+import { Queues } from "./infrastructure/queues.tsx";
+import { Returned } from "./infrastructure/returned.tsx";
+import { Sent } from "./infrastructure/sent.tsx";
+import { queueQuery } from "./queries.ts";
 import { parseSearch, stringifySearch } from "./search.ts";
 import { parseWindow } from "./windows.ts";
 
 export const OVERVIEW_PATH = "/infrastructure/overview";
 
-const VIEWS: ShellView[] = [
-  {
-    id: "infrastructure",
-    label: "Infrastructure",
-    icon: <Layers size={16} aria-hidden />,
-    density: "dense",
-    pages: [
-      {
-        id: "overview",
-        label: "Overview",
-        href: OVERVIEW_PATH,
-        key: "o",
-        icon: <Activity size={16} aria-hidden />,
-      },
-      {
-        id: "messages",
-        label: "Messages",
-        href: MESSAGES_PATH,
-        key: "m",
-        icon: <Inbox size={16} aria-hidden />,
-      },
-    ],
-  },
-];
+export const QUEUES_PATH = "/infrastructure/queues";
 
-const PAGES = VIEWS.flatMap((view) =>
+/** The Infrastructure sidebar: what happens now, how delivery behaved, and (later) what is set up. */
+function views(queued?: number): ShellView[] {
+  return [
+    {
+      id: "infrastructure",
+      label: "Infrastructure",
+      icon: <Layers size={16} aria-hidden />,
+      density: "dense",
+      pages: [
+        {
+          id: "overview",
+          label: "Overview",
+          href: OVERVIEW_PATH,
+          key: "o",
+          icon: <Activity size={16} aria-hidden />,
+        },
+        {
+          id: "messages",
+          label: "Messages",
+          href: MESSAGES_PATH,
+          key: "m",
+          icon: <Inbox size={16} aria-hidden />,
+        },
+        {
+          id: "queues",
+          label: "Queues",
+          href: QUEUES_PATH,
+          key: "q",
+          icon: <Layers size={16} aria-hidden />,
+          count: queued,
+        },
+        "separator",
+        {
+          id: "metrics",
+          label: "Metrics",
+          href: METRICS_PATH,
+          key: "e",
+          icon: <ChartColumn size={16} aria-hidden />,
+        },
+      ],
+    },
+  ];
+}
+
+const PAGES = views().flatMap((view) =>
   view.pages.filter((page): page is ShellPage => page !== "separator"),
 );
+
+/** The sidebar page of a path: a metric tab is Metrics. */
+export function pageOf(path: string) {
+  if (path === METRICS_PATH || path.startsWith(`${METRICS_PATH}/`)) return "metrics";
+  if (path.startsWith(`${MESSAGES_PATH}/`)) return "messages";
+  return PAGES.find((page) => page.href === path)?.id ?? "";
+}
 
 /**
  * Splits an href from the design system, which may carry ?sort=... or
@@ -73,6 +116,7 @@ function Shell() {
   const go = (href: string) => navigate(splitHref(href));
   const path = useRouterState({ select: (s) => s.location.pathname });
   const [commandOpen, setCommandOpen] = useState(false);
+  const queue = useQuery(queueQuery({}));
   const commands: CommandItem[] = useMemo(
     () =>
       PAGES.map((page) => ({
@@ -90,9 +134,9 @@ function Shell() {
       <AppShell
         workspace={{ name: "afluem", initials: "af" }}
         user={{ name: "Local instance", email: "Accounts are not available yet" }}
-        views={VIEWS}
+        views={views(queue.data?.total)}
         view="infrastructure"
-        page={PAGES.find((page) => page.href === path)?.id ?? ""}
+        page={pageOf(path)}
         settingsHref={OVERVIEW_PATH}
         onNavigate={go}
         renderLink={({ href, ...props }) => <Link {...splitHref(href)} {...props} />}
@@ -163,8 +207,85 @@ const messages = createRoute({
   },
 });
 
+const METRIC_COMPONENTS: Record<
+  MetricPageId,
+  (props: { search: MetricSearch; onSearchChange: (next: MetricSearch) => void }) => ReactNode
+> = { sent: Sent, delivered: Delivered, deferred: Deferred, returned: Returned };
+
+const metricRoutes = (Object.keys(METRIC_COMPONENTS) as MetricPageId[]).map((id) => {
+  const route = createRoute({
+    getParentRoute: () => root,
+    path: metricPath(id),
+    validateSearch: (search: Record<string, unknown>) => ({
+      ...parseMetricSearch(search),
+      scenario: typeof search.scenario === "string" ? search.scenario : undefined,
+    }),
+    component: function MetricRoute() {
+      const raw: Record<string, unknown> = route.useSearch();
+      const navigate = route.useNavigate();
+      const scenario = typeof raw.scenario === "string" ? raw.scenario : undefined;
+      const Page = METRIC_COMPONENTS[id];
+      return (
+        <Page
+          search={parseMetricSearch(raw)}
+          onSearchChange={(next) => navigate({ search: { ...next, scenario } })}
+        />
+      );
+    },
+  });
+  return route;
+});
+
+const metrics = createRoute({
+  getParentRoute: () => root,
+  path: METRICS_PATH,
+  beforeLoad: ({ location }) => {
+    throw redirect({ to: metricPath("sent"), search: location.search as never, replace: true });
+  },
+});
+
+const messageRoute = (tab: "timeline" | "headers") => {
+  const route = createRoute({
+    getParentRoute: () => root,
+    path: tab === "headers" ? `${MESSAGES_PATH}/$id/headers` : `${MESSAGES_PATH}/$id`,
+    validateSearch: (search: Record<string, unknown>) => ({
+      ...parseMessagesSearch(search),
+      scenario: typeof search.scenario === "string" ? search.scenario : undefined,
+    }),
+    component: function MessageRoute() {
+      const raw: Record<string, unknown> = route.useSearch();
+      const { id } = route.useParams();
+      const navigate = useNavigate();
+      return (
+        <Message
+          id={id}
+          tab={tab}
+          search={parseMessagesSearch(raw)}
+          onNavigate={(href) => navigate(splitHref(href))}
+        />
+      );
+    },
+  });
+  return route;
+};
+
+const queues = createRoute({
+  getParentRoute: () => root,
+  path: QUEUES_PATH,
+  component: Queues,
+});
+
 export const router = createRouter({
-  routeTree: root.addChildren([home, overview, messages]),
+  routeTree: root.addChildren([
+    home,
+    overview,
+    messages,
+    messageRoute("timeline"),
+    messageRoute("headers"),
+    metrics,
+    queues,
+    ...metricRoutes,
+  ]),
   parseSearch,
   stringifySearch,
 });

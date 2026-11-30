@@ -25,7 +25,26 @@ export type MessageStatus = Schemas["MessageStatus"];
 export type Reply = Schemas["Reply"];
 export type Message = Schemas["Message"];
 export type MessageList = Schemas["MessageList"];
+export type MessageDetail = Schemas["MessageDetail"];
+export type Session = Schemas["Session"];
+export type TranscriptLine = Schemas["TranscriptLine"];
+export type MessageNeighbors = Schemas["MessageNeighbors"];
+export type GetMessageQuery = NonNullable<paths["/v1/messages/{id}"]["get"]["parameters"]["query"]>;
 export type ListMessagesQuery = NonNullable<paths["/v1/messages"]["get"]["parameters"]["query"]>;
+export type ListReplyStatsQuery = NonNullable<
+  paths["/v1/stats/replies"]["get"]["parameters"]["query"]
+>;
+export type StatsMetricsQuery = paths["/v1/stats/metrics"]["get"]["parameters"]["query"];
+export type StatsQueueQuery = NonNullable<paths["/v1/stats/queue"]["get"]["parameters"]["query"]>;
+export type MetricName = Schemas["MetricName"];
+export type MetricDimension = Schemas["MetricDimension"];
+export type MetricValues = Schemas["MetricValues"];
+export type MetricRow = Schemas["MetricRow"];
+export type MetricsReport = Schemas["MetricsReport"];
+export type DimensionValue = Schemas["DimensionValue"];
+export type QueueSnapshot = Schemas["QueueSnapshot"];
+export type QueueProviderRow = Schemas["QueueProviderRow"];
+export type ReplySampleText = Schemas["ReplySampleText"];
 export type FindingList = Schemas["FindingList"];
 
 /**

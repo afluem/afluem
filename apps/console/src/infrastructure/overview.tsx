@@ -35,6 +35,7 @@ import {
 import { stringifySearch } from "../search.ts";
 import { BUCKET_LABEL, SOURCE_TYPE_LABEL, WINDOW_LABEL } from "./copy.ts";
 import { MESSAGES_PATH } from "./messages-model.ts";
+import { metricPath } from "./metric-model.ts";
 import {
   AXIS_EVERY,
   bucketLabel,
@@ -75,9 +76,9 @@ const PENDING_METRICS: MetricModel[] = [
   { id: "returned", label: "Returned", value: "-", spark: [] },
 ];
 
-/** The Messages list behind a metric: all of the window, or the messages in that state. */
-const messagesHref = (window: StatsWindow, id: MetricModel["id"]) =>
-  `${MESSAGES_PATH}${stringifySearch({ window, status: id === "sent" ? undefined : id })}`;
+/** The page of a metric, for the same window. */
+const metricHref = (window: StatsWindow, id: MetricModel["id"]) =>
+  `${metricPath(id)}${stringifySearch({ window })}`;
 
 const percentOf = (part: number, row: SourceStats) => formatRate(rate(part, row.sent));
 
@@ -232,7 +233,7 @@ export function Overview({ window, onWindowChange }: OverviewProps) {
         {(delivery.data ? metrics(delivery.data) : PENDING_METRICS).map((m) => (
           <Metric
             key={m.id}
-            href={delivery.data ? messagesHref(window, m.id) : undefined}
+            href={delivery.data ? metricHref(window, m.id) : undefined}
             icon={METRIC_ICON[m.id]}
             label={m.label}
             value={m.value}

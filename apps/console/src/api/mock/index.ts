@@ -1,10 +1,12 @@
 import { ApiError } from "../errors.ts";
 import { currentScenario } from "../scenario.ts";
-import type { Api, DeliveryStats, StatsWindow } from "../types.ts";
-import { deliveryStats, replyStats } from "./delivery.ts";
+import type { Api } from "../types.ts";
+import { logAt } from "./engine.ts";
 import { findings } from "./findings.ts";
 import { instance } from "./instance.ts";
-import { listMessages, sourceStats } from "./messages.ts";
+import { messageDetail } from "./message-detail.ts";
+import { listMessages } from "./messages.ts";
+import { deliveryStats, metricsReport, queueSnapshot, replyStats, sourceStats } from "./stats.ts";
 
 /** The one clock of the mock; tests fix it with vi.setSystemTime. */
 export function mockNow(): Date {
@@ -20,47 +22,63 @@ async function answer<T>(build: () => T): Promise<T> {
   return build();
 }
 
-function emptyStats(window: StatsWindow): DeliveryStats {
-  const stats = deliveryStats(window, mockNow());
-  const zero = { sent: 0, delivered: 0, deferred: 0, returned: 0 };
-  return {
-    ...stats,
-    totals: zero,
-    previous: zero,
-    buckets: stats.buckets.map((b) => ({ start: b.start, delivered: 0, deferred: 0, returned: 0 })),
-  };
+const log = () => logAt(mockNow(), currentScenario() === "empty");
+
+const WEEK = 7 * 24 * 3600 * 1000;
+
+/** The server's rule for a fixed range: at most 7 days long and within the last 7 days. */
+function checkRange(query: { start?: string; end?: string }) {
+  if (!query.start || !query.end) return;
+  const start = Date.parse(query.start);
+  const end = Date.parse(query.end);
+  if (!(start < end)) throw new ApiError(400, "start must be before end");
+  if (end - start > WEEK || mockNow().getTime() - start > WEEK) {
+    throw new ApiError(400, "a range must be at most 7 days long and within the last 7 days");
+  }
 }
 
-const empty = () => currentScenario() === "empty";
-
-/** Answers every operation from generated data, shaped by ?scenario=. */
+/**
+ * Answers every operation from one generated log of the last 14 days, shaped by
+ * ?scenario=, so the Overview, the metric pages and Messages count the same messages.
+ */
 export const mockApi: Api = {
   getInstance: () =>
-    answer(() =>
-      instance({
-        queued: empty() ? 0 : deliveryStats("24h", mockNow()).totals.deferred,
+    answer(() => {
+      const queue = queueSnapshot(log());
+      return instance({
+        queued: queue.total,
+        oldest: queue.oldest_seconds,
         update: currentScenario() === "update",
-      }),
-    ),
-  getDeliveryStats: (window) =>
-    answer(() => (empty() ? emptyStats(window) : deliveryStats(window, mockNow()))),
-  listSourceStats: (window, limit) =>
-    answer(() => {
-      const list = sourceStats(window, mockNow(), limit);
-      return empty() ? { ...list, data: [] } : list;
+      });
     }),
-  listReplyStats: (window, limit) =>
+  getDeliveryStats: (window) => answer(() => deliveryStats(log(), window)),
+  listSourceStats: (window, limit) => answer(() => sourceStats(log(), window, limit)),
+  listReplyStats: (query) =>
     answer(() => {
-      const list = replyStats(window, mockNow(), limit);
-      return empty() ? { ...list, data: [] } : list;
+      checkRange(query);
+      return replyStats(log(), query);
     }),
+  getStatsMetrics: (query) =>
+    answer(() => {
+      checkRange(query);
+      return metricsReport(log(), query);
+    }),
+  getStatsQueue: (query) => answer(() => queueSnapshot(log(), query)),
   listMessages: (query) =>
     answer(() => {
-      const list = listMessages(query, mockNow());
-      return empty() ? { ...list, data: [], total: 0, has_more: false } : list;
+      checkRange(query);
+      return listMessages(log(), query);
+    }),
+  getMessage: (id, query) =>
+    answer(() => {
+      checkRange(query);
+      return messageDetail(log(), id, query);
     }),
   listFindings: () =>
     answer(() => ({
-      data: empty() || currentScenario() === "all-clear" ? [] : findings(mockNow()),
+      data:
+        currentScenario() === "empty" || currentScenario() === "all-clear"
+          ? []
+          : findings(mockNow(), log()),
     })),
 };
