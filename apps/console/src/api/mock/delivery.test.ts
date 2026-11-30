@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { STATS_WINDOWS } from "../types.ts";
-import { deliveryStats, replyStats, sourceStats, WINDOWS } from "./delivery.ts";
+import { deliveryStats, replyStats, WINDOWS } from "./delivery.ts";
+import { sourceStats } from "./messages.ts";
 import { apportion } from "./random.ts";
 
 const NOW = new Date("2026-11-30T14:37:12Z");

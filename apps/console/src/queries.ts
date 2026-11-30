@@ -1,5 +1,16 @@
-import { keepPreviousData, QueryClient, queryOptions } from "@tanstack/react-query";
-import { ApiError, api, currentScenario, type StatsWindow } from "./api/index.ts";
+import {
+  infiniteQueryOptions,
+  keepPreviousData,
+  QueryClient,
+  queryOptions,
+} from "@tanstack/react-query";
+import {
+  ApiError,
+  api,
+  currentScenario,
+  type ListMessagesQuery,
+  type StatsWindow,
+} from "./api/index.ts";
 
 /** One client for the app and its tests, so both retry the same way. */
 export function createQueryClient() {
@@ -45,3 +56,13 @@ export const replyStatsQuery = (window: StatsWindow) =>
 
 export const findingsQuery = () =>
   queryOptions({ queryKey: key("findings"), queryFn: () => api.listFindings() });
+
+/** The pages of one list of messages; the page in the URL decides how many are fetched. */
+export const messagesQuery = (filter: Omit<ListMessagesQuery, "cursor" | "limit">, limit = 25) =>
+  infiniteQueryOptions({
+    queryKey: key("messages", filter, limit),
+    queryFn: ({ pageParam }) => api.listMessages({ ...filter, limit, cursor: pageParam }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => (last.has_more ? last.next_cursor : undefined),
+    placeholderData: keepPreviousData,
+  });

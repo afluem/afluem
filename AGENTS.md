@@ -82,6 +82,13 @@ tools without shell activation; call tools directly only inside
   messages; no paragraph under a title, no "mock" or "preview" note). Only
   built pages go into the sidebar, and a row or action links only to a
   page that exists. A first load reserves the size of the loaded page.
+- The console's query strings repeat a key for a list
+  (`status=deferred&status=returned`), as the API reads them
+  (`src/search.ts`). A list keeps its search, filters, sort and `page`
+  (the pages on screen, 25 rows each) in the URL, validated by a parser
+  such as `parseMessagesSearch`; a change other than `page` starts again
+  from page 1. The list fetches pages with a cursor until it holds the
+  pages the URL asks for.
 - No Redis, broker or second service: PostgreSQL holds all state.
 - Code outside `ee/` is Apache-2.0 and never checks plans or license keys.
 - Dependencies: exact versions, published at least 14 days before they are

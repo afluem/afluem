@@ -134,6 +134,74 @@ paths:
                 $ref: "#/components/schemas/FindingList"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/messages:
+    get:
+      operationId: listMessages
+      summary: List messages
+      description: >-
+        Messages accepted in the window that match the search and the
+        filters. A message is one recipient: a send to three recipients
+        creates three messages. Pass next_cursor back as cursor for the
+        following page.
+      tags: [Messages]
+      x-stability-level: alpha
+      parameters:
+        - $ref: "#/components/parameters/Window"
+        - name: q
+          in: query
+          description: >-
+            Words that must all appear in the recipient, the subject or the
+            message id, in any case.
+          schema:
+            type: string
+            maxLength: 200
+        - name: status
+          in: query
+          description: Keep messages in any of these states.
+          style: form
+          explode: true
+          schema:
+            type: array
+            items:
+              $ref: "#/components/schemas/MessageStatus"
+        - name: source
+          in: query
+          description: Keep messages from any of these sources, by source id.
+          style: form
+          explode: true
+          schema:
+            type: array
+            items:
+              type: string
+        - name: sort
+          in: query
+          description: By the time the message was accepted, newest first by default.
+          schema:
+            type: string
+            enum: [created_at, -created_at]
+            default: -created_at
+        - name: limit
+          in: query
+          description: The most messages to return.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+        - name: cursor
+          in: query
+          description: The next_cursor of the previous page, with the same filters and sort.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: One page of messages.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageList"
+        default:
+          $ref: "#/components/responses/Problem"
 components:
   parameters:
     Window:
@@ -448,6 +516,83 @@ components:
               description: The share of the queue's volume in use.
             status:
               $ref: "#/components/schemas/CheckStatus"
+    MessageStatus:
+      type: string
+      description: >-
+        delivered: a receiving server accepted it with a 2xx reply.
+        deferred: still in the queue, after a 4xx reply or before the first
+        attempt finished. returned: it will not be delivered, after a 5xx
+        reply or when the queue lifetime ran out.
+      enum: [delivered, deferred, returned]
+    Reply:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: integer
+          minimum: 200
+          maximum: 599
+          examples: [250]
+        enhanced_code:
+          type: string
+          examples: ["2.0.0"]
+        category:
+          description: Present for 4xx and 5xx replies.
+          allOf:
+            - $ref: "#/components/schemas/ReplyCategory"
+    Message:
+      type: object
+      required: [id, created_at, from, to, subject, source, status, attempts]
+      properties:
+        id:
+          type: string
+          examples: [msg_01JDX4Q8ZK3V7Q2M]
+        created_at:
+          type: string
+          format: date-time
+          description: When the instance accepted the message.
+        from:
+          type: string
+          description: The envelope sender (MAIL FROM).
+          examples: [bounce@example.com]
+        to:
+          type: string
+          description: The recipient (RCPT TO).
+          examples: [lena@example.org]
+        subject:
+          type: string
+          description: The Subject header, decoded; empty when the message has none.
+        source:
+          $ref: "#/components/schemas/Source"
+        status:
+          $ref: "#/components/schemas/MessageStatus"
+        last_reply:
+          description: The reply to the latest finished attempt; absent before the first one.
+          allOf:
+            - $ref: "#/components/schemas/Reply"
+        attempts:
+          type: integer
+          minimum: 0
+          description: Delivery attempts that finished.
+    MessageList:
+      allOf:
+        - $ref: "#/components/schemas/WindowBounds"
+        - type: object
+          required: [data, total, has_more]
+          properties:
+            data:
+              type: array
+              items:
+                $ref: "#/components/schemas/Message"
+            total:
+              type: integer
+              minimum: 0
+              description: Messages that match the search and the filters, on every page.
+            has_more:
+              type: boolean
+            next_cursor:
+              type: string
+              description: Present when has_more is true.
     Problem:
       type: object
       description: An error, as RFC 9457 problem details.

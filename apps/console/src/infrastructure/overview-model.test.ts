@@ -75,10 +75,8 @@ test("bucket labels are UTC and unique within 7 days", () => {
 });
 
 test("replies read as code and cause", () => {
-  expect(replyCode({ code: 451, enhanced_code: "4.7.1", category: "policy", count: 1 })).toBe(
-    "451 4.7.1",
-  );
-  expect(replyCode({ code: 421, count: 1 })).toBe("421");
+  expect(replyCode({ code: 451, enhanced_code: "4.7.1" })).toBe("451 4.7.1");
+  expect(replyCode({ code: 421 })).toBe("421");
   expect(replyCause({ code: 250, enhanced_code: "2.0.0", count: 1 })).toBe("Accepted");
   expect(replyCause({ code: 550, category: "recipient_unknown", count: 1 })).toBe(
     "Mailbox does not exist",

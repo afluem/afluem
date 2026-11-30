@@ -32,7 +32,9 @@ import {
   replyStatsQuery,
   sourceStatsQuery,
 } from "../queries.ts";
+import { stringifySearch } from "../search.ts";
 import { BUCKET_LABEL, SOURCE_TYPE_LABEL, WINDOW_LABEL } from "./copy.ts";
+import { MESSAGES_PATH } from "./messages-model.ts";
 import {
   AXIS_EVERY,
   bucketLabel,
@@ -44,6 +46,7 @@ import {
   replyCause,
   replyCode,
 } from "./overview-model.ts";
+import { placeholder } from "./placeholder.tsx";
 
 const SERIES: BarSeries[] = [
   { id: "delivered", label: "Delivered", tone: "neutral" },
@@ -72,14 +75,9 @@ const PENDING_METRICS: MetricModel[] = [
   { id: "returned", label: "Returned", value: "-", spark: [] },
 ];
 
-/** Rows of dashes in the shape of a table, so its first load does not move the page. */
-function placeholder<Row>(columns: Column<Row>[]) {
-  return {
-    columns: columns.map((c) => ({ ...c, cell: () => <span className="af-muted">-</span> })),
-    rows: Array.from({ length: 5 }, (_, i) => i) as unknown as Row[],
-    rowKey: (row: Row) => String(row),
-  };
-}
+/** The Messages list behind a metric: all of the window, or the messages in that state. */
+const messagesHref = (window: StatsWindow, id: MetricModel["id"]) =>
+  `${MESSAGES_PATH}${stringifySearch({ window, status: id === "sent" ? undefined : id })}`;
 
 const percentOf = (part: number, row: SourceStats) => formatRate(rate(part, row.sent));
 
@@ -234,6 +232,7 @@ export function Overview({ window, onWindowChange }: OverviewProps) {
         {(delivery.data ? metrics(delivery.data) : PENDING_METRICS).map((m) => (
           <Metric
             key={m.id}
+            href={delivery.data ? messagesHref(window, m.id) : undefined}
             icon={METRIC_ICON[m.id]}
             label={m.label}
             value={m.value}
@@ -278,6 +277,7 @@ export function Overview({ window, onWindowChange }: OverviewProps) {
           columns={SOURCE_COLUMNS}
           rows={sources.data?.data ?? []}
           rowKey={(s) => `${s.source.type}:${s.source.id}`}
+          rowHref={(s) => `${MESSAGES_PATH}${stringifySearch({ window, source: s.source.id })}`}
           {...(sources.data ? {} : placeholder(SOURCE_COLUMNS))}
           pending={stale(sources)}
           empty={

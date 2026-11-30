@@ -29,6 +29,17 @@ test("calls each operation at its path with its query", async () => {
   expect(last()).toBe("GET /v1/stats/replies?window=24h&limit=5");
   await api.listFindings();
   expect(last()).toBe("GET /v1/findings");
+  await api.listMessages({
+    window: "24h",
+    q: "lena",
+    status: ["deferred", "returned"],
+    source: ["key_01"],
+    limit: 25,
+    cursor: "o25",
+  });
+  expect(last()).toBe(
+    "GET /v1/messages?window=24h&q=lena&status=deferred&status=returned&source=key_01&limit=25&cursor=o25",
+  );
 });
 
 test("turns a problem answer into an ApiError with its detail", async () => {

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -41,6 +42,7 @@ func TestAlphaOperationsAnswerNotImplemented(t *testing.T) {
 		"/v1/stats/sources?limit=5",
 		"/v1/stats/replies",
 		"/v1/findings",
+		"/v1/messages?window=1h&q=lena&status=deferred&status=returned&source=key_01&sort=created_at&limit=25&cursor=abc",
 	} {
 		rec := httptest.NewRecorder()
 		New().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
@@ -57,6 +59,11 @@ func TestStatsRejectParamsOutsideTheContract(t *testing.T) {
 		"/v1/stats/sources?limit=0",
 		"/v1/stats/replies?limit=101",
 		"/v1/stats/replies?limit=ten",
+		"/v1/messages?window=30d",
+		"/v1/messages?status=bounced",
+		"/v1/messages?sort=subject",
+		"/v1/messages?limit=500",
+		"/v1/messages?q=" + strings.Repeat("a", 201),
 	} {
 		rec := httptest.NewRecorder()
 		New().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))

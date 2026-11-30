@@ -21,6 +21,11 @@ export type ReplyCategory = Schemas["ReplyCategory"];
 export type ReplyStats = Schemas["ReplyStats"];
 export type ReplyStatsList = Schemas["ReplyStatsList"];
 export type Finding = Schemas["Finding"];
+export type MessageStatus = Schemas["MessageStatus"];
+export type Reply = Schemas["Reply"];
+export type Message = Schemas["Message"];
+export type MessageList = Schemas["MessageList"];
+export type ListMessagesQuery = NonNullable<paths["/v1/messages"]["get"]["parameters"]["query"]>;
 export type FindingList = Schemas["FindingList"];
 
 /**

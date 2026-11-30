@@ -27,5 +27,6 @@ export function createHttpApi(baseUrl = window.location.origin): Api {
     listReplyStats: async (window, limit) =>
       unwrap(await client.GET("/v1/stats/replies", { params: { query: { window, limit } } })),
     listFindings: async () => unwrap(await client.GET("/v1/findings")),
+    listMessages: async (query) => unwrap(await client.GET("/v1/messages", { params: { query } })),
   };
 }

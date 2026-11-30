@@ -1,0 +1,254 @@
+import {
+  Button,
+  type Column,
+  DataTable,
+  EmptyState,
+  FilterChip,
+  ListSearch,
+  LoadMore,
+  Menu,
+  PageHeader,
+  Segmented,
+  Status,
+  Toolbar,
+} from "@afluem/react";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { Clock, CloudOff, Inbox, RefreshCw, Search } from "lucide-react";
+import { useEffect } from "react";
+import {
+  ApiError,
+  MESSAGE_STATUSES,
+  type Message,
+  STATS_WINDOWS,
+  type StatsWindow,
+} from "../api/index.ts";
+import { messagesQuery, sourceStatsQuery } from "../queries.ts";
+import {
+  changeMessagesSearch,
+  fullTime,
+  type MessagesSearch,
+  messageTime,
+  PAGE_SIZE,
+  STATUS_KIND,
+  STATUS_WORD,
+} from "./messages-model.ts";
+import { replyCode } from "./overview-model.ts";
+import { placeholder } from "./placeholder.tsx";
+
+const dash = <span className="af-muted">-</span>;
+
+function columns(window: StatsWindow): Column<Message>[] {
+  return [
+    { id: "to", header: "Recipient", width: 230, cell: (m) => m.to },
+    { id: "subject", header: "Subject", cell: (m) => m.subject || dash },
+    {
+      id: "source",
+      header: "Source",
+      width: 150,
+      cell: (m) => (
+        <span className={m.source.type === "journey" ? "af-muted" : "af-mono af-muted"}>
+          {m.source.name}
+        </span>
+      ),
+    },
+    {
+      id: "status",
+      header: "Status",
+      width: 120,
+      cell: (m) => (
+        <Status
+          status={STATUS_KIND[m.status]}
+          icon={m.status === "deferred" ? <Clock size={14} aria-hidden /> : undefined}
+        >
+          {STATUS_WORD[m.status]}
+        </Status>
+      ),
+    },
+    {
+      id: "reply",
+      header: "Reply",
+      width: 110,
+      mono: true,
+      cell: (m) => (m.last_reply ? replyCode(m.last_reply) : dash),
+    },
+    {
+      id: "created_at",
+      header: "Time, UTC",
+      width: window === "7d" ? 120 : 100,
+      align: "end",
+      mono: true,
+      sortable: true,
+      firstSort: "descending",
+      cell: (m) => (
+        <time dateTime={m.created_at} title={fullTime(m.created_at)}>
+          {messageTime(m.created_at, window)}
+        </time>
+      ),
+    },
+    {
+      id: "attempts",
+      header: "Tries",
+      width: 80,
+      align: "end",
+      mono: true,
+      cell: (m) => m.attempts,
+    },
+  ];
+}
+
+export interface MessagesProps {
+  search: MessagesSearch;
+  onSearchChange: (next: MessagesSearch) => void;
+}
+
+export function Messages({ search, onSearchChange }: MessagesProps) {
+  const { window, q, status, source, sort } = search;
+  const wanted = search.page ?? 1;
+  const go = (changes: Partial<MessagesSearch>) =>
+    onSearchChange(changeMessagesSearch(search, changes));
+
+  const list = useInfiniteQuery(
+    messagesQuery({ window, q, status, source, sort: sort ?? "-created_at" }, PAGE_SIZE),
+  );
+  const sources = useQuery(sourceStatsQuery(window));
+  const { data, hasNextPage, isFetchingNextPage, isPlaceholderData, fetchNextPage } = list;
+  const loaded = data?.pages.length ?? 0;
+
+  useEffect(() => {
+    if (data && !isPlaceholderData && loaded < wanted && hasNextPage && !isFetchingNextPage) {
+      void fetchNextPage();
+    }
+  }, [data, isPlaceholderData, loaded, wanted, hasNextPage, isFetchingNextPage, fetchNextPage]);
+
+  useEffect(() => {
+    document.title = "Messages - afluem";
+  }, []);
+
+  const header = <PageHeader crumbs="Infrastructure" title="Messages" />;
+
+  if (list.isError && !data) {
+    const answer = list.error instanceof ApiError ? `The API answered ${list.error.status}: ` : "";
+    return (
+      <>
+        {header}
+        <EmptyState
+          icon={<CloudOff size={16} aria-hidden />}
+          title="Messages did not load."
+          description={`Nothing was changed. ${answer}${list.error.message}`}
+          action={
+            <Button size="sm" onClick={() => void list.refetch()}>
+              <RefreshCw size={16} aria-hidden />
+              Retry
+            </Button>
+          }
+        />
+      </>
+    );
+  }
+
+  const rows = data?.pages.flatMap((page) => page.data).slice(0, wanted * PAGE_SIZE) ?? [];
+  const total = data?.pages[0]?.total ?? 0;
+  const sourceName = (id: string) =>
+    sources.data?.data.find((s) => s.source.id === id)?.source.name ?? id;
+  const filtered = Boolean(q || status || source);
+  const cols = columns(window);
+
+  return (
+    <>
+      {header}
+      <Toolbar
+        end={
+          <Segmented
+            label="Range"
+            value={window}
+            onValueChange={(next) => go({ window: next })}
+            options={STATS_WINDOWS.map((value) => ({ value, label: value }))}
+          />
+        }
+      >
+        <ListSearch
+          value={q ?? ""}
+          onSearch={(next) => go({ q: next })}
+          label="Search recipient, subject or message id"
+        />
+        {status ? (
+          <FilterChip
+            label="Status"
+            value={status.map((s) => STATUS_WORD[s]).join(" or ")}
+            onRemove={() => go({ status: undefined })}
+          />
+        ) : (
+          <Menu.Root>
+            <Menu.Trigger render={<FilterChip label="Status" />} />
+            <Menu.Popup align="start">
+              {MESSAGE_STATUSES.map((s) => (
+                <Menu.Item key={s} onClick={() => go({ status: [s] })}>
+                  {STATUS_WORD[s]}
+                </Menu.Item>
+              ))}
+            </Menu.Popup>
+          </Menu.Root>
+        )}
+        {source ? (
+          <FilterChip
+            label="Source"
+            value={source.map(sourceName).join(" or ")}
+            onRemove={() => go({ source: undefined })}
+          />
+        ) : (
+          <Menu.Root>
+            <Menu.Trigger render={<FilterChip label="Source" />} />
+            <Menu.Popup align="start">
+              {(sources.data?.data ?? []).map((s) => (
+                <Menu.Item key={s.source.id} onClick={() => go({ source: [s.source.id] })}>
+                  {s.source.name}
+                </Menu.Item>
+              ))}
+            </Menu.Popup>
+          </Menu.Root>
+        )}
+      </Toolbar>
+      <DataTable
+        label="Messages"
+        columns={cols}
+        rows={rows}
+        rowKey={(m) => m.id}
+        sort={sort ?? "-created_at"}
+        onSortChange={(next) => go({ sort: next === "created_at" ? "created_at" : undefined })}
+        pending={isPlaceholderData}
+        {...(data ? {} : placeholder(cols, PAGE_SIZE))}
+        empty={
+          data ? (
+            filtered ? (
+              <EmptyState
+                icon={<Search size={16} aria-hidden />}
+                title={q ? `No message matches "${q}".` : "No message matches these filters."}
+                action={
+                  <Button
+                    size="sm"
+                    onClick={() => go({ q: undefined, status: undefined, source: undefined })}
+                  >
+                    Clear filters
+                  </Button>
+                }
+              />
+            ) : (
+              <EmptyState icon={<Inbox size={16} aria-hidden />} title="No mail in this window." />
+            )
+          ) : undefined
+        }
+        footer={
+          data && total > 0 ? (
+            <LoadMore
+              shown={rows.length}
+              total={total}
+              step={PAGE_SIZE}
+              loading={isFetchingNextPage || (loaded < wanted && hasNextPage)}
+              onLoadMore={() => go({ page: wanted + 1 })}
+            />
+          ) : undefined
+        }
+      />
+    </>
+  );
+}

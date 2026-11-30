@@ -1,9 +1,10 @@
 import { ApiError } from "../errors.ts";
 import { currentScenario } from "../scenario.ts";
 import type { Api, DeliveryStats, StatsWindow } from "../types.ts";
-import { deliveryStats, replyStats, sourceStats } from "./delivery.ts";
+import { deliveryStats, replyStats } from "./delivery.ts";
 import { findings } from "./findings.ts";
 import { instance } from "./instance.ts";
+import { listMessages, sourceStats } from "./messages.ts";
 
 /** The one clock of the mock; tests fix it with vi.setSystemTime. */
 export function mockNow(): Date {
@@ -52,6 +53,11 @@ export const mockApi: Api = {
     answer(() => {
       const list = replyStats(window, mockNow(), limit);
       return empty() ? { ...list, data: [] } : list;
+    }),
+  listMessages: (query) =>
+    answer(() => {
+      const list = listMessages(query, mockNow());
+      return empty() ? { ...list, data: [], total: 0, has_more: false } : list;
     }),
   listFindings: () =>
     answer(() => ({

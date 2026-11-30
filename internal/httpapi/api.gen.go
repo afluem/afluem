@@ -140,6 +140,27 @@ func (e ListenerState) Valid() bool {
 	}
 }
 
+// Defines values for MessageStatus.
+const (
+	MessageStatusDeferred  MessageStatus = "deferred"
+	MessageStatusDelivered MessageStatus = "delivered"
+	MessageStatusReturned  MessageStatus = "returned"
+)
+
+// Valid indicates whether the value is a known member of the MessageStatus enum.
+func (e MessageStatus) Valid() bool {
+	switch e {
+	case MessageStatusDeferred:
+		return true
+	case MessageStatusDelivered:
+		return true
+	case MessageStatusReturned:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReplyCategory.
 const (
 	ReplyCategoryContent              ReplyCategory = "content"
@@ -239,6 +260,24 @@ func (e StatsWindow) Valid() bool {
 	case StatsWindowN24h:
 		return true
 	case StatsWindowN7d:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListMessagesParamsSort.
+const (
+	ListMessagesParamsSortCreatedAt      ListMessagesParamsSort = "created_at"
+	ListMessagesParamsSortMinusCreatedAt ListMessagesParamsSort = "-created_at"
+)
+
+// Valid indicates whether the value is a known member of the ListMessagesParamsSort enum.
+func (e ListMessagesParamsSort) Valid() bool {
+	switch e {
+	case ListMessagesParamsSortCreatedAt:
+		return true
+	case ListMessagesParamsSortMinusCreatedAt:
 		return true
 	default:
 		return false
@@ -386,6 +425,60 @@ type ListenerName string
 // ListenerState defines model for ListenerState.
 type ListenerState string
 
+// Message defines model for Message.
+type Message struct {
+	// Attempts Delivery attempts that finished.
+	Attempts int `json:"attempts"`
+
+	// CreatedAt When the instance accepted the message.
+	CreatedAt time.Time `json:"created_at"`
+
+	// From The envelope sender (MAIL FROM).
+	//
+	// Examples: bounce@example.com
+	From string `json:"from"`
+
+	// Id Examples: msg_01JDX4Q8ZK3V7Q2M
+	Id string `json:"id"`
+
+	// LastReply The reply to the latest finished attempt; absent before the first one.
+	LastReply *Reply `json:"last_reply,omitempty"`
+	Source    Source `json:"source"`
+
+	// Status delivered: a receiving server accepted it with a 2xx reply. deferred: still in the queue, after a 4xx reply or before the first attempt finished. returned: it will not be delivered, after a 5xx reply or when the queue lifetime ran out.
+	Status MessageStatus `json:"status"`
+
+	// Subject The Subject header, decoded; empty when the message has none.
+	Subject string `json:"subject"`
+
+	// To The recipient (RCPT TO).
+	//
+	// Examples: lena@example.org
+	To string `json:"to"`
+}
+
+// MessageList defines model for MessageList.
+type MessageList struct {
+	Data []Message `json:"data"`
+
+	// From The start of the window, inclusive.
+	From    time.Time `json:"from"`
+	HasMore bool      `json:"has_more"`
+
+	// NextCursor Present when has_more is true.
+	NextCursor *string `json:"next_cursor,omitempty"`
+
+	// To The end of the window, exclusive: the end of the bucket that holds the time of the request, so the last bucket may still be filling.
+	To time.Time `json:"to"`
+
+	// Total Messages that match the search and the filters, on every page.
+	Total  int         `json:"total"`
+	Window StatsWindow `json:"window"`
+}
+
+// MessageStatus delivered: a receiving server accepted it with a 2xx reply. deferred: still in the queue, after a 4xx reply or before the first attempt finished. returned: it will not be delivered, after a 5xx reply or when the queue lifetime ran out.
+type MessageStatus string
+
 // OutcomeCounts Messages by their outcome now. sent is delivered plus deferred plus returned.
 type OutcomeCounts struct {
 	// Deferred Messages still in the queue: the last attempt had a 4xx reply, or no attempt has finished yet.
@@ -417,6 +510,18 @@ type Problem struct {
 
 	// Type A URI that identifies the problem type.
 	Type string `json:"type"`
+}
+
+// Reply defines model for Reply.
+type Reply struct {
+	// Category Present for 4xx and 5xx replies.
+	Category *ReplyCategory `json:"category,omitempty"`
+
+	// Code Examples: 250
+	Code int `json:"code"`
+
+	// EnhancedCode Examples: 2.0.0
+	EnhancedCode *string `json:"enhanced_code,omitempty"`
 }
 
 // ReplyCategory The likely cause of a 4xx or 5xx reply, from its enhanced status code or, without one, its reply code.
@@ -512,6 +617,33 @@ type Limit = int
 // Window defines model for Window.
 type Window = StatsWindow
 
+// ListMessagesParams defines parameters for ListMessages.
+type ListMessagesParams struct {
+	// Window How far back to count from now. Buckets are 5 minutes for 1h, 1 hour for 24h and 6 hours for 7d.
+	Window *Window `form:"window,omitempty" json:"window,omitempty"`
+
+	// Q Words that must all appear in the recipient, the subject or the message id, in any case.
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+
+	// Status Keep messages in any of these states.
+	Status *[]MessageStatus `form:"status,omitempty" json:"status,omitempty"`
+
+	// Source Keep messages from any of these sources, by source id.
+	Source *[]string `form:"source,omitempty" json:"source,omitempty"`
+
+	// Sort By the time the message was accepted, newest first by default.
+	Sort *ListMessagesParamsSort `form:"sort,omitempty" json:"sort,omitempty"`
+
+	// Limit The most messages to return.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The next_cursor of the previous page, with the same filters and sort.
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListMessagesParamsSort defines parameters for ListMessages.
+type ListMessagesParamsSort string
+
 // GetDeliveryStatsParams defines parameters for GetDeliveryStats.
 type GetDeliveryStatsParams struct {
 	// Window How far back to count from now. Buckets are 5 minutes for 1h, 1 hour for 24h and 6 hours for 7d.
@@ -547,6 +679,9 @@ type ServerInterface interface {
 	// GetInstance Show the state of this instance
 	// (GET /v1/instance)
 	GetInstance(w http.ResponseWriter, r *http.Request)
+	// ListMessages List messages
+	// (GET /v1/messages)
+	ListMessages(w http.ResponseWriter, r *http.Request, params ListMessagesParams)
 	// GetDeliveryStats Count messages by outcome over a window
 	// (GET /v1/stats/delivery)
 	GetDeliveryStats(w http.ResponseWriter, r *http.Request, params GetDeliveryStatsParams)
@@ -600,6 +735,117 @@ func (siw *ServerInterfaceWrapper) GetInstance(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetInstance(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMessages operation middleware
+func (siw *ServerInterfaceWrapper) ListMessages(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMessagesParams
+
+	// ------------- Optional query parameter "window" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "window", r.URL.Query(), &params.Window, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "window"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "window", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "source" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "source", r.URL.Query(), &params.Source, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "source"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "sort" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "sort", r.URL.Query(), &params.Sort, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sort"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sort", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMessages(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -860,6 +1106,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/stats/sources", wrapper.ListSourceStats)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/stats/replies", wrapper.ListReplyStats)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/findings", wrapper.ListFindings)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/messages", wrapper.ListMessages)
 
 	return m
 }
@@ -969,6 +1216,45 @@ type GetInstancedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetInstancedefaultApplicationProblemPlusJSONResponse) VisitGetInstanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMessagesRequestObject struct {
+	Params ListMessagesParams
+}
+
+type ListMessagesResponseObject interface {
+	VisitListMessagesResponse(w http.ResponseWriter) error
+}
+
+type ListMessages200JSONResponse MessageList
+
+func (response ListMessages200JSONResponse) VisitListMessagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMessagesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListMessagesdefaultApplicationProblemPlusJSONResponse) VisitListMessagesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -1108,6 +1394,9 @@ type StrictServerInterface interface {
 	// GetInstance Show the state of this instance
 	// (GET /v1/instance)
 	GetInstance(ctx context.Context, request GetInstanceRequestObject) (GetInstanceResponseObject, error)
+	// ListMessages List messages
+	// (GET /v1/messages)
+	ListMessages(ctx context.Context, request ListMessagesRequestObject) (ListMessagesResponseObject, error)
 	// GetDeliveryStats Count messages by outcome over a window
 	// (GET /v1/stats/delivery)
 	GetDeliveryStats(ctx context.Context, request GetDeliveryStatsRequestObject) (GetDeliveryStatsResponseObject, error)
@@ -1223,6 +1512,32 @@ func (sh *strictHandler) GetInstance(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetInstanceResponseObject); ok {
 		if err := validResponse.VisitGetInstanceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMessages operation middleware
+func (sh *strictHandler) ListMessages(w http.ResponseWriter, r *http.Request, params ListMessagesParams) {
+	var request ListMessagesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListMessages(ctx, request.(ListMessagesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMessages")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMessagesResponseObject); ok {
+		if err := validResponse.VisitListMessagesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

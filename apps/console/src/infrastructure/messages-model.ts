@@ -1,0 +1,71 @@
+import type { MessageStatus, StatsWindow } from "../api/index.ts";
+import { MESSAGE_STATUSES } from "../api/index.ts";
+import { many } from "../search.ts";
+import { parseWindow } from "../windows.ts";
+
+export const MESSAGES_PATH = "/infrastructure/messages";
+
+export const PAGE_SIZE = 25;
+
+/** What the Messages URL holds; defaults stay out of it. */
+export interface MessagesSearch {
+  window: StatsWindow;
+  q?: string;
+  status?: MessageStatus[];
+  source?: string[];
+  sort?: "created_at";
+  page?: number;
+}
+
+export function parseMessagesSearch(raw: Record<string, unknown>): MessagesSearch {
+  const search: MessagesSearch = { window: parseWindow(raw.window) };
+  const q = typeof raw.q === "string" ? raw.q.trim() : "";
+  if (q) search.q = q;
+  const status = many(raw.status).filter((s): s is MessageStatus =>
+    MESSAGE_STATUSES.includes(s as MessageStatus),
+  );
+  if (status.length > 0) search.status = [...new Set(status)];
+  const source = many(raw.source);
+  if (source.length > 0) search.source = [...new Set(source)];
+  if (raw.sort === "created_at") search.sort = "created_at";
+  const page = Number(raw.page);
+  if (Number.isInteger(page) && page > 1) search.page = page;
+  return search;
+}
+
+/** A change to the search, filters, sort or range starts again from the first page. */
+export function changeMessagesSearch(
+  current: MessagesSearch,
+  changes: Partial<MessagesSearch>,
+): MessagesSearch {
+  const next = { ...current, ...changes };
+  if (!("page" in changes)) delete next.page;
+  for (const key of Object.keys(next) as (keyof MessagesSearch)[]) {
+    const value = next[key];
+    if (value === undefined || value === "" || (Array.isArray(value) && value.length === 0)) {
+      delete next[key];
+    }
+  }
+  return next;
+}
+
+export const STATUS_WORD: Record<MessageStatus, string> = {
+  delivered: "Delivered",
+  deferred: "Deferred",
+  returned: "Returned",
+};
+
+export const STATUS_KIND = { delivered: "ok", deferred: "warn", returned: "fail" } as const;
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** The time a message was accepted, in UTC: the time of day for 1h and 24h, with the day for 7d. */
+export function messageTime(iso: string, window: StatsWindow) {
+  const d = new Date(iso);
+  const time = `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+  if (window === "7d") return `${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${time}`;
+  return `${time}:${pad(d.getUTCSeconds())}`;
+}
+
+/** "2026-11-30 14:31:07 UTC", for the title of a time cell. */
+export const fullTime = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 19)} UTC`;

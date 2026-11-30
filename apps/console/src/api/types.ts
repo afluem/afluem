@@ -2,6 +2,9 @@ import type {
   DeliveryStats,
   FindingList,
   Instance,
+  ListMessagesQuery,
+  MessageList,
+  MessageStatus,
   ReplyStatsList,
   SourceStatsList,
   StatsWindow,
@@ -16,7 +19,12 @@ export type {
   Instance,
   Listener,
   ListenerState,
+  ListMessagesQuery,
+  Message,
+  MessageList,
+  MessageStatus,
   OutcomeCounts,
+  Reply,
   ReplyCategory,
   ReplyStats,
   ReplyStatsList,
@@ -28,6 +36,8 @@ export type {
 
 export const STATS_WINDOWS: StatsWindow[] = ["1h", "24h", "7d"];
 
+export const MESSAGE_STATUSES: MessageStatus[] = ["delivered", "deferred", "returned"];
+
 /** The operations the console calls, one method per operationId of api/openapi.yaml. */
 export interface Api {
   getInstance(): Promise<Instance>;
@@ -35,4 +45,5 @@ export interface Api {
   listSourceStats(window: StatsWindow, limit?: number): Promise<SourceStatsList>;
   listReplyStats(window: StatsWindow, limit?: number): Promise<ReplyStatsList>;
   listFindings(): Promise<FindingList>;
+  listMessages(query: ListMessagesQuery): Promise<MessageList>;
 }

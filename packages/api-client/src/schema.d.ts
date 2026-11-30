@@ -124,6 +124,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List messages
+         * @description Messages accepted in the window that match the search and the filters. A message is one recipient: a send to three recipients creates three messages. Pass next_cursor back as cursor for the following page.
+         */
+        get: operations["listMessages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -299,6 +319,54 @@ export interface components {
                 status: components["schemas"]["CheckStatus"];
             };
         };
+        /**
+         * @description delivered: a receiving server accepted it with a 2xx reply. deferred: still in the queue, after a 4xx reply or before the first attempt finished. returned: it will not be delivered, after a 5xx reply or when the queue lifetime ran out.
+         * @enum {string}
+         */
+        MessageStatus: "delivered" | "deferred" | "returned";
+        Reply: {
+            /** @example 250 */
+            code: number;
+            /** @example 2.0.0 */
+            enhanced_code?: string;
+            /** @description Present for 4xx and 5xx replies. */
+            category?: components["schemas"]["ReplyCategory"];
+        };
+        Message: {
+            /** @example msg_01JDX4Q8ZK3V7Q2M */
+            id: string;
+            /**
+             * Format: date-time
+             * @description When the instance accepted the message.
+             */
+            created_at: string;
+            /**
+             * @description The envelope sender (MAIL FROM).
+             * @example bounce@example.com
+             */
+            from: string;
+            /**
+             * @description The recipient (RCPT TO).
+             * @example lena@example.org
+             */
+            to: string;
+            /** @description The Subject header, decoded; empty when the message has none. */
+            subject: string;
+            source: components["schemas"]["Source"];
+            status: components["schemas"]["MessageStatus"];
+            /** @description The reply to the latest finished attempt; absent before the first one. */
+            last_reply?: components["schemas"]["Reply"];
+            /** @description Delivery attempts that finished. */
+            attempts: number;
+        };
+        MessageList: components["schemas"]["WindowBounds"] & {
+            data: components["schemas"]["Message"][];
+            /** @description Messages that match the search and the filters, on every page. */
+            total: number;
+            has_more: boolean;
+            /** @description Present when has_more is true. */
+            next_cursor?: string;
+        };
         /** @description An error, as RFC 9457 problem details. */
         Problem: {
             /** @description A URI that identifies the problem type. */
@@ -470,6 +538,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FindingList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listMessages: {
+        parameters: {
+            query?: {
+                /** @description How far back to count from now. Buckets are 5 minutes for 1h, 1 hour for 24h and 6 hours for 7d. */
+                window?: components["parameters"]["Window"];
+                /** @description Words that must all appear in the recipient, the subject or the message id, in any case. */
+                q?: string;
+                /** @description Keep messages in any of these states. */
+                status?: components["schemas"]["MessageStatus"][];
+                /** @description Keep messages from any of these sources, by source id. */
+                source?: string[];
+                /** @description By the time the message was accepted, newest first by default. */
+                sort?: "created_at" | "-created_at";
+                /** @description The most messages to return. */
+                limit?: number;
+                /** @description The next_cursor of the previous page, with the same filters and sort. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of messages. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageList"];
                 };
             };
             default: components["responses"]["Problem"];

@@ -71,6 +71,31 @@ func checkStatsParams(window *Window, limit *Limit) error {
 	return nil
 }
 
+// ListMessages is not implemented yet.
+func (Server) ListMessages(_ context.Context, req ListMessagesRequestObject) (ListMessagesResponseObject, error) {
+	p := req.Params
+	if err := checkStatsParams(p.Window, nil); err != nil {
+		return nil, err
+	}
+	if p.Limit != nil && (*p.Limit < 1 || *p.Limit > 100) {
+		return nil, badRequest("limit must be between 1 and 100")
+	}
+	if p.Q != nil && len([]rune(*p.Q)) > 200 {
+		return nil, badRequest("q must be at most 200 characters")
+	}
+	if p.Sort != nil && !p.Sort.Valid() {
+		return nil, badRequest("sort must be created_at or -created_at")
+	}
+	if p.Status != nil {
+		for _, s := range *p.Status {
+			if !s.Valid() {
+				return nil, badRequest("status must be delivered, deferred or returned")
+			}
+		}
+	}
+	return nil, errNotImplemented
+}
+
 // ListFindings is not implemented yet.
 func (Server) ListFindings(context.Context, ListFindingsRequestObject) (ListFindingsResponseObject, error) {
 	return nil, errNotImplemented

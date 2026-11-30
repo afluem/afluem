@@ -15,11 +15,14 @@ import {
   useNavigate,
   useRouterState,
 } from "@tanstack/react-router";
-import { Activity, Layers } from "lucide-react";
+import { Activity, Inbox, Layers } from "lucide-react";
 import { useMemo, useState } from "react";
-import { STATS_WINDOWS, type StatsWindow } from "./api/index.ts";
 import { InstanceHealth } from "./infrastructure/instance-health.tsx";
+import { Messages } from "./infrastructure/messages.tsx";
+import { MESSAGES_PATH, parseMessagesSearch } from "./infrastructure/messages-model.ts";
 import { Overview } from "./infrastructure/overview.tsx";
+import { parseSearch, stringifySearch } from "./search.ts";
+import { parseWindow } from "./windows.ts";
 
 export const OVERVIEW_PATH = "/infrastructure/overview";
 
@@ -36,6 +39,13 @@ const VIEWS: ShellView[] = [
         href: OVERVIEW_PATH,
         key: "o",
         icon: <Activity size={16} aria-hidden />,
+      },
+      {
+        id: "messages",
+        label: "Messages",
+        href: MESSAGES_PATH,
+        key: "m",
+        icon: <Inbox size={16} aria-hidden />,
       },
     ],
   },
@@ -97,11 +107,6 @@ function Shell() {
   );
 }
 
-/** The ?window= of the Overview: one of the contract's windows, 24h when absent or unknown. */
-export function parseWindow(value: unknown): StatsWindow {
-  return STATS_WINDOWS.find((w) => w === value) ?? "24h";
-}
-
 const root = createRootRoute({ component: Shell });
 
 const home = createRoute({
@@ -138,7 +143,31 @@ const overview = createRoute({
   },
 });
 
-export const router = createRouter({ routeTree: root.addChildren([home, overview]) });
+const messages = createRoute({
+  getParentRoute: () => root,
+  path: MESSAGES_PATH,
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...parseMessagesSearch(search),
+    scenario: typeof search.scenario === "string" ? search.scenario : undefined,
+  }),
+  component: function MessagesRoute() {
+    const raw: Record<string, unknown> = messages.useSearch();
+    const navigate = messages.useNavigate();
+    const scenario = typeof raw.scenario === "string" ? raw.scenario : undefined;
+    return (
+      <Messages
+        search={parseMessagesSearch(raw)}
+        onSearchChange={(next) => navigate({ search: { ...next, scenario }, replace: true })}
+      />
+    );
+  },
+});
+
+export const router = createRouter({
+  routeTree: root.addChildren([home, overview, messages]),
+  parseSearch,
+  stringifySearch,
+});
 
 declare module "@tanstack/react-router" {
   interface Register {

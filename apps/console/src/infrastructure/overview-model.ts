@@ -115,7 +115,7 @@ export function bucketLabel(start: string, window: StatsWindow) {
 /** Bars between axis labels, so the axis shows four to six of them. */
 export const AXIS_EVERY: Record<StatsWindow, number> = { "1h": 2, "24h": 4, "7d": 4 };
 
-export const replyCode = (r: ReplyStats) =>
+export const replyCode = (r: { code: number; enhanced_code?: string }) =>
   r.enhanced_code ? `${r.code} ${r.enhanced_code}` : String(r.code);
 
 export function replyCause(r: ReplyStats) {

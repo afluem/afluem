@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { parseWindow, splitHref } from "./router.tsx";
+import { splitHref } from "./router.tsx";
+import { parseWindow } from "./windows.ts";
 
 test("keeps the query string and hash of design-system links", () => {
   expect(splitHref("/messages?sort=-time&status=bounced#row-4")).toEqual({

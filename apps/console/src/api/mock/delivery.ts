@@ -5,9 +5,6 @@ import type {
   ReplyCategory,
   ReplyStats,
   ReplyStatsList,
-  SourceStats,
-  SourceStatsList,
-  SourceType,
   StatsWindow,
 } from "../types.ts";
 import { apportion, noise } from "./random.ts";
@@ -25,7 +22,8 @@ const PER_HOUR = [
   670, 615, 435, 315, 240,
 ];
 
-const iso = (seconds: number) => new Date(seconds * 1000).toISOString().replace(".000Z", "Z");
+export const iso = (seconds: number) =>
+  new Date(seconds * 1000).toISOString().replace(".000Z", "Z");
 
 function bounds(window: StatsWindow, now: Date) {
   const { seconds, bucket } = WINDOWS[window];
@@ -77,44 +75,13 @@ export function deliveryStats(window: StatsWindow, now: Date): DeliveryStats {
   };
 }
 
-const SOURCES: {
-  type: SourceType;
-  id: string;
-  name: string;
-  weights: [delivered: number, deferred: number, returned: number];
-}[] = [
-  { type: "api_key", id: "key_01", name: "prod-billing", weights: [62, 48, 40] },
-  { type: "smtp_credential", id: "smtp_01", name: "smtp-relay-01", weights: [11, 26, 33] },
-  { type: "journey", id: "jrn_01", name: "Welcome series", weights: [9, 12, 15] },
-  { type: "journey", id: "jrn_02", name: "Renewal reminders", weights: [8, 6, 5] },
-  { type: "api_key", id: "key_02", name: "prod-auth", weights: [7, 5, 4] },
-  { type: "api_key", id: "key_03", name: "staging-app", weights: [3, 3, 3] },
-];
-
-export function sourceStats(window: StatsWindow, now: Date, limit = 10): SourceStatsList {
-  const stats = deliveryStats(window, now);
-  const pick = (i: 0 | 1 | 2) => SOURCES.map((s) => s.weights[i]);
-  const delivered = apportion(stats.totals.delivered, pick(0));
-  const deferred = apportion(stats.totals.deferred, pick(1));
-  const returned = apportion(stats.totals.returned, pick(2));
-  const data: SourceStats[] = SOURCES.map(({ type, id, name }, i) => {
-    const d = delivered[i] ?? 0;
-    const q = deferred[i] ?? 0;
-    const r = returned[i] ?? 0;
-    return { source: { type, id, name }, sent: d + q + r, delivered: d, deferred: q, returned: r };
-  })
-    .filter((s) => s.sent > 0)
-    .sort((a, b) => b.sent - a.sent);
-  return { window, from: stats.from, to: stats.to, data: data.slice(0, limit) };
-}
-
-const DEFERRALS: [number, string, ReplyCategory, number][] = [
+export const DEFERRALS: [number, string, ReplyCategory, number][] = [
   [451, "4.7.1", "policy", 55],
   [421, "4.7.28", "rate_limited", 30],
   [452, "4.2.2", "mailbox_full", 15],
 ];
 
-const RETURNS: [number, string, ReplyCategory, number][] = [
+export const RETURNS: [number, string, ReplyCategory, number][] = [
   [550, "5.1.1", "recipient_unknown", 60],
   [550, "5.7.26", "sender_authentication", 15],
   [554, "5.7.1", "policy", 15],
