@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createQueryClient } from "../queries.ts";
 import { IpPage } from "./ip.tsx";
 import { Ips } from "./ips.tsx";
+import { SuppressionPage } from "./suppression.tsx";
 import { Suppressions } from "./suppressions.tsx";
 
 beforeEach(() => {
@@ -55,4 +56,17 @@ test("an IP links from its row and shows its blocklists and providers", async ()
   expect(screen.getByRole("link", { name: "Messages" }).getAttribute("href")).toBe(
     "/infrastructure/messages?window=24h&ip=203.0.113.27",
   );
+});
+
+test("a suppressed address links from its row and says what the next message does", async () => {
+  wrap(<Suppressions search={{ reason: ["unsubscribe"] }} onSearchChange={() => {}} />);
+  const table = screen.getByRole("table", { name: "Suppressions" });
+  const row = (await within(table).findAllByText("Unsubscribed"))[0]?.closest("tr");
+  const href = row?.querySelector("a")?.getAttribute("href") ?? "";
+  expect(href).toMatch(/^\/infrastructure\/suppressions\/.+@example\.(com|org|net)$/);
+  cleanup();
+  wrap(<SuppressionPage recipient={href.split("/").at(-1) ?? ""} />);
+  expect(await screen.findByText("Not suppressed")).toBeTruthy();
+  expect(screen.getByText("Suppressed")).toBeTruthy();
+  expect(await screen.findByRole("table", { name: /^Suppression records of / })).toBeTruthy();
 });

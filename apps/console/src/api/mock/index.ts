@@ -10,7 +10,7 @@ import { messageDetail } from "./message-detail.ts";
 import { listMessages } from "./messages.ts";
 import { instanceSettings, sendingLimits } from "./settings.ts";
 import { deliveryStats, metricsReport, queueSnapshot, replyStats, sourceStats } from "./stats.ts";
-import { listSuppressions } from "./suppressions.ts";
+import { getSuppression, listSuppressions } from "./suppressions.ts";
 import { sendTest, testMessage } from "./test-sends.ts";
 import { getWebhook, getWebhookDelivery, listWebhookDeliveries, listWebhooks } from "./webhooks.ts";
 
@@ -92,6 +92,7 @@ export const mockApi: Api = {
   getWebhookDelivery: (id, deliveryId) => answer(() => getWebhookDelivery(log(), id, deliveryId)),
   getIp: (address) => answer(() => ipDetail(log(), address)),
   listIpPools: () => answer(() => ipPools(log())),
+  getSuppression: (recipient) => answer(() => getSuppression(log(), recipient)),
   listSuppressions: (query) => answer(() => listSuppressions(log(), query)),
   listDomains: () => answer(() => listDomains(mockNow())),
   getDomain: (id) => answer(() => getDomain(id, mockNow())),

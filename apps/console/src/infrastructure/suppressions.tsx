@@ -24,13 +24,14 @@ import {
   REASON_WORD,
   REASONS,
   type SuppressionsSearch,
+  suppressionPath,
   topicLabel,
 } from "./suppressions-model.ts";
 
 const PAGE = 25;
 const dash = <span className="af-muted">-</span>;
 
-const KIND: Record<SuppressionReason, StatusKind> = {
+export const KIND: Record<SuppressionReason, StatusKind> = {
   hard_bounce: "fail",
   soft_bounce: "warn",
   complaint: "warn",
@@ -38,21 +39,18 @@ const KIND: Record<SuppressionReason, StatusKind> = {
   manual: "unknown",
 };
 
+export const ReasonStatus = ({ reason }: { reason: SuppressionReason }) => (
+  <Status
+    status={KIND[reason]}
+    icon={KIND[reason] === "unknown" ? <Ban size={14} aria-hidden /> : undefined}
+  >
+    {REASON_WORD[reason]}
+  </Status>
+);
+
 const COLUMNS: Column<Suppression>[] = [
   { id: "recipient", header: "Address", width: 240, cell: (s) => s.recipient },
-  {
-    id: "reason",
-    header: "Reason",
-    width: 150,
-    cell: (s) => (
-      <Status
-        status={KIND[s.reason]}
-        icon={KIND[s.reason] === "unknown" ? <Ban size={14} aria-hidden /> : undefined}
-      >
-        {REASON_WORD[s.reason]}
-      </Status>
-    ),
-  },
+  { id: "reason", header: "Reason", width: 150, cell: (s) => <ReasonStatus reason={s.reason} /> },
   { id: "topic", header: "Topic", width: 110, cell: (s) => topicLabel(s.topic) },
   {
     id: "evidence",
@@ -166,6 +164,8 @@ export function Suppressions({ search, onSearchChange }: SuppressionsProps) {
         columns={COLUMNS}
         rows={rows}
         rowKey={(s) => `${s.recipient}|${s.topic}`}
+        rowHref={(s) => suppressionPath(s.recipient)}
+        rowNavigation
         pending={isPlaceholderData}
         {...(data ? {} : placeholder(COLUMNS, PAGE))}
         empty={

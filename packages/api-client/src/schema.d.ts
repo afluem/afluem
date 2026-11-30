@@ -415,6 +415,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/suppressions/{recipient}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show the records that stop mail to one address
+         * @description Every active record of the address and whether a transactional or a marketing message to it would be sent now.
+         */
+        get: operations["getSuppression"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/stats/metrics": {
         parameters: {
             query?: never;
@@ -986,6 +1006,8 @@ export interface components {
             evidence?: string;
             /** @description The source whose message caused it, when one did. */
             origin?: components["schemas"]["Source"];
+            /** @description The message whose bounce, complaint or unsubscribe made the record, when one did. */
+            message_id?: string;
             /** Format: date-time */
             occurred_at: string;
             /** Format: date-time */
@@ -1231,6 +1253,20 @@ export interface components {
                 /** Format: date-time */
                 checked_at: string;
             }[];
+        };
+        SuppressionDetail: {
+            recipient: string;
+            records: components["schemas"]["Suppression"][];
+            /**
+             * @description Whether a message without a marketing topic would be sent now; a record on "*" stops it.
+             * @enum {string}
+             */
+            transactional: "suppressed" | "not_suppressed";
+            /**
+             * @description Whether a marketing message would be sent now; a record on "*" or "*marketing" stops it.
+             * @enum {string}
+             */
+            marketing: "suppressed" | "not_suppressed";
         };
         /** @description An error, as RFC 9457 problem details. */
         Problem: {
@@ -1822,6 +1858,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IpDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getSuppression: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recipient: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The address and its records. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuppressionDetail"];
                 };
             };
             default: components["responses"]["Problem"];

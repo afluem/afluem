@@ -3,6 +3,8 @@ import { many, stringifySearch } from "../search.ts";
 
 export const SUPPRESSIONS_PATH = "/infrastructure/suppressions";
 
+export const suppressionPath = (recipient: string) => `${SUPPRESSIONS_PATH}/${recipient}`;
+
 export const REASONS: SuppressionReason[] = [
   "hard_bounce",
   "soft_bounce",

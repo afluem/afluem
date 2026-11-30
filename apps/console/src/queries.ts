@@ -188,3 +188,9 @@ export const ipQuery = (address: string) =>
     queryFn: () => api.getIp(address),
     refetchInterval: LIVE,
   });
+
+export const suppressionQuery = (recipient: string) =>
+  queryOptions({
+    queryKey: key("suppressions", "one", recipient),
+    queryFn: () => api.getSuppression(recipient),
+  });

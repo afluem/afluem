@@ -278,6 +278,11 @@ func (Server) GetIp(context.Context, GetIpRequestObject) (GetIpResponseObject, e
 	return nil, errNotImplemented
 }
 
+// GetSuppression is not implemented yet.
+func (Server) GetSuppression(context.Context, GetSuppressionRequestObject) (GetSuppressionResponseObject, error) {
+	return nil, errNotImplemented
+}
+
 // ListFindings is not implemented yet.
 func (Server) ListFindings(context.Context, ListFindingsRequestObject) (ListFindingsResponseObject, error) {
 	return nil, errNotImplemented

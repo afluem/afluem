@@ -642,6 +642,42 @@ func (e StatsWindow) Valid() bool {
 	}
 }
 
+// Defines values for SuppressionDetailMarketing.
+const (
+	SuppressionDetailMarketingNotSuppressed SuppressionDetailMarketing = "not_suppressed"
+	SuppressionDetailMarketingSuppressed    SuppressionDetailMarketing = "suppressed"
+)
+
+// Valid indicates whether the value is a known member of the SuppressionDetailMarketing enum.
+func (e SuppressionDetailMarketing) Valid() bool {
+	switch e {
+	case SuppressionDetailMarketingNotSuppressed:
+		return true
+	case SuppressionDetailMarketingSuppressed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SuppressionDetailTransactional.
+const (
+	SuppressionDetailTransactionalNotSuppressed SuppressionDetailTransactional = "not_suppressed"
+	SuppressionDetailTransactionalSuppressed    SuppressionDetailTransactional = "suppressed"
+)
+
+// Valid indicates whether the value is a known member of the SuppressionDetailTransactional enum.
+func (e SuppressionDetailTransactional) Valid() bool {
+	switch e {
+	case SuppressionDetailTransactionalNotSuppressed:
+		return true
+	case SuppressionDetailTransactionalSuppressed:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SuppressionReason.
 const (
 	SuppressionReasonComplaint   SuppressionReason = "complaint"
@@ -1748,8 +1784,11 @@ type Suppression struct {
 	Evidence *string `json:"evidence,omitempty"`
 
 	// ExpiresAt When it stops applying; absent for never.
-	ExpiresAt  *time.Time `json:"expires_at,omitempty"`
-	OccurredAt time.Time  `json:"occurred_at"`
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+
+	// MessageId The message whose bounce, complaint or unsubscribe made the record, when one did.
+	MessageId  *string   `json:"message_id,omitempty"`
+	OccurredAt time.Time `json:"occurred_at"`
 
 	// Origin The source whose message caused it, when one did.
 	Origin *Source `json:"origin,omitempty"`
@@ -1763,6 +1802,23 @@ type Suppression struct {
 	// Examples: *
 	Topic string `json:"topic"`
 }
+
+// SuppressionDetail defines model for SuppressionDetail.
+type SuppressionDetail struct {
+	// Marketing Whether a marketing message would be sent now; a record on "*" or "*marketing" stops it.
+	Marketing SuppressionDetailMarketing `json:"marketing"`
+	Recipient string                     `json:"recipient"`
+	Records   []Suppression              `json:"records"`
+
+	// Transactional Whether a message without a marketing topic would be sent now; a record on "*" stops it.
+	Transactional SuppressionDetailTransactional `json:"transactional"`
+}
+
+// SuppressionDetailMarketing Whether a marketing message would be sent now; a record on "*" or "*marketing" stops it.
+type SuppressionDetailMarketing string
+
+// SuppressionDetailTransactional Whether a message without a marketing topic would be sent now; a record on "*" stops it.
+type SuppressionDetailTransactional string
 
 // SuppressionList defines model for SuppressionList.
 type SuppressionList struct {
@@ -2230,6 +2286,9 @@ type ServerInterface interface {
 	// ListSuppressions List suppressed recipients
 	// (GET /v1/suppressions)
 	ListSuppressions(w http.ResponseWriter, r *http.Request, params ListSuppressionsParams)
+	// GetSuppression Show the records that stop mail to one address
+	// (GET /v1/suppressions/{recipient})
+	GetSuppression(w http.ResponseWriter, r *http.Request, recipient string)
 	// SendTest Send a test message and wait for the receiver's reply
 	// (POST /v1/test-sends)
 	SendTest(w http.ResponseWriter, r *http.Request)
@@ -3329,6 +3388,32 @@ func (siw *ServerInterfaceWrapper) ListSuppressions(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// GetSuppression operation middleware
+func (siw *ServerInterfaceWrapper) GetSuppression(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "recipient" -------------
+	var recipient string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "recipient", r.PathValue("recipient"), &recipient, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "recipient", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSuppression(w, r, recipient)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SendTest operation middleware
 func (siw *ServerInterfaceWrapper) SendTest(w http.ResponseWriter, r *http.Request) {
 
@@ -3627,6 +3712,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/settings/sending-limits", wrapper.GetSendingLimits)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/test-sends", wrapper.SendTest)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/ips/{address}", wrapper.GetIp)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/suppressions/{recipient}", wrapper.GetSuppression)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/stats/metrics", wrapper.GetStatsMetrics)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/stats/queue", wrapper.GetStatsQueue)
 
@@ -4331,6 +4417,45 @@ func (response ListSuppressionsdefaultApplicationProblemPlusJSONResponse) VisitL
 	return err
 }
 
+type GetSuppressionRequestObject struct {
+	Recipient string `json:"recipient"`
+}
+
+type GetSuppressionResponseObject interface {
+	VisitGetSuppressionResponse(w http.ResponseWriter) error
+}
+
+type GetSuppression200JSONResponse SuppressionDetail
+
+func (response GetSuppression200JSONResponse) VisitGetSuppressionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSuppressiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetSuppressiondefaultApplicationProblemPlusJSONResponse) VisitGetSuppressionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SendTestRequestObject struct {
 	Body *SendTestJSONRequestBody
 }
@@ -4583,6 +4708,9 @@ type StrictServerInterface interface {
 	// ListSuppressions List suppressed recipients
 	// (GET /v1/suppressions)
 	ListSuppressions(ctx context.Context, request ListSuppressionsRequestObject) (ListSuppressionsResponseObject, error)
+	// GetSuppression Show the records that stop mail to one address
+	// (GET /v1/suppressions/{recipient})
+	GetSuppression(ctx context.Context, request GetSuppressionRequestObject) (GetSuppressionResponseObject, error)
 	// SendTest Send a test message and wait for the receiver's reply
 	// (POST /v1/test-sends)
 	SendTest(ctx context.Context, request SendTestRequestObject) (SendTestResponseObject, error)
@@ -5087,6 +5215,32 @@ func (sh *strictHandler) ListSuppressions(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListSuppressionsResponseObject); ok {
 		if err := validResponse.VisitListSuppressionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSuppression operation middleware
+func (sh *strictHandler) GetSuppression(w http.ResponseWriter, r *http.Request, recipient string) {
+	var request GetSuppressionRequestObject
+
+	request.Recipient = recipient
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetSuppression(ctx, request.(GetSuppressionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSuppression")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSuppressionResponseObject); ok {
+		if err := validResponse.VisitGetSuppressionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

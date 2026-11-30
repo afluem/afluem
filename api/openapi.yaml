@@ -595,6 +595,31 @@ paths:
                 $ref: "#/components/schemas/IpDetail"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/suppressions/{recipient}:
+    get:
+      operationId: getSuppression
+      summary: Show the records that stop mail to one address
+      description: >-
+        Every active record of the address and whether a transactional or
+        a marketing message to it would be sent now.
+      tags: [Suppressions]
+      x-stability-level: alpha
+      parameters:
+        - name: recipient
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 254
+      responses:
+        "200":
+          description: The address and its records.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuppressionDetail"
+        default:
+          $ref: "#/components/responses/Problem"
   /v1/stats/metrics:
     get:
       operationId: getStatsMetrics
@@ -1669,6 +1694,9 @@ components:
           description: The source whose message caused it, when one did.
           allOf:
             - $ref: "#/components/schemas/Source"
+        message_id:
+          type: string
+          description: The message whose bounce, complaint or unsubscribe made the record, when one did.
         occurred_at:
           type: string
           format: date-time
@@ -2102,6 +2130,24 @@ components:
                   checked_at:
                     type: string
                     format: date-time
+    SuppressionDetail:
+      type: object
+      required: [recipient, records, transactional, marketing]
+      properties:
+        recipient:
+          type: string
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/Suppression"
+        transactional:
+          description: Whether a message without a marketing topic would be sent now; a record on "*" stops it.
+          type: string
+          enum: [suppressed, not_suppressed]
+        marketing:
+          description: Whether a marketing message would be sent now; a record on "*" or "*marketing" stops it.
+          type: string
+          enum: [suppressed, not_suppressed]
     Problem:
       type: object
       description: An error, as RFC 9457 problem details.

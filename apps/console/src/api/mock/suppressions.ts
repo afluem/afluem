@@ -1,8 +1,13 @@
-import type { ListSuppressionsQuery, Suppression, SuppressionList } from "../types.ts";
-import { R, REPLIES, SOURCES } from "./catalog.ts";
-import { DELIVERED, type Log, RETURNED } from "./engine.ts";
-import { words } from "./messages.ts";
-import { noise } from "./random.ts";
+import { ApiError } from "../errors.ts";
+import type {
+  ListSuppressionsQuery,
+  Suppression,
+  SuppressionDetail,
+  SuppressionList,
+} from "../types.ts";
+import { REPLIES, SOURCES } from "./catalog.ts";
+import type { Log } from "./engine.ts";
+import { suppressionOf, words } from "./messages.ts";
 import { iso } from "./stats.ts";
 
 const SOFT_DAYS = 7;
@@ -23,39 +28,29 @@ function records(log: Log): Suppression[] {
     if (!old || old.occurred_at < r.occurred_at) byAddress.set(`${r.recipient}|${r.topic}`, r);
   };
   for (let i = 0; i < log.size; i += 1) {
+    const event = suppressionOf(log, i);
+    if (!event) continue;
     const created = log.created[i] ?? 0;
     const source = SOURCES[log.source[i] ?? 0];
-    const origin = source ? { type: source.type, id: source.id, name: source.name } : undefined;
-    const at = iso(created);
-    if (log.status[i] === RETURNED) {
-      const last = log.last[i];
-      if (last !== R.unknownUser && last !== R.mailboxFull5) continue;
-      const soft = last === R.mailboxFull5;
-      if (soft && created + SOFT_DAYS * 86_400 < log.now) continue;
-      put({
-        recipient: words(log, i).to,
-        topic: "*",
-        reason: soft ? "soft_bounce" : "hard_bounce",
-        evidence: `dsn:${REPLIES[last]?.enhanced ?? ""}`,
-        ...(origin ? { origin } : {}),
-        occurred_at: at,
-        created_at: at,
-        ...(soft ? { expires_at: iso(created + SOFT_DAYS * 86_400) } : {}),
-      });
-    } else if (log.status[i] === DELIVERED && source?.type === "journey") {
-      const roll = noise(created * 3 + (log.cellIndex[i] ?? 0));
-      if (roll > 0.004) continue;
-      const later = iso(created + 3600 + (Math.floor(roll * 1e6) % 86_400));
-      put({
-        recipient: words(log, i).to,
-        topic: roll < 0.0005 ? "*" : "*marketing",
-        reason: roll < 0.0005 ? "complaint" : "unsubscribe",
-        evidence: roll < 0.0005 ? "fbl:yahoo" : "List-Unsubscribe-Post",
-        ...(origin ? { origin } : {}),
-        occurred_at: later,
-        created_at: later,
-      });
-    }
+    const soft = event.reason === "soft_bounce";
+    if (soft && created + SOFT_DAYS * 86_400 < log.now) continue;
+    const bounce = event.reason === "hard_bounce" || soft;
+    const at = iso(event.at);
+    put({
+      recipient: words(log, i).to,
+      topic: event.reason === "unsubscribe" ? "*marketing" : "*",
+      reason: event.reason,
+      evidence: bounce
+        ? `dsn:${REPLIES[log.last[i] ?? 0]?.enhanced ?? ""}`
+        : event.reason === "complaint"
+          ? "fbl:yahoo"
+          : "List-Unsubscribe-Post",
+      message_id: words(log, i).id,
+      ...(source ? { origin: { type: source.type, id: source.id, name: source.name } } : {}),
+      occurred_at: at,
+      created_at: at,
+      ...(soft ? { expires_at: iso(created + SOFT_DAYS * 86_400) } : {}),
+    });
   }
   const manual = iso(log.now - 12 * 86_400);
   put({
@@ -89,5 +84,22 @@ export function listSuppressions(log: Log, query: ListSuppressionsQuery): Suppre
     total: matched.length,
     has_more,
     ...(has_more ? { next_cursor: `o${offset + limit}` } : {}),
+  };
+}
+
+/** Every record of one address, and whether each kind of message to it would go out now. */
+export function getSuppression(log: Log, recipient: string): SuppressionDetail {
+  const address = recipient.trim().toLowerCase();
+  const own = records(log).filter((r) => r.recipient === address);
+  if (own.length === 0) throw new ApiError(404, `${address} is not suppressed.`);
+  const now = iso(log.now);
+  const active = own.filter((r) => !r.expires_at || r.expires_at > now);
+  const all = active.some((r) => r.topic === "*");
+  return {
+    recipient: address,
+    records: own,
+    transactional: all ? "suppressed" : "not_suppressed",
+    marketing:
+      all || active.some((r) => r.topic === "*marketing") ? "suppressed" : "not_suppressed",
   };
 }

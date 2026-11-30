@@ -116,7 +116,14 @@ tools without shell activation; call tools directly only inside
   from one address of its pool (`ipOf` in `mock/engine.ts`), so the IP
   pages, the message and the `ip` filter count the same mail. Suppressions (`suppressions.tsx`, from
   `/v1/suppressions`) lists the records that stop mail to an address,
-  newest first, searchable by address and filterable by reason. A
+  newest first, searchable by address and filterable by reason; an
+  address opens its page (`suppression.tsx`,
+  `/infrastructure/suppressions/<address>`, from
+  `/v1/suppressions/{recipient}`): whether a transactional and a
+  marketing message would go out now, each record with the message that
+  made it, and the mail it got. In the mock, a message that causes a
+  suppression (`suppressionOf` in `mock/messages.ts`) goes to an address
+  of its own, so no later message reaches a suppressed address. A
   Webhooks (`webhooks.tsx`, `webhook.tsx`, `webhook-delivery.tsx`,
   from `/v1/webhooks`) lists each endpoint; an endpoint shows its
   deliveries of the last 24 hours, filterable by status, and its

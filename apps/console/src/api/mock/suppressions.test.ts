@@ -31,3 +31,27 @@ test("filters by reason and by part of the address", () => {
   );
   expect(listSuppressions(log, { q: "old@example" }).data.map((r) => r.reason)).toEqual(["manual"]);
 });
+
+test("a record points to the message that made it, and no later message reaches the address", async () => {
+  const { getSuppression } = await import("./suppressions.ts");
+  const { listMessages } = await import("./messages.ts");
+  const record = listSuppressions(log, { reason: ["hard_bounce"], limit: 1 }).data[0];
+  const d = getSuppression(log, record?.recipient ?? "");
+  expect(d).toMatchObject({ transactional: "suppressed", marketing: "suppressed" });
+  const sent = listMessages(log, { window: "7d", q: d.recipient, limit: 25 }).data;
+  expect(sent.map((m) => m.id)).toEqual([record?.message_id]);
+});
+
+test("an unsubscribe stops marketing mail only", async () => {
+  const { getSuppression } = await import("./suppressions.ts");
+  const record = listSuppressions(log, { reason: ["unsubscribe"], limit: 1 }).data[0];
+  expect(getSuppression(log, record?.recipient ?? "")).toMatchObject({
+    transactional: "not_suppressed",
+    marketing: "suppressed",
+  });
+});
+
+test("an address without records answers 404", async () => {
+  const { getSuppression } = await import("./suppressions.ts");
+  expect(() => getSuppression(log, "someone@example.com")).toThrow(/not suppressed/);
+});

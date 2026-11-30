@@ -1,6 +1,6 @@
 import type { ListMessagesQuery, Message, MessageList, MessageStatus } from "../types.ts";
-import { NAMES, PROVIDERS, RECIPIENT_DOMAINS, REPLIES, SOURCES } from "./catalog.ts";
-import { DEFERRED, DELIVERED, type Log, NONE, select } from "./engine.ts";
+import { NAMES, PROVIDERS, R, RECIPIENT_DOMAINS, REPLIES, SOURCES } from "./catalog.ts";
+import { DEFERRED, DELIVERED, type Log, NONE, RETURNED, select } from "./engine.ts";
 import { noise } from "./random.ts";
 import { iso, resolveRange } from "./stats.ts";
 
@@ -18,12 +18,46 @@ function seed(log: Log, i: number) {
     noise(cellOf(log, i) * 977 + (log.cellIndex[i] ?? 0) * 6151 + salt * 31_337);
 }
 
-/** The recipient and subject of a message, drawn from where it sits in the log. */
+export interface SuppressingEvent {
+  reason: "hard_bounce" | "soft_bounce" | "complaint" | "unsubscribe";
+  at: number;
+}
+
+/**
+ * The suppression a message causes, if any: a returned message to a mailbox that does not
+ * exist or is full, or a journey message whose recipient unsubscribed or complained.
+ */
+export function suppressionOf(log: Log, i: number): SuppressingEvent | undefined {
+  const created = log.created[i] ?? 0;
+  if (log.status[i] === RETURNED) {
+    if (log.last[i] === R.unknownUser) return { reason: "hard_bounce", at: created };
+    if (log.last[i] === R.mailboxFull5) return { reason: "soft_bounce", at: created };
+    return undefined;
+  }
+  if (log.status[i] !== DELIVERED || SOURCES[log.source[i] ?? 0]?.type !== "journey")
+    return undefined;
+  const roll = noise(created * 3 + (log.cellIndex[i] ?? 0));
+  if (roll > 0.004) return undefined;
+  return {
+    reason: roll < 0.0005 ? "complaint" : "unsubscribe",
+    at: created + 3600 + (Math.floor(roll * 1e6) % 86_400),
+  };
+}
+
+/**
+ * The recipient and subject of a message, drawn from where it sits in the log. A message that
+ * causes a suppression goes to an address of its own, so no later message reaches that address.
+ */
 export function words(log: Log, i: number) {
   const r = seed(log, i);
   const source = SOURCES[log.source[i] ?? 0];
   const name = pick(NAMES, r(1));
-  const to = `${name}${r(2) < 0.3 ? Math.floor(r(3) * 90 + 10) : ""}@${pick(RECIPIENT_DOMAINS, r(4))}`;
+  const local = suppressionOf(log, i)
+    ? `${name}.${Math.floor(r(7) * 36 ** 4)
+        .toString(36)
+        .padStart(4, "0")}`
+    : `${name}${r(2) < 0.3 ? Math.floor(r(3) * 90 + 10) : ""}`;
+  const to = `${local}@${pick(RECIPIENT_DOMAINS, r(4))}`;
   const subject = pick(source?.subjects ?? [""], r(5))
     .replace("{name}", name.charAt(0).toUpperCase() + name.slice(1))
     .replace("{n}", String(1000 + Math.floor(r(6) * 9000)));

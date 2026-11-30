@@ -43,6 +43,7 @@ import { QueuePage } from "./infrastructure/queue.tsx";
 import { QUEUES_PATH, Queues } from "./infrastructure/queues.tsx";
 import { Returned } from "./infrastructure/returned.tsx";
 import { Sent } from "./infrastructure/sent.tsx";
+import { SuppressionPage } from "./infrastructure/suppression.tsx";
 import { Suppressions } from "./infrastructure/suppressions.tsx";
 import { parseSuppressionsSearch, SUPPRESSIONS_PATH } from "./infrastructure/suppressions-model.ts";
 import { WebhookPage } from "./infrastructure/webhook.tsx";
@@ -148,6 +149,7 @@ export function pageOf(path: string) {
   if (path.startsWith(`${WEBHOOKS_PATH}/`)) return "webhooks";
   if (path.startsWith(`${QUEUES_PATH}/`)) return "queues";
   if (path.startsWith(`${IPS_PATH}/`)) return "ips";
+  if (path.startsWith(`${SUPPRESSIONS_PATH}/`)) return "suppressions";
   return PAGES.find((page) => page.href === path)?.id ?? "";
 }
 
@@ -398,6 +400,15 @@ const ipRoute = createRoute({
   },
 });
 
+const suppression = createRoute({
+  getParentRoute: () => root,
+  path: `${SUPPRESSIONS_PATH}/$recipient`,
+  component: function SuppressionRoute() {
+    const { recipient } = suppression.useParams();
+    return <SuppressionPage recipient={recipient} />;
+  },
+});
+
 const webhooks = createRoute({
   getParentRoute: () => root,
   path: WEBHOOKS_PATH,
@@ -504,6 +515,7 @@ export const router = createRouter({
     sendingLimits,
     queue,
     ipRoute,
+    suppression,
     webhooks,
     webhook,
     webhookDelivery,
