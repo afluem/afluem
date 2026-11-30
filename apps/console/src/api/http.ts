@@ -32,6 +32,7 @@ export function createHttpApi(baseUrl = window.location.origin): Api {
       unwrap(await client.GET("/v1/stats/queue", { params: { query } })),
     getMessage: async (id, query) =>
       unwrap(await client.GET("/v1/messages/{id}", { params: { path: { id }, query } })),
+    sendTest: async (body) => unwrap(await client.POST("/v1/test-sends", { body })),
     getInstanceSettings: async () => unwrap(await client.GET("/v1/settings/instance")),
     getSendingLimits: async () => unwrap(await client.GET("/v1/settings/sending-limits")),
     listWebhooks: async () => unwrap(await client.GET("/v1/webhooks")),

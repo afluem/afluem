@@ -82,6 +82,11 @@ tools without shell activation; call tools directly only inside
   refuses a fixed range the server refuses.
   `?scenario=empty|error|slow|all-clear|update` reaches every state in
   development (`src/api/scenario.ts`).
+  Send test (`POST /v1/test-sends`, `mock/test-sends.ts`) answers with a
+  session for the address (an address starting `nobody` or holding
+  `bounce` returns, a domain ending `onmicrosoft.com` defers, the rest
+  are delivered), and keeps the message it made until the page reloads,
+  so its link opens; Check DNS now does the same for a domain.
 - The Infrastructure sidebar (`views()` in `src/router.tsx`) is three
   named groups (`{ group }` entries): Now (Overview, Messages, Queues),
   Delivery (Metrics) and Setup (Domains, IPs and pools, Suppressions,
@@ -128,6 +133,11 @@ tools without shell activation; call tools directly only inside
   instance rate and connections, the limits per provider with any
   backoff, and per source, each with its use now). Both only read; a form
   that saves waits for the backend.
+- Send test is the primary action of Infrastructure, on the Overview and
+  under `C` (`infrastructure/send-test.tsx`): To, From (postmaster at
+  the hostname and at each domain that is not pending) and IP pool; while
+  it sends, the stages of the session; then the stamp, the message it
+  made, how long it took and the session receipt.
 - The console follows `design.md` of `afluem/design-system`: a page
   belongs to the Journeys or Infrastructure view, takes a free `G` letter,
   and does not explain itself (labels, values, states, counts and failure

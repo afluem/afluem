@@ -544,6 +544,31 @@ paths:
                 $ref: "#/components/schemas/SendingLimits"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/test-sends:
+    post:
+      operationId: sendTest
+      summary: Send a test message and wait for the receiver's reply
+      description: >-
+        Sends one short message from the given address through the given
+        IP pool and answers when the receiving server replies to it, with
+        the whole SMTP session. The message is kept like any other.
+      tags: [Messages]
+      x-stability-level: alpha
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TestSendRequest"
+      responses:
+        "200":
+          description: The receiving server replied.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestSend"
+        default:
+          $ref: "#/components/responses/Problem"
   /v1/stats/metrics:
     get:
       operationId: getStatsMetrics
@@ -810,7 +835,8 @@ components:
                 $ref: "#/components/schemas/DeliveryBucket"
     SourceType:
       type: string
-      enum: [api_key, smtp_credential, journey]
+      description: test is a message sent from the console with Send test.
+      enum: [api_key, smtp_credential, journey, test]
     Source:
       type: object
       required: [type, id, name]
@@ -1944,6 +1970,35 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SourceLimit"
+    TestSendRequest:
+      type: object
+      required: [to, from, ip_pool]
+      properties:
+        to:
+          type: string
+          format: email
+          maxLength: 254
+        from:
+          type: string
+          format: email
+          maxLength: 254
+          description: An address at the instance's hostname or one of its domains.
+        ip_pool:
+          type: string
+          description: The name of the pool to send through.
+    TestSend:
+      type: object
+      required: [id, message_id, status, session]
+      properties:
+        id:
+          type: string
+        message_id:
+          type: string
+          description: The message it created, in Messages like any other.
+        status:
+          $ref: "#/components/schemas/MessageStatus"
+        session:
+          $ref: "#/components/schemas/Session"
     Problem:
       type: object
       description: An error, as RFC 9457 problem details.

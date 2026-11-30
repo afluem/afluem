@@ -40,7 +40,7 @@ function schedule(log: Log, i: number) {
   return { starts, finished: status === RETURNED ? last + 1 : undefined };
 }
 
-function transcript(
+export function transcript(
   r: (salt: number) => number,
   host: string,
   ip: string,

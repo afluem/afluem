@@ -120,3 +120,18 @@ func TestCheckDomainAnswersNotImplemented(t *testing.T) {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
 }
+
+func TestSendTestNeedsEveryField(t *testing.T) {
+	for body, want := range map[string]int{
+		`{"to":"ops@example.org","from":"postmaster@mail.example.com","ip_pool":"transactional"}`: http.StatusNotImplemented,
+		`{"to":"ops@example.org","from":"postmaster@mail.example.com","ip_pool":""}`:              http.StatusBadRequest,
+	} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/v1/test-sends", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		New().ServeHTTP(rec, req)
+		if rec.Code != want {
+			t.Errorf("%s: %d %s", body, rec.Code, rec.Body)
+		}
+	}
+}

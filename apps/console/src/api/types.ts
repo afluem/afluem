@@ -23,6 +23,8 @@ import type {
   StatsQueueQuery,
   StatsWindow,
   SuppressionList,
+  TestSend,
+  TestSendRequest,
   Webhook,
   WebhookDeliveryDetail,
   WebhookDeliveryList,
@@ -89,6 +91,8 @@ export type {
   Suppression,
   SuppressionList,
   SuppressionReason,
+  TestSend,
+  TestSendRequest,
   TranscriptLine,
   Webhook,
   WebhookAttempt,
@@ -115,6 +119,7 @@ export interface Api {
   listFindings(): Promise<FindingList>;
   listDomains(): Promise<DomainList>;
   listIpPools(): Promise<IpPoolList>;
+  sendTest(request: TestSendRequest): Promise<TestSend>;
   getInstanceSettings(): Promise<InstanceSettings>;
   getSendingLimits(): Promise<SendingLimits>;
   listWebhooks(): Promise<WebhookList>;

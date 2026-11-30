@@ -11,6 +11,7 @@ import { listMessages } from "./messages.ts";
 import { instanceSettings, sendingLimits } from "./settings.ts";
 import { deliveryStats, metricsReport, queueSnapshot, replyStats, sourceStats } from "./stats.ts";
 import { listSuppressions } from "./suppressions.ts";
+import { sendTest, testMessage } from "./test-sends.ts";
 import { getWebhook, getWebhookDelivery, listWebhookDeliveries, listWebhooks } from "./webhooks.ts";
 
 /** The one clock of the mock; tests fix it with vi.setSystemTime. */
@@ -77,8 +78,12 @@ export const mockApi: Api = {
   getMessage: (id, query) =>
     answer(() => {
       checkRange(query);
-      return messageDetail(log(), id, query);
+      return testMessage(id) ?? messageDetail(log(), id, query);
     }),
+  sendTest: async (request) => {
+    await new Promise((resolve) => setTimeout(resolve, 1400));
+    return answer(() => sendTest(request, mockNow()));
+  },
   getInstanceSettings: () => answer(() => instanceSettings(log(), currentScenario() === "update")),
   getSendingLimits: () => answer(() => sendingLimits(log())),
   listWebhooks: () => answer(() => listWebhooks(log())),

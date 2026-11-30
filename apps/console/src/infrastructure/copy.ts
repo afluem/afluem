@@ -16,6 +16,7 @@ export const SOURCE_TYPE_LABEL: Record<SourceType, string> = {
   api_key: "API key",
   smtp_credential: "SMTP credential",
   journey: "Journey",
+  test: "Send test",
 };
 
 export const REPLY_CATEGORY_LABEL: Record<ReplyCategory, string> = {

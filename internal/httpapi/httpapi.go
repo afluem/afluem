@@ -265,6 +265,14 @@ func (Server) GetSendingLimits(context.Context, GetSendingLimitsRequestObject) (
 	return nil, errNotImplemented
 }
 
+// SendTest is not implemented yet.
+func (Server) SendTest(_ context.Context, req SendTestRequestObject) (SendTestResponseObject, error) {
+	if req.Body == nil || req.Body.To == "" || req.Body.From == "" || req.Body.IpPool == "" {
+		return nil, badRequest("to, from and ip_pool are required")
+	}
+	return nil, errNotImplemented
+}
+
 // ListFindings is not implemented yet.
 func (Server) ListFindings(context.Context, ListFindingsRequestObject) (ListFindingsResponseObject, error) {
 	return nil, errNotImplemented

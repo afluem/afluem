@@ -375,6 +375,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/test-sends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a test message and wait for the receiver's reply
+         * @description Sends one short message from the given address through the given IP pool and answers when the receiving server replies to it, with the whole SMTP session. The message is kept like any other.
+         */
+        post: operations["sendTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/stats/metrics": {
         parameters: {
             query?: never;
@@ -476,8 +496,11 @@ export interface components {
             /** @description Every bucket of the window, oldest first, including empty ones. */
             buckets: components["schemas"]["DeliveryBucket"][];
         };
-        /** @enum {string} */
-        SourceType: "api_key" | "smtp_credential" | "journey";
+        /**
+         * @description test is a message sent from the console with Send test.
+         * @enum {string}
+         */
+        SourceType: "api_key" | "smtp_credential" | "journey" | "test";
         Source: {
             type: components["schemas"]["SourceType"];
             id: string;
@@ -1136,6 +1159,24 @@ export interface components {
             providers: components["schemas"]["ProviderLimit"][];
             sources: components["schemas"]["SourceLimit"][];
         };
+        TestSendRequest: {
+            /** Format: email */
+            to: string;
+            /**
+             * Format: email
+             * @description An address at the instance's hostname or one of its domains.
+             */
+            from: string;
+            /** @description The name of the pool to send through. */
+            ip_pool: string;
+        };
+        TestSend: {
+            id: string;
+            /** @description The message it created, in Messages like any other. */
+            message_id: string;
+            status: components["schemas"]["MessageStatus"];
+            session: components["schemas"]["Session"];
+        };
         /** @description An error, as RFC 9457 problem details. */
         Problem: {
             /** @description A URI that identifies the problem type. */
@@ -1674,6 +1715,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SendingLimits"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    sendTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestSendRequest"];
+            };
+        };
+        responses: {
+            /** @description The receiving server replied. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestSend"];
                 };
             };
             default: components["responses"]["Problem"];

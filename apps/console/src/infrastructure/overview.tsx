@@ -16,7 +16,7 @@ import {
 } from "@afluem/react";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { CircleCheck, CircleX, Clock, CloudOff, Inbox, RefreshCw, Send } from "lucide-react";
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import {
   ApiError,
   type DeliveryStats,
@@ -52,6 +52,7 @@ import {
 } from "./overview-model.ts";
 import { placeholder } from "./placeholder.tsx";
 import { QUEUES_PATH } from "./queues.tsx";
+import { SendTestButton, SendTestDialog } from "./send-test.tsx";
 import { webhookPath } from "./webhooks-model.ts";
 
 const SERIES: BarSeries[] = [
@@ -177,6 +178,7 @@ export interface OverviewProps {
 
 export function Overview({ window, onWindowChange }: OverviewProps) {
   const queryClient = useQueryClient();
+  const [testing, setTesting] = useState(false);
   const [delivery, sources, replies, findings] = useQueries({
     queries: [
       deliveryStatsQuery(window),
@@ -206,25 +208,29 @@ export function Overview({ window, onWindowChange }: OverviewProps) {
   };
 
   const header = (
-    <PageHeader
-      crumbs="Infrastructure"
-      title="Overview"
-      description={`${WINDOW_LABEL[window]}, times in UTC.`}
-      actions={
-        <>
-          <Segmented
-            label="Range"
-            value={window}
-            onValueChange={onWindowChange}
-            options={STATS_WINDOWS.map((value) => ({ value, label: value }))}
-          />
-          <Button onClick={refresh} loading={refreshing}>
-            <RefreshCw size={16} aria-hidden />
-            Refresh
-          </Button>
-        </>
-      }
-    />
+    <>
+      <PageHeader
+        crumbs="Infrastructure"
+        title="Overview"
+        description={`${WINDOW_LABEL[window]}, times in UTC.`}
+        actions={
+          <>
+            <Segmented
+              label="Range"
+              value={window}
+              onValueChange={onWindowChange}
+              options={STATS_WINDOWS.map((value) => ({ value, label: value }))}
+            />
+            <Button onClick={refresh} loading={refreshing}>
+              <RefreshCw size={16} aria-hidden />
+              Refresh
+            </Button>
+            <SendTestButton onOpen={() => setTesting(true)} />
+          </>
+        }
+      />
+      <SendTestDialog open={testing} onOpenChange={setTesting} />
+    </>
   );
 
   if (failed) {

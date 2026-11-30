@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/oapi-codegen/runtime"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
 // Defines values for CheckStatus.
@@ -559,6 +560,7 @@ const (
 	SourceTypeApiKey         SourceType = "api_key"
 	SourceTypeJourney        SourceType = "journey"
 	SourceTypeSmtpCredential SourceType = "smtp_credential"
+	SourceTypeTest           SourceType = "test"
 )
 
 // Valid indicates whether the value is a known member of the SourceType enum.
@@ -569,6 +571,8 @@ func (e SourceType) Valid() bool {
 	case SourceTypeJourney:
 		return true
 	case SourceTypeSmtpCredential:
+		return true
+	case SourceTypeTest:
 		return true
 	default:
 		return false
@@ -1580,7 +1584,9 @@ type Source struct {
 	Id string `json:"id"`
 
 	// Name The name of the API key, the username of the SMTP credential, or the name of the journey.
-	Name string     `json:"name"`
+	Name string `json:"name"`
+
+	// Type test is a message sent from the console with Send test.
 	Type SourceType `json:"type"`
 }
 
@@ -1620,7 +1626,7 @@ type SourceStatsList struct {
 	Window StatsWindow `json:"window"`
 }
 
-// SourceType defines model for SourceType.
+// SourceType test is a message sent from the console with Send test.
 type SourceType string
 
 // StatsWindow defines model for StatsWindow.
@@ -1662,6 +1668,28 @@ type SuppressionList struct {
 
 // SuppressionReason hard_bounce: the address or its domain does not exist. soft_bounce: repeated temporary failures, such as a full mailbox; always expires. complaint: the recipient reported a message as spam. unsubscribe: the recipient asked to stop the topic. manual: an operator or a rule decided.
 type SuppressionReason string
+
+// TestSend defines model for TestSend.
+type TestSend struct {
+	Id string `json:"id"`
+
+	// MessageId The message it created, in Messages like any other.
+	MessageId string  `json:"message_id"`
+	Session   Session `json:"session"`
+
+	// Status delivered: a receiving server accepted it with a 2xx reply. deferred: still in the queue, after a 4xx reply or before the first attempt finished. returned: it will not be delivered, after a 5xx reply or when the queue lifetime ran out.
+	Status MessageStatus `json:"status"`
+}
+
+// TestSendRequest defines model for TestSendRequest.
+type TestSendRequest struct {
+	// From An address at the instance's hostname or one of its domains.
+	From openapi_types.Email `json:"from"`
+
+	// IpPool The name of the pool to send through.
+	IpPool string              `json:"ip_pool"`
+	To     openapi_types.Email `json:"to"`
+}
 
 // TranscriptLine defines model for TranscriptLine.
 type TranscriptLine struct {
@@ -2031,6 +2059,9 @@ type ListWebhookDeliveriesParams struct {
 	Cursor *string                  `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// SendTestJSONRequestBody defines body for SendTest for application/json ContentType.
+type SendTestJSONRequestBody = TestSendRequest
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// ListDomains List sending domains
@@ -2084,6 +2115,9 @@ type ServerInterface interface {
 	// ListSuppressions List suppressed recipients
 	// (GET /v1/suppressions)
 	ListSuppressions(w http.ResponseWriter, r *http.Request, params ListSuppressionsParams)
+	// SendTest Send a test message and wait for the receiver's reply
+	// (POST /v1/test-sends)
+	SendTest(w http.ResponseWriter, r *http.Request)
 	// ListWebhooks List webhook endpoints
 	// (GET /v1/webhooks)
 	ListWebhooks(w http.ResponseWriter, r *http.Request)
@@ -3141,6 +3175,20 @@ func (siw *ServerInterfaceWrapper) ListSuppressions(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// SendTest operation middleware
+func (siw *ServerInterfaceWrapper) SendTest(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SendTest(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListWebhooks operation middleware
 func (siw *ServerInterfaceWrapper) ListWebhooks(w http.ResponseWriter, r *http.Request) {
 
@@ -3423,6 +3471,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/webhooks/{id}/deliveries/{delivery_id}", wrapper.GetWebhookDelivery)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/settings/instance", wrapper.GetInstanceSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/settings/sending-limits", wrapper.GetSendingLimits)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/test-sends", wrapper.SendTest)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/stats/metrics", wrapper.GetStatsMetrics)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/stats/queue", wrapper.GetStatsQueue)
 
@@ -4088,6 +4137,45 @@ func (response ListSuppressionsdefaultApplicationProblemPlusJSONResponse) VisitL
 	return err
 }
 
+type SendTestRequestObject struct {
+	Body *SendTestJSONRequestBody
+}
+
+type SendTestResponseObject interface {
+	VisitSendTestResponse(w http.ResponseWriter) error
+}
+
+type SendTest200JSONResponse TestSend
+
+func (response SendTest200JSONResponse) VisitSendTestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendTestdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SendTestdefaultApplicationProblemPlusJSONResponse) VisitSendTestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListWebhooksRequestObject struct {
 }
 
@@ -4298,6 +4386,9 @@ type StrictServerInterface interface {
 	// ListSuppressions List suppressed recipients
 	// (GET /v1/suppressions)
 	ListSuppressions(ctx context.Context, request ListSuppressionsRequestObject) (ListSuppressionsResponseObject, error)
+	// SendTest Send a test message and wait for the receiver's reply
+	// (POST /v1/test-sends)
+	SendTest(ctx context.Context, request SendTestRequestObject) (SendTestResponseObject, error)
 	// ListWebhooks List webhook endpoints
 	// (GET /v1/webhooks)
 	ListWebhooks(ctx context.Context, request ListWebhooksRequestObject) (ListWebhooksResponseObject, error)
@@ -4773,6 +4864,37 @@ func (sh *strictHandler) ListSuppressions(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListSuppressionsResponseObject); ok {
 		if err := validResponse.VisitListSuppressionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SendTest operation middleware
+func (sh *strictHandler) SendTest(w http.ResponseWriter, r *http.Request) {
+	var request SendTestRequestObject
+
+	var body SendTestJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SendTest(ctx, request.(SendTestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SendTest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SendTestResponseObject); ok {
+		if err := validResponse.VisitSendTestResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

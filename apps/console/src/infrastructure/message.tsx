@@ -104,7 +104,7 @@ function timeline(m: MessageDetail): TimelineItem[] {
   return items;
 }
 
-const receiptLines = (s: Session): ReceiptLine[] =>
+export const receiptLines = (s: Session): ReceiptLine[] =>
   s.transcript.map((line, k) => ({
     from: line.from,
     text: line.text,
