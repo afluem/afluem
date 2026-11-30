@@ -76,6 +76,14 @@ export function createHttpApi(baseUrl = window.location.origin): Api {
       unwrap(await client.GET("/v1/suppressions/{recipient}", { params: { path: { recipient } } })),
     listSuppressions: async (query) =>
       unwrap(await client.GET("/v1/suppressions", { params: { query } })),
+    addDomain: async (name) => unwrap(await client.POST("/v1/domains", { body: { name } })),
+    addIp: async (pool, address) =>
+      unwrap(
+        await client.POST("/v1/ip-pools/{id}/ips", {
+          params: { path: { id: pool } },
+          body: { address },
+        }),
+      ),
     listDomains: async () => unwrap(await client.GET("/v1/domains")),
     getDomain: async (id) =>
       unwrap(await client.GET("/v1/domains/{id}", { params: { path: { id } } })),

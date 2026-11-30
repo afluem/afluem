@@ -291,6 +291,35 @@ paths:
                 $ref: "#/components/schemas/DomainList"
         default:
           $ref: "#/components/responses/Problem"
+    post:
+      operationId: addDomain
+      summary: Add a sending domain
+      description: >-
+        The domain starts pending, with the records to publish; Check DNS
+        now verifies them. A domain already on the instance answers 409.
+      tags: [Domains]
+      x-stability-level: alpha
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  maxLength: 253
+                  examples: [mail.example.com]
+      responses:
+        "201":
+          description: The domain, pending.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DomainDetail"
+        default:
+          $ref: "#/components/responses/Problem"
   /v1/domains/{id}:
     get:
       operationId: getDomain
@@ -805,6 +834,42 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/WebhookDeliveryDetail"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/ip-pools/{id}/ips:
+    post:
+      operationId: addIp
+      summary: Add an address to a pool
+      description: >-
+        The address starts its warm-up on day 1. An address already on the
+        instance answers 409.
+      tags: [IPs]
+      x-stability-level: alpha
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [address]
+              properties:
+                address:
+                  type: string
+                  maxLength: 45
+                  examples: [203.0.113.28]
+      responses:
+        "201":
+          description: The address, warming.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IpAddress"
         default:
           $ref: "#/components/responses/Problem"
   /v1/stats/metrics:

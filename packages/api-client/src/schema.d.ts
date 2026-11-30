@@ -177,7 +177,11 @@ export interface paths {
          */
         get: operations["listDomains"];
         put?: never;
-        post?: never;
+        /**
+         * Add a sending domain
+         * @description The domain starts pending, with the records to publish; Check DNS now verifies them. A domain already on the instance answers 409.
+         */
+        post: operations["addDomain"];
         delete?: never;
         options?: never;
         head?: never;
@@ -554,6 +558,26 @@ export interface paths {
          * @description One more attempt, outside the retry schedule. A disabled endpoint answers 409.
          */
         post: operations["redeliverWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ip-pools/{id}/ips": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add an address to a pool
+         * @description The address starts its warm-up on day 1. An address already on the instance answers 409.
+         */
+        post: operations["addIp"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1733,6 +1757,34 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    addDomain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @example mail.example.com */
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The domain, pending. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DomainDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     getDomain: {
         parameters: {
             query?: never;
@@ -2217,6 +2269,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WebhookDeliveryDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    addIp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @example 203.0.113.28 */
+                    address: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The address, warming. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IpAddress"];
                 };
             };
             default: components["responses"]["Problem"];

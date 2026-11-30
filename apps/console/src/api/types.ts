@@ -6,6 +6,7 @@ import type {
   GetMessageQuery,
   Instance,
   InstanceSettings,
+  IpAddress,
   IpDetail,
   IpPoolList,
   ListMessagesQuery,
@@ -129,8 +130,10 @@ export interface Api {
   getStatsQueue(query: StatsQueueQuery): Promise<QueueSnapshot>;
   listFindings(): Promise<FindingList>;
   listDomains(): Promise<DomainList>;
+  addDomain(name: string): Promise<DomainDetail>;
   listIpPools(): Promise<IpPoolList>;
   getIp(address: string): Promise<IpDetail>;
+  addIp(pool: string, address: string): Promise<IpAddress>;
   sendTest(request: TestSendRequest): Promise<TestSend>;
   retryQueue(provider: string): Promise<QueueRetry>;
   pauseQueue(provider: string): Promise<QueueState>;

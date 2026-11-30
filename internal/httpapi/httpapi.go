@@ -326,6 +326,22 @@ func (Server) RemoveSuppression(context.Context, RemoveSuppressionRequestObject)
 	return nil, errNotImplemented
 }
 
+// AddDomain is not implemented yet.
+func (Server) AddDomain(_ context.Context, req AddDomainRequestObject) (AddDomainResponseObject, error) {
+	if req.Body == nil || req.Body.Name == "" {
+		return nil, badRequest("name is required")
+	}
+	return nil, errNotImplemented
+}
+
+// AddIp is not implemented yet.
+func (Server) AddIp(_ context.Context, req AddIpRequestObject) (AddIpResponseObject, error) {
+	if req.Body == nil || req.Body.Address == "" {
+		return nil, badRequest("address is required")
+	}
+	return nil, errNotImplemented
+}
+
 // ListFindings is not implemented yet.
 func (Server) ListFindings(context.Context, ListFindingsRequestObject) (ListFindingsResponseObject, error) {
 	return nil, errNotImplemented

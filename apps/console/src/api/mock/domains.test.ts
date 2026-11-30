@@ -54,3 +54,17 @@ test("a pending domain has no check until one runs", () => {
 test("an unknown domain answers 404", () => {
   expect(() => getDomain("dom_99", NOW)).toThrow(ApiError);
 });
+
+test("a domain added by hand is pending, then every record is missing until it is published", async () => {
+  const { addDomain } = await import("./domains.ts");
+  const d = addDomain("Mail.Acme-Example.com.", NOW);
+  expect(d).toMatchObject({ name: "mail.acme-example.com", status: "pending" });
+  expect(checkDomain(d.id, NOW).dns_records.map((r) => r.state)).toEqual([
+    "missing",
+    "missing",
+    "missing",
+    "missing",
+  ]);
+  expect(() => addDomain("mail.acme-example.com", NOW)).toThrow(/already/);
+  expect(() => addDomain("not a domain", NOW)).toThrow(ApiError);
+});

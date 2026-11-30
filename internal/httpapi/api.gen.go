@@ -2058,6 +2058,18 @@ type Start = time.Time
 // Window defines model for Window.
 type Window = StatsWindow
 
+// AddDomainJSONBody defines parameters for AddDomain.
+type AddDomainJSONBody struct {
+	// Name Examples: mail.example.com
+	Name string `json:"name"`
+}
+
+// AddIpJSONBody defines parameters for AddIp.
+type AddIpJSONBody struct {
+	// Address Examples: 203.0.113.28
+	Address string `json:"address"`
+}
+
 // ListMessagesParams defines parameters for ListMessages.
 type ListMessagesParams struct {
 	// Window How far back to count from now. Buckets are 5 minutes for 1h, 1 hour for 24h and 6 hours for 7d.
@@ -2260,6 +2272,12 @@ type ListWebhookDeliveriesParams struct {
 	Cursor *string                  `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// AddDomainJSONRequestBody defines body for AddDomain for application/json ContentType.
+type AddDomainJSONRequestBody AddDomainJSONBody
+
+// AddIpJSONRequestBody defines body for AddIp for application/json ContentType.
+type AddIpJSONRequestBody AddIpJSONBody
+
 // AddSuppressionJSONRequestBody defines body for AddSuppression for application/json ContentType.
 type AddSuppressionJSONRequestBody = SuppressionRequest
 
@@ -2271,6 +2289,9 @@ type ServerInterface interface {
 	// ListDomains List sending domains
 	// (GET /v1/domains)
 	ListDomains(w http.ResponseWriter, r *http.Request)
+	// AddDomain Add a sending domain
+	// (POST /v1/domains)
+	AddDomain(w http.ResponseWriter, r *http.Request)
 	// GetDomain Show a domain, its DNS records and the last check
 	// (GET /v1/domains/{id})
 	GetDomain(w http.ResponseWriter, r *http.Request, id string)
@@ -2289,6 +2310,9 @@ type ServerInterface interface {
 	// ListIpPools List IP pools and their addresses
 	// (GET /v1/ip-pools)
 	ListIpPools(w http.ResponseWriter, r *http.Request)
+	// AddIp Add an address to a pool
+	// (POST /v1/ip-pools/{id}/ips)
+	AddIp(w http.ResponseWriter, r *http.Request, id string)
 	// GetIp Show one sending address
 	// (GET /v1/ips/{address})
 	GetIp(w http.ResponseWriter, r *http.Request, address string)
@@ -2380,6 +2404,20 @@ func (siw *ServerInterfaceWrapper) ListDomains(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListDomains(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddDomain operation middleware
+func (siw *ServerInterfaceWrapper) AddDomain(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddDomain(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2488,6 +2526,32 @@ func (siw *ServerInterfaceWrapper) ListIpPools(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListIpPools(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddIp operation middleware
+func (siw *ServerInterfaceWrapper) AddIp(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddIp(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3981,6 +4045,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/messages", wrapper.ListMessages)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/messages/{id}", wrapper.GetMessage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/domains", wrapper.ListDomains)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/domains", wrapper.AddDomain)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/domains/{id}", wrapper.GetDomain)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/domains/{id}/check", wrapper.CheckDomain)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/ip-pools", wrapper.ListIpPools)
@@ -4002,6 +4067,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/webhooks/{id}/disable", wrapper.DisableWebhook)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/webhooks/{id}/enable", wrapper.EnableWebhook)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/webhooks/{id}/deliveries/{delivery_id}/redeliver", wrapper.RedeliverWebhook)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/ip-pools/{id}/ips", wrapper.AddIp)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/stats/metrics", wrapper.GetStatsMetrics)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/stats/queue", wrapper.GetStatsQueue)
 
@@ -4037,6 +4103,45 @@ type ListDomainsdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ListDomainsdefaultApplicationProblemPlusJSONResponse) VisitListDomainsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddDomainRequestObject struct {
+	Body *AddDomainJSONRequestBody
+}
+
+type AddDomainResponseObject interface {
+	VisitAddDomainResponse(w http.ResponseWriter) error
+}
+
+type AddDomain201JSONResponse DomainDetail
+
+func (response AddDomain201JSONResponse) VisitAddDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddDomaindefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AddDomaindefaultApplicationProblemPlusJSONResponse) VisitAddDomainResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -4267,6 +4372,46 @@ type ListIpPoolsdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ListIpPoolsdefaultApplicationProblemPlusJSONResponse) VisitListIpPoolsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddIpRequestObject struct {
+	Id   string `json:"id"`
+	Body *AddIpJSONRequestBody
+}
+
+type AddIpResponseObject interface {
+	VisitAddIpResponse(w http.ResponseWriter) error
+}
+
+type AddIp201JSONResponse IpAddress
+
+func (response AddIp201JSONResponse) VisitAddIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddIpdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AddIpdefaultApplicationProblemPlusJSONResponse) VisitAddIpResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -5254,6 +5399,9 @@ type StrictServerInterface interface {
 	// ListDomains List sending domains
 	// (GET /v1/domains)
 	ListDomains(ctx context.Context, request ListDomainsRequestObject) (ListDomainsResponseObject, error)
+	// AddDomain Add a sending domain
+	// (POST /v1/domains)
+	AddDomain(ctx context.Context, request AddDomainRequestObject) (AddDomainResponseObject, error)
 	// GetDomain Show a domain, its DNS records and the last check
 	// (GET /v1/domains/{id})
 	GetDomain(ctx context.Context, request GetDomainRequestObject) (GetDomainResponseObject, error)
@@ -5272,6 +5420,9 @@ type StrictServerInterface interface {
 	// ListIpPools List IP pools and their addresses
 	// (GET /v1/ip-pools)
 	ListIpPools(ctx context.Context, request ListIpPoolsRequestObject) (ListIpPoolsResponseObject, error)
+	// AddIp Add an address to a pool
+	// (POST /v1/ip-pools/{id}/ips)
+	AddIp(ctx context.Context, request AddIpRequestObject) (AddIpResponseObject, error)
 	// GetIp Show one sending address
 	// (GET /v1/ips/{address})
 	GetIp(ctx context.Context, request GetIpRequestObject) (GetIpResponseObject, error)
@@ -5405,6 +5556,37 @@ func (sh *strictHandler) ListDomains(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListDomainsResponseObject); ok {
 		if err := validResponse.VisitListDomainsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddDomain operation middleware
+func (sh *strictHandler) AddDomain(w http.ResponseWriter, r *http.Request) {
+	var request AddDomainRequestObject
+
+	var body AddDomainJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AddDomain(ctx, request.(AddDomainRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddDomain")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddDomainResponseObject); ok {
+		if err := validResponse.VisitAddDomainResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -5553,6 +5735,39 @@ func (sh *strictHandler) ListIpPools(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListIpPoolsResponseObject); ok {
 		if err := validResponse.VisitListIpPoolsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddIp operation middleware
+func (sh *strictHandler) AddIp(w http.ResponseWriter, r *http.Request, id string) {
+	var request AddIpRequestObject
+
+	request.Id = id
+
+	var body AddIpJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AddIp(ctx, request.(AddIpRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddIp")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddIpResponseObject); ok {
+		if err := validResponse.VisitAddIpResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -17,6 +17,7 @@ import { ipPoolsQuery } from "../queries.ts";
 import { failure } from "./copy.ts";
 import { formatCount, formatPercent } from "./metric-model.ts";
 import { placeholder } from "./placeholder.tsx";
+import { AddIp } from "./setup-actions.tsx";
 
 export const IPS_PATH = "/infrastructure/ips";
 
@@ -119,7 +120,7 @@ export function Ips() {
 
   return (
     <>
-      <PageHeader crumbs="Infrastructure" title="IPs and pools" />
+      <PageHeader crumbs="Infrastructure" title="IPs and pools" actions={<AddIp />} />
       {pools.isError && !data ? (
         <EmptyState
           icon={<CloudOff size={16} aria-hidden />}

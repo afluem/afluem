@@ -8,6 +8,7 @@ import { failure } from "./copy.ts";
 import { DOMAIN_STATUS, domainPath, RECORD_LABEL, RECORD_WORD } from "./domains-model.ts";
 import { formatCount } from "./metric-model.ts";
 import { placeholder } from "./placeholder.tsx";
+import { AddDomain } from "./setup-actions.tsx";
 
 const KINDS: RecordKind[] = ["spf", "dkim", "dmarc", "return_path"];
 
@@ -66,7 +67,7 @@ function columns(sent: (name: string) => number | undefined): Column<Domain>[] {
 }
 
 /** Every domain the instance sends from and whether its DNS is ready. */
-export function Domains() {
+export function Domains({ onAdded }: { onAdded?: (id: string) => void } = {}) {
   const domains = useQuery(domainsQuery());
   const volume = useQuery(
     metricsQuery({ window: "24h", metrics: ["sent"], group_by: "sending_domain", limit: 50 }, true),
@@ -86,6 +87,7 @@ export function Domains() {
         crumbs="Infrastructure"
         title="Domains"
         count={data ? formatCount(data.length) : undefined}
+        actions={<AddDomain onAdded={onAdded} />}
       />
       {domains.isError && !data ? (
         <EmptyState

@@ -172,3 +172,18 @@ func TestSuppressionWritesAnswerNotImplemented(t *testing.T) {
 		t.Errorf("remove: %d %s", rec.Code, rec.Body)
 	}
 }
+
+func TestAddDomainAndIpAnswerNotImplemented(t *testing.T) {
+	for path, body := range map[string]string{
+		"/v1/domains":              `{"name":"mail.example.com"}`,
+		"/v1/ip-pools/pool_02/ips": `{"address":"203.0.113.28"}`,
+	} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		New().ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotImplemented {
+			t.Errorf("%s: %d %s", path, rec.Code, rec.Body)
+		}
+	}
+}

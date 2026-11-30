@@ -24,7 +24,7 @@ import { Deferred } from "./infrastructure/deferred.tsx";
 import { Delivered } from "./infrastructure/delivered.tsx";
 import { DomainPage } from "./infrastructure/domain.tsx";
 import { Domains } from "./infrastructure/domains.tsx";
-import { DOMAINS_PATH } from "./infrastructure/domains-model.ts";
+import { DOMAINS_PATH, domainPath } from "./infrastructure/domains-model.ts";
 import { InstanceHealth } from "./infrastructure/instance-health.tsx";
 import { IpPage } from "./infrastructure/ip.tsx";
 import { IPS_PATH, Ips } from "./infrastructure/ips.tsx";
@@ -370,7 +370,10 @@ const messageRoute = (tab: "timeline" | "headers") => {
 const domains = createRoute({
   getParentRoute: () => root,
   path: DOMAINS_PATH,
-  component: Domains,
+  component: function DomainsRoute() {
+    const navigate = domains.useNavigate();
+    return <Domains onAdded={(id) => navigate({ to: domainPath(id) })} />;
+  },
 });
 
 const domain = createRoute({

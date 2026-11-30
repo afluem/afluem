@@ -110,7 +110,8 @@ tools without shell activation; call tools directly only inside
   of that list. Domains (`domains.tsx`, `domain.tsx`, from
   `/v1/domains`) lists each sending domain with the state of its SPF,
   DKIM, DMARC and Return-Path records; a domain shows what to publish,
-  what DNS returned and the last check, and Check DNS now runs one. IPs and
+  what DNS returned and the last check, and Check DNS now runs one; Add
+  domain (`POST /v1/domains`) creates one pending and opens it. IPs and
   pools (`ips.tsx`, from `/v1/ip-pools`) shows each pool with its
   sources and warm-up, and each address with its PTR, 24-hour sent count
   and deferral rate; an address opens its page (`ip.tsx`,
@@ -118,7 +119,9 @@ tools without shell activation; call tools directly only inside
   HELO, the blocklists, the warm-up by day, and what each provider did
   with its mail, with Messages filtered by `ip`. Every message leaves
   from one address of its pool (`ipOf` in `mock/engine.ts`), so the IP
-  pages, the message and the `ip` filter count the same mail. Suppressions (`suppressions.tsx`, from
+  pages, the message and the `ip` filter count the same mail. Add IP
+  (`POST /v1/ip-pools/{id}/ips`) puts an address in a pool on day 1 of its
+  warm-up, with no PTR yet. Suppressions (`suppressions.tsx`, from
   `/v1/suppressions`) lists the records that stop mail to an address,
   newest first, searchable by address and filterable by reason; an
   address opens its page (`suppression.tsx`,

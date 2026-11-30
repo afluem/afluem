@@ -42,3 +42,18 @@ test("an address that is not on the instance answers 404", async () => {
   const { ipDetail } = await import("./ip-pools.ts");
   expect(() => ipDetail(log, "198.51.100.9")).toThrow(/No IP/);
 });
+
+test("an address added to a pool starts its warm-up with no PTR", async () => {
+  const { addIp, ipDetail, ipPools } = await import("./ip-pools.ts");
+  expect(addIp(log, "pool_02", "203.0.113.28")).toMatchObject({
+    state: "warming",
+    ptr_state: "missing",
+    sent_24h: 0,
+  });
+  expect(ipPools(log).data[1]?.ips.map((ip) => ip.address)).toContain("203.0.113.28");
+  expect(ipDetail(log, "203.0.113.28").warmup_days).toEqual([
+    expect.objectContaining({ day: 1, daily_limit: 50, sent: 0 }),
+  ]);
+  expect(() => addIp(log, "pool_02", "203.0.113.28")).toThrow(/already/);
+  expect(() => addIp(log, "pool_02", "203.0.113.300")).toThrow(/IPv4/);
+});

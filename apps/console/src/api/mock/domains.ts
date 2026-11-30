@@ -15,6 +15,7 @@ interface MockDomain {
   id: string;
   name: string;
   ageDays: number;
+  createdAt?: number;
   found: Partial<Record<RecordKind, string | null>>;
   pending?: boolean;
 }
@@ -111,7 +112,7 @@ function detail(d: MockDomain, now: number): DomainDetail {
     status: status(list),
     records: list.map(({ kind, state, severity: s }) => ({ kind, state, severity: s })),
     ...(at !== undefined ? { checked_at: iso(at) } : {}),
-    created_at: iso(now - d.ageDays * 86_400 - 3600),
+    created_at: iso(d.createdAt ?? now - d.ageDays * 86_400 - 3600),
     dns_records: list,
     ...(at !== undefined
       ? {
@@ -157,4 +158,25 @@ export function checkDomain(id: string, now: Date) {
   const d = find(id);
   checkedAt.set(d.id, Math.floor(now.getTime() / 1000));
   return detail(d, Math.floor(now.getTime() / 1000));
+}
+
+/** Adds a domain with nothing published yet: pending until checked, then every record missing. */
+export function addDomain(name: string, now: Date) {
+  const domain = name.trim().toLowerCase().replace(/\.$/, "");
+  if (!/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain)) {
+    throw new ApiError(400, "name must be a domain name, such as mail.example.com.");
+  }
+  if (DOMAINS.some((d) => d.name === domain))
+    throw new ApiError(409, `${domain} is already on this instance.`);
+  const t = Math.floor(now.getTime() / 1000);
+  const d: MockDomain = {
+    id: `dom_${String(DOMAINS.length + 1).padStart(2, "0")}`,
+    name: domain,
+    ageDays: 0,
+    createdAt: t,
+    found: { spf: null, dkim: null, dmarc: null, return_path: null },
+    pending: true,
+  };
+  DOMAINS.push(d);
+  return detail(d, t);
 }

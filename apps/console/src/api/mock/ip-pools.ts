@@ -13,6 +13,9 @@ const POOLS = [
 
 const BLOCKLISTS = ["zen.spamhaus.org", "b.barracudacentral.org", "bl.spamcop.net"];
 
+const added: MockIp[] = [];
+const all = () => [...IPS, ...added];
+
 /** The most a warming address may send on a day of its warm-up, rounded to 50. */
 const limitOn = (ip: MockIp, day: number) =>
   ip.warmup ? Math.round((ip.warmup.daily_limit * 1.45 ** (day - ip.warmup.day)) / 50) * 50 : 0;
@@ -77,14 +80,16 @@ export function ipPools(log: Log): IpPoolList {
         id: s.id,
         name: s.name,
       })),
-      ips: IPS.filter((ip) => ip.pool === pool.name).map((ip) => toAddress(log, ip)),
+      ips: all()
+        .filter((ip) => ip.pool === pool.name)
+        .map((ip) => toAddress(log, ip)),
     })),
   };
 }
 
 /** One address: its DNS, warm-up by day, what each provider did with its mail, and the blocklists. */
 export function ipDetail(log: Log, address: string): IpDetail {
-  const ip = IPS.find((x) => x.address === address);
+  const ip = all().find((x) => x.address === address);
   if (!ip) throw new ApiError(404, `No IP ${address} on this instance.`);
   const pool = POOLS.find((p) => p.name === ip.pool) ?? { id: "", name: ip.pool };
   const t = tally(log).get(ip.address);
@@ -122,4 +127,25 @@ export function ipDetail(log: Log, address: string): IpDetail {
       checked_at: iso(log.now - (log.now % 900)),
     })),
   };
+}
+
+/** Adds an address to a pool: no PTR yet, day 1 of a 30-day warm-up at 50 a day. */
+export function addIp(log: Log, poolId: string, address: string): IpAddress {
+  const pool = POOLS.find((p) => p.id === poolId);
+  if (!pool) throw new ApiError(404, `No pool ${poolId}.`);
+  const value = address.trim();
+  const octets = value.split(".");
+  if (octets.length !== 4 || octets.some((o) => !/^\d{1,3}$/.test(o) || Number(o) > 255)) {
+    throw new ApiError(400, "address must be an IPv4 address, such as 203.0.113.28.");
+  }
+  if (all().some((ip) => ip.address === value))
+    throw new ApiError(409, `${value} is already on this instance.`);
+  const ip: MockIp = {
+    address: value,
+    pool: pool.name,
+    share: 0,
+    warmup: { day: 1, days: 30, daily_limit: 50 },
+  };
+  added.push(ip);
+  return toAddress(log, ip);
 }
