@@ -23,6 +23,18 @@ export type ReplyStatsList = Schemas["ReplyStatsList"];
 export type Finding = Schemas["Finding"];
 export type Domain = Schemas["Domain"];
 export type IpPool = Schemas["IpPool"];
+export type Webhook = Schemas["Webhook"];
+export type WebhookList = Schemas["WebhookList"];
+export type WebhookEventType = Schemas["WebhookEventType"];
+export type WebhookDelivery = Schemas["WebhookDelivery"];
+export type WebhookDeliveryList = Schemas["WebhookDeliveryList"];
+export type WebhookDeliveryStatus = Schemas["WebhookDeliveryStatus"];
+export type WebhookDeliveryDetail = Schemas["WebhookDeliveryDetail"];
+export type WebhookAttempt = Schemas["WebhookAttempt"];
+export type HttpExchange = Schemas["HttpExchange"];
+export type ListWebhookDeliveriesQuery = NonNullable<
+  paths["/v1/webhooks/{id}/deliveries"]["get"]["parameters"]["query"]
+>;
 export type IpPoolList = Schemas["IpPoolList"];
 export type IpAddress = Schemas["IpAddress"];
 export type Suppression = Schemas["Suppression"];

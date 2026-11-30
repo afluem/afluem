@@ -261,6 +261,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/webhooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List webhook endpoints
+         * @description Each endpoint with the events it receives, whether it is enabled and how its deliveries went over the last 24 hours.
+         */
+        get: operations["listWebhooks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/webhooks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show a webhook endpoint */
+        get: operations["getWebhook"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/webhooks/{id}/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the deliveries of a webhook endpoint
+         * @description One delivery per event sent to the endpoint over the last 24 hours, the most recent first.
+         */
+        get: operations["listWebhookDeliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/webhooks/{id}/deliveries/{delivery_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show a webhook delivery, its attempts, the request and the response */
+        get: operations["getWebhookDelivery"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/stats/metrics": {
         parameters: {
             query?: never;
@@ -409,7 +483,7 @@ export interface components {
         };
         FindingSubject: {
             /** @enum {string} */
-            type: "domain" | "ip" | "pool" | "listener" | "queue" | "provider";
+            type: "domain" | "ip" | "pool" | "listener" | "queue" | "provider" | "webhook";
             id: string;
             /** @description How the subject is written in the console, such as example.com or 203.0.113.25. */
             name: string;
@@ -840,6 +914,105 @@ export interface components {
             has_more: boolean;
             next_cursor?: string;
         };
+        /** @enum {string} */
+        WebhookEventType: "message.delivered" | "message.deferred" | "message.returned" | "message.complained" | "message.unsubscribed";
+        Webhook: {
+            /** @example wh_01 */
+            id: string;
+            /** Format: uri */
+            url: string;
+            /** @enum {string} */
+            status: "enabled" | "disabled";
+            /** Format: date-time */
+            disabled_at?: string;
+            /**
+             * @description failing when a delivery ran out of tries; operator when a person disabled it.
+             * @enum {string}
+             */
+            disabled_reason?: "failing" | "operator";
+            /** @description The event types it receives; "message.*" is every message event. */
+            events: string[];
+            /**
+             * @description The signing secret's prefix and last four characters; the secret itself is never returned.
+             * @example whsec_...3kQe
+             */
+            secret_hint: string;
+            retry: {
+                tries: number;
+                window_seconds: number;
+            };
+            deliveries_24h: number;
+            /** @description Delivered over delivered, retrying and failed, 0 to 1; absent with no deliveries. */
+            success_rate_24h?: number;
+            /** Format: date-time */
+            last_delivery_at?: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        WebhookList: {
+            data: components["schemas"]["Webhook"][];
+        };
+        /** @enum {string} */
+        WebhookDeliveryStatus: "delivered" | "retrying" | "failed";
+        WebhookDelivery: {
+            id: string;
+            event_id: string;
+            event_type: components["schemas"]["WebhookEventType"];
+            /** @description The message the event is about. */
+            message_id?: string;
+            status: components["schemas"]["WebhookDeliveryStatus"];
+            attempts: number;
+            /** @description The HTTP status of the last attempt; absent when it got no response. */
+            response_code?: number;
+            /** @description How long the last attempt took. */
+            duration_ms?: number;
+            /** Format: date-time */
+            created_at: string;
+        };
+        WebhookDeliveryList: {
+            data: components["schemas"]["WebhookDelivery"][];
+            total: number;
+            has_more: boolean;
+            next_cursor?: string;
+        };
+        WebhookAttempt: {
+            number: number;
+            /** Format: date-time */
+            started_at: string;
+            response_code?: number;
+            duration_ms: number;
+            /**
+             * @description Why there was no response.
+             * @enum {string}
+             */
+            error?: "timeout" | "connection_refused" | "tls";
+            retry_after_seconds?: number;
+        };
+        HttpExchange: {
+            /** @example POST /afluem HTTP/1.1 */
+            start_line: string;
+            headers: components["schemas"]["MessageHeader"][];
+            body?: string;
+        };
+        WebhookDeliveryDetail: components["schemas"]["WebhookDelivery"] & {
+            webhook_id: string;
+            /** @description How many tries it gets before it fails. */
+            max_attempts: number;
+            /** Format: uri */
+            endpoint: string;
+            attempt_log: components["schemas"]["WebhookAttempt"][];
+            /** Format: date-time */
+            next_attempt_at?: string;
+            /**
+             * Format: date-time
+             * @description When it stops retrying.
+             */
+            expires_at: string;
+            /** @description The request of the last attempt, as sent. */
+            request: components["schemas"]["HttpExchange"];
+            /** @description The response of the last attempt, when there was one. */
+            response?: components["schemas"]["HttpExchange"];
+        };
         /** @description An error, as RFC 9457 problem details. */
         Problem: {
             /** @description A URI that identifies the problem type. */
@@ -1241,6 +1414,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuppressionList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listWebhooks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The endpoints. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The endpoint. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Webhook"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listWebhookDeliveries: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["WebhookDeliveryStatus"][];
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of deliveries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookDeliveryList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getWebhookDelivery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                delivery_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The delivery. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookDeliveryDetail"];
                 };
             };
             default: components["responses"]["Problem"];

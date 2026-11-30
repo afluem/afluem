@@ -9,6 +9,7 @@ import type {
   ListMessagesQuery,
   ListReplyStatsQuery,
   ListSuppressionsQuery,
+  ListWebhookDeliveriesQuery,
   MessageDetail,
   MessageList,
   MessageStatus,
@@ -20,6 +21,10 @@ import type {
   StatsQueueQuery,
   StatsWindow,
   SuppressionList,
+  Webhook,
+  WebhookDeliveryDetail,
+  WebhookDeliveryList,
+  WebhookList,
 } from "@afluem/api-client";
 
 export type {
@@ -36,6 +41,7 @@ export type {
   Finding,
   FindingList,
   GetMessageQuery,
+  HttpExchange,
   Instance,
   IpAddress,
   IpPool,
@@ -45,6 +51,7 @@ export type {
   ListMessagesQuery,
   ListReplyStatsQuery,
   ListSuppressionsQuery,
+  ListWebhookDeliveriesQuery,
   Message,
   MessageDetail,
   MessageList,
@@ -76,6 +83,14 @@ export type {
   SuppressionList,
   SuppressionReason,
   TranscriptLine,
+  Webhook,
+  WebhookAttempt,
+  WebhookDelivery,
+  WebhookDeliveryDetail,
+  WebhookDeliveryList,
+  WebhookDeliveryStatus,
+  WebhookEventType,
+  WebhookList,
 } from "@afluem/api-client";
 
 export const STATS_WINDOWS: StatsWindow[] = ["1h", "24h", "7d"];
@@ -93,6 +108,13 @@ export interface Api {
   listFindings(): Promise<FindingList>;
   listDomains(): Promise<DomainList>;
   listIpPools(): Promise<IpPoolList>;
+  listWebhooks(): Promise<WebhookList>;
+  getWebhook(id: string): Promise<Webhook>;
+  listWebhookDeliveries(
+    id: string,
+    query: ListWebhookDeliveriesQuery,
+  ): Promise<WebhookDeliveryList>;
+  getWebhookDelivery(id: string, deliveryId: string): Promise<WebhookDeliveryDetail>;
   listSuppressions(query: ListSuppressionsQuery): Promise<SuppressionList>;
   getDomain(id: string): Promise<DomainDetail>;
   checkDomain(id: string): Promise<DomainDetail>;

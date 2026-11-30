@@ -83,7 +83,8 @@ tools without shell activation; call tools directly only inside
   development (`src/api/scenario.ts`).
 - The Infrastructure sidebar (`views()` in `src/router.tsx`) is Overview,
   Messages and Queues (what happens now), then Metrics (how delivery
-  behaved), then Domains, IPs and pools, and Suppressions (what is set up). The sidebar always marks the page on screen, so the way back
+  behaved), then Domains, IPs and pools, Suppressions and Webhooks (what is
+  set up). The sidebar always marks the page on screen, so the way back
   is a sibling in it. Each metric of the Overview opens its tab of Metrics
   (`/infrastructure/metrics/sent`, `delivered`, `deferred`, `returned`, in
   `src/infrastructure`), built on `MetricPage` and `Breakdown` in
@@ -105,8 +106,13 @@ tools without shell activation; call tools directly only inside
   and deferral rate. Suppressions (`suppressions.tsx`, from
   `/v1/suppressions`) lists the records that stop mail to an address,
   newest first, searchable by address and filterable by reason. A
-  finding about a domain links to it from the Overview, and one about an
-  IP to IPs and pools. Deferred reads
+  Webhooks (`webhooks.tsx`, `webhook.tsx`, `webhook-delivery.tsx`,
+  from `/v1/webhooks`) lists each endpoint; an endpoint shows its
+  deliveries of the last 24 hours, filterable by status, and its
+  settings; a delivery shows each try, the request as sent and the
+  response as received. A finding about a domain links to it from the
+  Overview, one about an IP to IPs and pools, and one about a webhook
+  to that endpoint. Deferred reads
   the deferrals over the range; what waits now is
   Queues (`queues.tsx`, from `/v1/stats/queue`), whose count the sidebar
   shows. The pages read `/v1/stats/metrics`, `/v1/stats/queue`,

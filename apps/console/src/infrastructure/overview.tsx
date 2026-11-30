@@ -52,6 +52,7 @@ import {
 } from "./overview-model.ts";
 import { placeholder } from "./placeholder.tsx";
 import { QUEUES_PATH } from "./queues.tsx";
+import { webhookPath } from "./webhooks-model.ts";
 
 const SERIES: BarSeries[] = [
   { id: "delivered", label: "Delivered", tone: "neutral" },
@@ -89,7 +90,9 @@ function findingAction(f: Finding) {
         ? IPS_PATH
         : f.subject.type === "provider"
           ? QUEUES_PATH
-          : undefined;
+          : f.subject.type === "webhook"
+            ? webhookPath(f.subject.id)
+            : undefined;
   if (!href) return undefined;
   return (
     <Button size="sm" render={<a href={href} />}>

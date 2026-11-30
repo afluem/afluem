@@ -32,6 +32,17 @@ export function createHttpApi(baseUrl = window.location.origin): Api {
       unwrap(await client.GET("/v1/stats/queue", { params: { query } })),
     getMessage: async (id, query) =>
       unwrap(await client.GET("/v1/messages/{id}", { params: { path: { id }, query } })),
+    listWebhooks: async () => unwrap(await client.GET("/v1/webhooks")),
+    getWebhook: async (id) =>
+      unwrap(await client.GET("/v1/webhooks/{id}", { params: { path: { id } } })),
+    listWebhookDeliveries: async (id, query) =>
+      unwrap(await client.GET("/v1/webhooks/{id}/deliveries", { params: { path: { id }, query } })),
+    getWebhookDelivery: async (id, deliveryId) =>
+      unwrap(
+        await client.GET("/v1/webhooks/{id}/deliveries/{delivery_id}", {
+          params: { path: { id, delivery_id: deliveryId } },
+        }),
+      ),
     listIpPools: async () => unwrap(await client.GET("/v1/ip-pools")),
     listSuppressions: async (query) =>
       unwrap(await client.GET("/v1/suppressions", { params: { query } })),

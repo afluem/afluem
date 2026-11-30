@@ -224,6 +224,37 @@ func (Server) ListSuppressions(_ context.Context, req ListSuppressionsRequestObj
 	return nil, errNotImplemented
 }
 
+// ListWebhooks is not implemented yet.
+func (Server) ListWebhooks(context.Context, ListWebhooksRequestObject) (ListWebhooksResponseObject, error) {
+	return nil, errNotImplemented
+}
+
+// GetWebhook is not implemented yet.
+func (Server) GetWebhook(context.Context, GetWebhookRequestObject) (GetWebhookResponseObject, error) {
+	return nil, errNotImplemented
+}
+
+// ListWebhookDeliveries is not implemented yet.
+func (Server) ListWebhookDeliveries(_ context.Context, req ListWebhookDeliveriesRequestObject) (ListWebhookDeliveriesResponseObject, error) {
+	p := req.Params
+	if p.Limit != nil && (*p.Limit < 1 || *p.Limit > 100) {
+		return nil, badRequest("limit must be between 1 and 100")
+	}
+	if p.Status != nil {
+		for _, s := range *p.Status {
+			if !s.Valid() {
+				return nil, badRequest("status must be delivered, retrying or failed")
+			}
+		}
+	}
+	return nil, errNotImplemented
+}
+
+// GetWebhookDelivery is not implemented yet.
+func (Server) GetWebhookDelivery(context.Context, GetWebhookDeliveryRequestObject) (GetWebhookDeliveryResponseObject, error) {
+	return nil, errNotImplemented
+}
+
 // ListFindings is not implemented yet.
 func (Server) ListFindings(context.Context, ListFindingsRequestObject) (ListFindingsResponseObject, error) {
 	return nil, errNotImplemented

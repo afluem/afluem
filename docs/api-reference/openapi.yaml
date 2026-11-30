@@ -398,6 +398,114 @@ paths:
                 $ref: "#/components/schemas/SuppressionList"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/webhooks:
+    get:
+      operationId: listWebhooks
+      summary: List webhook endpoints
+      description: >-
+        Each endpoint with the events it receives, whether it is enabled
+        and how its deliveries went over the last 24 hours.
+      tags: [Webhooks]
+      x-stability-level: alpha
+      responses:
+        "200":
+          description: The endpoints.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookList"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/webhooks/{id}:
+    get:
+      operationId: getWebhook
+      summary: Show a webhook endpoint
+      tags: [Webhooks]
+      x-stability-level: alpha
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The endpoint.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Webhook"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/webhooks/{id}/deliveries:
+    get:
+      operationId: listWebhookDeliveries
+      summary: List the deliveries of a webhook endpoint
+      description: >-
+        One delivery per event sent to the endpoint over the last 24
+        hours, the most recent first.
+      tags: [Webhooks]
+      x-stability-level: alpha
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: status
+          in: query
+          style: form
+          explode: true
+          schema:
+            type: array
+            items:
+              $ref: "#/components/schemas/WebhookDeliveryStatus"
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+        - name: cursor
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: One page of deliveries.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookDeliveryList"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/webhooks/{id}/deliveries/{delivery_id}:
+    get:
+      operationId: getWebhookDelivery
+      summary: Show a webhook delivery, its attempts, the request and the response
+      tags: [Webhooks]
+      x-stability-level: alpha
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: delivery_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The delivery.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookDeliveryDetail"
+        default:
+          $ref: "#/components/responses/Problem"
   /v1/stats/metrics:
     get:
       operationId: getStatsMetrics
@@ -769,7 +877,7 @@ components:
       properties:
         type:
           type: string
-          enum: [domain, ip, pool, listener, queue, provider]
+          enum: [domain, ip, pool, listener, queue, provider, webhook]
         id:
           type: string
         name:
@@ -1480,6 +1588,174 @@ components:
           type: boolean
         next_cursor:
           type: string
+    WebhookEventType:
+      type: string
+      enum: [message.delivered, message.deferred, message.returned, message.complained, message.unsubscribed]
+    Webhook:
+      type: object
+      required: [id, url, status, events, secret_hint, retry, deliveries_24h, created_at]
+      properties:
+        id:
+          type: string
+          examples: [wh_01]
+        url:
+          type: string
+          format: uri
+        status:
+          type: string
+          enum: [enabled, disabled]
+        disabled_at:
+          type: string
+          format: date-time
+        disabled_reason:
+          type: string
+          description: failing when a delivery ran out of tries; operator when a person disabled it.
+          enum: [failing, operator]
+        events:
+          type: array
+          description: The event types it receives; "message.*" is every message event.
+          items:
+            type: string
+            examples: ["message.*"]
+        secret_hint:
+          type: string
+          description: The signing secret's prefix and last four characters; the secret itself is never returned.
+          examples: [whsec_...3kQe]
+        retry:
+          type: object
+          required: [tries, window_seconds]
+          properties:
+            tries:
+              type: integer
+            window_seconds:
+              type: integer
+        deliveries_24h:
+          type: integer
+        success_rate_24h:
+          type: number
+          description: Delivered over delivered, retrying and failed, 0 to 1; absent with no deliveries.
+        last_delivery_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    WebhookList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Webhook"
+    WebhookDeliveryStatus:
+      type: string
+      enum: [delivered, retrying, failed]
+    WebhookDelivery:
+      type: object
+      required: [id, event_id, event_type, status, attempts, created_at]
+      properties:
+        id:
+          type: string
+        event_id:
+          type: string
+        event_type:
+          $ref: "#/components/schemas/WebhookEventType"
+        message_id:
+          type: string
+          description: The message the event is about.
+        status:
+          $ref: "#/components/schemas/WebhookDeliveryStatus"
+        attempts:
+          type: integer
+        response_code:
+          type: integer
+          description: The HTTP status of the last attempt; absent when it got no response.
+        duration_ms:
+          type: integer
+          description: How long the last attempt took.
+        created_at:
+          type: string
+          format: date-time
+    WebhookDeliveryList:
+      type: object
+      required: [data, total, has_more]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/WebhookDelivery"
+        total:
+          type: integer
+        has_more:
+          type: boolean
+        next_cursor:
+          type: string
+    WebhookAttempt:
+      type: object
+      required: [number, started_at, duration_ms]
+      properties:
+        number:
+          type: integer
+        started_at:
+          type: string
+          format: date-time
+        response_code:
+          type: integer
+        duration_ms:
+          type: integer
+        error:
+          type: string
+          description: Why there was no response.
+          enum: [timeout, connection_refused, tls]
+        retry_after_seconds:
+          type: integer
+    HttpExchange:
+      type: object
+      required: [start_line, headers]
+      properties:
+        start_line:
+          type: string
+          examples: [POST /afluem HTTP/1.1]
+        headers:
+          type: array
+          items:
+            $ref: "#/components/schemas/MessageHeader"
+        body:
+          type: string
+    WebhookDeliveryDetail:
+      allOf:
+        - $ref: "#/components/schemas/WebhookDelivery"
+        - type: object
+          required: [webhook_id, endpoint, attempt_log, max_attempts, expires_at, request]
+          properties:
+            webhook_id:
+              type: string
+            max_attempts:
+              type: integer
+              description: How many tries it gets before it fails.
+            endpoint:
+              type: string
+              format: uri
+            attempt_log:
+              type: array
+              items:
+                $ref: "#/components/schemas/WebhookAttempt"
+            next_attempt_at:
+              type: string
+              format: date-time
+            expires_at:
+              type: string
+              format: date-time
+              description: When it stops retrying.
+            request:
+              description: The request of the last attempt, as sent.
+              allOf:
+                - $ref: "#/components/schemas/HttpExchange"
+            response:
+              description: The response of the last attempt, when there was one.
+              allOf:
+                - $ref: "#/components/schemas/HttpExchange"
     Problem:
       type: object
       description: An error, as RFC 9457 problem details.

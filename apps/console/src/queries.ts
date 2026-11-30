@@ -12,6 +12,7 @@ import {
   type ListMessagesQuery,
   type ListReplyStatsQuery,
   type ListSuppressionsQuery,
+  type ListWebhookDeliveriesQuery,
   type StatsMetricsQuery,
   type StatsQueueQuery,
   type StatsWindow,
@@ -126,4 +127,38 @@ export const suppressionsQuery = (query: Omit<ListSuppressionsQuery, "cursor" | 
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => (last.has_more ? last.next_cursor : undefined),
     placeholderData: keepPreviousData,
+  });
+
+export const webhooksQuery = () =>
+  queryOptions({
+    queryKey: key("webhooks"),
+    queryFn: () => api.listWebhooks(),
+    refetchInterval: LIVE,
+  });
+
+export const webhookQuery = (id: string) =>
+  queryOptions({
+    queryKey: key("webhooks", id),
+    queryFn: () => api.getWebhook(id),
+    refetchInterval: LIVE,
+  });
+
+/** The pages of one endpoint's deliveries; the page in the URL decides how many are fetched. */
+export const webhookDeliveriesQuery = (
+  id: string,
+  query: Omit<ListWebhookDeliveriesQuery, "cursor" | "limit">,
+) =>
+  infiniteQueryOptions({
+    queryKey: key("webhooks", id, "deliveries", query),
+    queryFn: ({ pageParam }) =>
+      api.listWebhookDeliveries(id, { ...query, limit: 25, cursor: pageParam }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => (last.has_more ? last.next_cursor : undefined),
+    placeholderData: keepPreviousData,
+  });
+
+export const webhookDeliveryQuery = (id: string, deliveryId: string) =>
+  queryOptions({
+    queryKey: key("webhooks", id, "deliveries", deliveryId),
+    queryFn: () => api.getWebhookDelivery(id, deliveryId),
   });

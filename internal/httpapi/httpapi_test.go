@@ -53,6 +53,10 @@ func TestAlphaOperationsAnswerNotImplemented(t *testing.T) {
 		"/v1/domains",
 		"/v1/domains/dom_01",
 		"/v1/ip-pools",
+		"/v1/webhooks",
+		"/v1/webhooks/wh_01",
+		"/v1/webhooks/wh_01/deliveries?status=retrying&limit=25",
+		"/v1/webhooks/wh_01/deliveries/whd_01",
 		"/v1/suppressions?q=lena&reason=hard_bounce&limit=25",
 		"/v1/stats/replies?class=returned&samples=2&source=key_01",
 	} {
@@ -89,6 +93,8 @@ func TestStatsRejectParamsOutsideTheContract(t *testing.T) {
 		"/v1/messages/msg_01?status=bogus",
 		"/v1/suppressions?reason=spam",
 		"/v1/suppressions?limit=0",
+		"/v1/webhooks/wh_01/deliveries?status=lost",
+		"/v1/webhooks/wh_01/deliveries?limit=101",
 	} {
 		rec := httptest.NewRecorder()
 		New().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))

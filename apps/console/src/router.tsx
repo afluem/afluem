@@ -41,6 +41,10 @@ import { Returned } from "./infrastructure/returned.tsx";
 import { Sent } from "./infrastructure/sent.tsx";
 import { Suppressions } from "./infrastructure/suppressions.tsx";
 import { parseSuppressionsSearch, SUPPRESSIONS_PATH } from "./infrastructure/suppressions-model.ts";
+import { WebhookPage } from "./infrastructure/webhook.tsx";
+import { WebhookDeliveryPage } from "./infrastructure/webhook-delivery.tsx";
+import { Webhooks } from "./infrastructure/webhooks.tsx";
+import { parseDeliveriesSearch, WEBHOOKS_PATH } from "./infrastructure/webhooks-model.ts";
 import { queueQuery } from "./queries.ts";
 import { parseSearch, stringifySearch } from "./search.ts";
 import { parseWindow } from "./windows.ts";
@@ -108,6 +112,13 @@ function views(queued?: number): ShellView[] {
           key: "u",
           icon: <PageIcon name="ban" />,
         },
+        {
+          id: "webhooks",
+          label: "Webhooks",
+          href: WEBHOOKS_PATH,
+          key: "w",
+          icon: <PageIcon name="hook" />,
+        },
       ],
     },
   ];
@@ -122,6 +133,7 @@ export function pageOf(path: string) {
   if (path === METRICS_PATH || path.startsWith(`${METRICS_PATH}/`)) return "metrics";
   if (path.startsWith(`${MESSAGES_PATH}/`)) return "messages";
   if (path.startsWith(`${DOMAINS_PATH}/`)) return "domains";
+  if (path.startsWith(`${WEBHOOKS_PATH}/`)) return "webhooks";
   return PAGES.find((page) => page.href === path)?.id ?? "";
 }
 
@@ -311,6 +323,43 @@ const domain = createRoute({
   },
 });
 
+const webhooks = createRoute({
+  getParentRoute: () => root,
+  path: WEBHOOKS_PATH,
+  component: Webhooks,
+});
+
+const webhook = createRoute({
+  getParentRoute: () => root,
+  path: `${WEBHOOKS_PATH}/$id`,
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...parseDeliveriesSearch(search),
+    scenario: typeof search.scenario === "string" ? search.scenario : undefined,
+  }),
+  component: function WebhookRoute() {
+    const { id } = webhook.useParams();
+    const raw: Record<string, unknown> = webhook.useSearch();
+    const navigate = webhook.useNavigate();
+    const scenario = typeof raw.scenario === "string" ? raw.scenario : undefined;
+    return (
+      <WebhookPage
+        id={id}
+        search={parseDeliveriesSearch(raw)}
+        onSearchChange={(next) => navigate({ search: { ...next, scenario }, replace: true })}
+      />
+    );
+  },
+});
+
+const webhookDelivery = createRoute({
+  getParentRoute: () => root,
+  path: `${WEBHOOKS_PATH}/$id/deliveries/$deliveryId`,
+  component: function WebhookDeliveryRoute() {
+    const { id, deliveryId } = webhookDelivery.useParams();
+    return <WebhookDeliveryPage id={id} deliveryId={deliveryId} />;
+  },
+});
+
 const ips = createRoute({
   getParentRoute: () => root,
   path: IPS_PATH,
@@ -355,6 +404,9 @@ export const router = createRouter({
     domains,
     domain,
     ips,
+    webhooks,
+    webhook,
+    webhookDelivery,
     suppressions,
     ...metricRoutes,
   ]),

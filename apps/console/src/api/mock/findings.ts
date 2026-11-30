@@ -66,5 +66,15 @@ export function findings(now: Date, log: Log): Finding[] {
       subject: { type: "domain", id: "dom_02", name: "example.org" },
       since: ago(2 * DAY),
     },
+    {
+      id: "fnd_webhook",
+      severity: "warn",
+      code: "webhook_disabled",
+      title: "The crm.example.net webhook is disabled",
+      detail:
+        "A message.returned delivery got 404 on 5 tries over 24 hours. Its events are not sent.",
+      subject: { type: "webhook", id: "wh_02", name: "crm.example.net" },
+      since: ago(3 * 3600 * 1000),
+    },
   ];
 }

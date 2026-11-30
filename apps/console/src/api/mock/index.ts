@@ -10,6 +10,7 @@ import { messageDetail } from "./message-detail.ts";
 import { listMessages } from "./messages.ts";
 import { deliveryStats, metricsReport, queueSnapshot, replyStats, sourceStats } from "./stats.ts";
 import { listSuppressions } from "./suppressions.ts";
+import { getWebhook, getWebhookDelivery, listWebhookDeliveries, listWebhooks } from "./webhooks.ts";
 
 /** The one clock of the mock; tests fix it with vi.setSystemTime. */
 export function mockNow(): Date {
@@ -77,6 +78,10 @@ export const mockApi: Api = {
       checkRange(query);
       return messageDetail(log(), id, query);
     }),
+  listWebhooks: () => answer(() => listWebhooks(log())),
+  getWebhook: (id) => answer(() => getWebhook(log(), id)),
+  listWebhookDeliveries: (id, query) => answer(() => listWebhookDeliveries(log(), id, query)),
+  getWebhookDelivery: (id, deliveryId) => answer(() => getWebhookDelivery(log(), id, deliveryId)),
   listIpPools: () => answer(() => ipPools(log())),
   listSuppressions: (query) => answer(() => listSuppressions(log(), query)),
   listDomains: () => answer(() => listDomains(mockNow())),
