@@ -60,6 +60,7 @@ function views(queued?: number): ShellView[] {
       icon: <PageIcon name="queue" />,
       density: "dense",
       pages: [
+        { group: "Now" },
         {
           id: "overview",
           label: "Overview",
@@ -82,7 +83,7 @@ function views(queued?: number): ShellView[] {
           icon: <PageIcon name="queue" />,
           count: queued,
         },
-        "separator",
+        { group: "Delivery" },
         {
           id: "metrics",
           label: "Metrics",
@@ -90,7 +91,7 @@ function views(queued?: number): ShellView[] {
           key: "e",
           icon: <PageIcon name="bars" />,
         },
-        "separator",
+        { group: "Setup" },
         {
           id: "domains",
           label: "Domains",
@@ -125,7 +126,7 @@ function views(queued?: number): ShellView[] {
 }
 
 const PAGES = views().flatMap((view) =>
-  view.pages.filter((page): page is ShellPage => page !== "separator"),
+  view.pages.filter((page): page is ShellPage => page !== "separator" && !("group" in page)),
 );
 
 /** The sidebar page of a path: a metric tab is Metrics. */

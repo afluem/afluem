@@ -81,10 +81,10 @@ tools without shell activation; call tools directly only inside
   refuses a fixed range the server refuses.
   `?scenario=empty|error|slow|all-clear|update` reaches every state in
   development (`src/api/scenario.ts`).
-- The Infrastructure sidebar (`views()` in `src/router.tsx`) is Overview,
-  Messages and Queues (what happens now), then Metrics (how delivery
-  behaved), then Domains, IPs and pools, Suppressions and Webhooks (what is
-  set up). The sidebar always marks the page on screen, so the way back
+- The Infrastructure sidebar (`views()` in `src/router.tsx`) is three
+  named groups (`{ group }` entries): Now (Overview, Messages, Queues),
+  Delivery (Metrics) and Setup (Domains, IPs and pools, Suppressions,
+  Webhooks). The sidebar always marks the page on screen, so the way back
   is a sibling in it. Each metric of the Overview opens its tab of Metrics
   (`/infrastructure/metrics/sent`, `delivered`, `deferred`, `returned`, in
   `src/infrastructure`), built on `MetricPage` and `Breakdown` in
