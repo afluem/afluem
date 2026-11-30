@@ -16,29 +16,13 @@ be open too, and should run where you choose.
 
 ## Status
 
-This is the first release, and it is the foundation, not the product yet.
-It runs the API with its OpenAPI contract and TypeScript client, the
-console, database migrations, and health and metrics endpoints. Sending
-through Amazon SES comes next, then templates, journeys and the agent
-workflow. Watch the releases if you want to follow along.
+Afluem is still in development and has no release yet. What exists today
+is the foundation: the API with its OpenAPI contract and TypeScript
+client, the console, database migrations, and health and metrics
+endpoints. Sending through Amazon SES comes next, then templates, journeys
+and the agent workflow. Watch the repository if you want to follow along.
 
-## Run it
-
-You need Docker with Compose.
-
-```sh
-mkdir afluem && cd afluem
-curl -fsSLO https://raw.githubusercontent.com/afluem/afluem/v0.1.0/deploy/compose/compose.yaml
-printf 'AFLUEM_VERSION=v0.1.0\nPOSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 24)" > .env
-docker compose up -d
-```
-
-The console is on http://localhost:8080, bound to localhost because there
-is no sign-in yet. Kubernetes users can install the Helm chart in
-`deploy/helm/afluem` instead. The [quickstart](docs/quickstart.mdx) walks
-through each step.
-
-## What you are running
+## How it is built
 
 One binary and one PostgreSQL database. No Redis, no message broker, no
 separate worker image. The same `afluem` binary serves the API and the
