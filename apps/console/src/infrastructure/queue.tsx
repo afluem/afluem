@@ -23,9 +23,9 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { useEffect } from "react";
-import { ApiError, type Message, type ReplyStats } from "../api/index.ts";
+import type { Message, ReplyStats } from "../api/index.ts";
 import { findingsQuery, messagesQuery, queueQuery, queueRepliesQuery } from "../queries.ts";
-import { SOURCE_TYPE_LABEL } from "./copy.ts";
+import { failure, SOURCE_TYPE_LABEL } from "./copy.ts";
 import { listHref, type MessagesSearch, messageHref, stamp } from "./messages-model.ts";
 import { formatCount } from "./metric-model.ts";
 import { formatAge, replyCause, replyCode } from "./overview-model.ts";
@@ -134,11 +134,7 @@ export function QueuePage({ provider }: { provider: string }) {
           title={
             notFound ? "This provider is not one the instance sends to." : "The queue did not load."
           }
-          description={
-            notFound
-              ? undefined
-              : `Nothing was changed. ${queue.error instanceof ApiError ? `The API answered ${queue.error.status}: ` : ""}${queue.error?.message ?? ""}`
-          }
+          description={notFound ? undefined : failure(queue.error)}
           action={
             <Button size="sm" render={<a href={QUEUES_PATH} />}>
               All queues

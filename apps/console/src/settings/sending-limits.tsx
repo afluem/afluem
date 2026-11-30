@@ -12,8 +12,8 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { CloudOff } from "lucide-react";
 import { useEffect } from "react";
-import { ApiError, type ProviderLimit, type SourceLimit } from "../api/index.ts";
-import { SOURCE_TYPE_LABEL } from "../infrastructure/copy.ts";
+import type { ProviderLimit, SourceLimit } from "../api/index.ts";
+import { failure, SOURCE_TYPE_LABEL } from "../infrastructure/copy.ts";
 import { stamp } from "../infrastructure/messages-model.ts";
 import { formatCount } from "../infrastructure/metric-model.ts";
 import { replyCode } from "../infrastructure/overview-model.ts";
@@ -126,7 +126,7 @@ export function SendingLimitsPage() {
         <EmptyState
           icon={<CloudOff size={16} aria-hidden />}
           title="The sending limits did not load."
-          description={`Nothing was changed. ${limits.error instanceof ApiError ? `The API answered ${limits.error.status}: ` : ""}${limits.error.message}`}
+          description={failure(limits.error)}
         />
       </>
     );

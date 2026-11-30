@@ -17,6 +17,7 @@ import { useEffect } from "react";
 import { ApiError, api, type DomainDetail } from "../api/index.ts";
 import { domainQuery, domainsQuery, metricsQuery } from "../queries.ts";
 import { stringifySearch } from "../search.ts";
+import { failure } from "./copy.ts";
 import { RECORD_LABEL, RECORD_WORD } from "./domains-model.ts";
 import { MESSAGES_PATH } from "./messages-model.ts";
 import { formatCount, formatPercent, metricPath, value } from "./metric-model.ts";
@@ -76,7 +77,7 @@ export function DomainPage({ id }: { id: string }) {
         <EmptyState
           icon={<CloudOff size={16} aria-hidden />}
           title={missing ? "This domain is not on this instance." : "The domain did not load."}
-          description={missing ? undefined : `Nothing was changed. ${domain.error.message}`}
+          description={missing ? undefined : failure(domain.error)}
           action={
             <Button size="sm" render={<a href="/infrastructure/domains" />}>
               All domains

@@ -10,7 +10,8 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { CloudOff } from "lucide-react";
 import { useEffect } from "react";
-import { ApiError, type ListenerSettings } from "../api/index.ts";
+import type { ListenerSettings } from "../api/index.ts";
+import { failure } from "../infrastructure/copy.ts";
 import { stamp } from "../infrastructure/messages-model.ts";
 import { formatPercent } from "../infrastructure/metric-model.ts";
 import { placeholder } from "../infrastructure/placeholder.tsx";
@@ -82,7 +83,7 @@ export function InstanceSettingsPage() {
         <EmptyState
           icon={<CloudOff size={16} aria-hidden />}
           title="The instance settings did not load."
-          description={`Nothing was changed. ${settings.error instanceof ApiError ? `The API answered ${settings.error.status}: ` : ""}${settings.error.message}`}
+          description={failure(settings.error)}
         />
       </>
     );

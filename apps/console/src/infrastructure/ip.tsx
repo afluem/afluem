@@ -17,6 +17,7 @@ import { ArrowRight, CircleCheck, CircleX, Clock, CloudOff, Send } from "lucide-
 import { useEffect } from "react";
 import { ApiError, type IpDetail } from "../api/index.ts";
 import { findingsQuery, ipQuery } from "../queries.ts";
+import { failure } from "./copy.ts";
 import { IPS_PATH, ipState } from "./ips.tsx";
 import { listHref, stamp } from "./messages-model.ts";
 import { formatCount, formatPercent } from "./metric-model.ts";
@@ -129,7 +130,7 @@ export function IpPage({ address }: { address: string }) {
         <EmptyState
           icon={<CloudOff size={16} aria-hidden />}
           title={notFound ? "This IP is not on this instance." : "The IP did not load."}
-          description={notFound ? undefined : `Nothing was changed. ${ip.error.message}`}
+          description={notFound ? undefined : failure(ip.error)}
           action={
             <Button size="sm" render={<a href={IPS_PATH} />}>
               All IPs

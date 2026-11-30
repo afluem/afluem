@@ -23,7 +23,6 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, CircleCheck, CircleX, Clock, CloudOff, Inbox, Send } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 import {
-  ApiError,
   type MetricName,
   type MetricRow,
   type MetricsReport,
@@ -31,6 +30,7 @@ import {
 } from "../api/index.ts";
 import { metricsQuery } from "../queries.ts";
 import { stringifySearch } from "../search.ts";
+import { failure } from "./copy.ts";
 import {
   axisEvery,
   type BreakdownDimension,
@@ -323,7 +323,7 @@ export function MetricPage({
         <EmptyState
           icon={<CloudOff size={16} aria-hidden />}
           title={`${title} did not load.`}
-          description={`Nothing was changed. ${error instanceof ApiError ? `The API answered ${error.status}: ` : ""}${error instanceof Error ? error.message : ""}`}
+          description={failure(error)}
         />
       ) : (
         children

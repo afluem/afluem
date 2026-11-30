@@ -12,8 +12,9 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { CloudOff } from "lucide-react";
 import { useEffect } from "react";
-import { ApiError, type IpAddress, type IpPool } from "../api/index.ts";
+import type { IpAddress, IpPool } from "../api/index.ts";
 import { ipPoolsQuery } from "../queries.ts";
+import { failure } from "./copy.ts";
 import { formatCount, formatPercent } from "./metric-model.ts";
 import { placeholder } from "./placeholder.tsx";
 
@@ -123,7 +124,7 @@ export function Ips() {
         <EmptyState
           icon={<CloudOff size={16} aria-hidden />}
           title="IPs and pools did not load."
-          description={`Nothing was changed. ${pools.error instanceof ApiError ? `The API answered ${pools.error.status}: ` : ""}${pools.error.message}`}
+          description={failure(pools.error)}
         />
       ) : (
         <>

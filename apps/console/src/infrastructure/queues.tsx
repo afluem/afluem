@@ -16,8 +16,9 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, CircleCheck, Clock, CloudOff, Hourglass, Layers, Send } from "lucide-react";
 import { useEffect } from "react";
-import { ApiError, type QueueProviderRow } from "../api/index.ts";
+import type { QueueProviderRow } from "../api/index.ts";
 import { findingsQuery, queueQuery } from "../queries.ts";
+import { failure } from "./copy.ts";
 import { MESSAGES_PATH } from "./messages-model.ts";
 import { formatCount } from "./metric-model.ts";
 import { formatAge } from "./overview-model.ts";
@@ -98,7 +99,7 @@ export function Queues() {
         <EmptyState
           icon={<CloudOff size={16} aria-hidden />}
           title="Queues did not load."
-          description={`Nothing was changed. ${queue.error instanceof ApiError ? `The API answered ${queue.error.status}: ` : ""}${queue.error.message}`}
+          description={failure(queue.error)}
         />
       </>
     );

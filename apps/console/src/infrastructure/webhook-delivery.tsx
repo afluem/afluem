@@ -21,6 +21,7 @@ import {
   type WebhookDeliveryDetail,
 } from "../api/index.ts";
 import { webhookDeliveryQuery } from "../queries.ts";
+import { failure } from "./copy.ts";
 import { MESSAGES_PATH, stamp } from "./messages-model.ts";
 import { DELIVERY_STATUS, duration, hostOf, webhookPath } from "./webhooks-model.ts";
 
@@ -96,7 +97,7 @@ export function WebhookDeliveryPage({ id, deliveryId }: WebhookDeliveryPageProps
           title={
             notFound ? "This delivery is not in the last 24 hours." : "The delivery did not load."
           }
-          description={notFound ? undefined : `Nothing was changed. ${delivery.error.message}`}
+          description={notFound ? undefined : failure(delivery.error)}
           action={
             <Button size="sm" render={<a href={webhookPath(id)} />}>
               All deliveries

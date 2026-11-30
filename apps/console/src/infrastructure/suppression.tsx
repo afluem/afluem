@@ -14,6 +14,7 @@ import { ArrowRight, CloudOff, Inbox } from "lucide-react";
 import { useEffect } from "react";
 import { ApiError, type Message, type Suppression } from "../api/index.ts";
 import { messagesQuery, suppressionQuery } from "../queries.ts";
+import { failure } from "./copy.ts";
 import {
   listHref,
   type MessagesSearch,
@@ -132,7 +133,7 @@ export function SuppressionPage({ recipient }: { recipient: string }) {
         <EmptyState
           icon={<CloudOff size={16} aria-hidden />}
           title={notFound ? "This address is not suppressed." : "The address did not load."}
-          description={notFound ? undefined : `Nothing was changed. ${detail.error.message}`}
+          description={notFound ? undefined : failure(detail.error)}
           action={
             <Button size="sm" render={<a href={SUPPRESSIONS_PATH} />}>
               All suppressions

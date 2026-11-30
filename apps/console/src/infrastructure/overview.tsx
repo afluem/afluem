@@ -18,7 +18,6 @@ import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { CircleCheck, CircleX, Clock, CloudOff, Inbox, RefreshCw, Send } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import {
-  ApiError,
   type DeliveryStats,
   type Finding,
   type ReplyStats,
@@ -34,7 +33,7 @@ import {
   sourceStatsQuery,
 } from "../queries.ts";
 import { stringifySearch } from "../search.ts";
-import { BUCKET_LABEL, SOURCE_TYPE_LABEL, WINDOW_LABEL } from "./copy.ts";
+import { BUCKET_LABEL, failure, SOURCE_TYPE_LABEL, WINDOW_LABEL } from "./copy.ts";
 import { domainPath } from "./domains-model.ts";
 import { ipPath } from "./ips.tsx";
 import { MESSAGES_PATH } from "./messages-model.ts";
@@ -234,14 +233,13 @@ export function Overview({ window, onWindowChange }: OverviewProps) {
   );
 
   if (failed) {
-    const status = failed instanceof ApiError ? `The API answered ${failed.status}: ` : "";
     return (
       <>
         {header}
         <EmptyState
           icon={<CloudOff size={16} aria-hidden />}
           title="The overview did not load."
-          description={`Nothing was changed. ${status}${failed.message}`}
+          description={failure(failed)}
           action={
             <Button size="sm" onClick={refresh}>
               <RefreshCw size={16} aria-hidden />

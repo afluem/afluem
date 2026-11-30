@@ -14,8 +14,9 @@ import {
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Ban, CloudOff, Search } from "lucide-react";
 import { useEffect } from "react";
-import { ApiError, type Suppression, type SuppressionReason } from "../api/index.ts";
+import type { Suppression, SuppressionReason } from "../api/index.ts";
 import { suppressionsQuery } from "../queries.ts";
+import { failure } from "./copy.ts";
 import { stamp } from "./messages-model.ts";
 import { formatCount } from "./metric-model.ts";
 import { placeholder } from "./placeholder.tsx";
@@ -129,7 +130,7 @@ export function Suppressions({ search, onSearchChange }: SuppressionsProps) {
         <EmptyState
           icon={<CloudOff size={16} aria-hidden />}
           title="Suppressions did not load."
-          description={`Nothing was changed. ${list.error instanceof ApiError ? `The API answered ${list.error.status}: ` : ""}${list.error.message}`}
+          description={failure(list.error)}
         />
       </>
     );

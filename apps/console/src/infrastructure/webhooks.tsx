@@ -2,8 +2,9 @@ import { type Column, DataTable, EmptyState, PageHeader, Status } from "@afluem/
 import { useQuery } from "@tanstack/react-query";
 import { CloudOff } from "lucide-react";
 import { useEffect } from "react";
-import { ApiError, type Webhook } from "../api/index.ts";
+import type { Webhook } from "../api/index.ts";
 import { webhooksQuery } from "../queries.ts";
+import { failure } from "./copy.ts";
 import { stamp } from "./messages-model.ts";
 import { formatCount, formatPercent } from "./metric-model.ts";
 import { placeholder } from "./placeholder.tsx";
@@ -77,7 +78,7 @@ export function Webhooks() {
         <EmptyState
           icon={<CloudOff size={16} aria-hidden />}
           title="Webhooks did not load."
-          description={`Nothing was changed. ${hooks.error instanceof ApiError ? `The API answered ${hooks.error.status}: ` : ""}${hooks.error.message}`}
+          description={failure(hooks.error)}
         />
       ) : (
         <DataTable

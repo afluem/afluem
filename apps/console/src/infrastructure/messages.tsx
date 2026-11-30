@@ -15,14 +15,9 @@ import {
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Clock, CloudOff, Inbox, RefreshCw, Search } from "lucide-react";
 import { useEffect } from "react";
-import {
-  ApiError,
-  MESSAGE_STATUSES,
-  type Message,
-  STATS_WINDOWS,
-  type StatsWindow,
-} from "../api/index.ts";
+import { MESSAGE_STATUSES, type Message, STATS_WINDOWS, type StatsWindow } from "../api/index.ts";
 import { messagesQuery, metricsQuery, sourceStatsQuery } from "../queries.ts";
+import { failure } from "./copy.ts";
 import {
   changeMessagesSearch,
   fullTime,
@@ -148,14 +143,13 @@ export function Messages({ search, onSearchChange }: MessagesProps) {
   const header = <PageHeader crumbs="Infrastructure" title="Messages" />;
 
   if (list.isError && !data) {
-    const answer = list.error instanceof ApiError ? `The API answered ${list.error.status}: ` : "";
     return (
       <>
         {header}
         <EmptyState
           icon={<CloudOff size={16} aria-hidden />}
           title="Messages did not load."
-          description={`Nothing was changed. ${answer}${list.error.message}`}
+          description={failure(list.error)}
           action={
             <Button size="sm" onClick={() => void list.refetch()}>
               <RefreshCw size={16} aria-hidden />

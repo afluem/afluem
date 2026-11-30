@@ -18,6 +18,7 @@ import { CloudOff, RefreshCw, Webhook as WebhookIcon } from "lucide-react";
 import { useEffect } from "react";
 import { ApiError, type WebhookDelivery } from "../api/index.ts";
 import { webhookDeliveriesQuery, webhookQuery } from "../queries.ts";
+import { failure } from "./copy.ts";
 import { stamp } from "./messages-model.ts";
 import { formatCount, formatPercent } from "./metric-model.ts";
 import { placeholder } from "./placeholder.tsx";
@@ -117,7 +118,7 @@ export function WebhookPage({ id, search, onSearchChange }: WebhookPageProps) {
         <EmptyState
           icon={<CloudOff size={16} aria-hidden />}
           title={notFound ? "This webhook is not on this instance." : "The webhook did not load."}
-          description={notFound ? undefined : `Nothing was changed. ${hook.error.message}`}
+          description={notFound ? undefined : failure(hook.error)}
           action={
             <Button size="sm" render={<a href={WEBHOOKS_PATH} />}>
               All webhooks

@@ -2,8 +2,9 @@ import { type Column, DataTable, EmptyState, PageHeader, Status } from "@afluem/
 import { useQuery } from "@tanstack/react-query";
 import { Clock, CloudOff, Globe } from "lucide-react";
 import { useEffect } from "react";
-import { ApiError, type Domain, type RecordKind } from "../api/index.ts";
+import type { Domain, RecordKind } from "../api/index.ts";
 import { domainsQuery, metricsQuery } from "../queries.ts";
+import { failure } from "./copy.ts";
 import { DOMAIN_STATUS, domainPath, RECORD_LABEL, RECORD_WORD } from "./domains-model.ts";
 import { formatCount } from "./metric-model.ts";
 import { placeholder } from "./placeholder.tsx";
@@ -90,7 +91,7 @@ export function Domains() {
         <EmptyState
           icon={<CloudOff size={16} aria-hidden />}
           title="Domains did not load."
-          description={`Nothing was changed. ${domains.error instanceof ApiError ? `The API answered ${domains.error.status}: ` : ""}${domains.error.message}`}
+          description={failure(domains.error)}
         />
       ) : (
         <DataTable

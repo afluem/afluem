@@ -23,7 +23,7 @@ import { ChevronDown, ChevronUp, Clock, CloudOff } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ApiError, type MessageDetail, type Session } from "../api/index.ts";
 import { messageQuery } from "../queries.ts";
-import { REPLY_CATEGORY_LABEL, SOURCE_TYPE_LABEL } from "./copy.ts";
+import { failure, REPLY_CATEGORY_LABEL, SOURCE_TYPE_LABEL } from "./copy.ts";
 import {
   listHref,
   listQuery,
@@ -253,7 +253,7 @@ export function Message({ id, tab, search, onNavigate }: MessageProps) {
           title={
             notFound ? "This message is not in the last 14 days." : "The message did not load."
           }
-          description={notFound ? undefined : `Nothing was changed. ${message.error.message}`}
+          description={notFound ? undefined : failure(message.error)}
           action={
             <Button size="sm" render={<a href={listHref(search)} />}>
               Back to the list

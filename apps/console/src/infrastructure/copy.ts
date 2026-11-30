@@ -1,4 +1,5 @@
 import type { ReplyCategory, SourceType, StatsWindow } from "../api/index.ts";
+import { ApiError } from "../api/index.ts";
 
 export const WINDOW_LABEL: Record<StatsWindow, string> = {
   "1h": "Last hour",
@@ -44,3 +45,7 @@ export const LISTENER_LABEL = {
   submission: "Submission",
   submissions: "Submissions",
 } as const;
+
+/** The description of a page that did not load: nothing changed, what the API answered, and why. */
+export const failure = (error: unknown) =>
+  `Nothing was changed. ${error instanceof ApiError ? `The API answered ${error.status}: ` : ""}${error instanceof Error ? error.message : ""}`;
