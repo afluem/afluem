@@ -335,6 +335,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/settings/instance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show how this instance is set up
+         * @description The name it gives in HELO, each SMTP listener with its TLS and authentication, the certificate it presents, how long the queue keeps a message and how it retries, and where it stores mail.
+         */
+        get: operations["getInstanceSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/settings/sending-limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show the sending limits and how much of each is in use
+         * @description The instance-wide rate and connection limits, the limits per receiving provider with any backoff a provider asked for, and the rate each source may send at, each with its use now.
+         */
+        get: operations["getSendingLimits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/stats/metrics": {
         parameters: {
             query?: never;
@@ -1013,6 +1053,89 @@ export interface components {
             /** @description The response of the last attempt, when there was one. */
             response?: components["schemas"]["HttpExchange"];
         };
+        ListenerSettings: {
+            /** @enum {string} */
+            name: "smtp" | "submission" | "submissions";
+            /**
+             * @description The address it binds, 0.0.0.0 for every interface.
+             * @example 0.0.0.0
+             */
+            address: string;
+            port: number;
+            /**
+             * @description starttls_optional offers STARTTLS; starttls_required refuses MAIL before it; implicit starts in TLS.
+             * @enum {string}
+             */
+            tls: "starttls_optional" | "starttls_required" | "implicit";
+            /** @enum {string} */
+            auth: "none" | "required";
+            max_message_bytes: number;
+            state: components["schemas"]["ListenerState"];
+        };
+        InstanceSettings: {
+            /** @description The name the instance gives in HELO and EHLO. */
+            hostname: string;
+            version: string;
+            latest_version?: string;
+            /** Format: date-time */
+            started_at: string;
+            listeners: components["schemas"]["ListenerSettings"][];
+            /** @description The certificate the listeners present, when TLS is set up. */
+            certificate?: {
+                names: string[];
+                issuer: string;
+                /** Format: date-time */
+                not_after: string;
+                status: components["schemas"]["CheckStatus"];
+            };
+            queue: {
+                /** @description How long a message may wait before it is returned. */
+                lifetime_seconds: number;
+                first_retry_seconds: number;
+                /** @description The longest wait between two tries; waits double up to it. */
+                max_retry_seconds: number;
+            };
+            storage: {
+                /** @example /var/lib/afluem */
+                path: string;
+                used_ratio: number;
+                status: components["schemas"]["CheckStatus"];
+            };
+        };
+        ProviderLimit: {
+            provider: components["schemas"]["DimensionValue"];
+            /** @description The most connections open to it at once. */
+            connections: number;
+            /** @description The most messages per minute from each IP; absent for no limit. */
+            messages_per_minute?: number;
+            connections_in_use: number;
+            sent_last_minute: number;
+            /** @description Present while the provider asked the instance to slow down. */
+            backoff?: {
+                /** @description The rate it sends at until the backoff ends. */
+                messages_per_minute: number;
+                /** Format: date-time */
+                since: string;
+                reply: components["schemas"]["Reply"];
+            };
+        };
+        SourceLimit: {
+            source: components["schemas"]["Source"];
+            /** @description The most it may send per hour; absent for no limit. */
+            messages_per_hour?: number;
+            sent_last_hour: number;
+        };
+        SendingLimits: {
+            instance: {
+                messages_per_second: number;
+                connections: number;
+                /** @description Messages per second, averaged over the last minute. */
+                rate_last_minute: number;
+                connections_in_use: number;
+            };
+            providers: components["schemas"]["ProviderLimit"][];
+            sources: components["schemas"]["SourceLimit"][];
+        };
         /** @description An error, as RFC 9457 problem details. */
         Problem: {
             /** @description A URI that identifies the problem type. */
@@ -1509,6 +1632,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WebhookDeliveryDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getInstanceSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings of the instance. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceSettings"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getSendingLimits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The limits. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SendingLimits"];
                 };
             };
             default: components["responses"]["Problem"];

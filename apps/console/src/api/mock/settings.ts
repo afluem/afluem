@@ -1,0 +1,122 @@
+import { runtimeConfig } from "../../runtime.ts";
+import type { InstanceSettings, SendingLimits } from "../types.ts";
+import {
+  INCIDENT_SECONDS,
+  M365,
+  PROVIDERS,
+  QUEUE_LIFETIME,
+  R,
+  REPLIES,
+  SOURCES,
+} from "./catalog.ts";
+import type { Log } from "./engine.ts";
+import { iso } from "./stats.ts";
+
+const DAY = 86_400;
+const MB = 1_000_000;
+
+export function instanceSettings(log: Log, update: boolean): InstanceSettings {
+  return {
+    hostname: "mail.example.com",
+    version: runtimeConfig().version,
+    ...(update ? { latest_version: "v0.2.0" } : {}),
+    started_at: iso(log.now - 6 * DAY - 3 * 3600 - 41 * 60),
+    listeners: [
+      {
+        name: "smtp",
+        address: "0.0.0.0",
+        port: 25,
+        tls: "starttls_optional",
+        auth: "none",
+        max_message_bytes: 50 * MB,
+        state: "listening",
+      },
+      {
+        name: "submission",
+        address: "0.0.0.0",
+        port: 587,
+        tls: "starttls_required",
+        auth: "required",
+        max_message_bytes: 50 * MB,
+        state: "listening",
+      },
+    ],
+    certificate: {
+      names: ["mail.example.com"],
+      issuer: "Example Issuing CA R3",
+      not_after: iso(log.now - (log.now % DAY) + 23 * DAY),
+      status: "ok",
+    },
+    queue: {
+      lifetime_seconds: QUEUE_LIFETIME,
+      first_retry_seconds: 900,
+      max_retry_seconds: 4 * 3600,
+    },
+    storage: { path: "/var/lib/afluem", used_ratio: 0.38, status: "ok" },
+  };
+}
+
+const CONNECTIONS: Record<string, number> = {
+  gmail: 20,
+  microsoft_365: 10,
+  outlook: 10,
+  yahoo: 10,
+  icloud: 5,
+  proton: 5,
+  other: 50,
+};
+
+const SOURCE_LIMIT: Record<string, number> = { key_01: 3000, smtp_01: 1000 };
+
+/** Each limit with what is using it now, counted from the same log as every other page. */
+export function sendingLimits(log: Log): SendingLimits {
+  const byProvider = PROVIDERS.map(() => 0);
+  const bySource = SOURCES.map(() => 0);
+  let lastMinute = 0;
+  for (let i = 0; i < log.size; i += 1) {
+    const age = log.now - (log.created[i] ?? 0);
+    if (age < 0 || age >= 3600) continue;
+    bySource[log.source[i] ?? 0] = (bySource[log.source[i] ?? 0] ?? 0) + 1;
+    if (age < 60) byProvider[log.provider[i] ?? 0] = (byProvider[log.provider[i] ?? 0] ?? 0) + 1;
+    if (age < 60) lastMinute += 1;
+  }
+  const throttled = REPLIES[R.rateLimited];
+  const providers = PROVIDERS.map((p, k) => {
+    const connections = CONNECTIONS[p.id] ?? 10;
+    const sent = byProvider[k] ?? 0;
+    return {
+      provider: { id: p.id, label: p.label },
+      connections,
+      ...(p.limitPerMinute ? { messages_per_minute: p.limitPerMinute } : {}),
+      connections_in_use: Math.min(connections, Math.ceil(sent / 2)),
+      sent_last_minute: sent,
+      ...(k === M365 && throttled
+        ? {
+            backoff: {
+              messages_per_minute: Math.max(1, Math.floor((p.limitPerMinute ?? 4) / 2)),
+              since: iso(log.now - INCIDENT_SECONDS),
+              reply: {
+                code: throttled.code,
+                enhanced_code: throttled.enhanced,
+                ...(throttled.category ? { category: throttled.category } : {}),
+              },
+            },
+          }
+        : {}),
+    };
+  });
+  return {
+    instance: {
+      messages_per_second: 50,
+      connections: 200,
+      rate_last_minute: Math.round((lastMinute / 60) * 10) / 10,
+      connections_in_use: providers.reduce((n, p) => n + p.connections_in_use, 0),
+    },
+    providers,
+    sources: SOURCES.map((s, k) => ({
+      source: { type: s.type, id: s.id, name: s.name },
+      ...(SOURCE_LIMIT[s.id] ? { messages_per_hour: SOURCE_LIMIT[s.id] } : {}),
+      sent_last_hour: bySource[k] ?? 0,
+    })),
+  };
+}

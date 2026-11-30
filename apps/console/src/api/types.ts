@@ -5,6 +5,7 @@ import type {
   FindingList,
   GetMessageQuery,
   Instance,
+  InstanceSettings,
   IpPoolList,
   ListMessagesQuery,
   ListReplyStatsQuery,
@@ -16,6 +17,7 @@ import type {
   MetricsReport,
   QueueSnapshot,
   ReplyStatsList,
+  SendingLimits,
   SourceStatsList,
   StatsMetricsQuery,
   StatsQueueQuery,
@@ -43,10 +45,12 @@ export type {
   GetMessageQuery,
   HttpExchange,
   Instance,
+  InstanceSettings,
   IpAddress,
   IpPool,
   IpPoolList,
   Listener,
+  ListenerSettings,
   ListenerState,
   ListMessagesQuery,
   ListReplyStatsQuery,
@@ -63,6 +67,7 @@ export type {
   MetricsReport,
   MetricValues,
   OutcomeCounts,
+  ProviderLimit,
   QueueProviderRow,
   QueueSnapshot,
   RecordKind,
@@ -72,7 +77,9 @@ export type {
   ReplySampleText,
   ReplyStats,
   ReplyStatsList,
+  SendingLimits,
   Session,
+  SourceLimit,
   SourceStats,
   SourceStatsList,
   SourceType,
@@ -108,6 +115,8 @@ export interface Api {
   listFindings(): Promise<FindingList>;
   listDomains(): Promise<DomainList>;
   listIpPools(): Promise<IpPoolList>;
+  getInstanceSettings(): Promise<InstanceSettings>;
+  getSendingLimits(): Promise<SendingLimits>;
   listWebhooks(): Promise<WebhookList>;
   getWebhook(id: string): Promise<Webhook>;
   listWebhookDeliveries(

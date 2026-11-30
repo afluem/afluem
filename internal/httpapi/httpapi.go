@@ -255,6 +255,16 @@ func (Server) GetWebhookDelivery(context.Context, GetWebhookDeliveryRequestObjec
 	return nil, errNotImplemented
 }
 
+// GetInstanceSettings is not implemented yet.
+func (Server) GetInstanceSettings(context.Context, GetInstanceSettingsRequestObject) (GetInstanceSettingsResponseObject, error) {
+	return nil, errNotImplemented
+}
+
+// GetSendingLimits is not implemented yet.
+func (Server) GetSendingLimits(context.Context, GetSendingLimitsRequestObject) (GetSendingLimitsResponseObject, error) {
+	return nil, errNotImplemented
+}
+
 // ListFindings is not implemented yet.
 func (Server) ListFindings(context.Context, ListFindingsRequestObject) (ListFindingsResponseObject, error) {
 	return nil, errNotImplemented

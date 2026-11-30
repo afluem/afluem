@@ -8,6 +8,7 @@ import { instance } from "./instance.ts";
 import { ipPools } from "./ip-pools.ts";
 import { messageDetail } from "./message-detail.ts";
 import { listMessages } from "./messages.ts";
+import { instanceSettings, sendingLimits } from "./settings.ts";
 import { deliveryStats, metricsReport, queueSnapshot, replyStats, sourceStats } from "./stats.ts";
 import { listSuppressions } from "./suppressions.ts";
 import { getWebhook, getWebhookDelivery, listWebhookDeliveries, listWebhooks } from "./webhooks.ts";
@@ -78,6 +79,8 @@ export const mockApi: Api = {
       checkRange(query);
       return messageDetail(log(), id, query);
     }),
+  getInstanceSettings: () => answer(() => instanceSettings(log(), currentScenario() === "update")),
+  getSendingLimits: () => answer(() => sendingLimits(log())),
   listWebhooks: () => answer(() => listWebhooks(log())),
   getWebhook: (id) => answer(() => getWebhook(log(), id)),
   listWebhookDeliveries: (id, query) => answer(() => listWebhookDeliveries(log(), id, query)),

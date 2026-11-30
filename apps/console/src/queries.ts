@@ -162,3 +162,13 @@ export const webhookDeliveryQuery = (id: string, deliveryId: string) =>
     queryKey: key("webhooks", id, "deliveries", deliveryId),
     queryFn: () => api.getWebhookDelivery(id, deliveryId),
   });
+
+export const instanceSettingsQuery = () =>
+  queryOptions({ queryKey: key("settings", "instance"), queryFn: () => api.getInstanceSettings() });
+
+export const sendingLimitsQuery = () =>
+  queryOptions({
+    queryKey: key("settings", "sending-limits"),
+    queryFn: () => api.getSendingLimits(),
+    refetchInterval: LIVE,
+  });

@@ -3,6 +3,8 @@ import {
   type CommandItem,
   CommandMenu,
   PageIcon,
+  type SettingsGroup,
+  SettingsShell,
   type ShellPage,
   type ShellView,
 } from "@afluem/react";
@@ -17,7 +19,7 @@ import {
   useNavigate,
   useRouterState,
 } from "@tanstack/react-router";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Deferred } from "./infrastructure/deferred.tsx";
 import { Delivered } from "./infrastructure/delivered.tsx";
 import { DomainPage } from "./infrastructure/domain.tsx";
@@ -47,6 +49,13 @@ import { Webhooks } from "./infrastructure/webhooks.tsx";
 import { parseDeliveriesSearch, WEBHOOKS_PATH } from "./infrastructure/webhooks-model.ts";
 import { queueQuery } from "./queries.ts";
 import { parseSearch, stringifySearch } from "./search.ts";
+import { InstanceSettingsPage } from "./settings/instance.tsx";
+import { SendingLimitsPage } from "./settings/sending-limits.tsx";
+import {
+  INSTANCE_SETTINGS_PATH,
+  SENDING_LIMITS_PATH,
+  SETTINGS_PATH,
+} from "./settings/settings-model.ts";
 import { parseWindow } from "./windows.ts";
 
 export const OVERVIEW_PATH = "/infrastructure/overview";
@@ -151,11 +160,40 @@ export function splitHref(href: string) {
   };
 }
 
+const SETTINGS: SettingsGroup[] = [
+  {
+    label: "Infrastructure",
+    pages: [
+      {
+        id: "instance",
+        label: "Instance",
+        href: INSTANCE_SETTINGS_PATH,
+        icon: <PageIcon name="flag" />,
+      },
+      {
+        id: "sending-limits",
+        label: "Sending limits",
+        href: SENDING_LIMITS_PATH,
+        icon: <PageIcon name="gauge" />,
+      },
+    ],
+  },
+];
+
+const settingsPageOf = (path: string) =>
+  SETTINGS.flatMap((g) => g.pages).find((p) => p.href === path)?.id ?? "";
+
 function Shell() {
   const navigate = useNavigate();
   const go = (href: string) => navigate(splitHref(href));
   const path = useRouterState({ select: (s) => s.location.pathname });
+  const href = useRouterState({ select: (s) => s.location.href });
   const [commandOpen, setCommandOpen] = useState(false);
+  const [appHref, setAppHref] = useState(OVERVIEW_PATH);
+  const inSettings = path === SETTINGS_PATH || path.startsWith(`${SETTINGS_PATH}/`);
+  useEffect(() => {
+    if (!inSettings) setAppHref(href);
+  }, [inSettings, href]);
   const queue = useQuery(queueQuery({}));
   const commands: CommandItem[] = useMemo(
     () =>
@@ -169,6 +207,20 @@ function Shell() {
       })),
     [navigate],
   );
+  if (inSettings) {
+    return (
+      <SettingsShell
+        workspace={{ name: "afluem" }}
+        groups={SETTINGS}
+        page={settingsPageOf(path)}
+        backHref={appHref}
+        onNavigate={go}
+        renderLink={({ href: to, ...props }) => <Link {...splitHref(to)} {...props} />}
+      >
+        <Outlet />
+      </SettingsShell>
+    );
+  }
   return (
     <>
       <AppShell
@@ -177,7 +229,7 @@ function Shell() {
         views={views(queue.data?.total)}
         view="infrastructure"
         page={pageOf(path)}
-        settingsHref={OVERVIEW_PATH}
+        settingsHref={INSTANCE_SETTINGS_PATH}
         onNavigate={go}
         renderLink={({ href, ...props }) => <Link {...splitHref(href)} {...props} />}
         onOpenCommandMenu={() => setCommandOpen(true)}
@@ -361,6 +413,26 @@ const webhookDelivery = createRoute({
   },
 });
 
+const settings = createRoute({
+  getParentRoute: () => root,
+  path: SETTINGS_PATH,
+  beforeLoad: () => {
+    throw redirect({ to: INSTANCE_SETTINGS_PATH, replace: true });
+  },
+});
+
+const instanceSettings = createRoute({
+  getParentRoute: () => root,
+  path: INSTANCE_SETTINGS_PATH,
+  component: InstanceSettingsPage,
+});
+
+const sendingLimits = createRoute({
+  getParentRoute: () => root,
+  path: SENDING_LIMITS_PATH,
+  component: SendingLimitsPage,
+});
+
 const ips = createRoute({
   getParentRoute: () => root,
   path: IPS_PATH,
@@ -405,6 +477,9 @@ export const router = createRouter({
     domains,
     domain,
     ips,
+    settings,
+    instanceSettings,
+    sendingLimits,
     webhooks,
     webhook,
     webhookDelivery,

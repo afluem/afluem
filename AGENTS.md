@@ -42,7 +42,8 @@ tools without shell activation; call tools directly only inside
 - `apps/console`: the React console (Vite, TanStack Router and Query,
   `@afluem/react`; pages named in the sidebar take a `PageIcon`, and
   Lucide is for glyphs inside controls). `src/api` is its only door to data;
-  `src/infrastructure` holds the pages of the Infrastructure view.
+  `src/infrastructure` holds the pages of the Infrastructure view and
+  `src/settings` the pages of the settings area.
   `packages/api-client`: the TypeScript client generated from the OpenAPI
   file.
 - `deploy/`: Dockerfile, compose files, Helm chart. `docs/`: Mintlify.
@@ -117,6 +118,16 @@ tools without shell activation; call tools directly only inside
   Queues (`queues.tsx`, from `/v1/stats/queue`), whose count the sidebar
   shows. The pages read `/v1/stats/metrics`, `/v1/stats/queue`,
   `/v1/stats/replies` and `/v1/findings`.
+- Settings (`/settings`, `G S` or Settings in the view menu) renders
+  `SettingsShell` in place of the sidebar; "Back to app" and `Esc` return
+  to the last page outside it. Its Infrastructure group is Instance
+  (`settings/instance.tsx`, from `/v1/settings/instance`: hostname,
+  version, listeners with TLS and authentication, certificate, queue
+  lifetime and retries, storage) and Sending limits
+  (`settings/sending-limits.tsx`, from `/v1/settings/sending-limits`: the
+  instance rate and connections, the limits per provider with any
+  backoff, and per source, each with its use now). Both only read; a form
+  that saves waits for the backend.
 - The console follows `design.md` of `afluem/design-system`: a page
   belongs to the Journeys or Infrastructure view, takes a free `G` letter,
   and does not explain itself (labels, values, states, counts and failure

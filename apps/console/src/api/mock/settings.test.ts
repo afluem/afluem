@@ -1,0 +1,32 @@
+import { expect, test } from "vitest";
+import { logAt } from "./engine.ts";
+import { instanceSettings, sendingLimits } from "./settings.ts";
+
+const log = logAt(new Date("2026-11-30T14:37:12Z"));
+
+test("the instance lists its listeners, certificate and queue", () => {
+  const s = instanceSettings(log, false);
+  expect(s.listeners.map((l) => [l.port, l.tls, l.auth])).toEqual([
+    [25, "starttls_optional", "none"],
+    [587, "starttls_required", "required"],
+  ]);
+  expect(s.queue.lifetime_seconds).toBe(5 * 86_400);
+  expect(s.latest_version).toBeUndefined();
+  expect(instanceSettings(log, true).latest_version).toBe("v0.2.0");
+});
+
+test("Microsoft 365 is backing off with the reply that asked for it", () => {
+  const { providers } = sendingLimits(log);
+  const m365 = providers.find((p) => p.provider.id === "microsoft_365");
+  expect(m365?.backoff).toMatchObject({ messages_per_minute: 2, reply: { code: 421 } });
+  expect(providers.filter((p) => p.backoff)).toHaveLength(1);
+});
+
+test("what is in use never passes its limit", () => {
+  const l = sendingLimits(log);
+  for (const p of l.providers) expect(p.connections_in_use).toBeLessThanOrEqual(p.connections);
+  expect(l.instance.connections_in_use).toBe(
+    l.providers.reduce((n, p) => n + p.connections_in_use, 0),
+  );
+  expect(l.sources.find((s) => s.source.id === "key_01")?.messages_per_hour).toBe(3000);
+});

@@ -506,6 +506,44 @@ paths:
                 $ref: "#/components/schemas/WebhookDeliveryDetail"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/settings/instance:
+    get:
+      operationId: getInstanceSettings
+      summary: Show how this instance is set up
+      description: >-
+        The name it gives in HELO, each SMTP listener with its TLS and
+        authentication, the certificate it presents, how long the queue
+        keeps a message and how it retries, and where it stores mail.
+      tags: [Settings]
+      x-stability-level: alpha
+      responses:
+        "200":
+          description: The settings of the instance.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstanceSettings"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/settings/sending-limits:
+    get:
+      operationId: getSendingLimits
+      summary: Show the sending limits and how much of each is in use
+      description: >-
+        The instance-wide rate and connection limits, the limits per
+        receiving provider with any backoff a provider asked for, and the
+        rate each source may send at, each with its use now.
+      tags: [Settings]
+      x-stability-level: alpha
+      responses:
+        "200":
+          description: The limits.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SendingLimits"
+        default:
+          $ref: "#/components/responses/Problem"
   /v1/stats/metrics:
     get:
       operationId: getStatsMetrics
@@ -1756,6 +1794,156 @@ components:
               description: The response of the last attempt, when there was one.
               allOf:
                 - $ref: "#/components/schemas/HttpExchange"
+    ListenerSettings:
+      type: object
+      required: [name, address, port, tls, auth, max_message_bytes, state]
+      properties:
+        name:
+          type: string
+          enum: [smtp, submission, submissions]
+        address:
+          type: string
+          description: The address it binds, 0.0.0.0 for every interface.
+          examples: [0.0.0.0]
+        port:
+          type: integer
+        tls:
+          type: string
+          description: >-
+            starttls_optional offers STARTTLS; starttls_required refuses
+            MAIL before it; implicit starts in TLS.
+          enum: [starttls_optional, starttls_required, implicit]
+        auth:
+          type: string
+          enum: [none, required]
+        max_message_bytes:
+          type: integer
+        state:
+          $ref: "#/components/schemas/ListenerState"
+    InstanceSettings:
+      type: object
+      required: [hostname, version, started_at, listeners, queue, storage]
+      properties:
+        hostname:
+          type: string
+          description: The name the instance gives in HELO and EHLO.
+        version:
+          type: string
+        latest_version:
+          type: string
+        started_at:
+          type: string
+          format: date-time
+        listeners:
+          type: array
+          items:
+            $ref: "#/components/schemas/ListenerSettings"
+        certificate:
+          type: object
+          description: The certificate the listeners present, when TLS is set up.
+          required: [names, issuer, not_after, status]
+          properties:
+            names:
+              type: array
+              items:
+                type: string
+            issuer:
+              type: string
+            not_after:
+              type: string
+              format: date-time
+            status:
+              $ref: "#/components/schemas/CheckStatus"
+        queue:
+          type: object
+          required: [lifetime_seconds, first_retry_seconds, max_retry_seconds]
+          properties:
+            lifetime_seconds:
+              type: integer
+              description: How long a message may wait before it is returned.
+            first_retry_seconds:
+              type: integer
+            max_retry_seconds:
+              type: integer
+              description: The longest wait between two tries; waits double up to it.
+        storage:
+          type: object
+          required: [path, used_ratio, status]
+          properties:
+            path:
+              type: string
+              examples: [/var/lib/afluem]
+            used_ratio:
+              type: number
+              minimum: 0
+              maximum: 1
+            status:
+              $ref: "#/components/schemas/CheckStatus"
+    ProviderLimit:
+      type: object
+      required: [provider, connections, connections_in_use, sent_last_minute]
+      properties:
+        provider:
+          $ref: "#/components/schemas/DimensionValue"
+        connections:
+          type: integer
+          description: The most connections open to it at once.
+        messages_per_minute:
+          type: integer
+          description: The most messages per minute from each IP; absent for no limit.
+        connections_in_use:
+          type: integer
+        sent_last_minute:
+          type: integer
+        backoff:
+          type: object
+          description: Present while the provider asked the instance to slow down.
+          required: [messages_per_minute, since, reply]
+          properties:
+            messages_per_minute:
+              type: integer
+              description: The rate it sends at until the backoff ends.
+            since:
+              type: string
+              format: date-time
+            reply:
+              $ref: "#/components/schemas/Reply"
+    SourceLimit:
+      type: object
+      required: [source, sent_last_hour]
+      properties:
+        source:
+          $ref: "#/components/schemas/Source"
+        messages_per_hour:
+          type: integer
+          description: The most it may send per hour; absent for no limit.
+        sent_last_hour:
+          type: integer
+    SendingLimits:
+      type: object
+      required: [instance, providers, sources]
+      properties:
+        instance:
+          type: object
+          required: [messages_per_second, connections, rate_last_minute, connections_in_use]
+          properties:
+            messages_per_second:
+              type: integer
+            connections:
+              type: integer
+            rate_last_minute:
+              type: number
+              description: Messages per second, averaged over the last minute.
+            connections_in_use:
+              type: integer
+        providers:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProviderLimit"
+        sources:
+          type: array
+          items:
+            $ref: "#/components/schemas/SourceLimit"
     Problem:
       type: object
       description: An error, as RFC 9457 problem details.

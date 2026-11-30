@@ -212,6 +212,66 @@ func (e ListenerName) Valid() bool {
 	}
 }
 
+// Defines values for ListenerSettingsAuth.
+const (
+	ListenerSettingsAuthNone     ListenerSettingsAuth = "none"
+	ListenerSettingsAuthRequired ListenerSettingsAuth = "required"
+)
+
+// Valid indicates whether the value is a known member of the ListenerSettingsAuth enum.
+func (e ListenerSettingsAuth) Valid() bool {
+	switch e {
+	case ListenerSettingsAuthNone:
+		return true
+	case ListenerSettingsAuthRequired:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListenerSettingsName.
+const (
+	ListenerSettingsNameSmtp        ListenerSettingsName = "smtp"
+	ListenerSettingsNameSubmission  ListenerSettingsName = "submission"
+	ListenerSettingsNameSubmissions ListenerSettingsName = "submissions"
+)
+
+// Valid indicates whether the value is a known member of the ListenerSettingsName enum.
+func (e ListenerSettingsName) Valid() bool {
+	switch e {
+	case ListenerSettingsNameSmtp:
+		return true
+	case ListenerSettingsNameSubmission:
+		return true
+	case ListenerSettingsNameSubmissions:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListenerSettingsTls.
+const (
+	ListenerSettingsTlsImplicit         ListenerSettingsTls = "implicit"
+	ListenerSettingsTlsStarttlsOptional ListenerSettingsTls = "starttls_optional"
+	ListenerSettingsTlsStarttlsRequired ListenerSettingsTls = "starttls_required"
+)
+
+// Valid indicates whether the value is a known member of the ListenerSettingsTls enum.
+func (e ListenerSettingsTls) Valid() bool {
+	switch e {
+	case ListenerSettingsTlsImplicit:
+		return true
+	case ListenerSettingsTlsStarttlsOptional:
+		return true
+	case ListenerSettingsTlsStarttlsRequired:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListenerState.
 const (
 	ListenerStateFailed    ListenerState = "failed"
@@ -990,6 +1050,43 @@ type Instance struct {
 	Version string `json:"version"`
 }
 
+// InstanceSettings defines model for InstanceSettings.
+type InstanceSettings struct {
+	// Certificate The certificate the listeners present, when TLS is set up.
+	Certificate *struct {
+		Issuer   string    `json:"issuer"`
+		Names    []string  `json:"names"`
+		NotAfter time.Time `json:"not_after"`
+
+		// Status ok, or warn and fail past the thresholds set for this instance.
+		Status CheckStatus `json:"status"`
+	} `json:"certificate,omitempty"`
+
+	// Hostname The name the instance gives in HELO and EHLO.
+	Hostname      string             `json:"hostname"`
+	LatestVersion *string            `json:"latest_version,omitempty"`
+	Listeners     []ListenerSettings `json:"listeners"`
+	Queue         struct {
+		FirstRetrySeconds int `json:"first_retry_seconds"`
+
+		// LifetimeSeconds How long a message may wait before it is returned.
+		LifetimeSeconds int `json:"lifetime_seconds"`
+
+		// MaxRetrySeconds The longest wait between two tries; waits double up to it.
+		MaxRetrySeconds int `json:"max_retry_seconds"`
+	} `json:"queue"`
+	StartedAt time.Time `json:"started_at"`
+	Storage   struct {
+		// Path Examples: /var/lib/afluem
+		Path string `json:"path"`
+
+		// Status ok, or warn and fail past the thresholds set for this instance.
+		Status    CheckStatus `json:"status"`
+		UsedRatio float32     `json:"used_ratio"`
+	} `json:"storage"`
+	Version string `json:"version"`
+}
+
 // IpAddress defines model for IpAddress.
 type IpAddress struct {
 	// Address Examples: 203.0.113.25
@@ -1049,6 +1146,31 @@ type Listener struct {
 
 // ListenerName defines model for Listener.Name.
 type ListenerName string
+
+// ListenerSettings defines model for ListenerSettings.
+type ListenerSettings struct {
+	// Address The address it binds, 0.0.0.0 for every interface.
+	//
+	// Examples: 0.0.0.0
+	Address         string               `json:"address"`
+	Auth            ListenerSettingsAuth `json:"auth"`
+	MaxMessageBytes int                  `json:"max_message_bytes"`
+	Name            ListenerSettingsName `json:"name"`
+	Port            int                  `json:"port"`
+	State           ListenerState        `json:"state"`
+
+	// Tls starttls_optional offers STARTTLS; starttls_required refuses MAIL before it; implicit starts in TLS.
+	Tls ListenerSettingsTls `json:"tls"`
+}
+
+// ListenerSettingsAuth defines model for ListenerSettings.Auth.
+type ListenerSettingsAuth string
+
+// ListenerSettingsName defines model for ListenerSettings.Name.
+type ListenerSettingsName string
+
+// ListenerSettingsTls starttls_optional offers STARTTLS; starttls_required refuses MAIL before it; implicit starts in TLS.
+type ListenerSettingsTls string
 
 // ListenerState defines model for ListenerState.
 type ListenerState string
@@ -1276,6 +1398,26 @@ type Problem struct {
 	Type string `json:"type"`
 }
 
+// ProviderLimit defines model for ProviderLimit.
+type ProviderLimit struct {
+	// Backoff Present while the provider asked the instance to slow down.
+	Backoff *struct {
+		// MessagesPerMinute The rate it sends at until the backoff ends.
+		MessagesPerMinute int       `json:"messages_per_minute"`
+		Reply             Reply     `json:"reply"`
+		Since             time.Time `json:"since"`
+	} `json:"backoff,omitempty"`
+
+	// Connections The most connections open to it at once.
+	Connections      int `json:"connections"`
+	ConnectionsInUse int `json:"connections_in_use"`
+
+	// MessagesPerMinute The most messages per minute from each IP; absent for no limit.
+	MessagesPerMinute *int           `json:"messages_per_minute,omitempty"`
+	Provider          DimensionValue `json:"provider"`
+	SentLastMinute    int            `json:"sent_last_minute"`
+}
+
 // QueueAgeBucket defines model for QueueAgeBucket.
 type QueueAgeBucket struct {
 	// Label Examples: 20m
@@ -1389,6 +1531,20 @@ type ReplyStatsList struct {
 	Window StatsWindow `json:"window"`
 }
 
+// SendingLimits defines model for SendingLimits.
+type SendingLimits struct {
+	Instance struct {
+		Connections       int `json:"connections"`
+		ConnectionsInUse  int `json:"connections_in_use"`
+		MessagesPerSecond int `json:"messages_per_second"`
+
+		// RateLastMinute Messages per second, averaged over the last minute.
+		RateLastMinute float32 `json:"rate_last_minute"`
+	} `json:"instance"`
+	Providers []ProviderLimit `json:"providers"`
+	Sources   []SourceLimit   `json:"sources"`
+}
+
 // Session defines model for Session.
 type Session struct {
 	DurationMs float32 `json:"duration_ms"`
@@ -1426,6 +1582,14 @@ type Source struct {
 	// Name The name of the API key, the username of the SMTP credential, or the name of the journey.
 	Name string     `json:"name"`
 	Type SourceType `json:"type"`
+}
+
+// SourceLimit defines model for SourceLimit.
+type SourceLimit struct {
+	// MessagesPerHour The most it may send per hour; absent for no limit.
+	MessagesPerHour *int   `json:"messages_per_hour,omitempty"`
+	SentLastHour    int    `json:"sent_last_hour"`
+	Source          Source `json:"source"`
 }
 
 // SourceStats defines model for SourceStats.
@@ -1896,6 +2060,12 @@ type ServerInterface interface {
 	// GetMessage Show one message and every delivery attempt
 	// (GET /v1/messages/{id})
 	GetMessage(w http.ResponseWriter, r *http.Request, id string, params GetMessageParams)
+	// GetInstanceSettings Show how this instance is set up
+	// (GET /v1/settings/instance)
+	GetInstanceSettings(w http.ResponseWriter, r *http.Request)
+	// GetSendingLimits Show the sending limits and how much of each is in use
+	// (GET /v1/settings/sending-limits)
+	GetSendingLimits(w http.ResponseWriter, r *http.Request)
 	// GetDeliveryStats Count messages by outcome over a window
 	// (GET /v1/stats/delivery)
 	GetDeliveryStats(w http.ResponseWriter, r *http.Request, params GetDeliveryStatsParams)
@@ -2385,6 +2555,34 @@ func (siw *ServerInterfaceWrapper) GetMessage(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMessage(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetInstanceSettings operation middleware
+func (siw *ServerInterfaceWrapper) GetInstanceSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetInstanceSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSendingLimits operation middleware
+func (siw *ServerInterfaceWrapper) GetSendingLimits(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSendingLimits(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3223,6 +3421,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/webhooks/{id}", wrapper.GetWebhook)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/webhooks/{id}/deliveries", wrapper.ListWebhookDeliveries)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/webhooks/{id}/deliveries/{delivery_id}", wrapper.GetWebhookDelivery)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/settings/instance", wrapper.GetInstanceSettings)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/settings/sending-limits", wrapper.GetSendingLimits)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/stats/metrics", wrapper.GetStatsMetrics)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/stats/queue", wrapper.GetStatsQueue)
 
@@ -3567,6 +3767,82 @@ type GetMessagedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetMessagedefaultApplicationProblemPlusJSONResponse) VisitGetMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInstanceSettingsRequestObject struct {
+}
+
+type GetInstanceSettingsResponseObject interface {
+	VisitGetInstanceSettingsResponse(w http.ResponseWriter) error
+}
+
+type GetInstanceSettings200JSONResponse InstanceSettings
+
+func (response GetInstanceSettings200JSONResponse) VisitGetInstanceSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInstanceSettingsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetInstanceSettingsdefaultApplicationProblemPlusJSONResponse) VisitGetInstanceSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSendingLimitsRequestObject struct {
+}
+
+type GetSendingLimitsResponseObject interface {
+	VisitGetSendingLimitsResponse(w http.ResponseWriter) error
+}
+
+type GetSendingLimits200JSONResponse SendingLimits
+
+func (response GetSendingLimits200JSONResponse) VisitGetSendingLimitsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSendingLimitsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetSendingLimitsdefaultApplicationProblemPlusJSONResponse) VisitGetSendingLimitsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -3998,6 +4274,12 @@ type StrictServerInterface interface {
 	// GetMessage Show one message and every delivery attempt
 	// (GET /v1/messages/{id})
 	GetMessage(ctx context.Context, request GetMessageRequestObject) (GetMessageResponseObject, error)
+	// GetInstanceSettings Show how this instance is set up
+	// (GET /v1/settings/instance)
+	GetInstanceSettings(ctx context.Context, request GetInstanceSettingsRequestObject) (GetInstanceSettingsResponseObject, error)
+	// GetSendingLimits Show the sending limits and how much of each is in use
+	// (GET /v1/settings/sending-limits)
+	GetSendingLimits(ctx context.Context, request GetSendingLimitsRequestObject) (GetSendingLimitsResponseObject, error)
 	// GetDeliveryStats Count messages by outcome over a window
 	// (GET /v1/stats/delivery)
 	GetDeliveryStats(ctx context.Context, request GetDeliveryStatsRequestObject) (GetDeliveryStatsResponseObject, error)
@@ -4287,6 +4569,54 @@ func (sh *strictHandler) GetMessage(w http.ResponseWriter, r *http.Request, id s
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetMessageResponseObject); ok {
 		if err := validResponse.VisitGetMessageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetInstanceSettings operation middleware
+func (sh *strictHandler) GetInstanceSettings(w http.ResponseWriter, r *http.Request) {
+	var request GetInstanceSettingsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetInstanceSettings(ctx, request.(GetInstanceSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetInstanceSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetInstanceSettingsResponseObject); ok {
+		if err := validResponse.VisitGetInstanceSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSendingLimits operation middleware
+func (sh *strictHandler) GetSendingLimits(w http.ResponseWriter, r *http.Request) {
+	var request GetSendingLimitsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetSendingLimits(ctx, request.(GetSendingLimitsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSendingLimits")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSendingLimitsResponseObject); ok {
+		if err := validResponse.VisitGetSendingLimitsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

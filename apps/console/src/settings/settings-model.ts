@@ -1,0 +1,13 @@
+export const SETTINGS_PATH = "/settings";
+export const INSTANCE_SETTINGS_PATH = `${SETTINGS_PATH}/instance`;
+export const SENDING_LIMITS_PATH = `${SETTINGS_PATH}/sending-limits`;
+
+export const duration = (seconds: number) => {
+  if (seconds % 86_400 === 0) return `${seconds / 86_400} ${seconds === 86_400 ? "day" : "days"}`;
+  if (seconds % 3600 === 0) return `${seconds / 3600} h`;
+  return `${Math.round(seconds / 60)} min`;
+};
+
+export const megabytes = (bytes: number) => `${Math.round(bytes / 1_000_000)} MB`;
+
+export const day = (iso: string) => iso.slice(0, 10);

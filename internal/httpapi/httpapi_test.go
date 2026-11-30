@@ -54,6 +54,8 @@ func TestAlphaOperationsAnswerNotImplemented(t *testing.T) {
 		"/v1/domains/dom_01",
 		"/v1/ip-pools",
 		"/v1/webhooks",
+		"/v1/settings/instance",
+		"/v1/settings/sending-limits",
 		"/v1/webhooks/wh_01",
 		"/v1/webhooks/wh_01/deliveries?status=retrying&limit=25",
 		"/v1/webhooks/wh_01/deliveries/whd_01",
