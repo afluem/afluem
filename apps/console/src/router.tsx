@@ -16,10 +16,13 @@ import {
   useNavigate,
   useRouterState,
 } from "@tanstack/react-router";
-import { Activity, ChartColumn, Inbox, Layers } from "lucide-react";
+import { Activity, ChartColumn, Globe, Inbox, Layers } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { Deferred } from "./infrastructure/deferred.tsx";
 import { Delivered } from "./infrastructure/delivered.tsx";
+import { DomainPage } from "./infrastructure/domain.tsx";
+import { Domains } from "./infrastructure/domains.tsx";
+import { DOMAINS_PATH } from "./infrastructure/domains-model.ts";
 import { InstanceHealth } from "./infrastructure/instance-health.tsx";
 import { Message } from "./infrastructure/message.tsx";
 import { Messages } from "./infrastructure/messages.tsx";
@@ -32,7 +35,7 @@ import {
   parseMetricSearch,
 } from "./infrastructure/metric-model.ts";
 import { Overview } from "./infrastructure/overview.tsx";
-import { Queues } from "./infrastructure/queues.tsx";
+import { QUEUES_PATH, Queues } from "./infrastructure/queues.tsx";
 import { Returned } from "./infrastructure/returned.tsx";
 import { Sent } from "./infrastructure/sent.tsx";
 import { queueQuery } from "./queries.ts";
@@ -40,8 +43,6 @@ import { parseSearch, stringifySearch } from "./search.ts";
 import { parseWindow } from "./windows.ts";
 
 export const OVERVIEW_PATH = "/infrastructure/overview";
-
-export const QUEUES_PATH = "/infrastructure/queues";
 
 /** The Infrastructure sidebar: what happens now, how delivery behaved, and (later) what is set up. */
 function views(queued?: number): ShellView[] {
@@ -82,6 +83,14 @@ function views(queued?: number): ShellView[] {
           key: "e",
           icon: <ChartColumn size={16} aria-hidden />,
         },
+        "separator",
+        {
+          id: "domains",
+          label: "Domains",
+          href: DOMAINS_PATH,
+          key: "d",
+          icon: <Globe size={16} aria-hidden />,
+        },
       ],
     },
   ];
@@ -95,6 +104,7 @@ const PAGES = views().flatMap((view) =>
 export function pageOf(path: string) {
   if (path === METRICS_PATH || path.startsWith(`${METRICS_PATH}/`)) return "metrics";
   if (path.startsWith(`${MESSAGES_PATH}/`)) return "messages";
+  if (path.startsWith(`${DOMAINS_PATH}/`)) return "domains";
   return PAGES.find((page) => page.href === path)?.id ?? "";
 }
 
@@ -269,6 +279,21 @@ const messageRoute = (tab: "timeline" | "headers") => {
   return route;
 };
 
+const domains = createRoute({
+  getParentRoute: () => root,
+  path: DOMAINS_PATH,
+  component: Domains,
+});
+
+const domain = createRoute({
+  getParentRoute: () => root,
+  path: `${DOMAINS_PATH}/$id`,
+  component: function DomainRoute() {
+    const { id } = domain.useParams();
+    return <DomainPage id={id} />;
+  },
+});
+
 const queues = createRoute({
   getParentRoute: () => root,
   path: QUEUES_PATH,
@@ -284,6 +309,8 @@ export const router = createRouter({
     messageRoute("headers"),
     metrics,
     queues,
+    domains,
+    domain,
     ...metricRoutes,
   ]),
   parseSearch,

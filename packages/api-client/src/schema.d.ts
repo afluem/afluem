@@ -164,6 +164,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/domains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List sending domains
+         * @description The domains this instance sends from, with the state of each DNS record it needs and when it was last checked. Failing first, then needing attention, pending and verified.
+         */
+        get: operations["listDomains"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/domains/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show a domain, its DNS records and the last check */
+        get: operations["getDomain"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/domains/{id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check the DNS records of a domain now
+         * @description Queries every record the domain needs and returns the domain with the result. Checks also run on their own every 15 minutes.
+         */
+        post: operations["checkDomain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/stats/metrics": {
         parameters: {
             query?: never;
@@ -613,6 +670,66 @@ export interface components {
             sessions: components["schemas"]["Session"][];
             neighbors?: components["schemas"]["MessageNeighbors"];
         };
+        /**
+         * @description verified when every record matches; attention when a record that costs deliverability is missing; failing when a record that stops mail or bounces is wrong; pending before the first check.
+         * @enum {string}
+         */
+        DomainStatus: "verified" | "attention" | "failing" | "pending";
+        /** @enum {string} */
+        RecordKind: "spf" | "dkim" | "dmarc" | "return_path";
+        /** @enum {string} */
+        RecordState: "verified" | "missing" | "mismatch" | "pending";
+        DnsRecordSummary: {
+            kind: components["schemas"]["RecordKind"];
+            state: components["schemas"]["RecordState"];
+            severity: components["schemas"]["CheckStatus"];
+        };
+        DnsRecordCheck: components["schemas"]["DnsRecordSummary"] & {
+            /** @enum {string} */
+            type: "TXT" | "CNAME" | "MX";
+            /**
+             * @description The name to publish, relative to the domain; @ is the domain itself.
+             * @example afl1._domainkey
+             */
+            host: string;
+            /** @description The value to publish. */
+            expected: string;
+            /** @description What DNS returned, when it differs from the expected value; absent when nothing was found. */
+            found?: string;
+        };
+        DnsQuery: {
+            kind: components["schemas"]["RecordKind"];
+            /** @example TXT _dmarc.example.org */
+            question: string;
+            /** @description The answer as DNS gave it, or NXDOMAIN. */
+            answer: string;
+            ms: number;
+        };
+        Domain: {
+            id: string;
+            /** @example example.com */
+            name: string;
+            status: components["schemas"]["DomainStatus"];
+            records: components["schemas"]["DnsRecordSummary"][];
+            /**
+             * Format: date-time
+             * @description Absent before the first check.
+             */
+            checked_at?: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        DomainList: {
+            data: components["schemas"]["Domain"][];
+        };
+        DomainDetail: components["schemas"]["Domain"] & {
+            dns_records: components["schemas"]["DnsRecordCheck"][];
+            last_check?: {
+                /** @example 192.0.2.53:53 */
+                resolver: string;
+                queries: components["schemas"]["DnsQuery"][];
+            };
+        };
         /** @description An error, as RFC 9457 problem details. */
         Problem: {
             /** @description A URI that identifies the problem type. */
@@ -899,6 +1016,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MessageDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listDomains: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The domains. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DomainList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getDomain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The domain. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DomainDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    checkDomain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The domain after the check. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DomainDetail"];
                 };
             };
             default: components["responses"]["Problem"];

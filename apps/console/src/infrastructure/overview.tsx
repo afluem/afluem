@@ -20,6 +20,7 @@ import { type ReactNode, useEffect } from "react";
 import {
   ApiError,
   type DeliveryStats,
+  type Finding,
   type ReplyStats,
   type SourceStats,
   STATS_WINDOWS,
@@ -34,6 +35,7 @@ import {
 } from "../queries.ts";
 import { stringifySearch } from "../search.ts";
 import { BUCKET_LABEL, SOURCE_TYPE_LABEL, WINDOW_LABEL } from "./copy.ts";
+import { domainPath } from "./domains-model.ts";
 import { MESSAGES_PATH } from "./messages-model.ts";
 import { metricPath } from "./metric-model.ts";
 import {
@@ -48,6 +50,7 @@ import {
   replyCode,
 } from "./overview-model.ts";
 import { placeholder } from "./placeholder.tsx";
+import { QUEUES_PATH } from "./queues.tsx";
 
 const SERIES: BarSeries[] = [
   { id: "delivered", label: "Delivered", tone: "neutral" },
@@ -75,6 +78,22 @@ const PENDING_METRICS: MetricModel[] = [
   { id: "deferred", label: "Deferred", value: "-", spark: [] },
   { id: "returned", label: "Returned", value: "-", spark: [] },
 ];
+
+/** The page where a finding is fixed, when the console has it. */
+function findingAction(f: Finding) {
+  const href =
+    f.subject.type === "domain"
+      ? domainPath(f.subject.id)
+      : f.subject.type === "provider"
+        ? QUEUES_PATH
+        : undefined;
+  if (!href) return undefined;
+  return (
+    <Button size="sm" render={<a href={href} />}>
+      {f.subject.type === "domain" ? "Fix" : "Queues"}
+    </Button>
+  );
+}
 
 /** The page of a metric, for the same window. */
 const metricHref = (window: StatsWindow, id: MetricModel["id"]) =>
@@ -310,6 +329,7 @@ export function Overview({ window, onWindowChange }: OverviewProps) {
                 tone: f.severity,
                 title: f.title,
                 detail: f.detail,
+                action: findingAction(f),
               }))}
             />
           )}

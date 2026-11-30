@@ -1,0 +1,113 @@
+import { type Column, DataTable, EmptyState, PageHeader, Status } from "@afluem/react";
+import { useQuery } from "@tanstack/react-query";
+import { Clock, CloudOff, Globe } from "lucide-react";
+import { useEffect } from "react";
+import { ApiError, type Domain, type RecordKind } from "../api/index.ts";
+import { domainsQuery, metricsQuery } from "../queries.ts";
+import { DOMAIN_STATUS, domainPath, RECORD_LABEL, RECORD_WORD } from "./domains-model.ts";
+import { formatCount } from "./metric-model.ts";
+import { placeholder } from "./placeholder.tsx";
+
+const KINDS: RecordKind[] = ["spf", "dkim", "dmarc", "return_path"];
+
+const time = (iso?: string) => (iso ? `${iso.slice(11, 16)} UTC` : "-");
+
+function columns(sent: (name: string) => number | undefined): Column<Domain>[] {
+  return [
+    { id: "name", header: "Domain", mono: true, cell: (d) => d.name },
+    {
+      id: "status",
+      header: "Status",
+      width: 150,
+      cell: (d) => (
+        <Status
+          status={DOMAIN_STATUS[d.status].kind}
+          icon={d.status === "pending" ? <Clock size={14} aria-hidden /> : undefined}
+        >
+          {DOMAIN_STATUS[d.status].word}
+        </Status>
+      ),
+    },
+    ...KINDS.map((kind) => ({
+      id: kind,
+      header: RECORD_LABEL[kind],
+      width: 116,
+      cell: (d: Domain) => {
+        const r = d.records.find((x) => x.kind === kind);
+        if (!r) return null;
+        return (
+          <Status
+            status={r.state === "pending" ? "info" : r.severity}
+            icon={r.state === "pending" ? <Clock size={14} aria-hidden /> : undefined}
+          >
+            {RECORD_WORD[r.state]}
+          </Status>
+        );
+      },
+    })),
+    {
+      id: "sent",
+      header: "Sent, 24h",
+      width: 96,
+      align: "end",
+      mono: true,
+      cell: (d) => formatCount(sent(d.name) ?? 0),
+    },
+    {
+      id: "checked",
+      header: "Checked",
+      width: 96,
+      align: "end",
+      mono: true,
+      cell: (d) => time(d.checked_at),
+    },
+  ];
+}
+
+/** Every domain the instance sends from and whether its DNS is ready. */
+export function Domains() {
+  const domains = useQuery(domainsQuery());
+  const volume = useQuery(
+    metricsQuery({ window: "24h", metrics: ["sent"], group_by: "sending_domain", limit: 50 }, true),
+  );
+  const sent = (name: string) =>
+    volume.data?.rows.find((r) => r.key?.id === name)?.values.sent ?? undefined;
+  const cols = columns((name) => (volume.data ? (sent(name) ?? 0) : undefined));
+
+  useEffect(() => {
+    document.title = "Domains - afluem";
+  }, []);
+
+  const data = domains.data?.data;
+  return (
+    <>
+      <PageHeader
+        crumbs="Infrastructure"
+        title="Domains"
+        count={data ? formatCount(data.length) : undefined}
+      />
+      {domains.isError && !data ? (
+        <EmptyState
+          icon={<CloudOff size={16} aria-hidden />}
+          title="Domains did not load."
+          description={`Nothing was changed. ${domains.error instanceof ApiError ? `The API answered ${domains.error.status}: ` : ""}${domains.error.message}`}
+        />
+      ) : (
+        <DataTable
+          label="Domains"
+          columns={cols}
+          rows={data ?? []}
+          rowKey={(d) => d.id}
+          rowHref={(d) => domainPath(d.id)}
+          rowNavigation
+          {...(data ? {} : placeholder(cols, 4))}
+          empty={
+            data ? (
+              <EmptyState icon={<Globe size={16} aria-hidden />} title="No domains yet." />
+            ) : undefined
+          }
+        />
+      )}
+    </>
+  );
+}

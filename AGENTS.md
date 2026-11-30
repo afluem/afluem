@@ -82,7 +82,7 @@ tools without shell activation; call tools directly only inside
   development (`src/api/scenario.ts`).
 - The Infrastructure sidebar (`views()` in `src/router.tsx`) is Overview,
   Messages and Queues (what happens now), then Metrics (how delivery
-  behaved). The sidebar always marks the page on screen, so the way back
+  behaved), then Domains (what is set up). The sidebar always marks the page on screen, so the way back
   is a sibling in it. Each metric of the Overview opens its tab of Metrics
   (`/infrastructure/metrics/sent`, `delivered`, `deferred`, `returned`, in
   `src/infrastructure`), built on `MetricPage` and `Breakdown` in
@@ -95,7 +95,12 @@ tools without shell activation; call tools directly only inside
   `/infrastructure/messages/<id>` and `/headers`, from
   `/v1/messages/{id}`): the list it came from stays in the URL, so the
   page shows its position and J and K open the next and previous message
-  of that list. Deferred reads the deferrals over the range; what waits now is
+  of that list. Domains (`domains.tsx`, `domain.tsx`, from
+  `/v1/domains`) lists each sending domain with the state of its SPF,
+  DKIM, DMARC and Return-Path records; a domain shows what to publish,
+  what DNS returned and the last check, and Check DNS now runs one. A
+  finding about a domain links to it from the Overview. Deferred reads
+  the deferrals over the range; what waits now is
   Queues (`queues.tsx`, from `/v1/stats/queue`), whose count the sidebar
   shows. The pages read `/v1/stats/metrics`, `/v1/stats/queue`,
   `/v1/stats/replies` and `/v1/findings`.

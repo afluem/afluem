@@ -23,6 +23,7 @@ import {
   trendCell,
 } from "./metric-page.tsx";
 import { formatAge, replyCode } from "./overview-model.ts";
+import { QUEUES_PATH } from "./queues.tsx";
 
 const METRICS: MetricName[] = [
   "sent",
@@ -34,7 +35,7 @@ const METRICS: MetricName[] = [
   "attempts_6_plus",
 ];
 
-const QUEUES_HREF = "/infrastructure/queues";
+const QUEUES_HREF = QUEUES_PATH;
 
 const lastAt = (iso?: string) => (iso ? iso.slice(11, 16) : "-");
 

@@ -22,6 +22,8 @@ import { formatCount } from "./metric-model.ts";
 import { formatAge } from "./overview-model.ts";
 import { placeholder } from "./placeholder.tsx";
 
+export const QUEUES_PATH = "/infrastructure/queues";
+
 const LIMIT_COLUMNS: Column<QueueProviderRow>[] = [
   { id: "provider", header: "Provider", width: 180, cell: (r) => r.provider.label },
   {

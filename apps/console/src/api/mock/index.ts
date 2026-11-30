@@ -1,6 +1,7 @@
 import { ApiError } from "../errors.ts";
 import { currentScenario } from "../scenario.ts";
 import type { Api } from "../types.ts";
+import { checkDomain, getDomain, listDomains } from "./domains.ts";
 import { logAt } from "./engine.ts";
 import { findings } from "./findings.ts";
 import { instance } from "./instance.ts";
@@ -74,6 +75,9 @@ export const mockApi: Api = {
       checkRange(query);
       return messageDetail(log(), id, query);
     }),
+  listDomains: () => answer(() => listDomains(mockNow())),
+  getDomain: (id) => answer(() => getDomain(id, mockNow())),
+  checkDomain: (id) => answer(() => checkDomain(id, mockNow())),
   listFindings: () =>
     answer(() => ({
       data:

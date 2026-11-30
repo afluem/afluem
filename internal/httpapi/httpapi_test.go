@@ -50,6 +50,8 @@ func TestAlphaOperationsAnswerNotImplemented(t *testing.T) {
 		"/v1/stats/metrics?metrics=sent&" + recentRange(),
 		"/v1/stats/queue?provider=microsoft_365",
 		"/v1/messages/msg_01?window=24h&status=returned&provider=gmail",
+		"/v1/domains",
+		"/v1/domains/dom_01",
 		"/v1/stats/replies?class=returned&samples=2&source=key_01",
 	} {
 		rec := httptest.NewRecorder()
@@ -97,4 +99,12 @@ func stamp(t time.Time) string { return url.QueryEscape(t.UTC().Format(time.RFC3
 func recentRange() string {
 	now := time.Now()
 	return "start=" + stamp(now.Add(-2*time.Hour)) + "&end=" + stamp(now)
+}
+
+func TestCheckDomainAnswersNotImplemented(t *testing.T) {
+	rec := httptest.NewRecorder()
+	New().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/domains/dom_01/check", nil))
+	if rec.Code != http.StatusNotImplemented {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
 }

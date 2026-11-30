@@ -38,6 +38,51 @@ func (e CheckStatus) Valid() bool {
 	}
 }
 
+// Defines values for DnsRecordCheckType.
+const (
+	DnsRecordCheckTypeCNAME DnsRecordCheckType = "CNAME"
+	DnsRecordCheckTypeMX    DnsRecordCheckType = "MX"
+	DnsRecordCheckTypeTXT   DnsRecordCheckType = "TXT"
+)
+
+// Valid indicates whether the value is a known member of the DnsRecordCheckType enum.
+func (e DnsRecordCheckType) Valid() bool {
+	switch e {
+	case DnsRecordCheckTypeCNAME:
+		return true
+	case DnsRecordCheckTypeMX:
+		return true
+	case DnsRecordCheckTypeTXT:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DomainStatus.
+const (
+	DomainStatusAttention DomainStatus = "attention"
+	DomainStatusFailing   DomainStatus = "failing"
+	DomainStatusPending   DomainStatus = "pending"
+	DomainStatusVerified  DomainStatus = "verified"
+)
+
+// Valid indicates whether the value is a known member of the DomainStatus enum.
+func (e DomainStatus) Valid() bool {
+	switch e {
+	case DomainStatusAttention:
+		return true
+	case DomainStatusFailing:
+		return true
+	case DomainStatusPending:
+		return true
+	case DomainStatusVerified:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for FindingSeverity.
 const (
 	FindingSeverityFail FindingSeverity = "fail"
@@ -293,6 +338,54 @@ func (e MetricName) Valid() bool {
 	}
 }
 
+// Defines values for RecordKind.
+const (
+	RecordKindDkim       RecordKind = "dkim"
+	RecordKindDmarc      RecordKind = "dmarc"
+	RecordKindReturnPath RecordKind = "return_path"
+	RecordKindSpf        RecordKind = "spf"
+)
+
+// Valid indicates whether the value is a known member of the RecordKind enum.
+func (e RecordKind) Valid() bool {
+	switch e {
+	case RecordKindDkim:
+		return true
+	case RecordKindDmarc:
+		return true
+	case RecordKindReturnPath:
+		return true
+	case RecordKindSpf:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RecordState.
+const (
+	RecordStateMismatch RecordState = "mismatch"
+	RecordStateMissing  RecordState = "missing"
+	RecordStatePending  RecordState = "pending"
+	RecordStateVerified RecordState = "verified"
+)
+
+// Valid indicates whether the value is a known member of the RecordState enum.
+func (e RecordState) Valid() bool {
+	switch e {
+	case RecordStateMismatch:
+		return true
+	case RecordStateMissing:
+		return true
+	case RecordStatePending:
+		return true
+	case RecordStateVerified:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReplyCategory.
 const (
 	ReplyCategoryContent              ReplyCategory = "content"
@@ -531,6 +624,94 @@ type DimensionValue struct {
 	// Label Examples: Microsoft 365
 	Label string `json:"label"`
 }
+
+// DnsQuery defines model for DnsQuery.
+type DnsQuery struct {
+	// Answer The answer as DNS gave it, or NXDOMAIN.
+	Answer string     `json:"answer"`
+	Kind   RecordKind `json:"kind"`
+	Ms     float32    `json:"ms"`
+
+	// Question Examples: TXT _dmarc.example.org
+	Question string `json:"question"`
+}
+
+// DnsRecordCheck defines model for DnsRecordCheck.
+type DnsRecordCheck struct {
+	// Expected The value to publish.
+	Expected string `json:"expected"`
+
+	// Found What DNS returned, when it differs from the expected value; absent when nothing was found.
+	Found *string `json:"found,omitempty"`
+
+	// Host The name to publish, relative to the domain; @ is the domain itself.
+	//
+	// Examples: afl1._domainkey
+	Host string     `json:"host"`
+	Kind RecordKind `json:"kind"`
+
+	// Severity ok, or warn and fail past the thresholds set for this instance.
+	Severity CheckStatus        `json:"severity"`
+	State    RecordState        `json:"state"`
+	Type     DnsRecordCheckType `json:"type"`
+}
+
+// DnsRecordCheckType defines model for DnsRecordCheck.Type.
+type DnsRecordCheckType string
+
+// DnsRecordSummary defines model for DnsRecordSummary.
+type DnsRecordSummary struct {
+	Kind RecordKind `json:"kind"`
+
+	// Severity ok, or warn and fail past the thresholds set for this instance.
+	Severity CheckStatus `json:"severity"`
+	State    RecordState `json:"state"`
+}
+
+// Domain defines model for Domain.
+type Domain struct {
+	// CheckedAt Absent before the first check.
+	CheckedAt *time.Time `json:"checked_at,omitempty"`
+	CreatedAt time.Time  `json:"created_at"`
+	Id        string     `json:"id"`
+
+	// Name Examples: example.com
+	Name    string             `json:"name"`
+	Records []DnsRecordSummary `json:"records"`
+
+	// Status verified when every record matches; attention when a record that costs deliverability is missing; failing when a record that stops mail or bounces is wrong; pending before the first check.
+	Status DomainStatus `json:"status"`
+}
+
+// DomainDetail defines model for DomainDetail.
+type DomainDetail struct {
+	// CheckedAt Absent before the first check.
+	CheckedAt  *time.Time       `json:"checked_at,omitempty"`
+	CreatedAt  time.Time        `json:"created_at"`
+	DnsRecords []DnsRecordCheck `json:"dns_records"`
+	Id         string           `json:"id"`
+	LastCheck  *struct {
+		Queries []DnsQuery `json:"queries"`
+
+		// Resolver Examples: 192.0.2.53:53
+		Resolver string `json:"resolver"`
+	} `json:"last_check,omitempty"`
+
+	// Name Examples: example.com
+	Name    string             `json:"name"`
+	Records []DnsRecordSummary `json:"records"`
+
+	// Status verified when every record matches; attention when a record that costs deliverability is missing; failing when a record that stops mail or bounces is wrong; pending before the first check.
+	Status DomainStatus `json:"status"`
+}
+
+// DomainList defines model for DomainList.
+type DomainList struct {
+	Data []Domain `json:"data"`
+}
+
+// DomainStatus verified when every record matches; attention when a record that costs deliverability is missing; failing when a record that stops mail or bounces is wrong; pending before the first check.
+type DomainStatus string
 
 // Finding defines model for Finding.
 type Finding struct {
@@ -905,6 +1086,12 @@ type QueueSnapshot struct {
 	Total     int                `json:"total"`
 }
 
+// RecordKind defines model for RecordKind.
+type RecordKind string
+
+// RecordState defines model for RecordState.
+type RecordState string
+
 // Reply defines model for Reply.
 type Reply struct {
 	// Category Present for 4xx and 5xx replies.
@@ -1270,6 +1457,15 @@ type ListSourceStatsParams struct {
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// ListDomains List sending domains
+	// (GET /v1/domains)
+	ListDomains(w http.ResponseWriter, r *http.Request)
+	// GetDomain Show a domain, its DNS records and the last check
+	// (GET /v1/domains/{id})
+	GetDomain(w http.ResponseWriter, r *http.Request, id string)
+	// CheckDomain Check the DNS records of a domain now
+	// (POST /v1/domains/{id}/check)
+	CheckDomain(w http.ResponseWriter, r *http.Request, id string)
 	// ListFindings List what needs an operator
 	// (GET /v1/findings)
 	ListFindings(w http.ResponseWriter, r *http.Request)
@@ -1310,6 +1506,72 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// ListDomains operation middleware
+func (siw *ServerInterfaceWrapper) ListDomains(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListDomains(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDomain operation middleware
+func (siw *ServerInterfaceWrapper) GetDomain(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDomain(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CheckDomain operation middleware
+func (siw *ServerInterfaceWrapper) CheckDomain(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CheckDomain(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // ListFindings operation middleware
 func (siw *ServerInterfaceWrapper) ListFindings(w http.ResponseWriter, r *http.Request) {
@@ -2293,6 +2555,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/findings", wrapper.ListFindings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/messages", wrapper.ListMessages)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/messages/{id}", wrapper.GetMessage)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/domains", wrapper.ListDomains)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/domains/{id}", wrapper.GetDomain)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/domains/{id}/check", wrapper.CheckDomain)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/stats/metrics", wrapper.GetStatsMetrics)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/stats/queue", wrapper.GetStatsQueue)
 
@@ -2300,6 +2565,122 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 }
 
 type ProblemApplicationProblemPlusJSONResponse Problem
+
+type ListDomainsRequestObject struct {
+}
+
+type ListDomainsResponseObject interface {
+	VisitListDomainsResponse(w http.ResponseWriter) error
+}
+
+type ListDomains200JSONResponse DomainList
+
+func (response ListDomains200JSONResponse) VisitListDomainsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDomainsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListDomainsdefaultApplicationProblemPlusJSONResponse) VisitListDomainsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDomainRequestObject struct {
+	Id string `json:"id"`
+}
+
+type GetDomainResponseObject interface {
+	VisitGetDomainResponse(w http.ResponseWriter) error
+}
+
+type GetDomain200JSONResponse DomainDetail
+
+func (response GetDomain200JSONResponse) VisitGetDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDomaindefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetDomaindefaultApplicationProblemPlusJSONResponse) VisitGetDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckDomainRequestObject struct {
+	Id string `json:"id"`
+}
+
+type CheckDomainResponseObject interface {
+	VisitCheckDomainResponse(w http.ResponseWriter) error
+}
+
+type CheckDomain200JSONResponse DomainDetail
+
+func (response CheckDomain200JSONResponse) VisitCheckDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckDomaindefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CheckDomaindefaultApplicationProblemPlusJSONResponse) VisitCheckDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
 
 type ListFindingsRequestObject struct {
 }
@@ -2691,6 +3072,15 @@ func (response ListSourceStatsdefaultApplicationProblemPlusJSONResponse) VisitLi
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// ListDomains List sending domains
+	// (GET /v1/domains)
+	ListDomains(ctx context.Context, request ListDomainsRequestObject) (ListDomainsResponseObject, error)
+	// GetDomain Show a domain, its DNS records and the last check
+	// (GET /v1/domains/{id})
+	GetDomain(ctx context.Context, request GetDomainRequestObject) (GetDomainResponseObject, error)
+	// CheckDomain Check the DNS records of a domain now
+	// (POST /v1/domains/{id}/check)
+	CheckDomain(ctx context.Context, request CheckDomainRequestObject) (CheckDomainResponseObject, error)
 	// ListFindings List what needs an operator
 	// (GET /v1/findings)
 	ListFindings(ctx context.Context, request ListFindingsRequestObject) (ListFindingsResponseObject, error)
@@ -2760,6 +3150,82 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// ListDomains operation middleware
+func (sh *strictHandler) ListDomains(w http.ResponseWriter, r *http.Request) {
+	var request ListDomainsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListDomains(ctx, request.(ListDomainsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListDomains")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListDomainsResponseObject); ok {
+		if err := validResponse.VisitListDomainsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDomain operation middleware
+func (sh *strictHandler) GetDomain(w http.ResponseWriter, r *http.Request, id string) {
+	var request GetDomainRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetDomain(ctx, request.(GetDomainRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDomain")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDomainResponseObject); ok {
+		if err := validResponse.VisitGetDomainResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CheckDomain operation middleware
+func (sh *strictHandler) CheckDomain(w http.ResponseWriter, r *http.Request, id string) {
+	var request CheckDomainRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CheckDomain(ctx, request.(CheckDomainRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CheckDomain")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CheckDomainResponseObject); ok {
+		if err := validResponse.VisitCheckDomainResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // ListFindings operation middleware

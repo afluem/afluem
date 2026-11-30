@@ -1,5 +1,7 @@
 import type {
   DeliveryStats,
+  DomainDetail,
+  DomainList,
   FindingList,
   GetMessageQuery,
   Instance,
@@ -22,6 +24,12 @@ export type {
   DeliveryBucket,
   DeliveryStats,
   DimensionValue,
+  DnsRecordCheck,
+  DnsRecordSummary,
+  Domain,
+  DomainDetail,
+  DomainList,
+  DomainStatus,
   Finding,
   FindingList,
   GetMessageQuery,
@@ -43,6 +51,8 @@ export type {
   OutcomeCounts,
   QueueProviderRow,
   QueueSnapshot,
+  RecordKind,
+  RecordState,
   Reply,
   ReplyCategory,
   ReplySampleText,
@@ -71,6 +81,9 @@ export interface Api {
   getStatsMetrics(query: StatsMetricsQuery): Promise<MetricsReport>;
   getStatsQueue(query: StatsQueueQuery): Promise<QueueSnapshot>;
   listFindings(): Promise<FindingList>;
+  listDomains(): Promise<DomainList>;
+  getDomain(id: string): Promise<DomainDetail>;
+  checkDomain(id: string): Promise<DomainDetail>;
   listMessages(query: ListMessagesQuery): Promise<MessageList>;
   getMessage(id: string, query: GetMessageQuery): Promise<MessageDetail>;
 }

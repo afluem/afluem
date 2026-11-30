@@ -271,6 +271,70 @@ paths:
                 $ref: "#/components/schemas/MessageDetail"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/domains:
+    get:
+      operationId: listDomains
+      summary: List sending domains
+      description: >-
+        The domains this instance sends from, with the state of each DNS
+        record it needs and when it was last checked. Failing first, then
+        needing attention, pending and verified.
+      tags: [Domains]
+      x-stability-level: alpha
+      responses:
+        "200":
+          description: The domains.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DomainList"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/domains/{id}:
+    get:
+      operationId: getDomain
+      summary: Show a domain, its DNS records and the last check
+      tags: [Domains]
+      x-stability-level: alpha
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The domain.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DomainDetail"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/domains/{id}/check:
+    post:
+      operationId: checkDomain
+      summary: Check the DNS records of a domain now
+      description: >-
+        Queries every record the domain needs and returns the domain with
+        the result. Checks also run on their own every 15 minutes.
+      tags: [Domains]
+      x-stability-level: alpha
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The domain after the check.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DomainDetail"
+        default:
+          $ref: "#/components/responses/Problem"
   /v1/stats/metrics:
     get:
       operationId: getStatsMetrics
@@ -1133,6 +1197,113 @@ components:
                 $ref: "#/components/schemas/Session"
             neighbors:
               $ref: "#/components/schemas/MessageNeighbors"
+    DomainStatus:
+      type: string
+      description: >-
+        verified when every record matches; attention when a record that
+        costs deliverability is missing; failing when a record that stops
+        mail or bounces is wrong; pending before the first check.
+      enum: [verified, attention, failing, pending]
+    RecordKind:
+      type: string
+      enum: [spf, dkim, dmarc, return_path]
+    RecordState:
+      type: string
+      enum: [verified, missing, mismatch, pending]
+    DnsRecordSummary:
+      type: object
+      required: [kind, state, severity]
+      properties:
+        kind:
+          $ref: "#/components/schemas/RecordKind"
+        state:
+          $ref: "#/components/schemas/RecordState"
+        severity:
+          $ref: "#/components/schemas/CheckStatus"
+    DnsRecordCheck:
+      allOf:
+        - $ref: "#/components/schemas/DnsRecordSummary"
+        - type: object
+          required: [type, host, expected]
+          properties:
+            type:
+              type: string
+              enum: [TXT, CNAME, MX]
+            host:
+              type: string
+              description: The name to publish, relative to the domain; @ is the domain itself.
+              examples: [afl1._domainkey]
+            expected:
+              type: string
+              description: The value to publish.
+            found:
+              type: string
+              description: What DNS returned, when it differs from the expected value; absent when nothing was found.
+    DnsQuery:
+      type: object
+      required: [kind, question, answer, ms]
+      properties:
+        kind:
+          $ref: "#/components/schemas/RecordKind"
+        question:
+          type: string
+          examples: [TXT _dmarc.example.org]
+        answer:
+          type: string
+          description: The answer as DNS gave it, or NXDOMAIN.
+        ms:
+          type: number
+    Domain:
+      type: object
+      required: [id, name, status, records, created_at]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+          examples: [example.com]
+        status:
+          $ref: "#/components/schemas/DomainStatus"
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/DnsRecordSummary"
+        checked_at:
+          type: string
+          format: date-time
+          description: Absent before the first check.
+        created_at:
+          type: string
+          format: date-time
+    DomainList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Domain"
+    DomainDetail:
+      allOf:
+        - $ref: "#/components/schemas/Domain"
+        - type: object
+          required: [dns_records]
+          properties:
+            dns_records:
+              type: array
+              items:
+                $ref: "#/components/schemas/DnsRecordCheck"
+            last_check:
+              type: object
+              required: [resolver, queries]
+              properties:
+                resolver:
+                  type: string
+                  examples: [192.0.2.53:53]
+                queries:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/DnsQuery"
     Problem:
       type: object
       description: An error, as RFC 9457 problem details.

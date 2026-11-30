@@ -1,0 +1,49 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { createQueryClient } from "../queries.ts";
+import { DomainPage } from "./domain.tsx";
+import { Domains } from "./domains.tsx";
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-11-30T14:37:12Z"));
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+const wrap = (node: React.ReactNode) =>
+  render(<QueryClientProvider client={createQueryClient()}>{node}</QueryClientProvider>);
+
+test("lists each domain with the state of every record, linked to its page", async () => {
+  wrap(<Domains />);
+  const table = screen.getByRole("table", { name: "Domains" });
+  const link = await within(table).findByRole("link", { name: "example.com" });
+  expect(link.getAttribute("href")).toBe("/infrastructure/domains/dom_01");
+  const row = link.closest("tr");
+  expect(row?.textContent).toContain("Failing");
+  expect(row?.textContent).toContain("Mismatch");
+});
+
+test("a domain shows each record, what was found and the last check", async () => {
+  wrap(<DomainPage id="dom_01" />);
+  expect(await screen.findAllByText("bounce.example.net")).toHaveLength(2);
+  expect(screen.getByRole("heading", { level: 2, name: "Last check" })).toBeTruthy();
+  expect(screen.getByText("expected mail.example.com")).toBeTruthy();
+});
+
+test("Check DNS now runs a check and shows its time", async () => {
+  wrap(<DomainPage id="dom_04" />);
+  expect(await screen.findByText("Not checked yet")).toBeTruthy();
+  vi.setSystemTime(new Date("2026-11-30T14:40:00Z"));
+  fireEvent.click(screen.getByRole("button", { name: "Check DNS now" }));
+  expect(await screen.findByText("Checked 14:40:00 UTC")).toBeTruthy();
+});
+
+test("an unknown domain says so", async () => {
+  wrap(<DomainPage id="dom_99" />);
+  expect(await screen.findByText("This domain is not on this instance.")).toBeTruthy();
+});

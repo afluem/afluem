@@ -188,6 +188,21 @@ func (Server) GetMessage(_ context.Context, req GetMessageRequestObject) (GetMes
 	return nil, errNotImplemented
 }
 
+// ListDomains is not implemented yet.
+func (Server) ListDomains(context.Context, ListDomainsRequestObject) (ListDomainsResponseObject, error) {
+	return nil, errNotImplemented
+}
+
+// GetDomain is not implemented yet.
+func (Server) GetDomain(context.Context, GetDomainRequestObject) (GetDomainResponseObject, error) {
+	return nil, errNotImplemented
+}
+
+// CheckDomain is not implemented yet.
+func (Server) CheckDomain(context.Context, CheckDomainRequestObject) (CheckDomainResponseObject, error) {
+	return nil, errNotImplemented
+}
+
 // ListFindings is not implemented yet.
 func (Server) ListFindings(context.Context, ListFindingsRequestObject) (ListFindingsResponseObject, error) {
 	return nil, errNotImplemented

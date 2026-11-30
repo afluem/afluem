@@ -103,3 +103,9 @@ export const messageQuery = (id: string, list: GetMessageQuery) =>
     queryFn: () => api.getMessage(id, list),
     placeholderData: keepPreviousData,
   });
+
+export const domainsQuery = () =>
+  queryOptions({ queryKey: key("domains"), queryFn: () => api.listDomains() });
+
+export const domainQuery = (id: string) =>
+  queryOptions({ queryKey: key("domains", id), queryFn: () => api.getDomain(id) });

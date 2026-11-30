@@ -32,6 +32,11 @@ export function createHttpApi(baseUrl = window.location.origin): Api {
       unwrap(await client.GET("/v1/stats/queue", { params: { query } })),
     getMessage: async (id, query) =>
       unwrap(await client.GET("/v1/messages/{id}", { params: { path: { id }, query } })),
+    listDomains: async () => unwrap(await client.GET("/v1/domains")),
+    getDomain: async (id) =>
+      unwrap(await client.GET("/v1/domains/{id}", { params: { path: { id } } })),
+    checkDomain: async (id) =>
+      unwrap(await client.POST("/v1/domains/{id}/check", { params: { path: { id } } })),
     listFindings: async () => unwrap(await client.GET("/v1/findings")),
     listMessages: async (query) => unwrap(await client.GET("/v1/messages", { params: { query } })),
   };
