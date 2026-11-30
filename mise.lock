@@ -42,6 +42,46 @@ checksum = "sha256:c35dbd568cff98055cc382d003bfda06bcdae82389568fb5e60ce5da278fa
 url = "https://github.com/air-verse/air/releases/download/v1.67.4/air_1.67.4_windows_amd64.tar.gz"
 url_api = "https://api.github.com/repos/air-verse/air/releases/assets/497980604"
 
+[[tools."github:sqlc-dev/sqlc"]]
+version = "1.31.1"
+backend = "github:sqlc-dev/sqlc"
+specifiers = ["1.31.1"]
+
+[tools."github:sqlc-dev/sqlc"."platforms.linux-arm64"]
+checksum = "sha256:b7cae247740d0c51a1e657479e5b2d21e6fef428f596682a01bc55bf4ab8a23d"
+url = "https://github.com/sqlc-dev/sqlc/releases/download/v1.31.1/sqlc_1.31.1_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/sqlc-dev/sqlc/releases/assets/402611988"
+
+[tools."github:sqlc-dev/sqlc"."platforms.linux-arm64-musl"]
+checksum = "sha256:b7cae247740d0c51a1e657479e5b2d21e6fef428f596682a01bc55bf4ab8a23d"
+url = "https://github.com/sqlc-dev/sqlc/releases/download/v1.31.1/sqlc_1.31.1_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/sqlc-dev/sqlc/releases/assets/402611988"
+
+[tools."github:sqlc-dev/sqlc"."platforms.linux-x64"]
+checksum = "sha256:497ae4fcdfa64c5b0c311ffe4c2bd991e43991e82e5367792ed78bc2dca27354"
+url = "https://github.com/sqlc-dev/sqlc/releases/download/v1.31.1/sqlc_1.31.1_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/sqlc-dev/sqlc/releases/assets/402611992"
+
+[tools."github:sqlc-dev/sqlc"."platforms.linux-x64-musl"]
+checksum = "sha256:497ae4fcdfa64c5b0c311ffe4c2bd991e43991e82e5367792ed78bc2dca27354"
+url = "https://github.com/sqlc-dev/sqlc/releases/download/v1.31.1/sqlc_1.31.1_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/sqlc-dev/sqlc/releases/assets/402611992"
+
+[tools."github:sqlc-dev/sqlc"."platforms.macos-arm64"]
+checksum = "sha256:21602158c99eb1f2bae197a66abfb1941d1e9e50b23125bb193349c6b1acc71e"
+url = "https://github.com/sqlc-dev/sqlc/releases/download/v1.31.1/sqlc_1.31.1_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/sqlc-dev/sqlc/releases/assets/402611984"
+
+[tools."github:sqlc-dev/sqlc"."platforms.macos-x64"]
+checksum = "sha256:c5af76772e3785d21663a62697056b383f07629979b1bd25b93872e73dbd519b"
+url = "https://github.com/sqlc-dev/sqlc/releases/download/v1.31.1/sqlc_1.31.1_darwin_amd64.tar.gz"
+url_api = "https://api.github.com/repos/sqlc-dev/sqlc/releases/assets/402611989"
+
+[tools."github:sqlc-dev/sqlc"."platforms.windows-x64"]
+checksum = "sha256:352711fa7dcb05dcdfefca0ad71b2c9a74fd090f8d7fc609419de4cbc725429f"
+url = "https://github.com/sqlc-dev/sqlc/releases/download/v1.31.1/sqlc_1.31.1_windows_amd64.zip"
+url_api = "https://api.github.com/repos/sqlc-dev/sqlc/releases/assets/402612157"
+
 [[tools.go]]
 version = "1.27.4"
 backend = "core:go"
@@ -279,30 +319,3 @@ checksum = "sha256:4fb64bb37e46c788309e0fd4ea93beb512546fdc7348121194fb704fbb72c
 url = "https://github.com/pnpm/pnpm/releases/download/v12.21.0/pnpm-win32-x64.zip"
 url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/744357265"
 provenance = "github-attestations"
-
-[[tools.sqlc]]
-version = "1.31.1"
-backend = "aqua:sqlc-dev/sqlc"
-specifiers = ["1.31.1"]
-
-[tools.sqlc."platforms.linux-arm64"]
-url = "https://downloads.sqlc.dev/sqlc_1.31.1_linux_arm64.tar.gz"
-
-[tools.sqlc."platforms.linux-arm64-musl"]
-url = "https://downloads.sqlc.dev/sqlc_1.31.1_linux_arm64.tar.gz"
-
-[tools.sqlc."platforms.linux-x64"]
-url = "https://downloads.sqlc.dev/sqlc_1.31.1_linux_amd64.tar.gz"
-
-[tools.sqlc."platforms.linux-x64-musl"]
-url = "https://downloads.sqlc.dev/sqlc_1.31.1_linux_amd64.tar.gz"
-
-[tools.sqlc."platforms.macos-arm64"]
-checksum = "blake3:a4b73d5389eecc7a03e8c821f04ecb25d7481c022f73e12bffa8d79da8e56e83"
-url = "https://downloads.sqlc.dev/sqlc_1.31.1_darwin_arm64.tar.gz"
-
-[tools.sqlc."platforms.macos-x64"]
-url = "https://downloads.sqlc.dev/sqlc_1.31.1_darwin_amd64.tar.gz"
-
-[tools.sqlc."platforms.windows-x64"]
-url = "https://downloads.sqlc.dev/sqlc_1.31.1_windows_amd64.tar.gz"
