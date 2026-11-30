@@ -399,6 +399,29 @@ paths:
                 $ref: "#/components/schemas/SuppressionList"
         default:
           $ref: "#/components/responses/Problem"
+    post:
+      operationId: addSuppression
+      summary: Stop mail to an address by hand
+      description: >-
+        Adds a manual record for the address and topic. An active record
+        for the same address and topic answers 409.
+      tags: [Suppressions]
+      x-stability-level: alpha
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SuppressionRequest"
+      responses:
+        "201":
+          description: The record.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Suppression"
+        default:
+          $ref: "#/components/responses/Problem"
   /v1/webhooks:
     get:
       operationId: listWebhooks
@@ -618,6 +641,30 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SuppressionDetail"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: removeSuppression
+      summary: Remove one record of an address
+      description: Mail the record stopped is sent again, unless another record applies.
+      tags: [Suppressions]
+      x-stability-level: alpha
+      parameters:
+        - name: recipient
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 254
+        - name: topic
+          in: query
+          required: true
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        "204":
+          description: The record is gone.
         default:
           $ref: "#/components/responses/Problem"
   /v1/queues/{provider}/retry:
@@ -2312,6 +2359,22 @@ components:
         paused_at:
           type: string
           format: date-time
+    SuppressionRequest:
+      type: object
+      required: [recipient, topic]
+      properties:
+        recipient:
+          type: string
+          format: email
+          maxLength: 254
+        topic:
+          type: string
+          description: '"*" for all mail, "*marketing" for every marketing message, or a topic name.'
+          maxLength: 100
+        note:
+          type: string
+          description: Why, kept as the record's evidence.
+          maxLength: 200
     Problem:
       type: object
       description: An error, as RFC 9457 problem details.

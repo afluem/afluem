@@ -20,6 +20,7 @@ import { failure } from "./copy.ts";
 import { stamp } from "./messages-model.ts";
 import { formatCount } from "./metric-model.ts";
 import { placeholder } from "./placeholder.tsx";
+import { AddSuppression } from "./suppression-actions.tsx";
 import {
   changeSuppressionsSearch,
   REASON_WORD,
@@ -120,6 +121,7 @@ export function Suppressions({ search, onSearchChange }: SuppressionsProps) {
       crumbs="Infrastructure"
       title="Suppressions"
       count={data ? formatCount(total) : undefined}
+      actions={<AddSuppression />}
     />
   );
 

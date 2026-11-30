@@ -25,8 +25,10 @@ import type {
   StatsMetricsQuery,
   StatsQueueQuery,
   StatsWindow,
+  Suppression,
   SuppressionDetail,
   SuppressionList,
+  SuppressionRequest,
   TestSend,
   TestSendRequest,
   Webhook,
@@ -99,6 +101,7 @@ export type {
   SuppressionDetail,
   SuppressionList,
   SuppressionReason,
+  SuppressionRequest,
   TestSend,
   TestSendRequest,
   TranscriptLine,
@@ -146,6 +149,8 @@ export interface Api {
   redeliverWebhook(id: string, deliveryId: string): Promise<WebhookDeliveryDetail>;
   listSuppressions(query: ListSuppressionsQuery): Promise<SuppressionList>;
   getSuppression(recipient: string): Promise<SuppressionDetail>;
+  addSuppression(request: SuppressionRequest): Promise<Suppression>;
+  removeSuppression(recipient: string, topic: string): Promise<void>;
   getDomain(id: string): Promise<DomainDetail>;
   checkDomain(id: string): Promise<DomainDetail>;
   listMessages(query: ListMessagesQuery): Promise<MessageList>;

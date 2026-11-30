@@ -4,6 +4,7 @@ import type {
   Suppression,
   SuppressionDetail,
   SuppressionList,
+  SuppressionRequest,
 } from "../types.ts";
 import { REPLIES, SOURCES } from "./catalog.ts";
 import type { Log } from "./engine.ts";
@@ -19,7 +20,7 @@ let cache: { key: string; records: Suppression[] } | undefined;
  * not exist, a soft bounce for a full mailbox (for 7 days), and the unsubscribes and
  * complaints of journey mail. The newest record of an address wins.
  */
-function records(log: Log): Suppression[] {
+function logRecords(log: Log): Suppression[] {
   const key = `${log.now}|${log.size}`;
   if (cache?.key === key) return cache.records;
   const byAddress = new Map<string, Suppression>();
@@ -68,6 +69,52 @@ function records(log: Log): Suppression[] {
     );
   cache = { key, records: list };
   return list;
+}
+
+const added = new Map<string, Suppression>();
+const removed = new Set<string>();
+const keyOf = (r: { recipient: string; topic: string }) => `${r.recipient}|${r.topic}`;
+
+/** The records of the log, less those removed in this session, plus those added in it. */
+function records(log: Log): Suppression[] {
+  return [
+    ...logRecords(log).filter((r) => !removed.has(keyOf(r)) && !added.has(keyOf(r))),
+    ...added.values(),
+  ].sort(
+    (a, b) => b.created_at.localeCompare(a.created_at) || a.recipient.localeCompare(b.recipient),
+  );
+}
+
+/** Adds a manual record; an active one for the same address and topic answers 409. */
+export function addSuppression(log: Log, request: SuppressionRequest, now: number): Suppression {
+  const recipient = request.recipient.trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(recipient))
+    throw new ApiError(400, "recipient must be an email address.");
+  const topic = request.topic.trim() || "*";
+  const at = iso(Math.floor(now));
+  const active = records(log).find(
+    (r) => r.recipient === recipient && r.topic === topic && (!r.expires_at || r.expires_at > at),
+  );
+  if (active) throw new ApiError(409, `${recipient} already has a record on this topic.`);
+  const record: Suppression = {
+    recipient,
+    topic,
+    reason: "manual",
+    evidence: request.note?.trim() || "console",
+    occurred_at: at,
+    created_at: at,
+  };
+  added.set(keyOf(record), record);
+  return record;
+}
+
+/** Removes one record of an address. */
+export function removeSuppression(log: Log, recipient: string, topic: string): void {
+  const key = keyOf({ recipient: recipient.trim().toLowerCase(), topic });
+  if (!records(log).some((r) => keyOf(r) === key))
+    throw new ApiError(404, `No record for ${recipient} on ${topic}.`);
+  if (added.has(key)) added.delete(key);
+  else removed.add(key);
 }
 
 export function listSuppressions(log: Log, query: ListSuppressionsQuery): SuppressionList {

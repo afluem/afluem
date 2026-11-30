@@ -55,3 +55,37 @@ test("an address without records answers 404", async () => {
   const { getSuppression } = await import("./suppressions.ts");
   expect(() => getSuppression(log, "someone@example.com")).toThrow(/not suppressed/);
 });
+
+test("an address added by hand is listed first, and a second one on the same topic answers 409", async () => {
+  const { addSuppression, getSuppression, removeSuppression } = await import("./suppressions.ts");
+  const added = addSuppression(
+    log,
+    { recipient: "Lena.Tests@example.com", topic: "*marketing", note: "Asked by phone" },
+    log.now,
+  );
+  expect(added).toMatchObject({
+    recipient: "lena.tests@example.com",
+    reason: "manual",
+    evidence: "Asked by phone",
+  });
+  expect(listSuppressions(log, { limit: 1 }).data[0]?.recipient).toBe("lena.tests@example.com");
+  expect(() =>
+    addSuppression(log, { recipient: "lena.tests@example.com", topic: "*marketing" }, log.now),
+  ).toThrow(/already/);
+  expect(getSuppression(log, "lena.tests@example.com")).toMatchObject({
+    transactional: "not_suppressed",
+    marketing: "suppressed",
+  });
+  removeSuppression(log, "lena.tests@example.com", "*marketing");
+  expect(() => getSuppression(log, "lena.tests@example.com")).toThrow(/not suppressed/);
+});
+
+test("removing a record from the log lets mail go to the address again", async () => {
+  const { getSuppression, removeSuppression } = await import("./suppressions.ts");
+  const bounce = listSuppressions(log, { reason: ["hard_bounce"], limit: 1 }).data[0];
+  const total = listSuppressions(log, {}).total;
+  removeSuppression(log, bounce?.recipient ?? "", "*");
+  expect(listSuppressions(log, {}).total).toBe(total - 1);
+  expect(() => getSuppression(log, bounce?.recipient ?? "")).toThrow(/not suppressed/);
+  expect(() => removeSuppression(log, bounce?.recipient ?? "", "*")).toThrow(/No record/);
+});

@@ -11,7 +11,12 @@ import { listMessages } from "./messages.ts";
 import { pauseQueue, resumeQueue, retryQueue } from "./queue-control.ts";
 import { instanceSettings, sendingLimits } from "./settings.ts";
 import { deliveryStats, metricsReport, queueSnapshot, replyStats, sourceStats } from "./stats.ts";
-import { getSuppression, listSuppressions } from "./suppressions.ts";
+import {
+  addSuppression,
+  getSuppression,
+  listSuppressions,
+  removeSuppression,
+} from "./suppressions.ts";
 import { sendTest, testMessage } from "./test-sends.ts";
 import {
   disableWebhook,
@@ -112,6 +117,9 @@ export const mockApi: Api = {
   getWebhookDelivery: (id, deliveryId) => answer(() => getWebhookDelivery(log(), id, deliveryId)),
   getIp: (address) => answer(() => ipDetail(log(), address)),
   listIpPools: () => answer(() => ipPools(log())),
+  addSuppression: (request) =>
+    answer(() => addSuppression(log(), request, mockNow().getTime() / 1000)),
+  removeSuppression: (recipient, topic) => answer(() => removeSuppression(log(), recipient, topic)),
   getSuppression: (recipient) => answer(() => getSuppression(log(), recipient)),
   listSuppressions: (query) => answer(() => listSuppressions(log(), query)),
   listDomains: () => answer(() => listDomains(mockNow())),

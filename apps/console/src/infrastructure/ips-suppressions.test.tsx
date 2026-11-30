@@ -1,5 +1,6 @@
+import { ToastProvider } from "@afluem/react";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createQueryClient } from "../queries.ts";
 import { IpPage } from "./ip.tsx";
@@ -18,7 +19,11 @@ afterEach(() => {
 });
 
 const wrap = (node: React.ReactNode) =>
-  render(<QueryClientProvider client={createQueryClient()}>{node}</QueryClientProvider>);
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <ToastProvider>{node}</ToastProvider>
+    </QueryClientProvider>,
+  );
 
 test("IPs and pools shows the warm-up and an address without PTR", async () => {
   wrap(<Ips />);
@@ -69,4 +74,25 @@ test("a suppressed address links from its row and says what the next message doe
   expect(await screen.findByText("Not suppressed")).toBeTruthy();
   expect(screen.getByText("Suppressed")).toBeTruthy();
   expect(await screen.findByRole("table", { name: /^Suppression records of / })).toBeTruthy();
+});
+
+test("Add address adds a manual record and Remove takes it away after confirming", async () => {
+  wrap(<Suppressions search={{}} onSearchChange={() => {}} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Add address" }));
+  const dialog = await screen.findByRole("dialog", { name: "Add address" });
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Address" }), {
+    target: { value: "noor.tests@example.org" },
+  });
+  fireEvent.submit(
+    within(dialog).getByRole("textbox", { name: "Address" }).closest("form") as HTMLFormElement,
+  );
+  expect(await screen.findByText("Added noor.tests@example.org")).toBeTruthy();
+  cleanup();
+  wrap(<SuppressionPage recipient="noor.tests@example.org" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+  const confirm = await screen.findByRole("dialog", {
+    name: "Remove the All mail record of noor.tests@example.org?",
+  });
+  fireEvent.click(within(confirm).getByRole("button", { name: "Remove record" }));
+  expect(await screen.findByText("This address is not suppressed.")).toBeTruthy();
 });

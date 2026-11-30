@@ -49,6 +49,7 @@ export type IpAddress = Schemas["IpAddress"];
 export type IpDetail = Schemas["IpDetail"];
 export type Suppression = Schemas["Suppression"];
 export type SuppressionDetail = Schemas["SuppressionDetail"];
+export type SuppressionRequest = Schemas["SuppressionRequest"];
 export type SuppressionList = Schemas["SuppressionList"];
 export type SuppressionReason = Schemas["SuppressionReason"];
 export type ListSuppressionsQuery = NonNullable<

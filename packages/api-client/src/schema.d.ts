@@ -254,7 +254,11 @@ export interface paths {
          */
         get: operations["listSuppressions"];
         put?: never;
-        post?: never;
+        /**
+         * Stop mail to an address by hand
+         * @description Adds a manual record for the address and topic. An active record for the same address and topic answers 409.
+         */
+        post: operations["addSuppression"];
         delete?: never;
         options?: never;
         head?: never;
@@ -429,7 +433,11 @@ export interface paths {
         get: operations["getSuppression"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Remove one record of an address
+         * @description Mail the record stopped is sent again, unless another record applies.
+         */
+        delete: operations["removeSuppression"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1401,6 +1409,14 @@ export interface components {
             /** Format: date-time */
             paused_at?: string;
         };
+        SuppressionRequest: {
+            /** Format: email */
+            recipient: string;
+            /** @description "*" for all mail, "*marketing" for every marketing message, or a topic name. */
+            topic: string;
+            /** @description Why, kept as the record's evidence. */
+            note?: string;
+        };
         /** @description An error, as RFC 9457 problem details. */
         Problem: {
             /** @description A URI that identifies the problem type. */
@@ -1811,6 +1827,31 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    addSuppression: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuppressionRequest"];
+            };
+        };
+        responses: {
+            /** @description The record. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Suppression"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     listWebhooks: {
         parameters: {
             query?: never;
@@ -2015,6 +2056,29 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SuppressionDetail"];
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    removeSuppression: {
+        parameters: {
+            query: {
+                topic: string;
+            };
+            header?: never;
+            path: {
+                recipient: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The record is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };

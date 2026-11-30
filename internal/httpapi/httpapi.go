@@ -313,6 +313,19 @@ func (Server) RedeliverWebhook(context.Context, RedeliverWebhookRequestObject) (
 	return nil, errNotImplemented
 }
 
+// AddSuppression is not implemented yet.
+func (Server) AddSuppression(_ context.Context, req AddSuppressionRequestObject) (AddSuppressionResponseObject, error) {
+	if req.Body == nil || req.Body.Recipient == "" || req.Body.Topic == "" {
+		return nil, badRequest("recipient and topic are required")
+	}
+	return nil, errNotImplemented
+}
+
+// RemoveSuppression is not implemented yet.
+func (Server) RemoveSuppression(context.Context, RemoveSuppressionRequestObject) (RemoveSuppressionResponseObject, error) {
+	return nil, errNotImplemented
+}
+
 // ListFindings is not implemented yet.
 func (Server) ListFindings(context.Context, ListFindingsRequestObject) (ListFindingsResponseObject, error) {
 	return nil, errNotImplemented

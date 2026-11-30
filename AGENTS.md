@@ -88,7 +88,8 @@ tools without shell activation; call tools directly only inside
   are delivered), and keeps the message it made until the page reloads,
   so its link opens; Check DNS now does the same for a domain, and the
   queue actions keep their state in `mock/queue-control.ts` and the
-  webhook actions theirs in `mock/webhooks.ts`. The Overview warns about
+  webhook and suppression actions theirs in `mock/webhooks.ts` and
+  `mock/suppressions.ts`. The Overview warns about
   an endpoint only while failed tries keep it off.
 - The Infrastructure sidebar (`views()` in `src/router.tsx`) is three
   named groups (`{ group }` entries): Now (Overview, Messages, Queues),
@@ -126,7 +127,10 @@ tools without shell activation; call tools directly only inside
   marketing message would go out now, each record with the message that
   made it, and the mail it got. In the mock, a message that causes a
   suppression (`suppressionOf` in `mock/messages.ts`) goes to an address
-  of its own, so no later message reaches a suppressed address. A
+  of its own, so no later message reaches a suppressed address. Add
+  address (`POST /v1/suppressions`) adds a manual record for all mail or
+  marketing; Remove (`DELETE /v1/suppressions/{recipient}?topic=`) takes
+  one record away after a dialog that names the mail sent again. A
   Webhooks (`webhooks.tsx`, `webhook.tsx`, `webhook-delivery.tsx`,
   from `/v1/webhooks`) lists each endpoint; an endpoint shows its
   deliveries of the last 24 hours, filterable by status, and its

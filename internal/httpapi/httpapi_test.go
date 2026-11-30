@@ -157,3 +157,18 @@ func TestWebhookActionsAnswerNotImplemented(t *testing.T) {
 		}
 	}
 }
+
+func TestSuppressionWritesAnswerNotImplemented(t *testing.T) {
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/v1/suppressions", strings.NewReader(`{"recipient":"old@example.net","topic":"*"}`))
+	req.Header.Set("Content-Type", "application/json")
+	New().ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotImplemented {
+		t.Errorf("add: %d %s", rec.Code, rec.Body)
+	}
+	rec = httptest.NewRecorder()
+	New().ServeHTTP(rec, httptest.NewRequest(http.MethodDelete, "/v1/suppressions/old@example.net?topic=*", nil))
+	if rec.Code != http.StatusNotImplemented {
+		t.Errorf("remove: %d %s", rec.Code, rec.Body)
+	}
+}

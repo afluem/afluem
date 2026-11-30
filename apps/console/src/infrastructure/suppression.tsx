@@ -24,6 +24,7 @@ import {
   stamp,
 } from "./messages-model.ts";
 import { placeholder } from "./placeholder.tsx";
+import { RemoveSuppression } from "./suppression-actions.tsx";
 import { ReasonStatus } from "./suppressions.tsx";
 import { SUPPRESSIONS_PATH, topicLabel } from "./suppressions-model.ts";
 
@@ -118,6 +119,13 @@ export function SuppressionPage({ recipient }: { recipient: string }) {
       align: "end",
       mono: true,
       cell: (s) => (s.expires_at ? stamp(s.expires_at) : "Never"),
+    },
+    {
+      id: "actions",
+      header: <span className="af-sr">Actions</span>,
+      width: 100,
+      align: "end",
+      cell: (s) => <RemoveSuppression record={s} />,
     },
   ];
 
