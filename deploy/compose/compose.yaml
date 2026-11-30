@@ -1,0 +1,39 @@
+name: afluem
+
+services:
+  postgres:
+    image: postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: afluem
+      POSTGRES_DB: afluem
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U afluem -d afluem"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  afluem:
+    image: ghcr.io/afluem/afluem:${AFLUEM_VERSION:?set AFLUEM_VERSION in .env to a release tag, such as v0.1.0}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      AFLUEM_PUBLIC_URL: ${AFLUEM_PUBLIC_URL:-http://localhost:8080}
+      AFLUEM_DATABASE_URL: postgres://afluem:${POSTGRES_PASSWORD}@postgres:5432/afluem?sslmode=disable
+    ports:
+      - "${AFLUEM_HTTP_BIND:-127.0.0.1}:${AFLUEM_HTTP_PORT:-8080}:8080"
+      - "127.0.0.1:${AFLUEM_ADMIN_PORT:-9090}:9090"
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/afluem", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+
+volumes:
+  postgres:

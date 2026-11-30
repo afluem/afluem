@@ -1,0 +1,34 @@
+---
+title: Introduction
+description: An open email platform for teams where people and AI agents work together, running on your own infrastructure.
+---
+
+Afluem is an open email platform for teams where AI agents and people
+work on the same messages. The plan: agents draft emails, build journeys
+and prepare campaigns, a person approves what actually goes out, and your
+own infrastructure sends it. Each message keeps its history, from the
+draft to the approval to the reply of the receiving server.
+
+You run Afluem yourself, as one binary and one PostgreSQL database.
+
+<Note>
+  This first release is the foundation: the API, the console, migrations,
+  health checks and metrics. Sending through Amazon SES is the next
+  release; templates, journeys and the agent workflow follow.
+</Note>
+
+## What you run
+
+| Component | Role |
+|---|---|
+| `afluem` | One binary and one container image. Serves the API under `/v1` and the console on port 8080, and health and metrics on port 9090. |
+| PostgreSQL 18 | Holds all state. Afluem does not use Redis or a message broker, and will not need one for queued sending either. |
+
+## Where to start
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" href="/quickstart">Run an instance with Docker Compose in a few minutes.</Card>
+  <Card title="Configuration" href="/self-hosting/configuration">Every `AFLUEM_*` variable, with its default.</Card>
+  <Card title="API reference" href="/api-reference">The `/v1` API, generated from the OpenAPI file.</Card>
+  <Card title="Architecture" href="/self-hosting/architecture">Ports, processes and where state lives.</Card>
+</CardGroup>

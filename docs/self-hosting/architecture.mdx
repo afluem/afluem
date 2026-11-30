@@ -1,0 +1,26 @@
+---
+title: Architecture
+description: The processes, ports and data of an Afluem instance.
+---
+
+Every role runs from one binary. `AFLUEM_MODES` chooses the roles of a
+process. Today there is one role, `api`. Sending will add a worker role
+to the same image, so a larger install can run API and workers as separate
+processes without a second image.
+
+| Port | Serves |
+|---|---|
+| 8080 | The API under `/v1` and the console at `/` |
+| 9090 | `/livez`, `/readyz` and Prometheus `/metrics`; keep it private |
+
+PostgreSQL holds all state. When sending lands, its queue lives in
+PostgreSQL too: a message is either in the database or delivered, never
+only in memory or in a cache.
+
+The console is a React app compiled into the binary. The values it needs
+at runtime, such as the public URL, come from `/config.js`, so the same
+image works on any domain.
+
+Logs are JSON on stderr. Set `AFLUEM_OTEL_ENDPOINT` to export traces over
+OTLP/HTTP; log lines written while a traced request is in flight carry its
+`trace_id`.

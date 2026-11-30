@@ -1,0 +1,27 @@
+---
+title: Kubernetes
+description: Install Afluem with the Helm chart.
+---
+
+The chart is in `deploy/helm/afluem`; it is tested with Helm 4. Create a
+Secret with the PostgreSQL URL, then install:
+
+```bash
+kubectl create secret generic afluem-db --from-literal=url='postgres://afluem:...@postgres:5432/afluem'
+helm install afluem oci://ghcr.io/afluem/charts/afluem --version 0.1.0 \
+  --set database.existingSecret=afluem-db \
+  --set publicUrl=https://mail.example.com
+```
+
+| Value | Default | Description |
+|---|---|---|
+| `database.existingSecret` | required | Secret that holds the PostgreSQL URL |
+| `database.key` | `url` | Key of the URL in that Secret |
+| `publicUrl` | `http://localhost:8080` | `AFLUEM_PUBLIC_URL` |
+| `migrations.mode` | `boot` | `boot`: pods migrate at start under a lock. `job`: a pre-install and pre-upgrade Job runs `afluem migrate` |
+| `migrations.jobDeadlineSeconds` | `600` | How long the migration Job may run |
+| `terminationGracePeriodSeconds` | `45` | Time a pod gets to stop; requests drain for this minus 10 seconds |
+| `env` | `[]` | Extra environment variables, applied last so they override the chart's |
+
+Pods probe `/livez` and `/readyz` on the admin port, which the Service does
+not expose.

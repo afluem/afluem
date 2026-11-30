@@ -1,0 +1,67 @@
+---
+title: Quickstart
+description: Run an Afluem instance on one machine with Docker Compose.
+---
+
+You need Docker with the Compose plugin. Pick a release from the
+[releases page](https://github.com/afluem/afluem/releases); the commands
+below use `v0.1.0`.
+
+<Steps>
+  <Step title="Download the compose file of that release">
+    ```bash
+    mkdir afluem && cd afluem
+    curl -fsSLO https://raw.githubusercontent.com/afluem/afluem/v0.1.0/deploy/compose/compose.yaml
+    ```
+
+    Take the file from the same tag you run, so the file and the image
+    always match.
+  </Step>
+  <Step title="Write the .env file">
+    ```bash
+    cat > .env <<EOF
+    AFLUEM_VERSION=v0.1.0
+    POSTGRES_PASSWORD=$(openssl rand -hex 24)
+    EOF
+    chmod 600 .env
+    ```
+
+    Compose reads `.env` from the directory you run it in. Keep the file:
+    the password in it is the only copy.
+  </Step>
+  <Step title="Start it">
+    ```bash
+    docker compose up -d
+    ```
+
+    The first start creates the database schema. `docker compose ps`
+    shows both containers as `healthy` once the instance is ready.
+  </Step>
+</Steps>
+
+Open http://localhost:8080 for the console. The API answers on the same
+port:
+
+```bash
+curl -s localhost:8080/v1/health
+curl -s localhost:9090/readyz
+```
+
+`/readyz`, on the admin port, returns 503 until the database answers and
+holds every migration of the running version.
+
+<Warning>
+  Afluem has no sign-in yet, so the compose file only listens on
+  127.0.0.1. Leave it there, or put it behind a reverse proxy that does
+  authentication, until accounts ship. `AFLUEM_HTTP_BIND` in `.env`
+  changes the address.
+</Warning>
+
+## Stop, update, remove
+
+```bash
+docker compose down            # stop; the database volume stays
+docker compose down --volumes  # stop and delete the database
+```
+
+To move to a new release, follow [Upgrading](/self-hosting/upgrading).

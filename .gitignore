@@ -1,0 +1,11 @@
+/research/
+/bin/
+/dist/
+node_modules/
+/apps/console/dist/
+/internal/web/dist/*
+!/internal/web/dist/.gitkeep
+/docs/.mintlify/
+.env
+*.local
+coverage/

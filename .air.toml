@@ -1,0 +1,12 @@
+root = "."
+tmp_dir = "bin/tmp"
+
+[build]
+cmd = "go build -o bin/tmp/afluem ./cmd/afluem"
+entrypoint = ["bin/tmp/afluem", "serve"]
+include_ext = ["go", "sql", "yaml"]
+exclude_dir = ["apps", "packages", "docs", "deploy", "node_modules", "bin", "research"]
+delay = 300
+
+[log]
+time = false

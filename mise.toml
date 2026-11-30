@@ -1,0 +1,13 @@
+[tools]
+go = "1.27.4"
+node = "26.13.1"
+pnpm = "12.21.0"
+just = "1.59.0"
+golangci-lint = "2.15.0"
+sqlc = "1.31.1"
+helm = "4.3.2"
+air = "1.67.4"
+"go:github.com/oasdiff/oasdiff" = "1.38.0"
+
+[settings]
+lockfile = true

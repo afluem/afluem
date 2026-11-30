@@ -1,0 +1,136 @@
+// Package app wires one afluem process: configuration, logs, tracing, the
+// database, migrations and the servers of the configured modes.
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"golang.org/x/sync/errgroup"
+
+	"github.com/afluem/afluem/internal/config"
+	"github.com/afluem/afluem/internal/database"
+	"github.com/afluem/afluem/internal/health"
+	"github.com/afluem/afluem/internal/httpapi"
+	"github.com/afluem/afluem/internal/store"
+	"github.com/afluem/afluem/internal/telemetry"
+	"github.com/afluem/afluem/internal/version"
+	"github.com/afluem/afluem/internal/web"
+)
+
+// Run serves until ctx is done, then drains in-flight requests for up to
+// cfg.ShutdownTimeout. Listeners are opened before Run returns an error for
+// a busy address.
+func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
+	stopTracing, err := telemetry.StartTracing(ctx, cfg.OTelEndpoint, version.String())
+	if err != nil {
+		return fmt.Errorf("tracing: %w", err)
+	}
+	defer func() {
+		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = stopTracing(sctx)
+	}()
+
+	pool, err := database.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	if cfg.Migrate {
+		if err := database.Migrate(ctx, pool, log); err != nil {
+			return err
+		}
+	} else if err := database.CheckKnown(ctx, pool); err != nil {
+		return err
+	}
+
+	servers := []*http.Server{{
+		Addr:              cfg.AdminAddr,
+		Handler:           health.Handler(map[string]health.Check{"database": databaseReady(pool)}),
+		ReadHeaderTimeout: 5 * time.Second,
+	}}
+	if cfg.Has(config.ModeAPI) {
+		servers = append(servers, &http.Server{
+			Addr: cfg.HTTPAddr,
+			Handler: otelhttp.NewHandler(publicHandler(cfg), "afluem",
+				otelhttp.WithSpanNameFormatter(func(_ string, r *http.Request) string { return r.Method })),
+			ReadHeaderTimeout: 10 * time.Second,
+			ReadTimeout:       30 * time.Second,
+			WriteTimeout:      60 * time.Second,
+			IdleTimeout:       120 * time.Second,
+		})
+	}
+	return serve(ctx, cfg.ShutdownTimeout, log, servers)
+}
+
+func publicHandler(cfg config.Config) http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle("/v1/", httpapi.New())
+	mux.Handle("/", web.Handler(web.RuntimeConfig{Version: version.String(), PublicURL: cfg.PublicURL}))
+	return mux
+}
+
+// databaseReady fails until the database answers and carries at least the
+// migrations of this binary. A newer schema stays ready: during a rolling
+// upgrade the new version migrates first while old pods keep serving, which
+// is why every migration must stay compatible with the previous release.
+func databaseReady(pool *pgxpool.Pool) health.Check {
+	return func(ctx context.Context) error {
+		if _, err := store.New(pool).GetInstance(ctx); err != nil {
+			return errors.New("database unavailable or not migrated")
+		}
+		current, latest, err := database.Status(ctx, pool)
+		if err != nil {
+			return errors.New("migration status unavailable")
+		}
+		if current < latest {
+			return fmt.Errorf("schema at version %d, this binary needs %d", current, latest)
+		}
+		return nil
+	}
+}
+
+func serve(ctx context.Context, timeout time.Duration, log *slog.Logger, servers []*http.Server) error {
+	listeners := make([]net.Listener, 0, len(servers))
+	for _, s := range servers {
+		ln, err := new(net.ListenConfig).Listen(ctx, "tcp", s.Addr)
+		if err != nil {
+			for _, l := range listeners {
+				_ = l.Close()
+			}
+			return err
+		}
+		listeners = append(listeners, ln)
+	}
+	g, gctx := errgroup.WithContext(ctx)
+	for i, s := range servers {
+		log.InfoContext(ctx, "listening", "addr", listeners[i].Addr().String())
+		g.Go(func() error {
+			if err := s.Serve(listeners[i]); !errors.Is(err, http.ErrServerClosed) {
+				return err
+			}
+			return nil
+		})
+	}
+	g.Go(func() error {
+		<-gctx.Done()
+		log.Info("shutting down", "timeout", timeout)
+		sctx, cancel := context.WithTimeout(context.Background(), timeout)
+		defer cancel()
+		var errs []error
+		for _, s := range servers {
+			errs = append(errs, s.Shutdown(sctx))
+		}
+		return errors.Join(errs...)
+	})
+	return g.Wait()
+}

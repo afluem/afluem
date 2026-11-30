@@ -1,0 +1,9 @@
+**/node_modules
+**/dist
+!internal/web/dist/.gitkeep
+bin
+research
+docs/*
+!docs/package.json
+deploy/helm
+.git

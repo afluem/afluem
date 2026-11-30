@@ -1,0 +1,31 @@
+---
+title: Development
+description: Run Afluem from source and make a change.
+---
+
+You need [mise](https://mise.jdx.dev), [just](https://just.systems) and
+Docker running. Shell activation for mise is optional: every `just`
+recipe runs inside the mise environment, so the pinned tools are found
+either way.
+
+```bash
+git clone https://github.com/afluem/afluem && cd afluem
+mise trust && mise install   # Go, Node, pnpm, just and the tools, pinned
+just setup                   # Go modules and the pnpm workspace
+just dev                     # Postgres and Mailpit, the API with reload, the console on :5173
+```
+
+Open the console on http://localhost:5173: Vite serves it with hot reload
+and forwards `/v1` to the API on :8080.
+
+| Command | What it does |
+|---|---|
+| `just gen` | Regenerates the Go server, the sqlc store, the TypeScript client and the docs reference |
+| `just check` | gofmt, go vet, golangci-lint, Go tests with -race, Biome, tsc, Vitest |
+| `just check-ci` | `check` plus generated-code drift, the API breaking-change gate, govulncheck, the chart and the docs |
+
+The API contract is `api/openapi.yaml`. Change it first, run `just gen`,
+then implement the method the generated interface now asks for.
+
+Mailpit runs on http://localhost:8025 so the sending work has somewhere to
+deliver to; nothing sends mail yet.

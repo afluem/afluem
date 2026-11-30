@@ -1,0 +1,37 @@
+---
+title: Upgrading
+description: Move an instance to a new release, and what to do if you need to go back.
+---
+
+Read the release notes, and `UPGRADING.md` in the repository, for every
+minor version between yours and the target. Then back up the database:
+migrations only move forward, and the backup is the only way back.
+
+## Docker Compose
+
+Download the compose file of the new tag, change `AFLUEM_VERSION` in
+`.env`, and restart:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/afluem/afluem/v0.2.0/deploy/compose/compose.yaml
+sed -i 's/^AFLUEM_VERSION=.*/AFLUEM_VERSION=v0.2.0/' .env
+docker compose up -d
+```
+
+## Kubernetes
+
+```bash
+helm upgrade afluem oci://ghcr.io/afluem/charts/afluem --version 0.2.0 --reuse-values
+```
+
+With `migrations.mode: boot`, the first new pod migrates while the old
+ones keep serving. With `migrations.mode: job`, a Job migrates before any
+pod is replaced. Either way, old pods stay ready on the newer schema until
+they are replaced, because every migration is written to work with the
+previous release.
+
+## Going back
+
+An older `afluem` refuses to start on a database that a newer one has
+migrated, and says so in its log. To go back, restore the backup taken
+before the upgrade and run the older version on it.

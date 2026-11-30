@@ -1,0 +1,8 @@
+{
+  "name": "@afluem/docs",
+  "private": true,
+  "devDependencies": {
+    "@afluem/brand": "0.2.0",
+    "mint": "4.3.34"
+  }
+}

@@ -1,0 +1,12 @@
+| Variable | Default | Description |
+|---|---|---|
+| `AFLUEM_MODES` | `api` | Comma-separated roles this process runs. Available: api (the public API and the console). |
+| `AFLUEM_HTTP_ADDR` | `:8080` | Address of the public server: the API under /v1 and the console. |
+| `AFLUEM_ADMIN_ADDR` | `:9090` | Address of the admin server: /livez, /readyz and /metrics. Do not expose it publicly. |
+| `AFLUEM_PUBLIC_URL` | `http://localhost:8080` | URL where users reach this instance, used in links the instance generates. |
+| `AFLUEM_DATABASE_URL` | required | PostgreSQL connection URL, such as postgres://afluem:secret@db:5432/afluem. Can be read from a file named in `AFLUEM_DATABASE_URL_FILE`. |
+| `AFLUEM_MIGRATE` | `true` | Apply pending database migrations at boot. Set false when a separate job runs afluem migrate. |
+| `AFLUEM_LOG_LEVEL` | `info` | Minimum log level: debug, info, warn or error. |
+| `AFLUEM_LOG_FORMAT` | `json` | Log format: json or text. |
+| `AFLUEM_OTEL_ENDPOINT` | empty | OTLP/HTTP endpoint for traces, such as http://otel-collector:4318. Empty disables tracing. |
+| `AFLUEM_SHUTDOWN_TIMEOUT` | `30s` | How long to wait for in-flight requests when stopping. |

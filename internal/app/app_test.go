@@ -1,0 +1,78 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"runtime"
+	"sync"
+	"testing"
+
+	"github.com/testcontainers/testcontainers-go"
+	"github.com/testcontainers/testcontainers-go/modules/postgres"
+
+	"github.com/afluem/afluem/internal/database"
+)
+
+func TestDatabaseLifecycle(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	ctx := context.Background()
+	pg, err := postgres.Run(ctx, "postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328", postgres.BasicWaitStrategies())
+	testcontainers.CleanupContainer(t, pg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	url, err := pg.ConnectionString(ctx, "sslmode=disable")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool, err := database.Open(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+
+	if err := databaseReady(pool)(ctx); err == nil {
+		t.Fatal("ready before migrating")
+	}
+
+	var wg sync.WaitGroup
+	errs := make([]error, 4)
+	for i := range errs {
+		wg.Go(func() { errs[i] = database.Migrate(ctx, pool, log) })
+	}
+	wg.Wait()
+	if err := errors.Join(errs...); err != nil {
+		t.Fatalf("concurrent migrations: %v", err)
+	}
+	if err := databaseReady(pool)(ctx); err != nil {
+		t.Fatalf("not ready after migrating: %v", err)
+	}
+
+	before := runtime.NumGoroutine()
+	for range 200 {
+		if err := databaseReady(pool)(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if after := runtime.NumGoroutine(); after > before+5 {
+		t.Fatalf("readiness checks leak goroutines: %d before, %d after 200 checks", before, after)
+	}
+
+	if _, err := pool.Exec(ctx, "INSERT INTO goose_db_version (version_id, is_applied) VALUES (99999, true)"); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.Migrate(ctx, pool, log); !errors.Is(err, database.ErrUnknownMigrations) {
+		t.Fatalf("newer database: %v, want ErrUnknownMigrations", err)
+	}
+	if err := database.CheckKnown(ctx, pool); !errors.Is(err, database.ErrUnknownMigrations) {
+		t.Fatalf("boot without migrating on a newer database: %v, want ErrUnknownMigrations", err)
+	}
+	if err := databaseReady(pool)(ctx); err != nil {
+		t.Fatalf("a running pod must stay ready while a newer version migrates: %v", err)
+	}
+}

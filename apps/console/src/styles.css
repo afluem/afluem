@@ -1,0 +1,7 @@
+@layer theme, base, af, components, utilities;
+
+@import "tailwindcss";
+@import "@afluem/tokens/tailwind.css";
+@import "@afluem/ui/fonts.css";
+@import "@afluem/tokens/tokens.css";
+@import "@afluem/ui/layered.css";

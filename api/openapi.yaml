@@ -1,0 +1,71 @@
+openapi: 3.1.0
+info:
+  title: Afluem API
+  version: v1
+  description: >-
+    The public HTTP API of an Afluem instance. Every path is under /v1 and
+    changes to it are additive; a breaking change needs a new major path.
+  license:
+    name: Apache-2.0
+    identifier: Apache-2.0
+servers:
+  - url: http://localhost:8080
+    description: A local instance
+paths:
+  /v1/health:
+    get:
+      operationId: getHealth
+      summary: Report that the API is serving
+      description: >-
+        Returns the instance version. It answers as long as the API process
+        runs; use the admin port's /readyz to check the database.
+      tags: [System]
+      responses:
+        "200":
+          description: The API is serving.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+        default:
+          $ref: "#/components/responses/Problem"
+components:
+  schemas:
+    Health:
+      type: object
+      required: [status, version]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        version:
+          type: string
+          description: The Afluem version serving the request, such as v0.1.0.
+          examples: [v0.1.0]
+    Problem:
+      type: object
+      description: An error, as RFC 9457 problem details.
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          description: A URI that identifies the problem type.
+        title:
+          type: string
+          description: A short summary of the problem type.
+        status:
+          type: integer
+          description: The HTTP status code.
+        detail:
+          type: string
+          description: What happened in this occurrence.
+        instance:
+          type: string
+          description: The request path.
+  responses:
+    Problem:
+      description: An error.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"

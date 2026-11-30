@@ -1,0 +1,46 @@
+image:
+  repository: ghcr.io/afluem/afluem
+  tag: ""
+  pullPolicy: IfNotPresent
+
+replicaCount: 1
+
+publicUrl: http://localhost:8080
+
+database:
+  existingSecret: ""
+  key: url
+
+migrations:
+  mode: boot
+  jobDeadlineSeconds: 600
+
+env: []
+
+terminationGracePeriodSeconds: 45
+
+service:
+  type: ClusterIP
+  port: 8080
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    memory: 512Mi
+
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

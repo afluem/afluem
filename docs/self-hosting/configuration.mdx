@@ -1,0 +1,14 @@
+---
+title: Configuration
+description: Every environment variable an Afluem process reads.
+---
+
+import Reference from "/snippets/configuration.mdx";
+
+Afluem reads its configuration from `AFLUEM_*` environment variables and
+validates all of them at start: a process with an invalid value exits with
+every problem listed, before it opens a port. The table is generated from
+the code with `afluem config markdown`; `afluem config env` prints a
+`.env.example`.
+
+<Reference />
