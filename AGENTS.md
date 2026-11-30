@@ -40,7 +40,8 @@ tools without shell activation; call tools directly only inside
   and `/config.js`.
 - `internal/health`, `internal/telemetry`, `internal/version`.
 - `apps/console`: the React console (Vite, TanStack Router and Query,
-  `@afluem/react`, Lucide icons). `src/api` is its only door to data;
+  `@afluem/react`; pages named in the sidebar take a `PageIcon`, and
+  Lucide is for glyphs inside controls). `src/api` is its only door to data;
   `src/infrastructure` holds the pages of the Infrastructure view.
   `packages/api-client`: the TypeScript client generated from the OpenAPI
   file.

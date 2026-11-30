@@ -2,7 +2,7 @@
   "name": "@afluem/docs",
   "private": true,
   "devDependencies": {
-    "@afluem/brand": "0.6.0",
+    "@afluem/brand": "0.7.0",
     "mint": "4.3.34"
   }
 }

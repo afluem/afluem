@@ -2,6 +2,7 @@ import {
   AppShell,
   type CommandItem,
   CommandMenu,
+  PageIcon,
   type ShellPage,
   type ShellView,
 } from "@afluem/react";
@@ -16,7 +17,6 @@ import {
   useNavigate,
   useRouterState,
 } from "@tanstack/react-router";
-import { Activity, Ban, ChartColumn, Globe, Inbox, Layers, Server } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { Deferred } from "./infrastructure/deferred.tsx";
 import { Delivered } from "./infrastructure/delivered.tsx";
@@ -53,7 +53,7 @@ function views(queued?: number): ShellView[] {
     {
       id: "infrastructure",
       label: "Infrastructure",
-      icon: <Layers size={16} aria-hidden />,
+      icon: <PageIcon name="queue" />,
       density: "dense",
       pages: [
         {
@@ -61,21 +61,21 @@ function views(queued?: number): ShellView[] {
           label: "Overview",
           href: OVERVIEW_PATH,
           key: "o",
-          icon: <Activity size={16} aria-hidden />,
+          icon: <PageIcon name="sparkline" />,
         },
         {
           id: "messages",
           label: "Messages",
           href: MESSAGES_PATH,
           key: "m",
-          icon: <Inbox size={16} aria-hidden />,
+          icon: <PageIcon name="envelope" />,
         },
         {
           id: "queues",
           label: "Queues",
           href: QUEUES_PATH,
           key: "q",
-          icon: <Layers size={16} aria-hidden />,
+          icon: <PageIcon name="queue" />,
           count: queued,
         },
         "separator",
@@ -84,7 +84,7 @@ function views(queued?: number): ShellView[] {
           label: "Metrics",
           href: METRICS_PATH,
           key: "e",
-          icon: <ChartColumn size={16} aria-hidden />,
+          icon: <PageIcon name="bars" />,
         },
         "separator",
         {
@@ -92,21 +92,21 @@ function views(queued?: number): ShellView[] {
           label: "Domains",
           href: DOMAINS_PATH,
           key: "d",
-          icon: <Globe size={16} aria-hidden />,
+          icon: <PageIcon name="at" />,
         },
         {
           id: "ips",
           label: "IPs and pools",
           href: IPS_PATH,
           key: "i",
-          icon: <Server size={16} aria-hidden />,
+          icon: <PageIcon name="pin" />,
         },
         {
           id: "suppressions",
           label: "Suppressions",
           href: SUPPRESSIONS_PATH,
           key: "u",
-          icon: <Ban size={16} aria-hidden />,
+          icon: <PageIcon name="ban" />,
         },
       ],
     },
