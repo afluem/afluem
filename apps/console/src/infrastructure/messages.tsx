@@ -103,7 +103,8 @@ export interface MessagesProps {
 }
 
 export function Messages({ search, onSearchChange }: MessagesProps) {
-  const { window, q, status, source, sort, provider, sending_domain, ip_pool, start, end } = search;
+  const { window, q, status, source, sort, provider, sending_domain, ip_pool, ip, start, end } =
+    search;
   const range = start && end ? { start, end } : { window };
   const wanted = search.page ?? 1;
   const go = (changes: Partial<MessagesSearch>) =>
@@ -119,6 +120,7 @@ export function Messages({ search, onSearchChange }: MessagesProps) {
         provider,
         sending_domain,
         ip_pool,
+        ip,
         sort: sort ?? "-created_at",
       },
       PAGE_SIZE,
@@ -169,11 +171,12 @@ export function Messages({ search, onSearchChange }: MessagesProps) {
   const total = data?.pages[0]?.total ?? 0;
   const sourceName = (id: string) =>
     sources.data?.data.find((s) => s.source.id === id)?.source.name ?? id;
-  const filtered = Boolean(q || status || source || provider || sending_domain || ip_pool);
+  const filtered = Boolean(q || status || source || provider || sending_domain || ip_pool || ip);
   const extra = [
     { key: "provider", label: "Provider", values: provider },
     { key: "sending_domain", label: "Sending domain", values: sending_domain },
     { key: "ip_pool", label: "IP pool", values: ip_pool },
+    { key: "ip", label: "IP", values: ip },
   ] as const;
   const span = start && end ? Date.parse(end) - Date.parse(start) : 0;
   const cols = columns(start && end ? (span > 86_400_000 ? "7d" : "24h") : window);
@@ -278,6 +281,7 @@ export function Messages({ search, onSearchChange }: MessagesProps) {
                         provider: undefined,
                         sending_domain: undefined,
                         ip_pool: undefined,
+                        ip: undefined,
                       })
                     }
                   >

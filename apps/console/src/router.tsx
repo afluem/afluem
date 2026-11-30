@@ -26,6 +26,7 @@ import { DomainPage } from "./infrastructure/domain.tsx";
 import { Domains } from "./infrastructure/domains.tsx";
 import { DOMAINS_PATH } from "./infrastructure/domains-model.ts";
 import { InstanceHealth } from "./infrastructure/instance-health.tsx";
+import { IpPage } from "./infrastructure/ip.tsx";
 import { IPS_PATH, Ips } from "./infrastructure/ips.tsx";
 import { Message } from "./infrastructure/message.tsx";
 import { Messages } from "./infrastructure/messages.tsx";
@@ -146,6 +147,7 @@ export function pageOf(path: string) {
   if (path.startsWith(`${DOMAINS_PATH}/`)) return "domains";
   if (path.startsWith(`${WEBHOOKS_PATH}/`)) return "webhooks";
   if (path.startsWith(`${QUEUES_PATH}/`)) return "queues";
+  if (path.startsWith(`${IPS_PATH}/`)) return "ips";
   return PAGES.find((page) => page.href === path)?.id ?? "";
 }
 
@@ -387,6 +389,15 @@ const queue = createRoute({
   },
 });
 
+const ipRoute = createRoute({
+  getParentRoute: () => root,
+  path: `${IPS_PATH}/$address`,
+  component: function IpRoute() {
+    const { address } = ipRoute.useParams();
+    return <IpPage address={address} />;
+  },
+});
+
 const webhooks = createRoute({
   getParentRoute: () => root,
   path: WEBHOOKS_PATH,
@@ -492,6 +503,7 @@ export const router = createRouter({
     instanceSettings,
     sendingLimits,
     queue,
+    ipRoute,
     webhooks,
     webhook,
     webhookDelivery,

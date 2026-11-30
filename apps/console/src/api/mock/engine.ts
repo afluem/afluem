@@ -1,6 +1,7 @@
 import {
   GMAIL,
   INCIDENT_SECONDS,
+  IPS,
   M365,
   OTHER,
   PROVIDERS,
@@ -188,6 +189,19 @@ export interface Filters {
   provider?: string[];
   sending_domain?: string[];
   ip_pool?: string[];
+  ip?: string[];
+}
+
+/** The address a message left from: one of its pool's addresses, by each address's share. */
+export function ipOf(log: Log, i: number): string {
+  const pool = SOURCES[log.source[i] ?? 0]?.pool ?? "";
+  let r = noise((log.created[i] ?? 0) * 17 + (log.cellIndex[i] ?? 0) * 29 + 7);
+  const own = IPS.filter((ip) => ip.pool === pool);
+  for (const ip of own) {
+    if (r < ip.share) return ip.address;
+    r -= ip.share;
+  }
+  return own[own.length - 1]?.address ?? "203.0.113.24";
 }
 
 /** The positions of the messages accepted in [from, to) that pass the filters. */
@@ -196,6 +210,7 @@ export function select(log: Log, from: number, to: number, filters: Filters = {}
   const providers = filters.provider?.length ? new Set(filters.provider) : null;
   const domains = filters.sending_domain?.length ? new Set(filters.sending_domain) : null;
   const pools = filters.ip_pool?.length ? new Set(filters.ip_pool) : null;
+  const ips = filters.ip?.length ? new Set(filters.ip) : null;
   const out: number[] = [];
   for (let i = 0; i < log.size; i += 1) {
     const t = log.created[i] ?? 0;
@@ -205,6 +220,7 @@ export function select(log: Log, from: number, to: number, filters: Filters = {}
     if (domains && !domains.has(source?.domain ?? "")) continue;
     if (pools && !pools.has(source?.pool ?? "")) continue;
     if (providers && !providers.has(PROVIDERS[log.provider[i] ?? 0]?.id ?? "")) continue;
+    if (ips && !ips.has(ipOf(log, i))) continue;
     out.push(i);
   }
   return out;

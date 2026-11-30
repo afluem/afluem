@@ -2,6 +2,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createQueryClient } from "../queries.ts";
+import { IpPage } from "./ip.tsx";
 import { Ips } from "./ips.tsx";
 import { Suppressions } from "./suppressions.tsx";
 
@@ -38,4 +39,20 @@ test("Suppressions filtered by reason shows only that reason", async () => {
 test("a search that matches nothing says so", async () => {
   wrap(<Suppressions search={{ q: "nobody-here" }} onSearchChange={() => {}} />);
   expect(await screen.findByText('No suppressed address matches "nobody-here".')).toBeTruthy();
+});
+
+test("an IP links from its row and shows its blocklists and providers", async () => {
+  wrap(<Ips />);
+  const row = (
+    await within(screen.getByRole("table", { name: "IPs" })).findByText("203.0.113.27")
+  ).closest("tr");
+  expect(row?.querySelector("a")?.getAttribute("href")).toBe("/infrastructure/ips/203.0.113.27");
+  cleanup();
+  wrap(<IpPage address="203.0.113.27" />);
+  expect(await screen.findByRole("table", { name: "Warm-up of 203.0.113.27 by day" })).toBeTruthy();
+  const blocklists = screen.getByRole("table", { name: "Blocklists for 203.0.113.27" });
+  expect(await within(blocklists).findAllByText("Not listed")).toHaveLength(3);
+  expect(screen.getByRole("link", { name: "Messages" }).getAttribute("href")).toBe(
+    "/infrastructure/messages?window=24h&ip=203.0.113.27",
+  );
 });

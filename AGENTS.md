@@ -109,7 +109,12 @@ tools without shell activation; call tools directly only inside
   what DNS returned and the last check, and Check DNS now runs one. IPs and
   pools (`ips.tsx`, from `/v1/ip-pools`) shows each pool with its
   sources and warm-up, and each address with its PTR, 24-hour sent count
-  and deferral rate. Suppressions (`suppressions.tsx`, from
+  and deferral rate; an address opens its page (`ip.tsx`,
+  `/infrastructure/ips/<address>`, from `/v1/ips/{address}`): PTR and
+  HELO, the blocklists, the warm-up by day, and what each provider did
+  with its mail, with Messages filtered by `ip`. Every message leaves
+  from one address of its pool (`ipOf` in `mock/engine.ts`), so the IP
+  pages, the message and the `ip` filter count the same mail. Suppressions (`suppressions.tsx`, from
   `/v1/suppressions`) lists the records that stop mail to an address,
   newest first, searchable by address and filterable by reason. A
   Webhooks (`webhooks.tsx`, `webhook.tsx`, `webhook-delivery.tsx`,
@@ -117,7 +122,7 @@ tools without shell activation; call tools directly only inside
   deliveries of the last 24 hours, filterable by status, and its
   settings; a delivery shows each try, the request as sent and the
   response as received. A finding about a domain links to it from the
-  Overview, one about an IP to IPs and pools, and one about a webhook
+  Overview, one about an IP to that address, and one about a webhook
   to that endpoint. Deferred reads
   the deferrals over the range; what waits now is
   Queues (`queues.tsx`, from `/v1/stats/queue`), whose count the sidebar

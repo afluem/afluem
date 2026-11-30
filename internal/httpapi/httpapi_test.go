@@ -53,6 +53,7 @@ func TestAlphaOperationsAnswerNotImplemented(t *testing.T) {
 		"/v1/domains",
 		"/v1/domains/dom_01",
 		"/v1/ip-pools",
+		"/v1/ips/203.0.113.25",
 		"/v1/webhooks",
 		"/v1/settings/instance",
 		"/v1/settings/sending-limits",

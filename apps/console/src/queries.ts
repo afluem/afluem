@@ -181,3 +181,10 @@ export const queueRepliesQuery = (provider: string) =>
       api.listReplyStats({ window: "24h", class: "deferred", provider: [provider], limit: 10 }),
     refetchInterval: LIVE,
   });
+
+export const ipQuery = (address: string) =>
+  queryOptions({
+    queryKey: key("ips", address),
+    queryFn: () => api.getIp(address),
+    refetchInterval: LIVE,
+  });

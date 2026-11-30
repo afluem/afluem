@@ -192,6 +192,48 @@ func (e IpAddressState) Valid() bool {
 	}
 }
 
+// Defines values for IpDetailPtrState.
+const (
+	IpDetailPtrStateMatches  IpDetailPtrState = "matches"
+	IpDetailPtrStateMismatch IpDetailPtrState = "mismatch"
+	IpDetailPtrStateMissing  IpDetailPtrState = "missing"
+)
+
+// Valid indicates whether the value is a known member of the IpDetailPtrState enum.
+func (e IpDetailPtrState) Valid() bool {
+	switch e {
+	case IpDetailPtrStateMatches:
+		return true
+	case IpDetailPtrStateMismatch:
+		return true
+	case IpDetailPtrStateMissing:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IpDetailState.
+const (
+	IpDetailStateActive  IpDetailState = "active"
+	IpDetailStatePaused  IpDetailState = "paused"
+	IpDetailStateWarming IpDetailState = "warming"
+)
+
+// Valid indicates whether the value is a known member of the IpDetailState enum.
+func (e IpDetailState) Valid() bool {
+	switch e {
+	case IpDetailStateActive:
+		return true
+	case IpDetailStatePaused:
+		return true
+	case IpDetailStateWarming:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListenerName.
 const (
 	ListenerNameSmtp        ListenerName = "smtp"
@@ -1122,6 +1164,67 @@ type IpAddressPtrState string
 // IpAddressState defines model for IpAddress.State.
 type IpAddressState string
 
+// IpDetail defines model for IpDetail.
+type IpDetail struct {
+	// Address Examples: 203.0.113.25
+	Address    string `json:"address"`
+	Blocklists []struct {
+		CheckedAt time.Time `json:"checked_at"`
+		Listed    bool      `json:"listed"`
+
+		// Zone Examples: zen.spamhaus.org
+		Zone string `json:"zone"`
+	} `json:"blocklists"`
+
+	// DeferredRate24h Deferred attempts over attempts, 0 to 1.
+	DeferredRate24h *float32 `json:"deferred_rate_24h,omitempty"`
+
+	// Helo The name the instance gives in HELO; the PTR should equal it or a name in its domain.
+	Helo string `json:"helo"`
+	Pool struct {
+		Id   string `json:"id"`
+		Name string `json:"name"`
+	} `json:"pool"`
+
+	// Providers What each mailbox provider did with the address's mail over the last 24 hours.
+	Providers []struct {
+		Deferred  int            `json:"deferred"`
+		Delivered int            `json:"delivered"`
+		Provider  DimensionValue `json:"provider"`
+		Returned  int            `json:"returned"`
+	} `json:"providers"`
+
+	// Ptr What reverse DNS returns for the address, when it returns anything.
+	Ptr *string `json:"ptr,omitempty"`
+
+	// PtrState matches when the PTR equals the HELO name and resolves back to the address.
+	PtrState IpDetailPtrState `json:"ptr_state"`
+	Sent24h  int              `json:"sent_24h"`
+	State    IpDetailState    `json:"state"`
+
+	// Warmup Present while the address warms up.
+	Warmup *struct {
+		// DailyLimit The most messages it may send today.
+		DailyLimit int `json:"daily_limit"`
+		Day        int `json:"day"`
+		Days       int `json:"days"`
+	} `json:"warmup,omitempty"`
+
+	// WarmupDays The last days of the warm-up, oldest first; present while the address warms up.
+	WarmupDays *[]struct {
+		DailyLimit int                `json:"daily_limit"`
+		Date       openapi_types.Date `json:"date"`
+		Day        int                `json:"day"`
+		Sent       int                `json:"sent"`
+	} `json:"warmup_days,omitempty"`
+}
+
+// IpDetailPtrState matches when the PTR equals the HELO name and resolves back to the address.
+type IpDetailPtrState string
+
+// IpDetailState defines model for IpDetail.State.
+type IpDetailState string
+
 // IpPool defines model for IpPool.
 type IpPool struct {
 	Id  string      `json:"id"`
@@ -1847,6 +1950,9 @@ type WindowBounds struct {
 // End defines model for End.
 type End = time.Time
 
+// IpFilter defines model for IpFilter.
+type IpFilter = []string
+
 // IpPoolFilter defines model for IpPoolFilter.
 type IpPoolFilter = []string
 
@@ -1890,6 +1996,9 @@ type ListMessagesParams struct {
 
 	// IpPool Keep messages sent through any of these IP pools.
 	IpPool *IpPoolFilter `form:"ip_pool,omitempty" json:"ip_pool,omitempty"`
+
+	// Ip Keep messages sent from any of these addresses.
+	Ip *IpFilter `form:"ip,omitempty" json:"ip,omitempty"`
 
 	// Start The start of a fixed range, inclusive. Use with end, instead of window.
 	Start *Start `form:"start,omitempty" json:"start,omitempty"`
@@ -2088,6 +2197,9 @@ type ServerInterface interface {
 	// ListIpPools List IP pools and their addresses
 	// (GET /v1/ip-pools)
 	ListIpPools(w http.ResponseWriter, r *http.Request)
+	// GetIp Show one sending address
+	// (GET /v1/ips/{address})
+	GetIp(w http.ResponseWriter, r *http.Request, address string)
 	// ListMessages List messages
 	// (GET /v1/messages)
 	ListMessages(w http.ResponseWriter, r *http.Request, params ListMessagesParams)
@@ -2266,6 +2378,32 @@ func (siw *ServerInterfaceWrapper) ListIpPools(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// GetIp operation middleware
+func (siw *ServerInterfaceWrapper) GetIp(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "address" -------------
+	var address string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "address", r.PathValue("address"), &address, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "address", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetIp(w, r, address)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListMessages operation middleware
 func (siw *ServerInterfaceWrapper) ListMessages(w http.ResponseWriter, r *http.Request) {
 
@@ -2362,6 +2500,19 @@ func (siw *ServerInterfaceWrapper) ListMessages(w http.ResponseWriter, r *http.R
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "ip_pool"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ip_pool", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "ip" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "ip", r.URL.Query(), &params.Ip, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "ip"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ip", Err: err})
 		}
 		return
 	}
@@ -3475,6 +3626,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/settings/instance", wrapper.GetInstanceSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/settings/sending-limits", wrapper.GetSendingLimits)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/test-sends", wrapper.SendTest)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/ips/{address}", wrapper.GetIp)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/stats/metrics", wrapper.GetStatsMetrics)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/stats/queue", wrapper.GetStatsQueue)
 
@@ -3740,6 +3892,45 @@ type ListIpPoolsdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ListIpPoolsdefaultApplicationProblemPlusJSONResponse) VisitListIpPoolsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIpRequestObject struct {
+	Address string `json:"address"`
+}
+
+type GetIpResponseObject interface {
+	VisitGetIpResponse(w http.ResponseWriter) error
+}
+
+type GetIp200JSONResponse IpDetail
+
+func (response GetIp200JSONResponse) VisitGetIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIpdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetIpdefaultApplicationProblemPlusJSONResponse) VisitGetIpResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -4359,6 +4550,9 @@ type StrictServerInterface interface {
 	// ListIpPools List IP pools and their addresses
 	// (GET /v1/ip-pools)
 	ListIpPools(ctx context.Context, request ListIpPoolsRequestObject) (ListIpPoolsResponseObject, error)
+	// GetIp Show one sending address
+	// (GET /v1/ips/{address})
+	GetIp(ctx context.Context, request GetIpRequestObject) (GetIpResponseObject, error)
 	// ListMessages List messages
 	// (GET /v1/messages)
 	ListMessages(ctx context.Context, request ListMessagesRequestObject) (ListMessagesResponseObject, error)
@@ -4610,6 +4804,32 @@ func (sh *strictHandler) ListIpPools(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListIpPoolsResponseObject); ok {
 		if err := validResponse.VisitListIpPoolsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetIp operation middleware
+func (sh *strictHandler) GetIp(w http.ResponseWriter, r *http.Request, address string) {
+	var request GetIpRequestObject
+
+	request.Address = address
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetIp(ctx, request.(GetIpRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetIp")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetIpResponseObject); ok {
+		if err := validResponse.VisitGetIpResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

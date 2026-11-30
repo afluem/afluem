@@ -395,6 +395,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/ips/{address}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show one sending address
+         * @description Its reverse DNS against the HELO name, its warm-up day by day, what each mailbox provider did with its mail over the last 24 hours, and whether it is on a blocklist.
+         */
+        get: operations["getIp"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/stats/metrics": {
         parameters: {
             query?: never;
@@ -1182,6 +1202,36 @@ export interface components {
             status: components["schemas"]["MessageStatus"];
             session: components["schemas"]["Session"];
         };
+        IpDetail: components["schemas"]["IpAddress"] & {
+            pool: {
+                id: string;
+                name: string;
+            };
+            /** @description The name the instance gives in HELO; the PTR should equal it or a name in its domain. */
+            helo: string;
+            /** @description The last days of the warm-up, oldest first; present while the address warms up. */
+            warmup_days?: {
+                day: number;
+                /** Format: date */
+                date: string;
+                daily_limit: number;
+                sent: number;
+            }[];
+            /** @description What each mailbox provider did with the address's mail over the last 24 hours. */
+            providers: {
+                provider: components["schemas"]["DimensionValue"];
+                delivered: number;
+                deferred: number;
+                returned: number;
+            }[];
+            blocklists: {
+                /** @example zen.spamhaus.org */
+                zone: string;
+                listed: boolean;
+                /** Format: date-time */
+                checked_at: string;
+            }[];
+        };
         /** @description An error, as RFC 9457 problem details. */
         Problem: {
             /** @description A URI that identifies the problem type. */
@@ -1218,6 +1268,8 @@ export interface components {
         ProviderFilter: string[];
         /** @description Keep messages sent from any of these domains. */
         SendingDomainFilter: string[];
+        /** @description Keep messages sent from any of these addresses. */
+        IpFilter: string[];
         /** @description Keep messages sent through any of these IP pools. */
         IpPoolFilter: string[];
         /** @description How far back to count from now. Buckets are 5 minutes for 1h, 1 hour for 24h and 6 hours for 7d. */
@@ -1403,6 +1455,8 @@ export interface operations {
                 sending_domain?: components["parameters"]["SendingDomainFilter"];
                 /** @description Keep messages sent through any of these IP pools. */
                 ip_pool?: components["parameters"]["IpPoolFilter"];
+                /** @description Keep messages sent from any of these addresses. */
+                ip?: components["parameters"]["IpFilter"];
                 /** @description The start of a fixed range, inclusive. Use with end, instead of window. */
                 start?: components["parameters"]["Start"];
                 /** @description The end of a fixed range, exclusive. */
@@ -1745,6 +1799,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TestSend"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getIp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                address: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The address. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IpDetail"];
                 };
             };
             default: components["responses"]["Problem"];

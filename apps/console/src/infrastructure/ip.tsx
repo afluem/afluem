@@ -1,0 +1,252 @@
+import {
+  Attention,
+  Button,
+  Card,
+  type Column,
+  DataTable,
+  EmptyState,
+  KeyValue,
+  Metric,
+  Metrics,
+  PageHeader,
+  Progress,
+  Status,
+} from "@afluem/react";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowRight, CircleCheck, CircleX, Clock, CloudOff, Send } from "lucide-react";
+import { useEffect } from "react";
+import { ApiError, type IpDetail } from "../api/index.ts";
+import { findingsQuery, ipQuery } from "../queries.ts";
+import { IPS_PATH, ipState } from "./ips.tsx";
+import { listHref, stamp } from "./messages-model.ts";
+import { formatCount, formatPercent } from "./metric-model.ts";
+import { placeholder } from "./placeholder.tsx";
+
+type ProviderRow = IpDetail["providers"][number];
+type WarmupDay = NonNullable<IpDetail["warmup_days"]>[number];
+type Blocklist = IpDetail["blocklists"][number];
+
+const total = (r: ProviderRow) => r.delivered + r.deferred + r.returned;
+const share = (n: number, of: number) => (of === 0 ? "-" : `${formatPercent(n / of)}%`);
+
+const PROVIDER_COLUMNS: Column<ProviderRow>[] = [
+  { id: "provider", header: "Provider", cell: (r) => r.provider.label },
+  {
+    id: "sent",
+    header: "Sent",
+    width: 100,
+    align: "end",
+    mono: true,
+    cell: (r) => formatCount(total(r)),
+  },
+  {
+    id: "delivered",
+    header: "Delivered",
+    width: 110,
+    align: "end",
+    mono: true,
+    cell: (r) => share(r.delivered, total(r)),
+  },
+  {
+    id: "deferred",
+    header: "Deferred",
+    width: 110,
+    align: "end",
+    mono: true,
+    cell: (r) => share(r.deferred, total(r)),
+  },
+  {
+    id: "returned",
+    header: "Returned",
+    width: 110,
+    align: "end",
+    mono: true,
+    cell: (r) => share(r.returned, total(r)),
+  },
+];
+
+const DAY_COLUMNS: Column<WarmupDay>[] = [
+  { id: "day", header: "Day", width: 70, mono: true, cell: (d) => d.day },
+  { id: "date", header: "Date", width: 130, mono: true, cell: (d) => d.date },
+  {
+    id: "limit",
+    header: "Limit",
+    align: "end",
+    mono: true,
+    cell: (d) => formatCount(d.daily_limit),
+  },
+  {
+    id: "sent",
+    header: "Sent",
+    width: 110,
+    align: "end",
+    mono: true,
+    cell: (d) => formatCount(d.sent),
+  },
+];
+
+const BLOCKLIST_COLUMNS: Column<Blocklist>[] = [
+  { id: "zone", header: "Zone", mono: true, cell: (b) => b.zone },
+  {
+    id: "listed",
+    header: "Status",
+    width: 120,
+    cell: (b) =>
+      b.listed ? <Status status="fail">Listed</Status> : <Status status="ok">Not listed</Status>,
+  },
+  {
+    id: "checked",
+    header: "Checked, UTC",
+    width: 150,
+    align: "end",
+    mono: true,
+    cell: (b) => stamp(b.checked_at),
+  },
+];
+
+/** One sending address: its DNS, warm-up, what each provider did with its mail, and the blocklists. */
+export function IpPage({ address }: { address: string }) {
+  const ip = useQuery(ipQuery(address));
+  const findings = useQuery(findingsQuery());
+  const d = ip.data;
+  const notes = (findings.data?.data ?? []).filter(
+    (f) => f.subject.type === "ip" && f.subject.name === address,
+  );
+  const rows = d?.providers ?? [];
+  const all = rows.reduce((n, r) => n + total(r), 0);
+  const sum = (k: "delivered" | "deferred" | "returned") => rows.reduce((n, r) => n + r[k], 0);
+  const state = d ? ipState(d) : undefined;
+
+  useEffect(() => {
+    document.title = `${address} - afluem`;
+  }, [address]);
+
+  if (ip.isError && !d) {
+    const notFound = ip.error instanceof ApiError && ip.error.status === 404;
+    return (
+      <>
+        <PageHeader crumbs="IPs and pools" title={address} mono />
+        <EmptyState
+          icon={<CloudOff size={16} aria-hidden />}
+          title={notFound ? "This IP is not on this instance." : "The IP did not load."}
+          description={notFound ? undefined : `Nothing was changed. ${ip.error.message}`}
+          action={
+            <Button size="sm" render={<a href={IPS_PATH} />}>
+              All IPs
+            </Button>
+          }
+        />
+      </>
+    );
+  }
+
+  return (
+    <>
+      <PageHeader
+        crumbs="IPs and pools"
+        title={address}
+        mono
+        actions={
+          <Button render={<a href={listHref({ window: "24h", ip: [address] })} />}>
+            Messages
+            <ArrowRight size={16} aria-hidden />
+          </Button>
+        }
+      />
+      {notes.length > 0 ? (
+        <Attention
+          items={notes.map((f) => ({
+            id: f.id,
+            tone: f.severity,
+            title: f.title,
+            detail: f.detail,
+          }))}
+        />
+      ) : null}
+      <Metrics aria-busy={ip.isPending}>
+        <Metric
+          icon={<Send size={16} aria-hidden />}
+          label="Sent, 24h"
+          value={formatCount(d?.sent_24h)}
+          detail={<>&nbsp;</>}
+        />
+        <Metric
+          icon={<CircleCheck size={16} aria-hidden />}
+          label="Delivered"
+          value={d && all ? formatPercent(sum("delivered") / all) : "-"}
+          unit={d && all ? "%" : undefined}
+          detail={<>&nbsp;</>}
+        />
+        <Metric
+          icon={<Clock size={16} aria-hidden />}
+          label="Deferred"
+          value={d?.deferred_rate_24h !== undefined ? formatPercent(d.deferred_rate_24h) : "-"}
+          unit={d?.deferred_rate_24h !== undefined ? "%" : undefined}
+          detail="of attempts"
+        />
+        <Metric
+          icon={<CircleX size={16} aria-hidden />}
+          label="Returned"
+          value={d && all ? formatPercent(sum("returned") / all) : "-"}
+          unit={d && all ? "%" : undefined}
+          detail={<>&nbsp;</>}
+        />
+      </Metrics>
+      <div className="af-columns">
+        <Card
+          title="Address"
+          aside={state ? <Status status={state.kind}>{state.word}</Status> : undefined}
+          padded
+        >
+          <KeyValue
+            wide
+            items={[
+              { label: "Pool", value: d?.pool.name ?? "-", mono: true },
+              { label: "PTR", value: d?.ptr ?? "None", mono: true },
+              { label: "HELO", value: d?.helo ?? "-", mono: true },
+            ]}
+          />
+        </Card>
+        <Card title="Blocklists">
+          <DataTable
+            bare
+            label={`Blocklists for ${address}`}
+            columns={BLOCKLIST_COLUMNS}
+            rows={d?.blocklists ?? []}
+            rowKey={(b) => b.zone}
+            {...(d ? {} : placeholder(BLOCKLIST_COLUMNS, 3))}
+          />
+        </Card>
+      </div>
+      {d?.warmup && d.warmup_days ? (
+        <Card title="Warm-up" aside={<p>{`Day ${d.warmup.day} of ${d.warmup.days}`}</p>}>
+          <div className="af-stack px-4 pt-4">
+            <Progress label="Warm-up" value={d.warmup.day} max={d.warmup.days} />
+          </div>
+          <DataTable
+            bare
+            label={`Warm-up of ${address} by day`}
+            columns={DAY_COLUMNS}
+            rows={d.warmup_days}
+            rowKey={(day) => day.date}
+          />
+        </Card>
+      ) : null}
+      <Card title="By provider" aside={<p>Last 24 hours</p>}>
+        <DataTable
+          bare
+          label={`Mail from ${address} by provider`}
+          columns={PROVIDER_COLUMNS}
+          rows={rows}
+          rowKey={(r) => r.provider.id}
+          {...(d ? {} : placeholder(PROVIDER_COLUMNS, 5))}
+          empty={
+            d ? (
+              <EmptyState icon={<Send size={16} aria-hidden />} title="Nothing sent in 24 hours." />
+            ) : undefined
+          }
+        />
+      </Card>
+    </>
+  );
+}

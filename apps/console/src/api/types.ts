@@ -6,6 +6,7 @@ import type {
   GetMessageQuery,
   Instance,
   InstanceSettings,
+  IpDetail,
   IpPoolList,
   ListMessagesQuery,
   ListReplyStatsQuery,
@@ -49,6 +50,7 @@ export type {
   Instance,
   InstanceSettings,
   IpAddress,
+  IpDetail,
   IpPool,
   IpPoolList,
   Listener,
@@ -119,6 +121,7 @@ export interface Api {
   listFindings(): Promise<FindingList>;
   listDomains(): Promise<DomainList>;
   listIpPools(): Promise<IpPoolList>;
+  getIp(address: string): Promise<IpDetail>;
   sendTest(request: TestSendRequest): Promise<TestSend>;
   getInstanceSettings(): Promise<InstanceSettings>;
   getSendingLimits(): Promise<SendingLimits>;

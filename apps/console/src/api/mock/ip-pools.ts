@@ -1,77 +1,125 @@
-import type { IpAddress, IpPoolList } from "../types.ts";
-import { SOURCES } from "./catalog.ts";
-import type { Log } from "./engine.ts";
-import { metricsReport } from "./stats.ts";
+import { ApiError } from "../errors.ts";
+import type { IpAddress, IpDetail, IpPoolList } from "../types.ts";
+import { IPS, type MockIp, PROVIDERS, SOURCES } from "./catalog.ts";
+import { DEFERRED, deferralAttempts, ipOf, type Log, RETURNED } from "./engine.ts";
+import { iso, resolveRange } from "./stats.ts";
 
-interface MockIp {
-  address: string;
-  ptr?: string;
-  share: number;
-  deferFactor: number;
-  warmup?: { day: number; days: number; daily_limit: number };
-}
+const DAY = 86_400;
 
-const POOLS: { id: string; name: string; ips: MockIp[] }[] = [
-  {
-    id: "pool_01",
-    name: "transactional",
-    ips: [
-      { address: "203.0.113.24", ptr: "mail1.example.com", share: 0.45, deferFactor: 0.8 },
-      { address: "203.0.113.25", share: 0.55, deferFactor: 1.6 },
-    ],
-  },
-  {
-    id: "pool_02",
-    name: "bulk",
-    ips: [
-      { address: "203.0.113.26", ptr: "mail2.example.com", share: 0.85, deferFactor: 1 },
-      {
-        address: "203.0.113.27",
-        ptr: "mail3.example.com",
-        share: 0.15,
-        deferFactor: 1.2,
-        warmup: { day: 9, days: 30, daily_limit: 2000 },
-      },
-    ],
-  },
+const POOLS = [
+  { id: "pool_01", name: "transactional" },
+  { id: "pool_02", name: "bulk" },
 ];
 
-/** The pools, with each address's share of its pool's mail over the last 24 hours. */
+const BLOCKLISTS = ["zen.spamhaus.org", "b.barracudacentral.org", "bl.spamcop.net"];
+
+/** The most a warming address may send on a day of its warm-up, rounded to 50. */
+const limitOn = (ip: MockIp, day: number) =>
+  ip.warmup ? Math.round((ip.warmup.daily_limit * 1.45 ** (day - ip.warmup.day)) / 50) * 50 : 0;
+
+interface Tally {
+  sent: number;
+  deferrals: number;
+  providers: number[][];
+}
+
+let cache: { key: string; tally: Map<string, Tally> } | undefined;
+
+/** What each address sent in the 24h window Messages uses, by provider and outcome. */
+function tally(log: Log): Map<string, Tally> {
+  const key = `${log.now}|${log.size}`;
+  if (cache?.key === key) return cache.tally;
+  const out = new Map<string, Tally>(
+    IPS.map((ip) => [
+      ip.address,
+      { sent: 0, deferrals: 0, providers: PROVIDERS.map(() => [0, 0, 0]) },
+    ]),
+  );
+  const { from, to } = resolveRange(log, { window: "24h" }, 3600);
+  for (let i = 0; i < log.size; i += 1) {
+    const created = log.created[i] ?? 0;
+    if (created < from || created >= to) continue;
+    const t = out.get(ipOf(log, i));
+    if (!t) continue;
+    t.sent += 1;
+    t.deferrals += deferralAttempts(log, i);
+    const row = t.providers[log.provider[i] ?? 0];
+    const status = log.status[i];
+    const col = status === DEFERRED ? 1 : status === RETURNED ? 2 : 0;
+    if (row) row[col] = (row[col] ?? 0) + 1;
+  }
+  cache = { key, tally: out };
+  return out;
+}
+
+function toAddress(log: Log, ip: MockIp): IpAddress {
+  const t = tally(log).get(ip.address);
+  const sent = t?.sent ?? 0;
+  return {
+    address: ip.address,
+    ...(ip.ptr ? { ptr: ip.ptr } : {}),
+    ptr_state: ip.ptr ? "matches" : "missing",
+    state: ip.warmup ? "warming" : "active",
+    ...(ip.warmup ? { warmup: ip.warmup } : {}),
+    sent_24h: ip.warmup ? Math.min(sent, ip.warmup.daily_limit) : sent,
+    deferred_rate_24h: sent === 0 ? 0 : (t?.deferrals ?? 0) / (sent + (t?.deferrals ?? 0)),
+  };
+}
+
+/** The pools, each address with what it sent over the last 24 hours. */
 export function ipPools(log: Log): IpPoolList {
   return {
-    data: POOLS.map((pool) => {
-      const report = metricsReport(log, {
-        window: "24h",
-        metrics: ["sent", "deferral_attempts"],
-        ip_pool: [pool.name],
-      });
-      const sent = report.totals.sent ?? 0;
-      const rate =
-        sent === 0
-          ? 0
-          : (report.totals.deferral_attempts ?? 0) /
-            (sent + (report.totals.deferral_attempts ?? 0));
-      return {
-        id: pool.id,
-        name: pool.name,
-        sources: SOURCES.filter((s) => s.pool === pool.name).map((s) => ({
-          type: s.type,
-          id: s.id,
-          name: s.name,
-        })),
-        ips: pool.ips.map((ip): IpAddress => {
-          const n = Math.round(sent * ip.share);
-          return {
-            address: ip.address,
-            ...(ip.ptr ? { ptr: ip.ptr } : {}),
-            ptr_state: ip.ptr ? "matches" : "missing",
-            state: ip.warmup ? "warming" : "active",
-            ...(ip.warmup ? { warmup: ip.warmup } : {}),
-            sent_24h: ip.warmup ? Math.min(n, ip.warmup.daily_limit) : n,
-            deferred_rate_24h: Math.min(1, rate * ip.deferFactor),
-          };
-        }),
-      };
-    }),
+    data: POOLS.map((pool) => ({
+      id: pool.id,
+      name: pool.name,
+      sources: SOURCES.filter((s) => s.pool === pool.name).map((s) => ({
+        type: s.type,
+        id: s.id,
+        name: s.name,
+      })),
+      ips: IPS.filter((ip) => ip.pool === pool.name).map((ip) => toAddress(log, ip)),
+    })),
+  };
+}
+
+/** One address: its DNS, warm-up by day, what each provider did with its mail, and the blocklists. */
+export function ipDetail(log: Log, address: string): IpDetail {
+  const ip = IPS.find((x) => x.address === address);
+  if (!ip) throw new ApiError(404, `No IP ${address} on this instance.`);
+  const pool = POOLS.find((p) => p.name === ip.pool) ?? { id: "", name: ip.pool };
+  const t = tally(log).get(ip.address);
+  const today = log.now - (log.now % DAY);
+  const warmupDays = ip.warmup
+    ? Array.from({ length: Math.min(7, ip.warmup.day) }, (_, k) => {
+        const back = Math.min(7, ip.warmup?.day ?? 1) - 1 - k;
+        const day = (ip.warmup?.day ?? 1) - back;
+        const from = today - back * DAY;
+        let sent = 0;
+        for (let i = 0; i < log.size; i += 1) {
+          const c = log.created[i] ?? 0;
+          if (c >= from && c < from + DAY && c <= log.now && ipOf(log, i) === ip.address) sent += 1;
+        }
+        return {
+          day,
+          date: iso(from).slice(0, 10),
+          daily_limit: limitOn(ip, day),
+          sent: Math.min(sent, limitOn(ip, day)),
+        };
+      })
+    : undefined;
+  return {
+    ...toAddress(log, ip),
+    pool,
+    helo: "mail.example.com",
+    ...(warmupDays ? { warmup_days: warmupDays } : {}),
+    providers: PROVIDERS.map((p, k) => {
+      const [delivered = 0, deferred = 0, returned = 0] = t?.providers[k] ?? [];
+      return { provider: { id: p.id, label: p.label }, delivered, deferred, returned };
+    }).filter((r) => r.delivered + r.deferred + r.returned > 0),
+    blocklists: BLOCKLISTS.map((zone) => ({
+      zone,
+      listed: false,
+      checked_at: iso(log.now - (log.now % 900)),
+    })),
   };
 }

@@ -1,12 +1,10 @@
 import { ApiError } from "../errors.ts";
 import type { GetMessageQuery, MessageDetail, Session, TranscriptLine } from "../types.ts";
 import { QUEUE_LIFETIME, R, REPLIES, SOURCES } from "./catalog.ts";
-import { DEFERRED, DELIVERED, type Log, NONE, RETURNED } from "./engine.ts";
+import { DEFERRED, DELIVERED, ipOf, type Log, NONE, RETURNED } from "./engine.ts";
 import { findMessage, matchList, nextAttempt, toMessage, words } from "./messages.ts";
 import { noise } from "./random.ts";
 import { iso } from "./stats.ts";
-
-const IP: Record<string, string> = { transactional: "203.0.113.25", bulk: "203.0.113.26" };
 
 const isoMs = (seconds: number) => new Date(seconds * 1000).toISOString();
 
@@ -91,7 +89,7 @@ export function messageDetail(log: Log, id: string, query: GetMessageQuery): Mes
   const { to } = words(log, i);
   const r = (salt: number) =>
     noise((log.created[i] ?? 0) * 13 + (log.cellIndex[i] ?? 0) * 7_919 + salt * 65_537);
-  const ip = IP[source?.pool ?? ""] ?? "203.0.113.25";
+  const ip = ipOf(log, i);
   const domain = to.split("@")[1] ?? "example.net";
   const envelope = `bounce+${id.toLowerCase()}@${source?.domain ?? "example.com"}`;
   const { starts, finished } = schedule(log, i);

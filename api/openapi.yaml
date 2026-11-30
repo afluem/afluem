@@ -188,6 +188,7 @@ paths:
         - $ref: "#/components/parameters/ProviderFilter"
         - $ref: "#/components/parameters/SendingDomainFilter"
         - $ref: "#/components/parameters/IpPoolFilter"
+        - $ref: "#/components/parameters/IpFilter"
         - $ref: "#/components/parameters/Start"
         - $ref: "#/components/parameters/End"
         - name: sort
@@ -569,6 +570,31 @@ paths:
                 $ref: "#/components/schemas/TestSend"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/ips/{address}:
+    get:
+      operationId: getIp
+      summary: Show one sending address
+      description: >-
+        Its reverse DNS against the HELO name, its warm-up day by day, what
+        each mailbox provider did with its mail over the last 24 hours,
+        and whether it is on a blocklist.
+      tags: [IPs]
+      x-stability-level: alpha
+      parameters:
+        - name: address
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The address.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IpDetail"
+        default:
+          $ref: "#/components/responses/Problem"
   /v1/stats/metrics:
     get:
       operationId: getStatsMetrics
@@ -701,6 +727,17 @@ components:
       name: sending_domain
       in: query
       description: Keep messages sent from any of these domains.
+      style: form
+      explode: true
+      schema:
+        type: array
+        maxItems: 20
+        items:
+          type: string
+    IpFilter:
+      name: ip
+      in: query
+      description: Keep messages sent from any of these addresses.
       style: form
       explode: true
       schema:
@@ -2003,6 +2040,68 @@ components:
           $ref: "#/components/schemas/MessageStatus"
         session:
           $ref: "#/components/schemas/Session"
+    IpDetail:
+      allOf:
+        - $ref: "#/components/schemas/IpAddress"
+        - type: object
+          required: [pool, helo, providers, blocklists]
+          properties:
+            pool:
+              type: object
+              required: [id, name]
+              properties:
+                id:
+                  type: string
+                name:
+                  type: string
+            helo:
+              type: string
+              description: The name the instance gives in HELO; the PTR should equal it or a name in its domain.
+            warmup_days:
+              type: array
+              description: The last days of the warm-up, oldest first; present while the address warms up.
+              items:
+                type: object
+                required: [day, date, daily_limit, sent]
+                properties:
+                  day:
+                    type: integer
+                  date:
+                    type: string
+                    format: date
+                  daily_limit:
+                    type: integer
+                  sent:
+                    type: integer
+            providers:
+              type: array
+              description: What each mailbox provider did with the address's mail over the last 24 hours.
+              items:
+                type: object
+                required: [provider, delivered, deferred, returned]
+                properties:
+                  provider:
+                    $ref: "#/components/schemas/DimensionValue"
+                  delivered:
+                    type: integer
+                  deferred:
+                    type: integer
+                  returned:
+                    type: integer
+            blocklists:
+              type: array
+              items:
+                type: object
+                required: [zone, listed, checked_at]
+                properties:
+                  zone:
+                    type: string
+                    examples: [zen.spamhaus.org]
+                  listed:
+                    type: boolean
+                  checked_at:
+                    type: string
+                    format: date-time
     Problem:
       type: object
       description: An error, as RFC 9457 problem details.

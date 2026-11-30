@@ -273,6 +273,11 @@ func (Server) SendTest(_ context.Context, req SendTestRequestObject) (SendTestRe
 	return nil, errNotImplemented
 }
 
+// GetIp is not implemented yet.
+func (Server) GetIp(context.Context, GetIpRequestObject) (GetIpResponseObject, error) {
+	return nil, errNotImplemented
+}
+
 // ListFindings is not implemented yet.
 func (Server) ListFindings(context.Context, ListFindingsRequestObject) (ListFindingsResponseObject, error) {
 	return nil, errNotImplemented

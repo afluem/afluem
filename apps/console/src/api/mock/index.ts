@@ -5,7 +5,7 @@ import { checkDomain, getDomain, listDomains } from "./domains.ts";
 import { logAt } from "./engine.ts";
 import { findings } from "./findings.ts";
 import { instance } from "./instance.ts";
-import { ipPools } from "./ip-pools.ts";
+import { ipDetail, ipPools } from "./ip-pools.ts";
 import { messageDetail } from "./message-detail.ts";
 import { listMessages } from "./messages.ts";
 import { instanceSettings, sendingLimits } from "./settings.ts";
@@ -90,6 +90,7 @@ export const mockApi: Api = {
   getWebhook: (id) => answer(() => getWebhook(log(), id)),
   listWebhookDeliveries: (id, query) => answer(() => listWebhookDeliveries(log(), id, query)),
   getWebhookDelivery: (id, deliveryId) => answer(() => getWebhookDelivery(log(), id, deliveryId)),
+  getIp: (address) => answer(() => ipDetail(log(), address)),
   listIpPools: () => answer(() => ipPools(log())),
   listSuppressions: (query) => answer(() => listSuppressions(log(), query)),
   listDomains: () => answer(() => listDomains(mockNow())),

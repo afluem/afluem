@@ -19,11 +19,13 @@ import { placeholder } from "./placeholder.tsx";
 
 export const IPS_PATH = "/infrastructure/ips";
 
+export const ipPath = (address: string) => `${IPS_PATH}/${address}`;
+
 type Row = IpAddress & { pool: string };
 
 const dash = <span className="af-muted">-</span>;
 
-function ipState(ip: IpAddress): { kind: StatusKind; word: string } {
+export function ipState(ip: IpAddress): { kind: StatusKind; word: string } {
   if (ip.ptr_state === "missing") return { kind: "warn", word: "No PTR" };
   if (ip.ptr_state === "mismatch") return { kind: "warn", word: "PTR mismatch" };
   if (ip.state === "warming") return { kind: "info", word: "Warming" };
@@ -135,6 +137,8 @@ export function Ips() {
             columns={COLUMNS}
             rows={rows}
             rowKey={(r) => r.address}
+            rowHref={(r) => ipPath(r.address)}
+            rowNavigation
             {...(data ? {} : placeholder(COLUMNS, 4))}
           />
         </>

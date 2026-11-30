@@ -16,6 +16,7 @@ export interface MessagesSearch {
   provider?: string[];
   sending_domain?: string[];
   ip_pool?: string[];
+  ip?: string[];
   start?: string;
   end?: string;
   sort?: "created_at";
@@ -32,7 +33,7 @@ export function parseMessagesSearch(raw: Record<string, unknown>): MessagesSearc
   if (status.length > 0) search.status = [...new Set(status)];
   const source = many(raw.source);
   if (source.length > 0) search.source = [...new Set(source)];
-  for (const key of ["provider", "sending_domain", "ip_pool"] as const) {
+  for (const key of ["provider", "sending_domain", "ip_pool", "ip"] as const) {
     const values = [...new Set(many(raw[key]))];
     if (values.length > 0) search[key] = values;
   }
@@ -95,7 +96,8 @@ export const fullTime = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 19
 
 /** The list a message was opened from, as the message operation takes it. */
 export function listQuery(search: MessagesSearch) {
-  const { window, start, end, q, status, source, provider, sending_domain, ip_pool, sort } = search;
+  const { window, start, end, q, status, source, provider, sending_domain, ip_pool, ip, sort } =
+    search;
   return {
     ...(start && end ? { start, end } : { window }),
     q,
@@ -104,6 +106,7 @@ export function listQuery(search: MessagesSearch) {
     provider,
     sending_domain,
     ip_pool,
+    ip,
     sort: sort ?? ("-created_at" as const),
   };
 }

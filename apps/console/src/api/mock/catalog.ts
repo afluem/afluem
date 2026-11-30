@@ -249,3 +249,25 @@ export const AGE_BUCKETS = [
 
 export const QUEUE_LIFETIME = 5 * 24 * 3600;
 export const INCIDENT_SECONDS = 4.5 * 3600;
+
+export interface MockIp {
+  address: string;
+  pool: string;
+  ptr?: string;
+  share: number;
+  warmup?: { day: number; days: number; daily_limit: number };
+}
+
+/** The addresses of each pool and the share of the pool's mail each one sends. */
+export const IPS: MockIp[] = [
+  { address: "203.0.113.24", pool: "transactional", ptr: "mail1.example.com", share: 0.45 },
+  { address: "203.0.113.25", pool: "transactional", share: 0.55 },
+  { address: "203.0.113.26", pool: "bulk", ptr: "mail2.example.com", share: 0.85 },
+  {
+    address: "203.0.113.27",
+    pool: "bulk",
+    ptr: "mail3.example.com",
+    share: 0.15,
+    warmup: { day: 9, days: 30, daily_limit: 2000 },
+  },
+];

@@ -19,3 +19,26 @@ test("a warming address never sends more than its daily limit", () => {
   expect(warming?.warmup).toEqual({ day: 9, days: 30, daily_limit: 2000 });
   expect(warming?.sent_24h).toBeLessThanOrEqual(2000);
 });
+
+test("an address counts the same messages Messages lists for it", async () => {
+  const { ipDetail } = await import("./ip-pools.ts");
+  const { listMessages } = await import("./messages.ts");
+  const d = ipDetail(log, "203.0.113.25");
+  const listed = listMessages(log, { window: "24h", ip: ["203.0.113.25"], limit: 1 }).total;
+  expect(d.sent_24h).toBe(listed);
+  expect(d.providers.reduce((n, p) => n + p.delivered + p.deferred + p.returned, 0)).toBe(listed);
+  expect(d.ptr_state).toBe("missing");
+});
+
+test("a warming address shows its last days with each day's limit", async () => {
+  const { ipDetail } = await import("./ip-pools.ts");
+  const d = ipDetail(log, "203.0.113.27");
+  expect(d.warmup_days?.map((x) => x.day)).toEqual([3, 4, 5, 6, 7, 8, 9]);
+  expect(d.warmup_days?.at(-1)?.daily_limit).toBe(2000);
+  for (const day of d.warmup_days ?? []) expect(day.sent).toBeLessThanOrEqual(day.daily_limit);
+});
+
+test("an address that is not on the instance answers 404", async () => {
+  const { ipDetail } = await import("./ip-pools.ts");
+  expect(() => ipDetail(log, "198.51.100.9")).toThrow(/No IP/);
+});
