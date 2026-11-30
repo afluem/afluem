@@ -24,6 +24,7 @@ import {
   RETURNED,
   select,
 } from "./engine.ts";
+import { pausedAt } from "./queue-control.ts";
 
 const HOUR = 3600;
 const SPANS: Record<StatsWindow, number> = { "1h": HOUR, "24h": 24 * HOUR, "7d": 7 * 24 * HOUR };
@@ -428,6 +429,7 @@ export function queueSnapshot(log: Log, filters: Filters = {}): QueueSnapshot {
     counts: AGE_BUCKETS.map(() => 0),
     rate_per_minute: 0,
     ...(p.limitPerMinute ? { limit_per_minute: p.limitPerMinute } : {}),
+    ...(pausedAt(p.id) !== undefined ? { paused_at: iso(pausedAt(p.id) ?? 0) } : {}),
   }));
   let oldest = 0;
   let neverAttempted = 0;
@@ -460,7 +462,13 @@ export function queueSnapshot(log: Log, filters: Filters = {}): QueueSnapshot {
     age_buckets: AGE_BUCKETS,
     providers: providers
       .map((p) => ({ ...p, rate_per_minute: Math.round(p.rate_per_minute * 10) / 10 }))
-      .filter((p) => p.total > 0 || p.limit_per_minute !== undefined)
+      .filter(
+        (p) =>
+          p.total > 0 ||
+          p.limit_per_minute !== undefined ||
+          p.paused_at !== undefined ||
+          filters.provider?.includes(p.provider.id),
+      )
       .sort((a, b) => b.total - a.total),
   };
 }

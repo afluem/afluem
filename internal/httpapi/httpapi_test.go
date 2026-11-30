@@ -137,3 +137,13 @@ func TestSendTestNeedsEveryField(t *testing.T) {
 		}
 	}
 }
+
+func TestQueueActionsAnswerNotImplemented(t *testing.T) {
+	for _, action := range []string{"retry", "pause", "resume"} {
+		rec := httptest.NewRecorder()
+		New().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/queues/microsoft_365/"+action, nil))
+		if rec.Code != http.StatusNotImplemented {
+			t.Errorf("%s: %d %s", action, rec.Code, rec.Body)
+		}
+	}
+}

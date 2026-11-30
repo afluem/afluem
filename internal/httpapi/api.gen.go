@@ -1580,12 +1580,21 @@ type QueueProviderRow struct {
 	Counts []int `json:"counts"`
 
 	// LimitPerMinute The limit set for this provider, when one is.
-	LimitPerMinute *int           `json:"limit_per_minute,omitempty"`
-	Provider       DimensionValue `json:"provider"`
+	LimitPerMinute *int `json:"limit_per_minute,omitempty"`
+
+	// PausedAt When the provider's queue was paused; absent while it sends.
+	PausedAt *time.Time     `json:"paused_at,omitempty"`
+	Provider DimensionValue `json:"provider"`
 
 	// RatePerMinute Messages sent to this provider per minute over the last 10 minutes.
 	RatePerMinute float32 `json:"rate_per_minute"`
 	Total         int     `json:"total"`
+}
+
+// QueueRetry defines model for QueueRetry.
+type QueueRetry struct {
+	Provider DimensionValue `json:"provider"`
+	Retried  int            `json:"retried"`
 }
 
 // QueueSnapshot defines model for QueueSnapshot.
@@ -1606,6 +1615,12 @@ type QueueSnapshot struct {
 	Providers []QueueProviderRow `json:"providers"`
 	Retrying  int                `json:"retrying"`
 	Total     int                `json:"total"`
+}
+
+// QueueState defines model for QueueState.
+type QueueState struct {
+	PausedAt *time.Time     `json:"paused_at,omitempty"`
+	Provider DimensionValue `json:"provider"`
 }
 
 // RecordKind defines model for RecordKind.
@@ -2262,6 +2277,15 @@ type ServerInterface interface {
 	// GetMessage Show one message and every delivery attempt
 	// (GET /v1/messages/{id})
 	GetMessage(w http.ResponseWriter, r *http.Request, id string, params GetMessageParams)
+	// PauseQueue Hold the mail for a provider
+	// (POST /v1/queues/{provider}/pause)
+	PauseQueue(w http.ResponseWriter, r *http.Request, provider string)
+	// ResumeQueue Send to a paused provider again
+	// (POST /v1/queues/{provider}/resume)
+	ResumeQueue(w http.ResponseWriter, r *http.Request, provider string)
+	// RetryQueue Try every message waiting for a provider now
+	// (POST /v1/queues/{provider}/retry)
+	RetryQueue(w http.ResponseWriter, r *http.Request, provider string)
 	// GetInstanceSettings Show how this instance is set up
 	// (GET /v1/settings/instance)
 	GetInstanceSettings(w http.ResponseWriter, r *http.Request)
@@ -2802,6 +2826,84 @@ func (siw *ServerInterfaceWrapper) GetMessage(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMessage(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PauseQueue operation middleware
+func (siw *ServerInterfaceWrapper) PauseQueue(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "provider" -------------
+	var provider string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "provider", r.PathValue("provider"), &provider, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PauseQueue(w, r, provider)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ResumeQueue operation middleware
+func (siw *ServerInterfaceWrapper) ResumeQueue(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "provider" -------------
+	var provider string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "provider", r.PathValue("provider"), &provider, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResumeQueue(w, r, provider)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RetryQueue operation middleware
+func (siw *ServerInterfaceWrapper) RetryQueue(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "provider" -------------
+	var provider string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "provider", r.PathValue("provider"), &provider, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RetryQueue(w, r, provider)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3713,6 +3815,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/test-sends", wrapper.SendTest)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/ips/{address}", wrapper.GetIp)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/suppressions/{recipient}", wrapper.GetSuppression)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/queues/{provider}/retry", wrapper.RetryQueue)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/queues/{provider}/pause", wrapper.PauseQueue)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/queues/{provider}/resume", wrapper.ResumeQueue)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/stats/metrics", wrapper.GetStatsMetrics)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/stats/queue", wrapper.GetStatsQueue)
 
@@ -4096,6 +4201,123 @@ type GetMessagedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetMessagedefaultApplicationProblemPlusJSONResponse) VisitGetMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseQueueRequestObject struct {
+	Provider string `json:"provider"`
+}
+
+type PauseQueueResponseObject interface {
+	VisitPauseQueueResponse(w http.ResponseWriter) error
+}
+
+type PauseQueue200JSONResponse QueueState
+
+func (response PauseQueue200JSONResponse) VisitPauseQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseQueuedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response PauseQueuedefaultApplicationProblemPlusJSONResponse) VisitPauseQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeQueueRequestObject struct {
+	Provider string `json:"provider"`
+}
+
+type ResumeQueueResponseObject interface {
+	VisitResumeQueueResponse(w http.ResponseWriter) error
+}
+
+type ResumeQueue200JSONResponse QueueState
+
+func (response ResumeQueue200JSONResponse) VisitResumeQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeQueuedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ResumeQueuedefaultApplicationProblemPlusJSONResponse) VisitResumeQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryQueueRequestObject struct {
+	Provider string `json:"provider"`
+}
+
+type RetryQueueResponseObject interface {
+	VisitRetryQueueResponse(w http.ResponseWriter) error
+}
+
+type RetryQueue200JSONResponse QueueRetry
+
+func (response RetryQueue200JSONResponse) VisitRetryQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryQueuedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RetryQueuedefaultApplicationProblemPlusJSONResponse) VisitRetryQueueResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -4684,6 +4906,15 @@ type StrictServerInterface interface {
 	// GetMessage Show one message and every delivery attempt
 	// (GET /v1/messages/{id})
 	GetMessage(ctx context.Context, request GetMessageRequestObject) (GetMessageResponseObject, error)
+	// PauseQueue Hold the mail for a provider
+	// (POST /v1/queues/{provider}/pause)
+	PauseQueue(ctx context.Context, request PauseQueueRequestObject) (PauseQueueResponseObject, error)
+	// ResumeQueue Send to a paused provider again
+	// (POST /v1/queues/{provider}/resume)
+	ResumeQueue(ctx context.Context, request ResumeQueueRequestObject) (ResumeQueueResponseObject, error)
+	// RetryQueue Try every message waiting for a provider now
+	// (POST /v1/queues/{provider}/retry)
+	RetryQueue(ctx context.Context, request RetryQueueRequestObject) (RetryQueueResponseObject, error)
 	// GetInstanceSettings Show how this instance is set up
 	// (GET /v1/settings/instance)
 	GetInstanceSettings(ctx context.Context, request GetInstanceSettingsRequestObject) (GetInstanceSettingsResponseObject, error)
@@ -5011,6 +5242,84 @@ func (sh *strictHandler) GetMessage(w http.ResponseWriter, r *http.Request, id s
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetMessageResponseObject); ok {
 		if err := validResponse.VisitGetMessageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PauseQueue operation middleware
+func (sh *strictHandler) PauseQueue(w http.ResponseWriter, r *http.Request, provider string) {
+	var request PauseQueueRequestObject
+
+	request.Provider = provider
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PauseQueue(ctx, request.(PauseQueueRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PauseQueue")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PauseQueueResponseObject); ok {
+		if err := validResponse.VisitPauseQueueResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ResumeQueue operation middleware
+func (sh *strictHandler) ResumeQueue(w http.ResponseWriter, r *http.Request, provider string) {
+	var request ResumeQueueRequestObject
+
+	request.Provider = provider
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ResumeQueue(ctx, request.(ResumeQueueRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ResumeQueue")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ResumeQueueResponseObject); ok {
+		if err := validResponse.VisitResumeQueueResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RetryQueue operation middleware
+func (sh *strictHandler) RetryQueue(w http.ResponseWriter, r *http.Request, provider string) {
+	var request RetryQueueRequestObject
+
+	request.Provider = provider
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RetryQueue(ctx, request.(RetryQueueRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RetryQueue")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RetryQueueResponseObject); ok {
+		if err := validResponse.VisitRetryQueueResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

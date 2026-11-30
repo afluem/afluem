@@ -620,6 +620,75 @@ paths:
                 $ref: "#/components/schemas/SuppressionDetail"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/queues/{provider}/retry:
+    post:
+      operationId: retryQueue
+      summary: Try every message waiting for a provider now
+      description: >-
+        Moves the next attempt of each deferred message for the provider to
+        now. A paused provider answers 409.
+      tags: [Stats]
+      x-stability-level: alpha
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: How many messages will be tried now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QueueRetry"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/queues/{provider}/pause:
+    post:
+      operationId: pauseQueue
+      summary: Hold the mail for a provider
+      description: >-
+        No attempt goes to the provider until it is resumed; its messages
+        keep waiting and keep their queue lifetime.
+      tags: [Stats]
+      x-stability-level: alpha
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The provider's queue, paused.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QueueState"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/queues/{provider}/resume:
+    post:
+      operationId: resumeQueue
+      summary: Send to a paused provider again
+      tags: [Stats]
+      x-stability-level: alpha
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The provider's queue, sending.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QueueState"
+        default:
+          $ref: "#/components/responses/Problem"
   /v1/stats/metrics:
     get:
       operationId: getStatsMetrics
@@ -1343,6 +1412,10 @@ components:
         limit_per_minute:
           type: integer
           description: The limit set for this provider, when one is.
+        paused_at:
+          type: string
+          format: date-time
+          description: When the provider's queue was paused; absent while it sends.
     QueueSnapshot:
       type: object
       required: [as_of, total, never_attempted, retrying, oldest_seconds, expiring_24h, age_buckets, providers]
@@ -2148,6 +2221,23 @@ components:
           description: Whether a marketing message would be sent now; a record on "*" or "*marketing" stops it.
           type: string
           enum: [suppressed, not_suppressed]
+    QueueRetry:
+      type: object
+      required: [provider, retried]
+      properties:
+        provider:
+          $ref: "#/components/schemas/DimensionValue"
+        retried:
+          type: integer
+    QueueState:
+      type: object
+      required: [provider]
+      properties:
+        provider:
+          $ref: "#/components/schemas/DimensionValue"
+        paused_at:
+          type: string
+          format: date-time
     Problem:
       type: object
       description: An error, as RFC 9457 problem details.

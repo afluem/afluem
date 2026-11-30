@@ -16,7 +16,9 @@ import type {
   MessageList,
   MessageStatus,
   MetricsReport,
+  QueueRetry,
   QueueSnapshot,
+  QueueState,
   ReplyStatsList,
   SendingLimits,
   SourceStatsList,
@@ -74,7 +76,9 @@ export type {
   OutcomeCounts,
   ProviderLimit,
   QueueProviderRow,
+  QueueRetry,
   QueueSnapshot,
+  QueueState,
   RecordKind,
   RecordState,
   Reply,
@@ -125,6 +129,9 @@ export interface Api {
   listIpPools(): Promise<IpPoolList>;
   getIp(address: string): Promise<IpDetail>;
   sendTest(request: TestSendRequest): Promise<TestSend>;
+  retryQueue(provider: string): Promise<QueueRetry>;
+  pauseQueue(provider: string): Promise<QueueState>;
+  resumeQueue(provider: string): Promise<QueueState>;
   getInstanceSettings(): Promise<InstanceSettings>;
   getSendingLimits(): Promise<SendingLimits>;
   listWebhooks(): Promise<WebhookList>;

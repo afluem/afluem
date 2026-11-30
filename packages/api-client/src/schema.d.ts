@@ -435,6 +435,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queues/{provider}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Try every message waiting for a provider now
+         * @description Moves the next attempt of each deferred message for the provider to now. A paused provider answers 409.
+         */
+        post: operations["retryQueue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queues/{provider}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hold the mail for a provider
+         * @description No attempt goes to the provider until it is resumed; its messages keep waiting and keep their queue lifetime.
+         */
+        post: operations["pauseQueue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queues/{provider}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send to a paused provider again */
+        post: operations["resumeQueue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/stats/metrics": {
         parameters: {
             query?: never;
@@ -790,6 +847,11 @@ export interface components {
             rate_per_minute: number;
             /** @description The limit set for this provider, when one is. */
             limit_per_minute?: number;
+            /**
+             * Format: date-time
+             * @description When the provider's queue was paused; absent while it sends.
+             */
+            paused_at?: string;
         };
         QueueSnapshot: {
             /** Format: date-time */
@@ -1267,6 +1329,15 @@ export interface components {
              * @enum {string}
              */
             marketing: "suppressed" | "not_suppressed";
+        };
+        QueueRetry: {
+            provider: components["schemas"]["DimensionValue"];
+            retried: number;
+        };
+        QueueState: {
+            provider: components["schemas"]["DimensionValue"];
+            /** Format: date-time */
+            paused_at?: string;
         };
         /** @description An error, as RFC 9457 problem details. */
         Problem: {
@@ -1881,6 +1952,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuppressionDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    retryQueue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How many messages will be tried now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueRetry"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    pauseQueue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The provider's queue, paused. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueState"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    resumeQueue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The provider's queue, sending. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueState"];
                 };
             };
             default: components["responses"]["Problem"];

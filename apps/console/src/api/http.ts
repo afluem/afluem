@@ -32,6 +32,12 @@ export function createHttpApi(baseUrl = window.location.origin): Api {
       unwrap(await client.GET("/v1/stats/queue", { params: { query } })),
     getMessage: async (id, query) =>
       unwrap(await client.GET("/v1/messages/{id}", { params: { path: { id }, query } })),
+    retryQueue: async (provider) =>
+      unwrap(await client.POST("/v1/queues/{provider}/retry", { params: { path: { provider } } })),
+    pauseQueue: async (provider) =>
+      unwrap(await client.POST("/v1/queues/{provider}/pause", { params: { path: { provider } } })),
+    resumeQueue: async (provider) =>
+      unwrap(await client.POST("/v1/queues/{provider}/resume", { params: { path: { provider } } })),
     sendTest: async (body) => unwrap(await client.POST("/v1/test-sends", { body })),
     getInstanceSettings: async () => unwrap(await client.GET("/v1/settings/instance")),
     getSendingLimits: async () => unwrap(await client.GET("/v1/settings/sending-limits")),

@@ -86,7 +86,8 @@ tools without shell activation; call tools directly only inside
   session for the address (an address starting `nobody` or holding
   `bounce` returns, a domain ending `onmicrosoft.com` defers, the rest
   are delivered), and keeps the message it made until the page reloads,
-  so its link opens; Check DNS now does the same for a domain.
+  so its link opens; Check DNS now does the same for a domain, and the
+  queue actions keep their state in `mock/queue-control.ts`.
 - The Infrastructure sidebar (`views()` in `src/router.tsx`) is three
   named groups (`{ group }` entries): Now (Overview, Messages, Queues),
   Delivery (Metrics) and Setup (Domains, IPs and pools, Suppressions,
@@ -137,7 +138,10 @@ tools without shell activation; call tools directly only inside
   provider's queue (`queue.tsx`, `/infrastructure/queues/<provider>`):
   its findings, counts, ages, the 4xx replies of the last 24 hours and
   the deferred messages with their next try, each opening the message
-  within that list. The pages read `/v1/stats/metrics`, `/v1/stats/queue`,
+  within that list. Retry now (`/v1/queues/{provider}/retry`) moves the next try
+  of each of them to now, and Pause and Resume (`/pause`, `/resume`) hold
+  and release the provider; a paused provider has no next try, refuses
+  Retry now, and shows as paused in Queues. The pages read `/v1/stats/metrics`, `/v1/stats/queue`,
   `/v1/stats/replies` and `/v1/findings`.
 - Settings (`/settings`, `G S` or Settings in the view menu) renders
   `SettingsShell` in place of the sidebar; "Back to app" and `Esc` return

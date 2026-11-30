@@ -10,8 +10,10 @@ import {
   Metric,
   Metrics,
   PageHeader,
+  Status,
+  useToast,
 } from "@afluem/react";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
   CircleCheck,
@@ -20,10 +22,12 @@ import {
   Hourglass,
   Inbox,
   Layers,
+  Pause,
+  Play,
   RefreshCw,
 } from "lucide-react";
 import { useEffect } from "react";
-import type { Message, ReplyStats } from "../api/index.ts";
+import { api, type Message, type ReplyStats } from "../api/index.ts";
 import { findingsQuery, messagesQuery, queueQuery, queueRepliesQuery } from "../queries.ts";
 import { failure, SOURCE_TYPE_LABEL } from "./copy.ts";
 import { listHref, type MessagesSearch, messageHref, stamp } from "./messages-model.ts";
@@ -99,7 +103,8 @@ const MESSAGE_COLUMNS: Column<Message>[] = [
     width: 140,
     align: "end",
     mono: true,
-    cell: (m) => (m.next_attempt_at ? stamp(m.next_attempt_at) : dash),
+    cell: (m) =>
+      m.next_attempt_at ? stamp(m.next_attempt_at) : <span className="af-muted">Paused</span>,
   },
 ];
 
@@ -119,6 +124,38 @@ export function QueuePage({ provider }: { provider: string }) {
     (f) => f.subject.type === "provider" && f.subject.id === provider,
   );
   const page = messages.data?.pages[0];
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const paused = row?.paused_at !== undefined;
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["stats", "queue"] }),
+      queryClient.invalidateQueries({ queryKey: ["messages"] }),
+    ]);
+  const fail = (title: string) => (error: Error) =>
+    toast.add({ kind: "fail", title, description: error.message });
+  const retry = useMutation({
+    mutationFn: () => api.retryQueue(provider),
+    onSuccess: (r) => {
+      toast.add({
+        kind: "ok",
+        title: `Trying ${formatCount(r.retried)} messages to ${r.provider.label} now`,
+      });
+      return refresh();
+    },
+    onError: fail("The queue was not retried."),
+  });
+  const pause = useMutation({
+    mutationFn: () => (paused ? api.resumeQueue(provider) : api.pauseQueue(provider)),
+    onSuccess: (r) => {
+      toast.add({
+        kind: "ok",
+        title: r.paused_at ? `Paused ${r.provider.label}` : `Resumed ${r.provider.label}`,
+      });
+      return refresh();
+    },
+    onError: fail(paused ? "The queue was not resumed." : "The queue was not paused."),
+  });
 
   useEffect(() => {
     document.title = `${label} - Queues - afluem`;
@@ -152,10 +189,30 @@ export function QueuePage({ provider }: { provider: string }) {
         title={label}
         actions={
           <>
-            {q ? <LiveState state={queue.error ? "stale" : "live"} at={time(q.as_of)} /> : null}
+            {paused && row?.paused_at ? (
+              <Status
+                status="warn"
+                icon={<Pause size={14} aria-hidden />}
+              >{`Paused since ${time(row.paused_at)}`}</Status>
+            ) : q ? (
+              <LiveState state={queue.error ? "stale" : "live"} at={time(q.as_of)} />
+            ) : null}
             <Button render={<a href={listHref(list)} />}>
               Messages
               <ArrowRight size={16} aria-hidden />
+            </Button>
+            <Button onClick={() => pause.mutate()} loading={pause.isPending} disabled={!row}>
+              {paused ? <Play size={16} aria-hidden /> : <Pause size={16} aria-hidden />}
+              {paused ? "Resume" : "Pause"}
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => retry.mutate()}
+              loading={retry.isPending}
+              disabled={!row || paused || row.total === 0}
+            >
+              <RefreshCw size={16} aria-hidden />
+              Retry now
             </Button>
           </>
         }

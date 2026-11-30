@@ -29,7 +29,19 @@ export const QUEUES_PATH = "/infrastructure/queues";
 export const queuePath = (provider: string) => `${QUEUES_PATH}/${provider}`;
 
 const LIMIT_COLUMNS: Column<QueueProviderRow>[] = [
-  { id: "provider", header: "Provider", width: 180, cell: (r) => r.provider.label },
+  {
+    id: "provider",
+    header: "Provider",
+    width: 180,
+    cell: (r) =>
+      r.paused_at ? (
+        <>
+          {r.provider.label} <span className="af-muted">paused</span>
+        </>
+      ) : (
+        r.provider.label
+      ),
+  },
   {
     id: "share",
     header: "Rate",
@@ -154,7 +166,10 @@ export function Queues() {
             columns={(q?.age_buckets ?? []).map((b) => b.label)}
             rows={waiting.map((row) => ({
               id: row.provider.id,
-              label: link({ href: queuePath(row.provider.id), children: row.provider.label }),
+              label: link({
+                href: queuePath(row.provider.id),
+                children: row.paused_at ? `${row.provider.label}, paused` : row.provider.label,
+              }),
               values: row.counts,
             }))}
             total

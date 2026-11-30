@@ -8,6 +8,7 @@ import { instance } from "./instance.ts";
 import { ipDetail, ipPools } from "./ip-pools.ts";
 import { messageDetail } from "./message-detail.ts";
 import { listMessages } from "./messages.ts";
+import { pauseQueue, resumeQueue, retryQueue } from "./queue-control.ts";
 import { instanceSettings, sendingLimits } from "./settings.ts";
 import { deliveryStats, metricsReport, queueSnapshot, replyStats, sourceStats } from "./stats.ts";
 import { getSuppression, listSuppressions } from "./suppressions.ts";
@@ -80,6 +81,13 @@ export const mockApi: Api = {
       checkRange(query);
       return testMessage(id) ?? messageDetail(log(), id, query);
     }),
+  retryQueue: (provider) =>
+    answer(() => {
+      const l = log();
+      return retryQueue(provider, l.now, queueSnapshot(l, { provider: [provider] }).total);
+    }),
+  pauseQueue: (provider) => answer(() => pauseQueue(provider, log().now)),
+  resumeQueue: (provider) => answer(() => resumeQueue(provider)),
   sendTest: async (request) => {
     await new Promise((resolve) => setTimeout(resolve, 1400));
     return answer(() => sendTest(request, mockNow()));

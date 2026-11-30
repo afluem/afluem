@@ -1,6 +1,7 @@
 import type { ListMessagesQuery, Message, MessageList, MessageStatus } from "../types.ts";
 import { NAMES, PROVIDERS, R, RECIPIENT_DOMAINS, REPLIES, SOURCES } from "./catalog.ts";
 import { DEFERRED, DELIVERED, type Log, NONE, RETURNED, select } from "./engine.ts";
+import { pausedAt, retriedAt } from "./queue-control.ts";
 import { noise } from "./random.ts";
 import { iso, resolveRange } from "./stats.ts";
 
@@ -65,8 +66,15 @@ export function words(log: Log, i: number) {
   return { to, subject, id };
 }
 
-/** When a deferred message is tried again: 2s after now before its first try, then on its next 15-minute step. */
-export function nextAttempt(log: Log, i: number) {
+/**
+ * When a deferred message is tried again: never while its provider is paused, 2s after a
+ * Retry now, 2s after now before its first try, then on its next 15-minute step.
+ */
+export function nextAttempt(log: Log, i: number): number | undefined {
+  const provider = PROVIDERS[log.provider[i] ?? 0]?.id ?? "";
+  if (pausedAt(provider) !== undefined) return undefined;
+  const retry = retriedAt(provider);
+  if (retry !== undefined && retry + 2 > log.now) return retry + 2;
   if ((log.attempts[i] ?? 0) === 0) return log.now + 2;
   const created = log.created[i] ?? 0;
   return created + 0.3 + (Math.floor((log.now - created) / 900) + 1) * 900;
@@ -79,6 +87,7 @@ export function toMessage(log: Log, i: number): Message {
   const reply = last === NONE ? undefined : REPLIES[last];
   const { to, subject, id } = words(log, i);
   const status = log.status[i] ?? DELIVERED;
+  const next = nextAttempt(log, i);
   return {
     id,
     created_at: iso(log.created[i] ?? 0),
@@ -99,7 +108,7 @@ export function toMessage(log: Log, i: number): Message {
         }
       : {}),
     attempts: status === DEFERRED || reply ? (log.attempts[i] ?? 0) : 0,
-    ...(status === DEFERRED ? { next_attempt_at: iso(Math.ceil(nextAttempt(log, i))) } : {}),
+    ...(status === DEFERRED && next !== undefined ? { next_attempt_at: iso(Math.ceil(next)) } : {}),
   };
 }
 

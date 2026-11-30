@@ -283,6 +283,21 @@ func (Server) GetSuppression(context.Context, GetSuppressionRequestObject) (GetS
 	return nil, errNotImplemented
 }
 
+// RetryQueue is not implemented yet.
+func (Server) RetryQueue(context.Context, RetryQueueRequestObject) (RetryQueueResponseObject, error) {
+	return nil, errNotImplemented
+}
+
+// PauseQueue is not implemented yet.
+func (Server) PauseQueue(context.Context, PauseQueueRequestObject) (PauseQueueResponseObject, error) {
+	return nil, errNotImplemented
+}
+
+// ResumeQueue is not implemented yet.
+func (Server) ResumeQueue(context.Context, ResumeQueueRequestObject) (ResumeQueueResponseObject, error) {
+	return nil, errNotImplemented
+}
+
 // ListFindings is not implemented yet.
 func (Server) ListFindings(context.Context, ListFindingsRequestObject) (ListFindingsResponseObject, error) {
 	return nil, errNotImplemented
