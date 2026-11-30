@@ -29,7 +29,130 @@ paths:
                 $ref: "#/components/schemas/Health"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/instance:
+    get:
+      operationId: getInstance
+      summary: Show the state of this instance
+      description: >-
+        The host name and version of the instance, a newer release when one
+        exists, each SMTP listener, the delivery queue and the disk that
+        holds it.
+      tags: [Instance]
+      x-stability-level: alpha
+      responses:
+        "200":
+          description: The state of the instance.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Instance"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/stats/delivery:
+    get:
+      operationId: getDeliveryStats
+      summary: Count messages by outcome over a window
+      description: >-
+        Counts the messages accepted for delivery in the window by their
+        outcome now, for the window and for the window before it, and per
+        bucket of time. A message counts once, in the bucket of the time it
+        was accepted.
+      tags: [Stats]
+      x-stability-level: alpha
+      parameters:
+        - $ref: "#/components/parameters/Window"
+      responses:
+        "200":
+          description: The counts for the window.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryStats"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/stats/sources:
+    get:
+      operationId: listSourceStats
+      summary: Count messages by source over a window
+      description: >-
+        The API keys, SMTP credentials and journeys that sent mail in the
+        window, the most messages first, with the outcome of their messages.
+      tags: [Stats]
+      x-stability-level: alpha
+      parameters:
+        - $ref: "#/components/parameters/Window"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: The sources, the most messages first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SourceStatsList"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/stats/replies:
+    get:
+      operationId: listReplyStats
+      summary: Count delivery attempts by reply over a window
+      description: >-
+        The replies receiving servers gave to delivery attempts in the
+        window, grouped by reply code and enhanced status code, the most
+        frequent first. A message deferred twice and then delivered counts
+        three attempts.
+      tags: [Stats]
+      x-stability-level: alpha
+      parameters:
+        - $ref: "#/components/parameters/Window"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: The replies, the most frequent first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReplyStatsList"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/findings:
+    get:
+      operationId: listFindings
+      summary: List what needs an operator
+      description: >-
+        Problems the instance found in its own configuration and in DNS:
+        records that do not match, reverse DNS, queues and listeners. A
+        finding disappears when the next check passes. Failing findings come
+        first, then warnings, the oldest first within each.
+      tags: [Instance]
+      x-stability-level: alpha
+      responses:
+        "200":
+          description: The open findings, worst first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FindingList"
+        default:
+          $ref: "#/components/responses/Problem"
 components:
+  parameters:
+    Window:
+      name: window
+      in: query
+      description: >-
+        How far back to count from now. Buckets are 5 minutes for 1h, 1 hour
+        for 24h and 6 hours for 7d.
+      schema:
+        $ref: "#/components/schemas/StatsWindow"
+    Limit:
+      name: limit
+      in: query
+      description: The most rows to return.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 10
   schemas:
     Health:
       type: object
@@ -42,6 +165,289 @@ components:
           type: string
           description: The Afluem version serving the request, such as v0.1.0.
           examples: [v0.1.0]
+    StatsWindow:
+      type: string
+      enum: ["1h", "24h", "7d"]
+      default: "24h"
+    WindowBounds:
+      type: object
+      required: [window, from, to]
+      properties:
+        window:
+          $ref: "#/components/schemas/StatsWindow"
+        from:
+          type: string
+          format: date-time
+          description: The start of the window, inclusive.
+        to:
+          type: string
+          format: date-time
+          description: >-
+            The end of the window, exclusive: the end of the bucket that
+            holds the time of the request, so the last bucket may still be
+            filling.
+    OutcomeCounts:
+      type: object
+      description: >-
+        Messages by their outcome now. sent is delivered plus deferred plus
+        returned.
+      required: [sent, delivered, deferred, returned]
+      properties:
+        sent:
+          type: integer
+          minimum: 0
+          description: Messages accepted for delivery.
+        delivered:
+          type: integer
+          minimum: 0
+          description: Messages a receiving server accepted with a 2xx reply.
+        deferred:
+          type: integer
+          minimum: 0
+          description: >-
+            Messages still in the queue: the last attempt had a 4xx reply,
+            or no attempt has finished yet.
+        returned:
+          type: integer
+          minimum: 0
+          description: >-
+            Messages that will not be delivered: a 5xx reply, or the queue
+            lifetime ran out.
+    DeliveryBucket:
+      type: object
+      required: [start, delivered, deferred, returned]
+      properties:
+        start:
+          type: string
+          format: date-time
+        delivered:
+          type: integer
+          minimum: 0
+        deferred:
+          type: integer
+          minimum: 0
+        returned:
+          type: integer
+          minimum: 0
+    DeliveryStats:
+      allOf:
+        - $ref: "#/components/schemas/WindowBounds"
+        - type: object
+          required: [bucket_seconds, totals, previous, buckets]
+          properties:
+            bucket_seconds:
+              type: integer
+              description: The length of each bucket.
+              examples: [3600]
+            totals:
+              $ref: "#/components/schemas/OutcomeCounts"
+            previous:
+              description: The same counts for the window of the same length before this one.
+              allOf:
+                - $ref: "#/components/schemas/OutcomeCounts"
+            buckets:
+              type: array
+              description: Every bucket of the window, oldest first, including empty ones.
+              items:
+                $ref: "#/components/schemas/DeliveryBucket"
+    SourceType:
+      type: string
+      enum: [api_key, smtp_credential, journey]
+    Source:
+      type: object
+      required: [type, id, name]
+      properties:
+        type:
+          $ref: "#/components/schemas/SourceType"
+        id:
+          type: string
+        name:
+          type: string
+          description: The name of the API key, the username of the SMTP credential, or the name of the journey.
+    SourceStats:
+      allOf:
+        - $ref: "#/components/schemas/OutcomeCounts"
+        - type: object
+          required: [source]
+          properties:
+            source:
+              $ref: "#/components/schemas/Source"
+    SourceStatsList:
+      allOf:
+        - $ref: "#/components/schemas/WindowBounds"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: array
+              items:
+                $ref: "#/components/schemas/SourceStats"
+    ReplyCategory:
+      type: string
+      description: >-
+        The likely cause of a 4xx or 5xx reply, from its enhanced status
+        code or, without one, its reply code.
+      enum:
+        - recipient_unknown
+        - domain_unknown
+        - mailbox_disabled
+        - mailbox_full
+        - message_too_large
+        - routing
+        - expired
+        - server
+        - protocol
+        - content
+        - policy
+        - owner_changed
+        - sender_authentication
+        - sender_address
+        - transport_security
+        - rate_limited
+        - unknown
+    ReplyStats:
+      type: object
+      required: [code, count]
+      properties:
+        code:
+          type: integer
+          minimum: 200
+          maximum: 599
+          description: The SMTP reply code.
+          examples: [451]
+        enhanced_code:
+          type: string
+          description: The enhanced status code (RFC 3463), when the reply had one.
+          examples: ["4.7.1"]
+        category:
+          description: Present for 4xx and 5xx replies.
+          allOf:
+            - $ref: "#/components/schemas/ReplyCategory"
+        count:
+          type: integer
+          minimum: 1
+          description: Delivery attempts that got this reply.
+    ReplyStatsList:
+      allOf:
+        - $ref: "#/components/schemas/WindowBounds"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: array
+              items:
+                $ref: "#/components/schemas/ReplyStats"
+    FindingSubject:
+      type: object
+      required: [type, id, name]
+      properties:
+        type:
+          type: string
+          enum: [domain, ip, pool, listener, queue]
+        id:
+          type: string
+        name:
+          type: string
+          description: How the subject is written in the console, such as example.com or 203.0.113.25.
+    Finding:
+      type: object
+      required: [id, severity, code, title, detail, subject, since]
+      properties:
+        id:
+          type: string
+        severity:
+          type: string
+          description: fail stops mail now; warn will, or costs deliverability.
+          enum: [fail, warn]
+        code:
+          type: string
+          description: >-
+            What was found, stable across releases, such as
+            return_path_mismatch or ptr_missing. New codes may appear.
+          examples: [return_path_mismatch]
+        title:
+          type: string
+          description: The fact, with the subject named.
+          examples: ["Return-Path CNAME does not match"]
+        detail:
+          type: string
+          description: What was observed and its consequence.
+        subject:
+          $ref: "#/components/schemas/FindingSubject"
+        since:
+          type: string
+          format: date-time
+          description: When a check first found it.
+    FindingList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Finding"
+    ListenerState:
+      type: string
+      enum: [listening, stopped, failed]
+    Listener:
+      type: object
+      required: [name, port, state]
+      properties:
+        name:
+          type: string
+          enum: [smtp, submission, submissions]
+        port:
+          type: integer
+          examples: [25]
+        state:
+          $ref: "#/components/schemas/ListenerState"
+    CheckStatus:
+      type: string
+      description: ok, or warn and fail past the thresholds set for this instance.
+      enum: [ok, warn, fail]
+    Instance:
+      type: object
+      required: [hostname, version, listeners, queue, disk]
+      properties:
+        hostname:
+          type: string
+          description: The name the instance gives in HELO and EHLO.
+          examples: [mail.example.com]
+        version:
+          type: string
+          examples: [v0.1.0]
+        latest_version:
+          type: string
+          description: A newer release, when the instance knows of one.
+          examples: [v0.2.0]
+        listeners:
+          type: array
+          items:
+            $ref: "#/components/schemas/Listener"
+        queue:
+          type: object
+          required: [messages, oldest_seconds, status]
+          properties:
+            messages:
+              type: integer
+              minimum: 0
+            oldest_seconds:
+              type: integer
+              minimum: 0
+              description: How long the oldest message has waited; 0 when the queue is empty.
+            status:
+              $ref: "#/components/schemas/CheckStatus"
+        disk:
+          type: object
+          required: [used_ratio, status]
+          properties:
+            used_ratio:
+              type: number
+              minimum: 0
+              maximum: 1
+              description: The share of the queue's volume in use.
+            status:
+              $ref: "#/components/schemas/CheckStatus"
     Problem:
       type: object
       description: An error, as RFC 9457 problem details.

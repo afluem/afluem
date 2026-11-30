@@ -11,18 +11,33 @@ import {
   createRouter,
   Link,
   Outlet,
+  redirect,
   useNavigate,
   useRouterState,
 } from "@tanstack/react-router";
+import { Activity, Layers } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Overview } from "./overview.tsx";
+import { STATS_WINDOWS, type StatsWindow } from "./api/index.ts";
+import { InstanceHealth } from "./infrastructure/instance-health.tsx";
+import { Overview } from "./infrastructure/overview.tsx";
+
+export const OVERVIEW_PATH = "/infrastructure/overview";
 
 const VIEWS: ShellView[] = [
   {
     id: "infrastructure",
     label: "Infrastructure",
+    icon: <Layers size={16} aria-hidden />,
     density: "dense",
-    pages: [{ id: "overview", label: "Overview", href: "/", key: "o" }],
+    pages: [
+      {
+        id: "overview",
+        label: "Overview",
+        href: OVERVIEW_PATH,
+        key: "o",
+        icon: <Activity size={16} aria-hidden />,
+      },
+    ],
   },
 ];
 
@@ -54,6 +69,7 @@ function Shell() {
         id: page.href,
         label: page.label,
         group: "Go to",
+        icon: page.icon,
         keys: `g ${page.key}`,
         onSelect: () => navigate(splitHref(page.href)),
       })),
@@ -67,11 +83,12 @@ function Shell() {
         views={VIEWS}
         view="infrastructure"
         page={PAGES.find((page) => page.href === path)?.id ?? ""}
-        settingsHref="/"
+        settingsHref={OVERVIEW_PATH}
         onNavigate={go}
         renderLink={({ href, ...props }) => <Link {...splitHref(href)} {...props} />}
         onOpenCommandMenu={() => setCommandOpen(true)}
         onLogOut={() => {}}
+        sidebarFooter={<InstanceHealth />}
       >
         <Outlet />
       </AppShell>
@@ -80,10 +97,48 @@ function Shell() {
   );
 }
 
-const root = createRootRoute({ component: Shell });
-const overview = createRoute({ getParentRoute: () => root, path: "/", component: Overview });
+/** The ?window= of the Overview: one of the contract's windows, 24h when absent or unknown. */
+export function parseWindow(value: unknown): StatsWindow {
+  return STATS_WINDOWS.find((w) => w === value) ?? "24h";
+}
 
-export const router = createRouter({ routeTree: root.addChildren([overview]) });
+const root = createRootRoute({ component: Shell });
+
+const home = createRoute({
+  getParentRoute: () => root,
+  path: "/",
+  beforeLoad: ({ location }) => {
+    const search: Record<string, unknown> = location.search;
+    throw redirect({
+      to: OVERVIEW_PATH,
+      search: { ...search, window: parseWindow(search.window) },
+      replace: true,
+    });
+  },
+});
+
+const overview = createRoute({
+  getParentRoute: () => root,
+  path: OVERVIEW_PATH,
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...search,
+    window: parseWindow(search.window),
+  }),
+  component: function OverviewRoute() {
+    const { window } = overview.useSearch();
+    const navigate = overview.useNavigate();
+    return (
+      <Overview
+        window={window}
+        onWindowChange={(next) =>
+          navigate({ search: (prev) => ({ ...prev, window: next }), replace: true })
+        }
+      />
+    );
+  },
+});
+
+export const router = createRouter({ routeTree: root.addChildren([home, overview]) });
 
 declare module "@tanstack/react-router" {
   interface Register {

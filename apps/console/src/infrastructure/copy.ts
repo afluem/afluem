@@ -1,0 +1,45 @@
+import type { ReplyCategory, SourceType, StatsWindow } from "../api/index.ts";
+
+export const WINDOW_LABEL: Record<StatsWindow, string> = {
+  "1h": "Last hour",
+  "24h": "Last 24 hours",
+  "7d": "Last 7 days",
+};
+
+export const BUCKET_LABEL: Record<StatsWindow, string> = {
+  "1h": "5 minutes",
+  "24h": "hour",
+  "7d": "6 hours",
+};
+
+export const SOURCE_TYPE_LABEL: Record<SourceType, string> = {
+  api_key: "API key",
+  smtp_credential: "SMTP credential",
+  journey: "Journey",
+};
+
+export const REPLY_CATEGORY_LABEL: Record<ReplyCategory, string> = {
+  recipient_unknown: "Mailbox does not exist",
+  domain_unknown: "Domain does not exist",
+  mailbox_disabled: "Mailbox disabled",
+  mailbox_full: "Mailbox full",
+  message_too_large: "Message too large",
+  routing: "No route to the receiver",
+  expired: "Queue lifetime ran out",
+  server: "Receiving server error",
+  protocol: "Protocol error",
+  content: "Content rejected",
+  policy: "Receiver policy",
+  owner_changed: "Mailbox owner changed",
+  sender_authentication: "Sender authentication failed",
+  sender_address: "Sender address rejected",
+  transport_security: "Transport security required",
+  rate_limited: "Rate limited by receiver",
+  unknown: "Cause not stated",
+};
+
+export const LISTENER_LABEL = {
+  smtp: "SMTP",
+  submission: "Submission",
+  submissions: "Submissions",
+} as const;

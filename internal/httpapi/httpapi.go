@@ -6,6 +6,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/afluem/afluem/internal/version"
@@ -18,7 +19,61 @@ var _ StrictServerInterface = Server{}
 
 // GetHealth reports that the API is serving.
 func (Server) GetHealth(context.Context, GetHealthRequestObject) (GetHealthResponseObject, error) {
-	return GetHealth200JSONResponse{Status: Ok, Version: version.String()}, nil
+	return GetHealth200JSONResponse{Status: HealthStatusOk, Version: version.String()}, nil
+}
+
+// errNotImplemented answers 501 for operations whose contract is published
+// at x-stability-level alpha before the server implements them.
+var errNotImplemented = errors.New("this operation is not implemented yet")
+
+// GetInstance is not implemented yet.
+func (Server) GetInstance(context.Context, GetInstanceRequestObject) (GetInstanceResponseObject, error) {
+	return nil, errNotImplemented
+}
+
+// GetDeliveryStats is not implemented yet.
+func (Server) GetDeliveryStats(_ context.Context, req GetDeliveryStatsRequestObject) (GetDeliveryStatsResponseObject, error) {
+	if err := checkStatsParams(req.Params.Window, nil); err != nil {
+		return nil, err
+	}
+	return nil, errNotImplemented
+}
+
+// ListSourceStats is not implemented yet.
+func (Server) ListSourceStats(_ context.Context, req ListSourceStatsRequestObject) (ListSourceStatsResponseObject, error) {
+	if err := checkStatsParams(req.Params.Window, req.Params.Limit); err != nil {
+		return nil, err
+	}
+	return nil, errNotImplemented
+}
+
+// ListReplyStats is not implemented yet.
+func (Server) ListReplyStats(_ context.Context, req ListReplyStatsRequestObject) (ListReplyStatsResponseObject, error) {
+	if err := checkStatsParams(req.Params.Window, req.Params.Limit); err != nil {
+		return nil, err
+	}
+	return nil, errNotImplemented
+}
+
+// badRequest is a parameter the generated code accepts but the contract
+// does not: an enum value or a number out of range.
+type badRequest string
+
+func (e badRequest) Error() string { return string(e) }
+
+func checkStatsParams(window *Window, limit *Limit) error {
+	if window != nil && !window.Valid() {
+		return badRequest("window must be one of 1h, 24h, 7d")
+	}
+	if limit != nil && (*limit < 1 || *limit > 100) {
+		return badRequest("limit must be between 1 and 100")
+	}
+	return nil
+}
+
+// ListFindings is not implemented yet.
+func (Server) ListFindings(context.Context, ListFindingsRequestObject) (ListFindingsResponseObject, error) {
+	return nil, errNotImplemented
 }
 
 // New returns the API handler, with RFC 9457 problem details for
@@ -28,7 +83,15 @@ func New() http.Handler {
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			WriteProblem(w, r, http.StatusBadRequest, err.Error())
 		},
-		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, _ error) {
+		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
+			if msg, ok := errors.AsType[badRequest](err); ok {
+				WriteProblem(w, r, http.StatusBadRequest, msg.Error())
+				return
+			}
+			if errors.Is(err, errNotImplemented) {
+				WriteProblem(w, r, http.StatusNotImplemented, err.Error())
+				return
+			}
 			WriteProblem(w, r, http.StatusInternalServerError, "")
 		},
 	}), StdHTTPServerOptions{

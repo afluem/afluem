@@ -27,5 +27,19 @@ and forwards `/v1` to the API on :8080.
 The API contract is `api/openapi.yaml`. Change it first, run `just gen`,
 then implement the method the generated interface now asks for.
 
+A console page is built before its backend. Its operations enter the
+contract marked `x-stability-level: alpha`, so the breaking-change gate
+lets them change, and the server answers 501 for them. The console
+answers them from `apps/console/src/api/mock` instead. Add
+`?scenario=` to a console URL to see the other states:
+
+| Scenario | What the console shows |
+|---|---|
+| `empty` | A new instance: no mail and no findings |
+| `error` | Every request fails with a 503 |
+| `slow` | Every request takes 2 seconds |
+| `all-clear` | Mail, and nothing that needs attention |
+| `update` | A newer release in the instance status |
+
 Mailpit runs on http://localhost:8025 so the sending work has somewhere to
 deliver to; nothing sends mail yet.

@@ -188,20 +188,23 @@ importers:
         specifier: workspace:*
         version: link:../../packages/api-client
       '@afluem/react':
-        specifier: 0.4.0
-        version: 0.4.0(@afluem/ui@0.4.0)(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: 0.5.0
+        version: 0.5.0(@afluem/ui@0.5.0)(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@afluem/tokens':
-        specifier: 0.4.0
-        version: 0.4.0
+        specifier: 0.5.0
+        version: 0.5.0
       '@afluem/ui':
-        specifier: 0.4.0
-        version: 0.4.0
+        specifier: 0.5.0
+        version: 0.5.0
       '@tanstack/react-query':
         specifier: 5.107.1
         version: 5.107.1(@types/react@19.3.0)(react@19.3.1)
       '@tanstack/react-router':
         specifier: 1.170.46
         version: 1.170.46(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      lucide-react:
+        specifier: 1.73.0
+        version: 1.73.0(@types/react@19.3.0)(react@19.3.1)
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -249,8 +252,8 @@ importers:
   docs:
     devDependencies:
       '@afluem/brand':
-        specifier: 0.4.0
-        version: 0.4.0
+        specifier: 0.5.0
+        version: 0.5.0
       mint:
         specifier: 4.3.34
         version: 4.3.34
@@ -270,21 +273,21 @@ importers:
 
 packages:
 
-  '@afluem/brand@0.4.0':
-    resolution: {integrity: sha512-LeZrfqPJm/kjnErG7+d52x71xkPEC27uqI6/fhGRi7jXuLOTCsCJfwDFMSU1nGKg2s/9r7bpopr7A6pwetR7vg==}
+  '@afluem/brand@0.5.0':
+    resolution: {integrity: sha512-kwH9LQR2c+WN/ynifflGntfxwP2HX7YibH82UUKtIVZWSIRC+DIK6Ahda9zc/RWkU0ikxxpakLWooPvVYhYcCA==}
 
-  '@afluem/react@0.4.0':
-    resolution: {integrity: sha512-kMoU54m3obkNmOv8FRsf8qpbJcdN6fGBNK5u0GlNgvLfGIve3bUxMAznpKCLDIgqKzUssHfP5t7Ty4TRNSvhbg==}
+  '@afluem/react@0.5.0':
+    resolution: {integrity: sha512-3emj48NhOI60tqbeGFYIqLrUbhImpXT4QR0ezz67KSjxbrqs7AuyAoxlhowWiep6eDGBDT3fL6YzOqRQfEJwnw==}
     peerDependencies:
-      '@afluem/ui': ^0.4.0
+      '@afluem/ui': ^0.5.0
       react: ^19
       react-dom: ^19
 
-  '@afluem/tokens@0.4.0':
-    resolution: {integrity: sha512-JyAZtzw08LQ/HGt84VtC9u/8OaQOLmd2Q1jBZOuq+ppfvhyRYPe72qiTxZiqH/j0JPVo4NrAmK36QWOB5qEzgA==}
+  '@afluem/tokens@0.5.0':
+    resolution: {integrity: sha512-U3cWjEcEVOStbFsWKQLyh7eDmx+occFVRRUb01Q2PjKjxG5fTbqWI0E/QaAv3i1wKs5y/cQSngjDMfCcX2XkdQ==}
 
-  '@afluem/ui@0.4.0':
-    resolution: {integrity: sha512-YYYZd5D1rIkPAnAfK/+p+xPnl1UG7QdiJ/Z6JKWynb5gxyhzyJKFoH32mDs6yoyQbEejSP1T+LQblYdqucKd7g==}
+  '@afluem/ui@0.5.0':
+    resolution: {integrity: sha512-sP42LM5wKuLfyu3Wah1AjEzke/xKkh3wH+5jbNRXV51jg2om0T2s83ANmZ+6JQb1Em+RHT80vJ93LlNvcl3gxA==}
 
   '@babel/code-frame@7.29.7':
     resolution: {integrity: sha512-Aup7aUOfpbAUg2ROOJN6Iw5f9DMBlzu0mIkm/malLQFN/YQgO48wCj0Kxa3sEHJvPVFg7siR+qRInwXd2qhQKw==}
@@ -1396,6 +1399,15 @@ packages:
     resolution: {integrity: sha512-U4N8FgzmWxc8k1VH8Kr6lQg18U7Fjvby6wXHVRX/ZZ7IwWbRMgrRbP0Wrb5q5NVinryp4SQampHKdvtecItxUg==}
     engines: {node: 20 || >=22}
 
+  lucide-react@1.73.0:
+    resolution: {integrity: sha512-fVOzGviL9mTfHenG1PbCfIceavyGlnpYNSYr+aGZHLRymAJ7DTP6KHuqt0uBkCKAoenr1UVkwSbDIYt2xIesEQ==}
+    peerDependencies:
+      '@types/react': '*'
+      react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+
   lz-string@1.5.0:
     resolution: {integrity: sha512-h5bgJWpxJNswbU7qCrV0tIKQCaS3blPDrqKWx+QxzuzL1zGUzij9XCWLrSLsJPu5t+eWA/ycetzYAO5IOMcWAQ==}
     hasBin: true
@@ -1792,11 +1804,11 @@ packages:
 
 snapshots:
 
-  '@afluem/brand@0.4.0': {}
+  '@afluem/brand@0.5.0': {}
 
-  '@afluem/react@0.4.0(@afluem/ui@0.4.0)(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@afluem/react@0.5.0(@afluem/ui@0.5.0)(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@afluem/ui': 0.4.0
+      '@afluem/ui': 0.5.0
       '@base-ui/react': 1.9.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
@@ -1805,11 +1817,11 @@ snapshots:
       - '@types/react'
       - date-fns
 
-  '@afluem/tokens@0.4.0': {}
+  '@afluem/tokens@0.5.0': {}
 
-  '@afluem/ui@0.4.0':
+  '@afluem/ui@0.5.0':
     dependencies:
-      '@afluem/tokens': 0.4.0
+      '@afluem/tokens': 0.5.0
       '@fontsource-variable/bricolage-grotesque': 5.3.0
       '@fontsource/ibm-plex-mono': 5.3.0
       '@fontsource/ibm-plex-sans': 5.3.0
@@ -2693,6 +2705,12 @@ snapshots:
       lightningcss-win32-x64-msvc: 1.33.0
 
   lru-cache@11.5.3: {}
+
+  lucide-react@1.73.0(@types/react@19.3.0)(react@19.3.1):
+    dependencies:
+      react: 19.3.1
+    optionalDependencies:
+      '@types/react': 19.3.0
 
   lz-string@1.5.0: {}
 

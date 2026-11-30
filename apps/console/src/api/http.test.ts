@@ -1,0 +1,60 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { ApiError } from "./errors.ts";
+import { createHttpApi } from "./http.ts";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+function stubFetch(answer: () => Response) {
+  const fetch = vi.fn(async (_request: Request) => answer());
+  vi.stubGlobal("fetch", fetch);
+  return () => {
+    const request = fetch.mock.calls.at(-1)?.[0];
+    const url = new URL(request?.url ?? "");
+    return `${request?.method} ${url.pathname}${url.search}`;
+  };
+}
+
+test("calls each operation at its path with its query", async () => {
+  const last = stubFetch(() => Response.json({ data: [] }));
+  const api = createHttpApi("http://instance.example");
+  await api.getInstance();
+  expect(last()).toBe("GET /v1/instance");
+  await api.getDeliveryStats("7d");
+  expect(last()).toBe("GET /v1/stats/delivery?window=7d");
+  await api.listSourceStats("1h", 10);
+  expect(last()).toBe("GET /v1/stats/sources?window=1h&limit=10");
+  await api.listReplyStats("24h", 5);
+  expect(last()).toBe("GET /v1/stats/replies?window=24h&limit=5");
+  await api.listFindings();
+  expect(last()).toBe("GET /v1/findings");
+});
+
+test("turns a problem answer into an ApiError with its detail", async () => {
+  stubFetch(
+    () =>
+      new Response(
+        JSON.stringify({
+          type: "about:blank",
+          title: "Not Implemented",
+          status: 501,
+          detail: "not yet",
+        }),
+        { status: 501, headers: { "Content-Type": "application/problem+json" } },
+      ),
+  );
+  const error = await createHttpApi("http://instance.example")
+    .listFindings()
+    .catch((e) => e);
+  expect(error).toBeInstanceOf(ApiError);
+  expect(error).toMatchObject({ status: 501, message: "not yet" });
+});
+
+test("keeps the status when the error answer has no problem body", async () => {
+  stubFetch(() => new Response("<html>bad gateway</html>", { status: 502 }));
+  const error = await createHttpApi("http://instance.example")
+    .getInstance()
+    .catch((e) => e);
+  expect(error).toMatchObject({ status: 502 });
+});

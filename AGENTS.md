@@ -40,8 +40,10 @@ tools without shell activation; call tools directly only inside
   and `/config.js`.
 - `internal/health`, `internal/telemetry`, `internal/version`.
 - `apps/console`: the React console (Vite, TanStack Router and Query,
-  `@afluem/react`). `packages/api-client`: the TypeScript client generated
-  from the OpenAPI file.
+  `@afluem/react`, Lucide icons). `src/api` is its only door to data;
+  `src/infrastructure` holds the pages of the Infrastructure view.
+  `packages/api-client`: the TypeScript client generated from the OpenAPI
+  file.
 - `deploy/`: Dockerfile, compose files, Helm chart. `docs/`: Mintlify.
 - `ee/`: enterprise code, under its own license once added.
 
@@ -60,6 +62,26 @@ tools without shell activation; call tools directly only inside
   release working, because old pods keep serving while the new version
   migrates: add columns and tables, backfill, and remove the old ones only
   in a later release.
+- A console page is designed contract first. Its operations go into
+  `api/openapi.yaml` with `x-stability-level: alpha`, which the
+  `api-breaking` gate skips, so the contract can still change; the Go
+  handler answers 501 until it is built, and the operation stays out of
+  the API reference navigation in `docs/docs.json`. Remove the marker and
+  add the page to that navigation once the server implements it.
+- The console reads data only through `apps/console/src/api`: `Api` in
+  `types.ts` has one method per operationId, `http.ts` calls the server
+  and `mock/` answers from generated data. `api` in `index.ts` is the mock
+  until the server implements the operations; nothing else imports
+  `mock/`. The mock derives every number from one source (`deliveryStats`
+  per bucket), so totals, sources, replies and the queue agree, and it is
+  deterministic for a given time. `?scenario=empty|error|slow|all-clear|update`
+  reaches every state in development (`src/api/scenario.ts`).
+- The console follows `design.md` of `afluem/design-system`: a page
+  belongs to the Journeys or Infrastructure view, takes a free `G` letter,
+  and does not explain itself (labels, values, states, counts and failure
+  messages; no paragraph under a title, no "mock" or "preview" note). Only
+  built pages go into the sidebar, and a row or action links only to a
+  page that exists. A first load reserves the size of the loaded page.
 - No Redis, broker or second service: PostgreSQL holds all state.
 - Code outside `ee/` is Apache-2.0 and never checks plans or license keys.
 - Dependencies: exact versions, published at least 14 days before they are

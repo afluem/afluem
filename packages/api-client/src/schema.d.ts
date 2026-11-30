@@ -24,6 +24,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/instance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show the state of this instance
+         * @description The host name and version of the instance, a newer release when one exists, each SMTP listener, the delivery queue and the disk that holds it.
+         */
+        get: operations["getInstance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/stats/delivery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count messages by outcome over a window
+         * @description Counts the messages accepted for delivery in the window by their outcome now, for the window and for the window before it, and per bucket of time. A message counts once, in the bucket of the time it was accepted.
+         */
+        get: operations["getDeliveryStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/stats/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count messages by source over a window
+         * @description The API keys, SMTP credentials and journeys that sent mail in the window, the most messages first, with the outcome of their messages.
+         */
+        get: operations["listSourceStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/stats/replies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count delivery attempts by reply over a window
+         * @description The replies receiving servers gave to delivery attempts in the window, grouped by reply code and enhanced status code, the most frequent first. A message deferred twice and then delivered counts three attempts.
+         */
+        get: operations["listReplyStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/findings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List what needs an operator
+         * @description Problems the instance found in its own configuration and in DNS: records that do not match, reverse DNS, queues and listeners. A finding disappears when the next check passes. Failing findings come first, then warnings, the oldest first within each.
+         */
+        get: operations["listFindings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -36,6 +136,168 @@ export interface components {
              * @example v0.1.0
              */
             version: string;
+        };
+        /**
+         * @default 24h
+         * @enum {string}
+         */
+        StatsWindow: "1h" | "24h" | "7d";
+        WindowBounds: {
+            window: components["schemas"]["StatsWindow"];
+            /**
+             * Format: date-time
+             * @description The start of the window, inclusive.
+             */
+            from: string;
+            /**
+             * Format: date-time
+             * @description The end of the window, exclusive: the end of the bucket that holds the time of the request, so the last bucket may still be filling.
+             */
+            to: string;
+        };
+        /** @description Messages by their outcome now. sent is delivered plus deferred plus returned. */
+        OutcomeCounts: {
+            /** @description Messages accepted for delivery. */
+            sent: number;
+            /** @description Messages a receiving server accepted with a 2xx reply. */
+            delivered: number;
+            /** @description Messages still in the queue: the last attempt had a 4xx reply, or no attempt has finished yet. */
+            deferred: number;
+            /** @description Messages that will not be delivered: a 5xx reply, or the queue lifetime ran out. */
+            returned: number;
+        };
+        DeliveryBucket: {
+            /** Format: date-time */
+            start: string;
+            delivered: number;
+            deferred: number;
+            returned: number;
+        };
+        DeliveryStats: components["schemas"]["WindowBounds"] & {
+            /**
+             * @description The length of each bucket.
+             * @example 3600
+             */
+            bucket_seconds: number;
+            totals: components["schemas"]["OutcomeCounts"];
+            /** @description The same counts for the window of the same length before this one. */
+            previous: components["schemas"]["OutcomeCounts"];
+            /** @description Every bucket of the window, oldest first, including empty ones. */
+            buckets: components["schemas"]["DeliveryBucket"][];
+        };
+        /** @enum {string} */
+        SourceType: "api_key" | "smtp_credential" | "journey";
+        Source: {
+            type: components["schemas"]["SourceType"];
+            id: string;
+            /** @description The name of the API key, the username of the SMTP credential, or the name of the journey. */
+            name: string;
+        };
+        SourceStats: components["schemas"]["OutcomeCounts"] & {
+            source: components["schemas"]["Source"];
+        };
+        SourceStatsList: components["schemas"]["WindowBounds"] & {
+            data: components["schemas"]["SourceStats"][];
+        };
+        /**
+         * @description The likely cause of a 4xx or 5xx reply, from its enhanced status code or, without one, its reply code.
+         * @enum {string}
+         */
+        ReplyCategory: "recipient_unknown" | "domain_unknown" | "mailbox_disabled" | "mailbox_full" | "message_too_large" | "routing" | "expired" | "server" | "protocol" | "content" | "policy" | "owner_changed" | "sender_authentication" | "sender_address" | "transport_security" | "rate_limited" | "unknown";
+        ReplyStats: {
+            /**
+             * @description The SMTP reply code.
+             * @example 451
+             */
+            code: number;
+            /**
+             * @description The enhanced status code (RFC 3463), when the reply had one.
+             * @example 4.7.1
+             */
+            enhanced_code?: string;
+            /** @description Present for 4xx and 5xx replies. */
+            category?: components["schemas"]["ReplyCategory"];
+            /** @description Delivery attempts that got this reply. */
+            count: number;
+        };
+        ReplyStatsList: components["schemas"]["WindowBounds"] & {
+            data: components["schemas"]["ReplyStats"][];
+        };
+        FindingSubject: {
+            /** @enum {string} */
+            type: "domain" | "ip" | "pool" | "listener" | "queue";
+            id: string;
+            /** @description How the subject is written in the console, such as example.com or 203.0.113.25. */
+            name: string;
+        };
+        Finding: {
+            id: string;
+            /**
+             * @description fail stops mail now; warn will, or costs deliverability.
+             * @enum {string}
+             */
+            severity: "fail" | "warn";
+            /**
+             * @description What was found, stable across releases, such as return_path_mismatch or ptr_missing. New codes may appear.
+             * @example return_path_mismatch
+             */
+            code: string;
+            /**
+             * @description The fact, with the subject named.
+             * @example Return-Path CNAME does not match
+             */
+            title: string;
+            /** @description What was observed and its consequence. */
+            detail: string;
+            subject: components["schemas"]["FindingSubject"];
+            /**
+             * Format: date-time
+             * @description When a check first found it.
+             */
+            since: string;
+        };
+        FindingList: {
+            data: components["schemas"]["Finding"][];
+        };
+        /** @enum {string} */
+        ListenerState: "listening" | "stopped" | "failed";
+        Listener: {
+            /** @enum {string} */
+            name: "smtp" | "submission" | "submissions";
+            /** @example 25 */
+            port: number;
+            state: components["schemas"]["ListenerState"];
+        };
+        /**
+         * @description ok, or warn and fail past the thresholds set for this instance.
+         * @enum {string}
+         */
+        CheckStatus: "ok" | "warn" | "fail";
+        Instance: {
+            /**
+             * @description The name the instance gives in HELO and EHLO.
+             * @example mail.example.com
+             */
+            hostname: string;
+            /** @example v0.1.0 */
+            version: string;
+            /**
+             * @description A newer release, when the instance knows of one.
+             * @example v0.2.0
+             */
+            latest_version?: string;
+            listeners: components["schemas"]["Listener"][];
+            queue: {
+                messages: number;
+                /** @description How long the oldest message has waited; 0 when the queue is empty. */
+                oldest_seconds: number;
+                status: components["schemas"]["CheckStatus"];
+            };
+            disk: {
+                /** @description The share of the queue's volume in use. */
+                used_ratio: number;
+                status: components["schemas"]["CheckStatus"];
+            };
         };
         /** @description An error, as RFC 9457 problem details. */
         Problem: {
@@ -62,7 +324,12 @@ export interface components {
             };
         };
     };
-    parameters: never;
+    parameters: {
+        /** @description How far back to count from now. Buckets are 5 minutes for 1h, 1 hour for 24h and 6 hours for 7d. */
+        Window: components["schemas"]["StatsWindow"];
+        /** @description The most rows to return. */
+        Limit: number;
+    };
     requestBodies: never;
     headers: never;
     pathItems: never;
@@ -85,6 +352,124 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getInstance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The state of the instance. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Instance"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getDeliveryStats: {
+        parameters: {
+            query?: {
+                /** @description How far back to count from now. Buckets are 5 minutes for 1h, 1 hour for 24h and 6 hours for 7d. */
+                window?: components["parameters"]["Window"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The counts for the window. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryStats"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listSourceStats: {
+        parameters: {
+            query?: {
+                /** @description How far back to count from now. Buckets are 5 minutes for 1h, 1 hour for 24h and 6 hours for 7d. */
+                window?: components["parameters"]["Window"];
+                /** @description The most rows to return. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sources, the most messages first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceStatsList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listReplyStats: {
+        parameters: {
+            query?: {
+                /** @description How far back to count from now. Buckets are 5 minutes for 1h, 1 hour for 24h and 6 hours for 7d. */
+                window?: components["parameters"]["Window"];
+                /** @description The most rows to return. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The replies, the most frequent first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplyStatsList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listFindings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The open findings, worst first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FindingList"];
                 };
             };
             default: components["responses"]["Problem"];
