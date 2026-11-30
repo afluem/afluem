@@ -256,6 +256,8 @@ export interface MockIp {
   ptr?: string;
   share: number;
   warmup?: { day: number; days: number; daily_limit: number };
+  /** When the instance started provisioning an address added from the console, in seconds. */
+  addedAt?: number;
 }
 
 /** The addresses of each pool and the share of the pool's mail each one sends. */

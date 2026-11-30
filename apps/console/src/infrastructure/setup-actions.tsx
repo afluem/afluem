@@ -107,62 +107,78 @@ export function AddDomain({ onAdded }: { onAdded?: (id: string) => void }) {
   );
 }
 
-/** Add IP: an address in a pool, warming from day 1. */
-export function AddIp() {
+/** Add IP: the instance allocates an address in the pool, provisions it and starts its warm-up. */
+export function AddIp({ onAdded }: { onAdded?: (address: string) => void }) {
   const pools = useQuery(ipPoolsQuery());
   const [open, setOpen] = useState(false);
   const [pool, setPool] = useState("");
-  const [address, setAddress] = useState("");
-  const first = useRef<HTMLInputElement>(null);
+  const first = useRef<HTMLSelectElement>(null);
   const queryClient = useQueryClient();
   const toast = useToast();
   const list = pools.data?.data ?? [];
   const chosen = pool || list[0]?.id || "";
+  const name = list.find((p) => p.id === chosen)?.name ?? chosen;
   const add = useMutation({
-    mutationFn: () => api.addIp(chosen, address),
-    onSuccess: (ip) => {
+    mutationFn: () => api.addIp(chosen),
+    onSuccess: async (ip) => {
       setOpen(false);
-      setAddress("");
-      toast.add({
-        kind: "ok",
-        title: `Added ${ip.address} to ${list.find((p) => p.id === chosen)?.name ?? chosen}`,
-      });
-      return queryClient.invalidateQueries({ queryKey: ["ip-pools"] });
+      toast.add({ kind: "ok", title: `Provisioning ${ip.address} in ${name}` });
+      await queryClient.invalidateQueries({ queryKey: ["ip-pools"] });
+      onAdded?.(ip.address);
     },
   });
   return (
-    <AddDialog
-      label="Add IP"
-      title="Add IP"
-      failed="The IP was not added."
-      pending={add.isPending}
-      error={add.error}
-      onSubmit={() => add.mutate()}
+    <Dialog.Root
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
         if (!next) add.reset();
       }}
-      first={first}
     >
-      <Field label="Address">
-        <Input
-          ref={first}
-          required
-          className="af-mono"
-          value={address}
-          onChange={(event) => setAddress(event.currentTarget.value)}
-        />
-      </Field>
-      <Field label="Pool">
-        <Select value={chosen} onChange={(event) => setPool(event.currentTarget.value)}>
-          {list.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </Select>
-      </Field>
-    </AddDialog>
+      <Dialog.Trigger render={<Button variant="primary" />}>
+        <Plus size={16} aria-hidden />
+        Add IP
+      </Dialog.Trigger>
+      <Dialog.Popup initialFocus={first}>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            add.mutate();
+          }}
+        >
+          <Dialog.Body className="af-form">
+            <Dialog.Title>Add IP</Dialog.Title>
+            <Dialog.Description>
+              The instance allocates an address, sets its reverse DNS, checks it against the
+              blocklists and starts a 30-day warm-up at 50 messages a day.
+            </Dialog.Description>
+            {add.isError ? (
+              <Alert tone="fail" title="The IP was not added.">
+                {add.error.message}
+              </Alert>
+            ) : null}
+            <Field label="Pool">
+              <Select
+                ref={first}
+                value={chosen}
+                onChange={(event) => setPool(event.currentTarget.value)}
+              >
+                {list.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {`${p.name}, ${p.ips.length} IPs`}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </Dialog.Body>
+          <Dialog.Footer>
+            <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
+            <Button variant="primary" type="submit" loading={add.isPending} disabled={!chosen}>
+              Add IP
+            </Button>
+          </Dialog.Footer>
+        </form>
+      </Dialog.Popup>
+    </Dialog.Root>
   );
 }

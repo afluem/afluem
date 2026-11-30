@@ -74,6 +74,7 @@ export const messagesQuery = (filter: Omit<ListMessagesQuery, "cursor" | "limit"
   });
 
 const LIVE = 30_000;
+const PROVISIONING = 2_000;
 
 export const metricsQuery = (query: StatsMetricsQuery, live: boolean) =>
   queryOptions({
@@ -116,7 +117,10 @@ export const ipPoolsQuery = () =>
   queryOptions({
     queryKey: key("ip-pools"),
     queryFn: () => api.listIpPools(),
-    refetchInterval: LIVE,
+    refetchInterval: (q) =>
+      q.state.data?.data.some((p) => p.ips.some((ip) => ip.state === "provisioning"))
+        ? PROVISIONING
+        : LIVE,
   });
 
 /** The pages of the suppression list; the page in the URL decides how many are fetched. */
@@ -186,7 +190,7 @@ export const ipQuery = (address: string) =>
   queryOptions({
     queryKey: key("ips", address),
     queryFn: () => api.getIp(address),
-    refetchInterval: LIVE,
+    refetchInterval: (q) => (q.state.data?.state === "provisioning" ? PROVISIONING : LIVE),
   });
 
 export const suppressionQuery = (recipient: string) =>

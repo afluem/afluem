@@ -28,6 +28,7 @@ type Row = IpAddress & { pool: string };
 const dash = <span className="af-muted">-</span>;
 
 export function ipState(ip: IpAddress): { kind: StatusKind; word: string } {
+  if (ip.state === "provisioning") return { kind: "info", word: "Provisioning" };
   if (ip.ptr_state === "missing") return { kind: "warn", word: "No PTR" };
   if (ip.ptr_state === "mismatch") return { kind: "warn", word: "PTR mismatch" };
   if (ip.state === "warming") return { kind: "info", word: "Warming" };
@@ -107,7 +108,7 @@ function PoolCard({ pool }: { pool: IpPool }) {
 }
 
 /** The pools the instance sends through and each address in them. */
-export function Ips() {
+export function Ips({ onAdded }: { onAdded?: (address: string) => void } = {}) {
   const pools = useQuery(ipPoolsQuery());
   const data = pools.data?.data;
   const rows: Row[] = (data ?? []).flatMap((pool) =>
@@ -120,7 +121,11 @@ export function Ips() {
 
   return (
     <>
-      <PageHeader crumbs="Infrastructure" title="IPs and pools" actions={<AddIp />} />
+      <PageHeader
+        crumbs="Infrastructure"
+        title="IPs and pools"
+        actions={<AddIp onAdded={onAdded} />}
+      />
       {pools.isError && !data ? (
         <EmptyState
           icon={<CloudOff size={16} aria-hidden />}

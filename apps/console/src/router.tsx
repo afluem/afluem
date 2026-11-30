@@ -27,7 +27,7 @@ import { Domains } from "./infrastructure/domains.tsx";
 import { DOMAINS_PATH, domainPath } from "./infrastructure/domains-model.ts";
 import { InstanceHealth } from "./infrastructure/instance-health.tsx";
 import { IpPage } from "./infrastructure/ip.tsx";
-import { IPS_PATH, Ips } from "./infrastructure/ips.tsx";
+import { IPS_PATH, Ips, ipPath } from "./infrastructure/ips.tsx";
 import { Message } from "./infrastructure/message.tsx";
 import { Messages } from "./infrastructure/messages.tsx";
 import { MESSAGES_PATH, parseMessagesSearch } from "./infrastructure/messages-model.ts";
@@ -472,7 +472,10 @@ const sendingLimits = createRoute({
 const ips = createRoute({
   getParentRoute: () => root,
   path: IPS_PATH,
-  component: Ips,
+  component: function IpsRoute() {
+    const navigate = ips.useNavigate();
+    return <Ips onAdded={(address) => navigate({ to: ipPath(address) })} />;
+  },
 });
 
 const suppressions = createRoute({

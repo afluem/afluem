@@ -55,22 +55,51 @@ function tally(log: Log): Map<string, Tally> {
   return out;
 }
 
-function toAddress(log: Log, ip: MockIp): IpAddress {
+const STEPS = [
+  { step: "allocate", after: 0 },
+  { step: "reverse_dns", after: 8 },
+  { step: "blocklists", after: 12 },
+  { step: "warmup", after: 15 },
+] as const;
+
+const isoS = (seconds: number) =>
+  new Date(Math.round(seconds) * 1000).toISOString().replace(".000Z", "Z");
+
+/** The provisioning steps of an added address at a moment, or none once its warm-up started. */
+function provisioning(ip: MockIp, now: number): IpAddress["provisioning"] {
+  if (ip.addedAt === undefined || now >= ip.addedAt + 15) return undefined;
+  const start = ip.addedAt;
+  return STEPS.map(({ step, after }, k) => {
+    const done = now >= start + after;
+    const previous = STEPS[k - 1];
+    const running = !done && (previous === undefined || now >= start + previous.after);
+    return {
+      step,
+      state: done ? "done" : running ? "running" : "pending",
+      ...(done ? { finished_at: isoS(start + after) } : {}),
+    };
+  });
+}
+
+function toAddress(log: Log, ip: MockIp, now = log.now): IpAddress {
   const t = tally(log).get(ip.address);
   const sent = t?.sent ?? 0;
+  const steps = provisioning(ip, now);
+  const ptr = ip.addedAt !== undefined && now < ip.addedAt + 8 ? undefined : ip.ptr;
   return {
     address: ip.address,
-    ...(ip.ptr ? { ptr: ip.ptr } : {}),
-    ptr_state: ip.ptr ? "matches" : "missing",
-    state: ip.warmup ? "warming" : "active",
-    ...(ip.warmup ? { warmup: ip.warmup } : {}),
+    ...(ptr ? { ptr } : {}),
+    ptr_state: ptr ? "matches" : "missing",
+    state: steps ? "provisioning" : ip.warmup ? "warming" : "active",
+    ...(steps ? { provisioning: steps } : {}),
+    ...(ip.warmup && !steps ? { warmup: ip.warmup } : {}),
     sent_24h: ip.warmup ? Math.min(sent, ip.warmup.daily_limit) : sent,
     deferred_rate_24h: sent === 0 ? 0 : (t?.deferrals ?? 0) / (sent + (t?.deferrals ?? 0)),
   };
 }
 
 /** The pools, each address with what it sent over the last 24 hours. */
-export function ipPools(log: Log): IpPoolList {
+export function ipPools(log: Log, now = log.now): IpPoolList {
   return {
     data: POOLS.map((pool) => ({
       id: pool.id,
@@ -82,38 +111,40 @@ export function ipPools(log: Log): IpPoolList {
       })),
       ips: all()
         .filter((ip) => ip.pool === pool.name)
-        .map((ip) => toAddress(log, ip)),
+        .map((ip) => toAddress(log, ip, now)),
     })),
   };
 }
 
 /** One address: its DNS, warm-up by day, what each provider did with its mail, and the blocklists. */
-export function ipDetail(log: Log, address: string): IpDetail {
+export function ipDetail(log: Log, address: string, now = log.now): IpDetail {
   const ip = all().find((x) => x.address === address);
   if (!ip) throw new ApiError(404, `No IP ${address} on this instance.`);
   const pool = POOLS.find((p) => p.name === ip.pool) ?? { id: "", name: ip.pool };
   const t = tally(log).get(ip.address);
   const today = log.now - (log.now % DAY);
-  const warmupDays = ip.warmup
-    ? Array.from({ length: Math.min(7, ip.warmup.day) }, (_, k) => {
-        const back = Math.min(7, ip.warmup?.day ?? 1) - 1 - k;
-        const day = (ip.warmup?.day ?? 1) - back;
-        const from = today - back * DAY;
-        let sent = 0;
-        for (let i = 0; i < log.size; i += 1) {
-          const c = log.created[i] ?? 0;
-          if (c >= from && c < from + DAY && c <= log.now && ipOf(log, i) === ip.address) sent += 1;
-        }
-        return {
-          day,
-          date: iso(from).slice(0, 10),
-          daily_limit: limitOn(ip, day),
-          sent: Math.min(sent, limitOn(ip, day)),
-        };
-      })
-    : undefined;
+  const warmupDays =
+    ip.warmup && provisioning(ip, now) === undefined
+      ? Array.from({ length: Math.min(7, ip.warmup.day) }, (_, k) => {
+          const back = Math.min(7, ip.warmup?.day ?? 1) - 1 - k;
+          const day = (ip.warmup?.day ?? 1) - back;
+          const from = today - back * DAY;
+          let sent = 0;
+          for (let i = 0; i < log.size; i += 1) {
+            const c = log.created[i] ?? 0;
+            if (c >= from && c < from + DAY && c <= log.now && ipOf(log, i) === ip.address)
+              sent += 1;
+          }
+          return {
+            day,
+            date: iso(from).slice(0, 10),
+            daily_limit: limitOn(ip, day),
+            sent: Math.min(sent, limitOn(ip, day)),
+          };
+        })
+      : undefined;
   return {
-    ...toAddress(log, ip),
+    ...toAddress(log, ip, now),
     pool,
     helo: "mail.example.com",
     ...(warmupDays ? { warmup_days: warmupDays } : {}),
@@ -121,31 +152,36 @@ export function ipDetail(log: Log, address: string): IpDetail {
       const [delivered = 0, deferred = 0, returned = 0] = t?.providers[k] ?? [];
       return { provider: { id: p.id, label: p.label }, delivered, deferred, returned };
     }).filter((r) => r.delivered + r.deferred + r.returned > 0),
-    blocklists: BLOCKLISTS.map((zone) => ({
-      zone,
-      listed: false,
-      checked_at: iso(log.now - (log.now % 900)),
-    })),
+    blocklists:
+      (provisioning(ip, now)?.find((x) => x.step === "blocklists")?.state ?? "done") !== "done"
+        ? []
+        : BLOCKLISTS.map((zone) => ({
+            zone,
+            listed: false,
+            checked_at: iso(log.now - (log.now % 900)),
+          })),
   };
 }
 
-/** Adds an address to a pool: no PTR yet, day 1 of a 30-day warm-up at 50 a day. */
-export function addIp(log: Log, poolId: string, address: string): IpAddress {
+/**
+ * Adds an address to a pool: the instance takes the next free address, names it in reverse
+ * DNS, checks the blocklists, and starts a 30-day warm-up at 50 a day.
+ */
+export function addIp(log: Log, poolId: string, now: number): IpAddress {
   const pool = POOLS.find((p) => p.id === poolId);
   if (!pool) throw new ApiError(404, `No pool ${poolId}.`);
-  const value = address.trim();
-  const octets = value.split(".");
-  if (octets.length !== 4 || octets.some((o) => !/^\d{1,3}$/.test(o) || Number(o) > 255)) {
-    throw new ApiError(400, "address must be an IPv4 address, such as 203.0.113.28.");
-  }
-  if (all().some((ip) => ip.address === value))
-    throw new ApiError(409, `${value} is already on this instance.`);
+  const taken = new Set(all().map((ip) => ip.address));
+  let last = 28;
+  while (taken.has(`203.0.113.${last}`)) last += 1;
+  if (last > 254) throw new ApiError(409, "No free address is left in 203.0.113.0/24.");
   const ip: MockIp = {
-    address: value,
+    address: `203.0.113.${last}`,
     pool: pool.name,
+    ptr: `mail${all().filter((x) => x.ptr).length + 1}.example.com`,
     share: 0,
     warmup: { day: 1, days: 30, daily_limit: 50 },
+    addedAt: now,
   };
   added.push(ip);
-  return toAddress(log, ip);
+  return toAddress(log, ip, now);
 }

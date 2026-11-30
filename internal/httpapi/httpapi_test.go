@@ -176,7 +176,7 @@ func TestSuppressionWritesAnswerNotImplemented(t *testing.T) {
 func TestAddDomainAndIpAnswerNotImplemented(t *testing.T) {
 	for path, body := range map[string]string{
 		"/v1/domains":              `{"name":"mail.example.com"}`,
-		"/v1/ip-pools/pool_02/ips": `{"address":"203.0.113.28"}`,
+		"/v1/ip-pools/pool_02/ips": ``,
 	} {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))

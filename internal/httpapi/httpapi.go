@@ -335,10 +335,7 @@ func (Server) AddDomain(_ context.Context, req AddDomainRequestObject) (AddDomai
 }
 
 // AddIp is not implemented yet.
-func (Server) AddIp(_ context.Context, req AddIpRequestObject) (AddIpResponseObject, error) {
-	if req.Body == nil || req.Body.Address == "" {
-		return nil, badRequest("address is required")
-	}
+func (Server) AddIp(context.Context, AddIpRequestObject) (AddIpResponseObject, error) {
 	return nil, errNotImplemented
 }
 

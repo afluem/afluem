@@ -150,6 +150,51 @@ func (e HealthStatus) Valid() bool {
 	}
 }
 
+// Defines values for IpAddressProvisioningState.
+const (
+	IpAddressProvisioningStateDone    IpAddressProvisioningState = "done"
+	IpAddressProvisioningStatePending IpAddressProvisioningState = "pending"
+	IpAddressProvisioningStateRunning IpAddressProvisioningState = "running"
+)
+
+// Valid indicates whether the value is a known member of the IpAddressProvisioningState enum.
+func (e IpAddressProvisioningState) Valid() bool {
+	switch e {
+	case IpAddressProvisioningStateDone:
+		return true
+	case IpAddressProvisioningStatePending:
+		return true
+	case IpAddressProvisioningStateRunning:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IpAddressProvisioningStep.
+const (
+	IpAddressProvisioningStepAllocate   IpAddressProvisioningStep = "allocate"
+	IpAddressProvisioningStepBlocklists IpAddressProvisioningStep = "blocklists"
+	IpAddressProvisioningStepReverseDns IpAddressProvisioningStep = "reverse_dns"
+	IpAddressProvisioningStepWarmup     IpAddressProvisioningStep = "warmup"
+)
+
+// Valid indicates whether the value is a known member of the IpAddressProvisioningStep enum.
+func (e IpAddressProvisioningStep) Valid() bool {
+	switch e {
+	case IpAddressProvisioningStepAllocate:
+		return true
+	case IpAddressProvisioningStepBlocklists:
+		return true
+	case IpAddressProvisioningStepReverseDns:
+		return true
+	case IpAddressProvisioningStepWarmup:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for IpAddressPtrState.
 const (
 	IpAddressPtrStateMatches  IpAddressPtrState = "matches"
@@ -173,9 +218,10 @@ func (e IpAddressPtrState) Valid() bool {
 
 // Defines values for IpAddressState.
 const (
-	IpAddressStateActive  IpAddressState = "active"
-	IpAddressStatePaused  IpAddressState = "paused"
-	IpAddressStateWarming IpAddressState = "warming"
+	IpAddressStateActive       IpAddressState = "active"
+	IpAddressStatePaused       IpAddressState = "paused"
+	IpAddressStateProvisioning IpAddressState = "provisioning"
+	IpAddressStateWarming      IpAddressState = "warming"
 )
 
 // Valid indicates whether the value is a known member of the IpAddressState enum.
@@ -185,7 +231,54 @@ func (e IpAddressState) Valid() bool {
 		return true
 	case IpAddressStatePaused:
 		return true
+	case IpAddressStateProvisioning:
+		return true
 	case IpAddressStateWarming:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IpDetailProvisioningState.
+const (
+	IpDetailProvisioningStateDone    IpDetailProvisioningState = "done"
+	IpDetailProvisioningStatePending IpDetailProvisioningState = "pending"
+	IpDetailProvisioningStateRunning IpDetailProvisioningState = "running"
+)
+
+// Valid indicates whether the value is a known member of the IpDetailProvisioningState enum.
+func (e IpDetailProvisioningState) Valid() bool {
+	switch e {
+	case IpDetailProvisioningStateDone:
+		return true
+	case IpDetailProvisioningStatePending:
+		return true
+	case IpDetailProvisioningStateRunning:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IpDetailProvisioningStep.
+const (
+	IpDetailProvisioningStepAllocate   IpDetailProvisioningStep = "allocate"
+	IpDetailProvisioningStepBlocklists IpDetailProvisioningStep = "blocklists"
+	IpDetailProvisioningStepReverseDns IpDetailProvisioningStep = "reverse_dns"
+	IpDetailProvisioningStepWarmup     IpDetailProvisioningStep = "warmup"
+)
+
+// Valid indicates whether the value is a known member of the IpDetailProvisioningStep enum.
+func (e IpDetailProvisioningStep) Valid() bool {
+	switch e {
+	case IpDetailProvisioningStepAllocate:
+		return true
+	case IpDetailProvisioningStepBlocklists:
+		return true
+	case IpDetailProvisioningStepReverseDns:
+		return true
+	case IpDetailProvisioningStepWarmup:
 		return true
 	default:
 		return false
@@ -215,9 +308,10 @@ func (e IpDetailPtrState) Valid() bool {
 
 // Defines values for IpDetailState.
 const (
-	IpDetailStateActive  IpDetailState = "active"
-	IpDetailStatePaused  IpDetailState = "paused"
-	IpDetailStateWarming IpDetailState = "warming"
+	IpDetailStateActive       IpDetailState = "active"
+	IpDetailStatePaused       IpDetailState = "paused"
+	IpDetailStateProvisioning IpDetailState = "provisioning"
+	IpDetailStateWarming      IpDetailState = "warming"
 )
 
 // Valid indicates whether the value is a known member of the IpDetailState enum.
@@ -226,6 +320,8 @@ func (e IpDetailState) Valid() bool {
 	case IpDetailStateActive:
 		return true
 	case IpDetailStatePaused:
+		return true
+	case IpDetailStateProvisioning:
 		return true
 	case IpDetailStateWarming:
 		return true
@@ -1177,6 +1273,13 @@ type IpAddress struct {
 	// DeferredRate24h Deferred attempts over attempts, 0 to 1.
 	DeferredRate24h *float32 `json:"deferred_rate_24h,omitempty"`
 
+	// Provisioning The steps that make a new address ready to send; present while it provisions.
+	Provisioning *[]struct {
+		FinishedAt *time.Time                 `json:"finished_at,omitempty"`
+		State      IpAddressProvisioningState `json:"state"`
+		Step       IpAddressProvisioningStep  `json:"step"`
+	} `json:"provisioning,omitempty"`
+
 	// Ptr What reverse DNS returns for the address, when it returns anything.
 	Ptr *string `json:"ptr,omitempty"`
 
@@ -1193,6 +1296,12 @@ type IpAddress struct {
 		Days       int `json:"days"`
 	} `json:"warmup,omitempty"`
 }
+
+// IpAddressProvisioningState defines model for IpAddress.Provisioning.State.
+type IpAddressProvisioningState string
+
+// IpAddressProvisioningStep defines model for IpAddress.Provisioning.Step.
+type IpAddressProvisioningStep string
 
 // IpAddressPtrState matches when the PTR equals the HELO name and resolves back to the address.
 type IpAddressPtrState string
@@ -1230,6 +1339,13 @@ type IpDetail struct {
 		Returned  int            `json:"returned"`
 	} `json:"providers"`
 
+	// Provisioning The steps that make a new address ready to send; present while it provisions.
+	Provisioning *[]struct {
+		FinishedAt *time.Time                `json:"finished_at,omitempty"`
+		State      IpDetailProvisioningState `json:"state"`
+		Step       IpDetailProvisioningStep  `json:"step"`
+	} `json:"provisioning,omitempty"`
+
 	// Ptr What reverse DNS returns for the address, when it returns anything.
 	Ptr *string `json:"ptr,omitempty"`
 
@@ -1254,6 +1370,12 @@ type IpDetail struct {
 		Sent       int                `json:"sent"`
 	} `json:"warmup_days,omitempty"`
 }
+
+// IpDetailProvisioningState defines model for IpDetail.Provisioning.State.
+type IpDetailProvisioningState string
+
+// IpDetailProvisioningStep defines model for IpDetail.Provisioning.Step.
+type IpDetailProvisioningStep string
 
 // IpDetailPtrState matches when the PTR equals the HELO name and resolves back to the address.
 type IpDetailPtrState string
@@ -2064,12 +2186,6 @@ type AddDomainJSONBody struct {
 	Name string `json:"name"`
 }
 
-// AddIpJSONBody defines parameters for AddIp.
-type AddIpJSONBody struct {
-	// Address Examples: 203.0.113.28
-	Address string `json:"address"`
-}
-
 // ListMessagesParams defines parameters for ListMessages.
 type ListMessagesParams struct {
 	// Window How far back to count from now. Buckets are 5 minutes for 1h, 1 hour for 24h and 6 hours for 7d.
@@ -2274,9 +2390,6 @@ type ListWebhookDeliveriesParams struct {
 
 // AddDomainJSONRequestBody defines body for AddDomain for application/json ContentType.
 type AddDomainJSONRequestBody AddDomainJSONBody
-
-// AddIpJSONRequestBody defines body for AddIp for application/json ContentType.
-type AddIpJSONRequestBody AddIpJSONBody
 
 // AddSuppressionJSONRequestBody defines body for AddSuppression for application/json ContentType.
 type AddSuppressionJSONRequestBody = SuppressionRequest
@@ -4384,8 +4497,7 @@ func (response ListIpPoolsdefaultApplicationProblemPlusJSONResponse) VisitListIp
 }
 
 type AddIpRequestObject struct {
-	Id   string `json:"id"`
-	Body *AddIpJSONRequestBody
+	Id string `json:"id"`
 }
 
 type AddIpResponseObject interface {
@@ -5747,13 +5859,6 @@ func (sh *strictHandler) AddIp(w http.ResponseWriter, r *http.Request, id string
 	var request AddIpRequestObject
 
 	request.Id = id
-
-	var body AddIpJSONRequestBody
-	if err := runtime.BindJSONBody(r, &body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.AddIp(ctx, request.(AddIpRequestObject))

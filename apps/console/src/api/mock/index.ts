@@ -115,15 +115,15 @@ export const mockApi: Api = {
   redeliverWebhook: (id, deliveryId) =>
     answer(() => redeliverWebhook(log(), id, deliveryId, mockNow().getTime() / 1000)),
   getWebhookDelivery: (id, deliveryId) => answer(() => getWebhookDelivery(log(), id, deliveryId)),
-  getIp: (address) => answer(() => ipDetail(log(), address)),
-  listIpPools: () => answer(() => ipPools(log())),
+  getIp: (address) => answer(() => ipDetail(log(), address, mockNow().getTime() / 1000)),
+  listIpPools: () => answer(() => ipPools(log(), mockNow().getTime() / 1000)),
   addSuppression: (request) =>
     answer(() => addSuppression(log(), request, mockNow().getTime() / 1000)),
   removeSuppression: (recipient, topic) => answer(() => removeSuppression(log(), recipient, topic)),
   getSuppression: (recipient) => answer(() => getSuppression(log(), recipient)),
   listSuppressions: (query) => answer(() => listSuppressions(log(), query)),
   addDomain: (name) => answer(() => addDomain(name, mockNow())),
-  addIp: (pool, address) => answer(() => addIp(log(), pool, address)),
+  addIp: (pool) => answer(() => addIp(log(), pool, mockNow().getTime() / 1000)),
   listDomains: () => answer(() => listDomains(mockNow())),
   getDomain: (id) => answer(() => getDomain(id, mockNow())),
   checkDomain: (id) => answer(() => checkDomain(id, mockNow())),

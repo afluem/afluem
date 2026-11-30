@@ -11,6 +11,8 @@ import {
   PageHeader,
   Progress,
   Status,
+  Timeline,
+  type TimelineItem,
 } from "@afluem/react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, CircleCheck, CircleX, Clock, CloudOff, Send } from "lucide-react";
@@ -26,6 +28,30 @@ import { placeholder } from "./placeholder.tsx";
 type ProviderRow = IpDetail["providers"][number];
 type WarmupDay = NonNullable<IpDetail["warmup_days"]>[number];
 type Blocklist = IpDetail["blocklists"][number];
+type Step = NonNullable<IpDetail["provisioning"]>[number];
+
+const STEP: Record<Step["step"], string> = {
+  allocate: "Allocate address",
+  reverse_dns: "Set reverse DNS",
+  blocklists: "Check blocklists",
+  warmup: "Start warm-up",
+};
+
+const stepDetail = (s: Step, d: IpDetail) => {
+  if (s.state !== "done") return undefined;
+  if (s.step === "allocate") return d.address;
+  if (s.step === "reverse_dns") return `PTR ${d.ptr ?? "-"}`;
+  if (s.step === "blocklists") return "Not listed";
+  return "Day 1 of 30, 50 a day";
+};
+
+const stepItem = (s: Step, d: IpDetail): TimelineItem => ({
+  id: s.step,
+  status: s.state === "done" ? "ok" : s.state === "running" ? "waiting" : "pending",
+  title: STEP[s.step],
+  detail: stepDetail(s, d),
+  time: s.finished_at ? s.finished_at.slice(11, 19) : undefined,
+});
 
 const total = (r: ProviderRow) => r.delivered + r.deferred + r.returned;
 const share = (n: number, of: number) => (of === 0 ? "-" : `${formatPercent(n / of)}%`);
@@ -181,8 +207,10 @@ export function IpPage({ address }: { address: string }) {
         <Metric
           icon={<Clock size={16} aria-hidden />}
           label="Deferred"
-          value={d?.deferred_rate_24h !== undefined ? formatPercent(d.deferred_rate_24h) : "-"}
-          unit={d?.deferred_rate_24h !== undefined ? "%" : undefined}
+          value={
+            d && all && d.deferred_rate_24h !== undefined ? formatPercent(d.deferred_rate_24h) : "-"
+          }
+          unit={d && all && d.deferred_rate_24h !== undefined ? "%" : undefined}
           detail="of attempts"
         />
         <Metric
@@ -193,6 +221,15 @@ export function IpPage({ address }: { address: string }) {
           detail={<>&nbsp;</>}
         />
       </Metrics>
+      {d?.provisioning ? (
+        <Card
+          className="af-paper"
+          title="Provisioning"
+          aside={<Status status="info">Provisioning</Status>}
+        >
+          <Timeline items={d.provisioning.map((step) => stepItem(step, d))} />
+        </Card>
+      ) : null}
       <div className="af-columns">
         <Card
           title="Address"
@@ -216,6 +253,11 @@ export function IpPage({ address }: { address: string }) {
             rows={d?.blocklists ?? []}
             rowKey={(b) => b.zone}
             {...(d ? {} : placeholder(BLOCKLIST_COLUMNS, 3))}
+            empty={
+              d ? (
+                <EmptyState icon={<Clock size={16} aria-hidden />} title="Not checked yet." />
+              ) : undefined
+            }
           />
         </Card>
       </div>

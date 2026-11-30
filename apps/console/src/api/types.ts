@@ -133,7 +133,7 @@ export interface Api {
   addDomain(name: string): Promise<DomainDetail>;
   listIpPools(): Promise<IpPoolList>;
   getIp(address: string): Promise<IpDetail>;
-  addIp(pool: string, address: string): Promise<IpAddress>;
+  addIp(pool: string): Promise<IpAddress>;
   sendTest(request: TestSendRequest): Promise<TestSend>;
   retryQueue(provider: string): Promise<QueueRetry>;
   pauseQueue(provider: string): Promise<QueueState>;

@@ -841,8 +841,10 @@ paths:
       operationId: addIp
       summary: Add an address to a pool
       description: >-
-        The address starts its warm-up on day 1. An address already on the
-        instance answers 409.
+        The instance allocates an address, sets its reverse DNS to a name
+        of the instance, checks it against the blocklists, and starts its
+        30-day warm-up. The address is provisioning until the last step
+        finishes.
       tags: [IPs]
       x-stability-level: alpha
       parameters:
@@ -851,21 +853,9 @@ paths:
           required: true
           schema:
             type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [address]
-              properties:
-                address:
-                  type: string
-                  maxLength: 45
-                  examples: [203.0.113.28]
       responses:
         "201":
-          description: The address, warming.
+          description: The address, provisioning.
           content:
             application/json:
               schema:
@@ -1877,7 +1867,23 @@ components:
           enum: [matches, missing, mismatch]
         state:
           type: string
-          enum: [active, warming, paused]
+          enum: [provisioning, active, warming, paused]
+        provisioning:
+          type: array
+          description: The steps that make a new address ready to send; present while it provisions.
+          items:
+            type: object
+            required: [step, state]
+            properties:
+              step:
+                type: string
+                enum: [allocate, reverse_dns, blocklists, warmup]
+              state:
+                type: string
+                enum: [done, running, pending]
+              finished_at:
+                type: string
+                format: date-time
         warmup:
           type: object
           required: [day, days, daily_limit]

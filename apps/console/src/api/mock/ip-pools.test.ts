@@ -43,17 +43,30 @@ test("an address that is not on the instance answers 404", async () => {
   expect(() => ipDetail(log, "198.51.100.9")).toThrow(/No IP/);
 });
 
-test("an address added to a pool starts its warm-up with no PTR", async () => {
+test("an address added to a pool provisions, then starts its warm-up with its PTR set", async () => {
   const { addIp, ipDetail, ipPools } = await import("./ip-pools.ts");
-  expect(addIp(log, "pool_02", "203.0.113.28")).toMatchObject({
-    state: "warming",
+  const at = log.now;
+  const ip = addIp(log, "pool_02", at);
+  expect(ip).toMatchObject({
+    address: "203.0.113.28",
+    state: "provisioning",
     ptr_state: "missing",
-    sent_24h: 0,
   });
-  expect(ipPools(log).data[1]?.ips.map((ip) => ip.address)).toContain("203.0.113.28");
-  expect(ipDetail(log, "203.0.113.28").warmup_days).toEqual([
-    expect.objectContaining({ day: 1, daily_limit: 50, sent: 0 }),
-  ]);
-  expect(() => addIp(log, "pool_02", "203.0.113.28")).toThrow(/already/);
-  expect(() => addIp(log, "pool_02", "203.0.113.300")).toThrow(/IPv4/);
+  expect(ip.provisioning?.map((s) => s.state)).toEqual(["done", "running", "pending", "pending"]);
+  expect(ipDetail(log, ip.address, at).blocklists).toEqual([]);
+  expect(ipDetail(log, ip.address, at + 10)).toMatchObject({
+    ptr: "mail4.example.com",
+    state: "provisioning",
+  });
+  const ready = ipDetail(log, ip.address, at + 20);
+  expect(ready).toMatchObject({
+    state: "warming",
+    ptr_state: "matches",
+    warmup: { day: 1, daily_limit: 50 },
+  });
+  expect(ready.provisioning).toBeUndefined();
+  expect(ready.blocklists).toHaveLength(3);
+  expect(ipPools(log, at + 20).data[1]?.ips.map((x) => x.address)).toContain("203.0.113.28");
+  expect(addIp(log, "pool_01", at).address).toBe("203.0.113.29");
+  expect(() => addIp(log, "pool_09", at)).toThrow(/No pool/);
 });

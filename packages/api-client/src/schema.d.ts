@@ -575,7 +575,7 @@ export interface paths {
         put?: never;
         /**
          * Add an address to a pool
-         * @description The address starts its warm-up on day 1. An address already on the instance answers 409.
+         * @description The instance allocates an address, sets its reverse DNS to a name of the instance, checks it against the blocklists, and starts its 30-day warm-up. The address is provisioning until the last step finishes.
          */
         post: operations["addIp"];
         delete?: never;
@@ -1117,7 +1117,16 @@ export interface components {
              */
             ptr_state: "matches" | "missing" | "mismatch";
             /** @enum {string} */
-            state: "active" | "warming" | "paused";
+            state: "provisioning" | "active" | "warming" | "paused";
+            /** @description The steps that make a new address ready to send; present while it provisions. */
+            provisioning?: {
+                /** @enum {string} */
+                step: "allocate" | "reverse_dns" | "blocklists" | "warmup";
+                /** @enum {string} */
+                state: "done" | "running" | "pending";
+                /** Format: date-time */
+                finished_at?: string;
+            }[];
             /** @description Present while the address warms up. */
             warmup?: {
                 day: number;
@@ -2283,16 +2292,9 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @example 203.0.113.28 */
-                    address: string;
-                };
-            };
-        };
+        requestBody?: never;
         responses: {
-            /** @description The address, warming. */
+            /** @description The address, provisioning. */
             201: {
                 headers: {
                     [name: string]: unknown;
