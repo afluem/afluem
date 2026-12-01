@@ -51,15 +51,16 @@ function expected(
       value: `v=DMARC1; p=quarantine; rua=mailto:dmarc@${name}`,
     },
     return_path: { type: "CNAME", host: "bounce", value: "mail.example.com" },
+    tracking: { type: "CNAME", host: "click", value: "track.mail.example.com" },
   };
 }
 
-const KINDS: RecordKind[] = ["spf", "dkim", "dmarc", "return_path"];
+const KINDS: RecordKind[] = ["spf", "dkim", "dmarc", "return_path", "tracking"];
 
-/** A missing DMARC costs deliverability; any other missing or wrong record stops mail or bounces. */
+/** A missing DMARC or tracking CNAME costs deliverability; any other missing or wrong record stops mail or bounces. */
 function severity(kind: RecordKind, state: RecordState): CheckStatus {
   if (state === "verified" || state === "pending") return "ok";
-  return kind === "dmarc" && state === "missing" ? "warn" : "fail";
+  return (kind === "dmarc" || kind === "tracking") && state === "missing" ? "warn" : "fail";
 }
 
 const checkedAt = new Map<string, number>();
@@ -174,7 +175,7 @@ export function addDomain(name: string, now: Date) {
     name: domain,
     ageDays: 0,
     createdAt: t,
-    found: { spf: null, dkim: null, dmarc: null, return_path: null },
+    found: { spf: null, dkim: null, dmarc: null, return_path: null, tracking: null },
     pending: true,
   };
   DOMAINS.push(d);

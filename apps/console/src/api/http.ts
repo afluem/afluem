@@ -86,5 +86,26 @@ export function createHttpApi(baseUrl = window.location.origin): Api {
       unwrap(await client.POST("/v1/domains/{id}/check", { params: { path: { id } } })),
     listFindings: async () => unwrap(await client.GET("/v1/findings")),
     listMessages: async (query) => unwrap(await client.GET("/v1/messages", { params: { query } })),
+    listNewsletters: async (status) =>
+      unwrap(await client.GET("/v1/newsletters", { params: { query: { status } } })),
+    createNewsletter: async (body) => unwrap(await client.POST("/v1/newsletters", { body })),
+    getNewsletter: async (id) =>
+      unwrap(await client.GET("/v1/newsletters/{id}", { params: { path: { id } } })),
+    updateNewsletter: async (id, body) =>
+      unwrap(await client.PATCH("/v1/newsletters/{id}", { params: { path: { id } }, body })),
+    getNewsletterChecks: async (id) =>
+      unwrap(await client.GET("/v1/newsletters/{id}/checks", { params: { path: { id } } })),
+    approveNewsletter: async (id, body) =>
+      unwrap(await client.POST("/v1/newsletters/{id}/approve", { params: { path: { id } }, body })),
+    sendNewsletterTest: async (id, body) =>
+      unwrap(
+        await client.POST("/v1/newsletters/{id}/test-sends", { params: { path: { id } }, body }),
+      ),
+    getNewsletterReport: async (id) =>
+      unwrap(await client.GET("/v1/newsletters/{id}/report", { params: { path: { id } } })),
+    listNewsletterTemplates: async () => unwrap(await client.GET("/v1/newsletter-templates")),
+    listTopics: async () => unwrap(await client.GET("/v1/topics")),
+    getBrand: async () => unwrap(await client.GET("/v1/settings/brand")),
+    putBrand: async (body) => unwrap(await client.PUT("/v1/settings/brand", { body })),
   };
 }

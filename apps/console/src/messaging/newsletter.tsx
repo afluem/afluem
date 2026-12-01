@@ -1,0 +1,665 @@
+import {
+  Alert,
+  AuthorShare,
+  Avatar,
+  Button,
+  type Check,
+  Checklist,
+  CodeBlock,
+  Device,
+  Dialog,
+  EmailPreview,
+  EmptyState,
+  Field,
+  Input,
+  PageHeader,
+  Panel,
+  PanelRow,
+  PanelSection,
+  RadioGroup,
+  Segmented,
+  Status,
+  Tabs,
+  useToast,
+} from "@afluem/react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowRight, CloudOff, Copy, Send } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  ApiError,
+  api,
+  type NewsletterCheck,
+  type NewsletterDetail,
+  type NewsletterStatus,
+} from "../api/index.ts";
+import { failure } from "../infrastructure/copy.ts";
+import { DOMAIN_STATUS, domainPath } from "../infrastructure/domains-model.ts";
+import { MESSAGES_PATH } from "../infrastructure/messages-model.ts";
+import { formatCount } from "../infrastructure/metric-model.ts";
+import { brandQuery, newsletterChecksQuery, newsletterQuery, templatesQuery } from "../queries.ts";
+import { EmailEditor, EmailView, INK, SURFACE } from "./email-body.tsx";
+import {
+  authorParts,
+  defaultSendAt,
+  hhmm,
+  html,
+  NEWSLETTER_STATUS,
+  NEWSLETTERS_PATH,
+  type NewsletterTab,
+  newsletterPath,
+  parseSendAt,
+  plainText,
+  toImprove,
+  when,
+} from "./messaging-model.ts";
+import { Report } from "./newsletter-report.tsx";
+
+type When = "now" | "schedule";
+
+const REVIEW_STATE = {
+  waiting: { kind: "info", word: "Waiting" },
+  approved: { kind: "ok", word: "Approved" },
+  changes_requested: { kind: "warn", word: "Changes requested" },
+} as const;
+
+const fixed = (s: NewsletterStatus) => s === "scheduled" || s === "sent";
+
+function statusLine(n: NewsletterDetail, tab: NewsletterTab) {
+  const people = `${formatCount(n.gets)} people, ${n.topic}`;
+  if (n.status === "sent")
+    return `Sent ${when(n.send_at)} UTC to ${formatCount(n.recipients)} people, ${n.topic}`;
+  if (n.status === "scheduled") return `${when(n.send_at)} UTC, ${people}`;
+  if (tab === "checks") return people;
+  return `Saved ${hhmm(n.updated_at)}`;
+}
+
+function SendTest({ n }: { n: NewsletterDetail }) {
+  const [open, setOpen] = useState(false);
+  const [to, setTo] = useState(n.last_test?.to.join(", ") ?? "ana@example.com");
+  const first = useRef<HTMLInputElement>(null);
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const send = useMutation({
+    mutationFn: () =>
+      api.sendNewsletterTest(n.id, {
+        to: to
+          .split(",")
+          .map((a) => a.trim())
+          .filter(Boolean),
+      }),
+    onSuccess: async (test) => {
+      setOpen(false);
+      toast.add({ kind: "ok", title: `Test sent to ${test.to.join(", ")}` });
+      await queryClient.invalidateQueries({ queryKey: ["newsletters"] });
+    },
+  });
+  return (
+    <Dialog.Root
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) send.reset();
+      }}
+    >
+      <Dialog.Trigger render={<Button />}>
+        <Send size={16} aria-hidden />
+        Send test
+      </Dialog.Trigger>
+      <Dialog.Popup initialFocus={first}>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            send.mutate();
+          }}
+        >
+          <Dialog.Body className="af-form">
+            <Dialog.Title>Send test</Dialog.Title>
+            {send.isError ? (
+              <Alert tone="fail" title="The test was not sent.">
+                {send.error.message}
+              </Alert>
+            ) : null}
+            <Field label="To" help="Up to 5 addresses, separated by commas">
+              <Input
+                ref={first}
+                mono
+                required
+                value={to}
+                onChange={(event) => setTo(event.currentTarget.value)}
+              />
+            </Field>
+          </Dialog.Body>
+          <Dialog.Footer>
+            <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
+            <Button variant="primary" type="submit" loading={send.isPending}>
+              Send test
+            </Button>
+          </Dialog.Footer>
+        </form>
+      </Dialog.Popup>
+    </Dialog.Root>
+  );
+}
+
+function ChangeTemplate({ n }: { n: NewsletterDetail }) {
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState(n.template.id);
+  const templates = useQuery({ ...templatesQuery(), enabled: open });
+  const queryClient = useQueryClient();
+  const change = useMutation({
+    mutationFn: () => api.updateNewsletter(n.id, { template: picked }),
+    onSuccess: async () => {
+      setOpen(false);
+      await queryClient.invalidateQueries({ queryKey: ["newsletters"] });
+    },
+  });
+  return (
+    <Dialog.Root open={open} onOpenChange={setOpen}>
+      <Dialog.Trigger render={<Button size="sm" />}>Change</Dialog.Trigger>
+      <Dialog.Popup>
+        <Dialog.Body className="af-form">
+          <Dialog.Title>Change template</Dialog.Title>
+          {change.isError ? (
+            <Alert tone="fail" title="The template was not changed.">
+              {change.error.message}
+            </Alert>
+          ) : null}
+          <RadioGroup
+            label="Template"
+            value={picked}
+            onValueChange={setPicked}
+            options={(templates.data?.data ?? []).map((t) => ({
+              value: t.id,
+              label: t.name,
+              hint: t.hint,
+            }))}
+          />
+        </Dialog.Body>
+        <Dialog.Footer>
+          <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
+          <Button variant="primary" loading={change.isPending} onClick={() => change.mutate()}>
+            Change template
+          </Button>
+        </Dialog.Footer>
+      </Dialog.Popup>
+    </Dialog.Root>
+  );
+}
+
+function Content({ n }: { n: NewsletterDetail }) {
+  const brand = useQuery(brandQuery());
+  const from = n.from_status ? DOMAIN_STATUS[n.from_status] : undefined;
+  return (
+    <div className="af-split">
+      <EmailEditor n={n} brand={brand.data} />
+      <Panel label="Newsletter settings">
+        <PanelSection title="To">
+          <PanelRow label="Topic">{n.topic}</PanelRow>
+          <PanelRow label="Segment">{n.segment}</PanelRow>
+          <PanelRow label="Suppressed, left out">
+            <span className="af-mono">{formatCount(n.suppressed)}</span>
+          </PanelRow>
+          <PanelRow label="Gets it">
+            <b className="af-mono">{formatCount(n.gets)}</b>
+          </PanelRow>
+        </PanelSection>
+        <PanelSection title="From">
+          <PanelRow label={<span className="af-mono">{n.from}</span>}>
+            {from ? <Status status={from.kind}>{from.word}</Status> : null}
+          </PanelRow>
+        </PanelSection>
+        <PanelSection title="Template">
+          <PanelRow label={n.template.name}>
+            {fixed(n.status) ? null : <ChangeTemplate n={n} />}
+          </PanelRow>
+        </PanelSection>
+        <PanelSection title="Who wrote it">
+          <AuthorShare parts={authorParts(n.blocks)} />
+        </PanelSection>
+      </Panel>
+    </div>
+  );
+}
+
+function CheckActionButton({
+  n,
+  check,
+  onNavigate,
+}: {
+  n: NewsletterDetail;
+  check: NewsletterCheck;
+  onNavigate: (href: string) => void;
+}) {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const action = check.action;
+  const run = useMutation({
+    mutationFn: async () => {
+      if (!action) return;
+      if (action.kind === "add_domain") {
+        const d = await api.addDomain(action.value);
+        toast.add({ kind: "ok", title: `Added ${d.name}` });
+        onNavigate(domainPath(d.id));
+        return;
+      }
+      await api.updateNewsletter(n.id, { fallbacks: { [action.value]: "there" } });
+      await queryClient.invalidateQueries({ queryKey: ["newsletters"] });
+    },
+    onError: (error: Error) =>
+      toast.add({
+        kind: "fail",
+        title: `${action?.label ?? "The action"} did not run.`,
+        description: error.message,
+      }),
+  });
+  if (!action || fixed(n.status)) return null;
+  return (
+    <Button size="sm" loading={run.isPending} onClick={() => run.mutate()}>
+      {action.label}
+    </Button>
+  );
+}
+
+function Checks({
+  n,
+  mode,
+  at,
+  atError,
+  onModeChange,
+  onAtChange,
+  onNavigate,
+}: {
+  n: NewsletterDetail;
+  mode: When;
+  at: string;
+  atError?: string;
+  onModeChange: (mode: When) => void;
+  onAtChange: (at: string) => void;
+  onNavigate: (href: string) => void;
+}) {
+  const checks = useQuery(newsletterChecksQuery(n.id));
+  const c = checks.data;
+  const groups = c
+    ? toImprove(c.groups).map((g) => ({
+        id: g.id,
+        title: g.title,
+        checks: g.checks.map(
+          (check): Check => ({
+            id: check.id,
+            status: check.status,
+            title: check.title,
+            detail: check.detail,
+            value: check.value,
+            action: <CheckActionButton n={n} check={check} onNavigate={onNavigate} />,
+          }),
+        ),
+      }))
+    : [];
+  const review = n.review;
+  return (
+    <div className="af-split">
+      {checks.isError && !c ? (
+        <EmptyState
+          icon={<CloudOff size={16} aria-hidden />}
+          title="The checks did not run."
+          description={failure(checks.error)}
+        />
+      ) : (
+        <Checklist
+          label="Checks"
+          aria-busy={!c || checks.isFetching}
+          groups={groups}
+          meta={c ? `Version ${c.version}, checked ${when(c.checked_at)} UTC` : "-"}
+          action={
+            <Button size="sm" loading={checks.isFetching} onClick={() => void checks.refetch()}>
+              Run again
+            </Button>
+          }
+        />
+      )}
+      <Panel label="Approval and sending">
+        <PanelSection title="Approval">
+          {review ? (
+            <>
+              <PanelRow
+                label={
+                  <span className="af-author">
+                    <Avatar kind="person" name={review.reviewer} />
+                    <b>{review.reviewer}</b> reviewer
+                  </span>
+                }
+              >
+                <Status status={REVIEW_STATE[review.state].kind}>
+                  {REVIEW_STATE[review.state].word}
+                </Status>
+              </PanelRow>
+              <PanelRow
+                label={
+                  <span className="af-author">
+                    <Avatar kind="person" name={review.requested_by} />
+                    <b>{review.requested_by}</b> {`requested, ${hhmm(review.requested_at)}`}
+                  </span>
+                }
+              />
+            </>
+          ) : (
+            <PanelRow label="Review">Not requested</PanelRow>
+          )}
+          {n.drafted_from ? (
+            <PanelRow
+              label={
+                <span className="af-author">
+                  <Avatar kind="agent" />
+                  {`Agent drafted it from ${n.drafted_from}`}
+                </span>
+              }
+            />
+          ) : null}
+        </PanelSection>
+        {fixed(n.status) ? null : (
+          <PanelSection title="When">
+            <div className="af-stack af-stack--tight">
+              <Segmented
+                label="When"
+                value={mode}
+                onValueChange={onModeChange}
+                options={[
+                  { value: "now", label: "Send now" },
+                  { value: "schedule", label: "Schedule" },
+                ]}
+              />
+              {mode === "schedule" ? (
+                <Field label="Date and time, UTC" error={atError}>
+                  <Input
+                    mono
+                    value={at}
+                    onChange={(event) => onAtChange(event.currentTarget.value)}
+                  />
+                </Field>
+              ) : null}
+            </div>
+          </PanelSection>
+        )}
+        <PanelSection title="Summary">
+          <PanelRow label="Gets it">
+            <b className="af-mono">{formatCount(n.gets)}</b>
+          </PanelRow>
+          <PanelRow label="Topic">{n.topic}</PanelRow>
+          <PanelRow label="From">
+            <span className="af-mono">{n.from}</span>
+          </PanelRow>
+          <PanelRow label="IP pool">
+            <span className="af-mono">{n.ip_pool}</span>
+          </PanelRow>
+        </PanelSection>
+      </Panel>
+    </div>
+  );
+}
+
+function Body({ n, tab }: { n: NewsletterDetail; tab: NewsletterTab }) {
+  const brand = useQuery(brandQuery());
+  const b = brand.data;
+  if (tab === "preview") {
+    return (
+      <EmailPreview>
+        <Device label="Desktop, 600 px" width={600} surface={SURFACE} ink={INK}>
+          <EmailView n={n} brand={b} />
+        </Device>
+        <Device label="Phone, 375 px" width={375} phone surface={SURFACE} ink={INK}>
+          <EmailView n={n} brand={b} />
+        </Device>
+      </EmailPreview>
+    );
+  }
+  if (tab === "plain-text") {
+    return <CodeBlock title="Plain text" code={b ? plainText(n, b) : ""} copy />;
+  }
+  return <CodeBlock title="HTML" code={b ? html(n, b) : ""} copy />;
+}
+
+export interface NewsletterPageProps {
+  id: string;
+  tab: NewsletterTab;
+  onNavigate: (href: string) => void;
+}
+
+export function NewsletterPage({ id, tab, onNavigate }: NewsletterPageProps) {
+  const newsletter = useQuery(newsletterQuery(id));
+  const n = newsletter.data;
+  const sent = n?.status === "sent";
+  const checks = useQuery({ ...newsletterChecksQuery(id), enabled: Boolean(n) && !sent });
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const [mode, setMode] = useState<When>("schedule");
+  const [at, setAt] = useState(() => defaultSendAt(new Date()));
+  const [confirming, setConfirming] = useState(false);
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["newsletters"] });
+
+  const update = useMutation({
+    mutationFn: (status: "draft" | "in_review") => api.updateNewsletter(id, { status }),
+    onSuccess: (next) => {
+      toast.add({
+        kind: "ok",
+        title: next.status === "in_review" ? "Review requested" : "Changes requested",
+      });
+      return refresh();
+    },
+    onError: (error: Error) =>
+      toast.add({
+        kind: "fail",
+        title: "The newsletter did not change.",
+        description: error.message,
+      }),
+  });
+
+  const sendAt = mode === "schedule" ? parseSendAt(at) : null;
+  const atError = mode === "schedule" && !sendAt ? "Write it as 2026-12-02 09:00" : undefined;
+  const approve = useMutation({
+    mutationFn: () => api.approveNewsletter(id, sendAt ? { send_at: sendAt } : {}),
+    onSuccess: async (next) => {
+      setConfirming(false);
+      toast.add({
+        kind: "ok",
+        title:
+          next.status === "sent"
+            ? `Sent to ${formatCount(next.recipients)} people`
+            : `Scheduled for ${when(next.send_at)} UTC`,
+      });
+      await refresh();
+      onNavigate(newsletterPath(id, next.status === "sent" ? "report" : "content"));
+    },
+    onError: (error: Error) => {
+      setConfirming(false);
+      toast.add({
+        kind: "fail",
+        title: "The newsletter was not approved.",
+        description: error.message,
+      });
+    },
+  });
+
+  const duplicate = useMutation({
+    mutationFn: async (from: NewsletterDetail) => {
+      const copy = await api.createNewsletter({ template: from.template.id, topic: from.topic });
+      return api.updateNewsletter(copy.id, {
+        name: `${from.name} (copy)`,
+        subject: from.subject,
+        preview_text: from.preview_text,
+        blocks: from.blocks,
+      });
+    },
+    onSuccess: async (copy) => {
+      await refresh();
+      onNavigate(newsletterPath(copy.id));
+    },
+    onError: (error: Error) =>
+      toast.add({
+        kind: "fail",
+        title: "The newsletter was not copied.",
+        description: error.message,
+      }),
+  });
+
+  useEffect(() => {
+    document.title = `${n?.name ?? "Newsletter"} - afluem`;
+  }, [n?.name]);
+
+  if (newsletter.isError && !n) {
+    const missing = newsletter.error instanceof ApiError && newsletter.error.status === 404;
+    return (
+      <>
+        <PageHeader crumbs="Newsletters" title={id} mono />
+        <EmptyState
+          icon={<CloudOff size={16} aria-hidden />}
+          title={
+            missing ? "This newsletter is not in this workspace." : "The newsletter did not load."
+          }
+          description={missing ? undefined : failure(newsletter.error)}
+          action={
+            <Button size="sm" render={<a href={NEWSLETTERS_PATH} />}>
+              All newsletters
+            </Button>
+          }
+        />
+      </>
+    );
+  }
+
+  const results = checks.data?.groups.flatMap((g) => g.checks.map((c) => c.status)) ?? [];
+  const failed = results.includes("fail");
+  const shown: NewsletterTab =
+    sent && tab === "checks" ? "report" : !sent && tab === "report" ? "content" : tab;
+
+  let actions: ReactNode = null;
+  if (n && sent) {
+    actions = (
+      <>
+        <Button loading={duplicate.isPending} onClick={() => duplicate.mutate(n)}>
+          <Copy size={16} aria-hidden />
+          Duplicate
+        </Button>
+        <Button render={<a href={MESSAGES_PATH} />}>
+          Messages
+          <ArrowRight size={16} aria-hidden />
+        </Button>
+      </>
+    );
+  } else if (n && shown === "checks") {
+    actions =
+      n.status === "in_review" ? (
+        <>
+          <Button loading={update.isPending} onClick={() => update.mutate("draft")}>
+            Request changes
+          </Button>
+          <Button
+            variant="primary"
+            disabled={failed || !checks.data || Boolean(atError)}
+            loading={approve.isPending}
+            onClick={() => (mode === "now" ? setConfirming(true) : approve.mutate())}
+          >
+            {mode === "now" ? "Approve and send" : "Approve and schedule"}
+          </Button>
+        </>
+      ) : n.status === "draft" ? (
+        <Button
+          variant="primary"
+          loading={update.isPending}
+          onClick={() => update.mutate("in_review")}
+        >
+          Request review
+        </Button>
+      ) : null;
+  } else if (n) {
+    actions = (
+      <>
+        {fixed(n.status) ? null : <SendTest n={n} />}
+        <Button render={<a href={newsletterPath(id, "preview")} />}>Preview</Button>
+        {fixed(n.status) ? null : (
+          <Button variant="primary" render={<a href={newsletterPath(id, "checks")} />}>
+            Review
+          </Button>
+        )}
+      </>
+    );
+  }
+
+  const toImproveCount = results.filter((s) => s !== "ok").length;
+  const tabs = sent
+    ? [
+        { id: "report", label: "Report", href: newsletterPath(id, "report") },
+        { id: "content", label: "Content", href: newsletterPath(id) },
+      ]
+    : [
+        { id: "content", label: "Content", href: newsletterPath(id) },
+        {
+          id: "checks",
+          label: "Checks",
+          href: newsletterPath(id, "checks"),
+          count: toImproveCount,
+        },
+      ];
+
+  return (
+    <>
+      <PageHeader
+        crumbs="Newsletters"
+        title={n?.name ?? "-"}
+        description={
+          n ? (
+            <>
+              {statusLine(n, shown)}{" "}
+              <Status status={NEWSLETTER_STATUS[n.status].kind}>
+                {NEWSLETTER_STATUS[n.status].word}
+              </Status>
+            </>
+          ) : undefined
+        }
+        actions={actions}
+      />
+      <Tabs
+        label="Newsletter"
+        current={shown}
+        tabs={[
+          ...tabs,
+          { id: "preview", label: "Preview", href: newsletterPath(id, "preview") },
+          { id: "plain-text", label: "Plain text", href: newsletterPath(id, "plain-text") },
+          { id: "html", label: "HTML", href: newsletterPath(id, "html") },
+        ]}
+      />
+      {!n ? (
+        <div aria-busy="true" className="af-split" />
+      ) : shown === "content" ? (
+        <Content n={n} />
+      ) : shown === "checks" ? (
+        <Checks
+          n={n}
+          mode={mode}
+          at={at}
+          atError={atError}
+          onModeChange={setMode}
+          onAtChange={setAt}
+          onNavigate={onNavigate}
+        />
+      ) : shown === "report" ? (
+        <Report id={id} />
+      ) : (
+        <Body n={n} tab={shown} />
+      )}
+      <Dialog.Root open={confirming} onOpenChange={setConfirming}>
+        <Dialog.Popup>
+          <Dialog.Body className="af-form">
+            <Dialog.Title>{`Send to ${n ? formatCount(n.gets) : "-"} people now?`}</Dialog.Title>
+            <Dialog.Description>Sending cannot be undone.</Dialog.Description>
+          </Dialog.Body>
+          <Dialog.Footer>
+            <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
+            <Button variant="primary" loading={approve.isPending} onClick={() => approve.mutate()}>
+              Send now
+            </Button>
+          </Dialog.Footer>
+        </Dialog.Popup>
+      </Dialog.Root>
+    </>
+  );
+}

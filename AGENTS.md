@@ -42,7 +42,8 @@ tools without shell activation; call tools directly only inside
 - `apps/console`: the React console (Vite, TanStack Router and Query,
   `@afluem/react`; pages named in the sidebar take a `PageIcon`, and
   Lucide is for glyphs inside controls). `src/api` is its only door to data;
-  `src/infrastructure` holds the pages of the Infrastructure view and
+  `src/messaging` holds the pages of the Messaging view,
+  `src/infrastructure` those of the Infrastructure view and
   `src/settings` the pages of the settings area.
   `packages/api-client`: the TypeScript client generated from the OpenAPI
   file.
@@ -113,8 +114,11 @@ tools without shell activation; call tools directly only inside
   DKIM, DMARC and Return-Path records; a domain shows what to publish,
   what DNS returned and the last check, and Check DNS now runs one; a
   domain's SPF only includes the instance's (`include:_spf.<hostname>`),
-  so adding an address changes no domain's record; Add
-  domain (`POST /v1/domains`) creates one pending and opens it. IPs and
+  so adding an address changes no domain's record; each domain also has
+  a tracking record, the CNAME `click.<domain>` to the instance's
+  tracking host (`track.<hostname>`), which only warns when missing; Add
+  domain (`POST /v1/domains`) takes a domain or a subdomain such as
+  `news.example.net`, creates it pending and opens it. IPs and
   pools (`ips.tsx`, from `/v1/ip-pools`) shows each pool with its
   sources and warm-up, and each address with its PTR, 24-hour sent count
   and deferral rate; an address opens its page (`ip.tsx`,
@@ -161,17 +165,47 @@ tools without shell activation; call tools directly only inside
   and release the provider; a paused provider has no next try, refuses
   Retry now, and shows as paused in Queues. The pages read `/v1/stats/metrics`, `/v1/stats/queue`,
   `/v1/stats/replies` and `/v1/findings`.
+- The Messaging view (`views()` in `src/router.tsx`, paths under
+  `/messaging`) is three groups: Now (Home, Review with the count of
+  newsletters in review), Send (Newsletters, Journeys, Templates) and
+  Audience (Contacts, Topics). `C` on its pages and New on Newsletters
+  open New (`messaging/new.tsx`): the kind (Newsletter, Journey,
+  Template) or a request to the agent, which drafts a newsletter and
+  opens it. Newsletters (`messaging/newsletters.tsx`, from
+  `/v1/newsletters`) shows the 30-day totals and a tab per status, kept
+  in the URL as `status`; a row opens the newsletter, a sent one its
+  report. New newsletter (`/messaging/newsletters/new`,
+  `messaging/template-pick.tsx`, from `/v1/newsletter-templates`) picks a
+  template with a `RadioGroup` until the design system ships
+  `TemplatePicker`, shows its blocks, the brand and the checks it passes,
+  and creates the draft, written by the agent when "Fill it with the
+  agent" is on. A newsletter (`messaging/newsletter.tsx`,
+  `/messaging/newsletters/<id>` and `/checks`, `/preview`,
+  `/plain-text`, `/html`, `/report`) shows its blocks with the author of
+  each, who gets it and who wrote it; Checks
+  (`/v1/newsletters/{id}/checks`) puts what to improve first, and a
+  failed check blocks approval; Approve
+  (`/v1/newsletters/{id}/approve`) schedules it at `send_at` or, after a
+  dialog, sends it now; a sent newsletter shows its report
+  (`/v1/newsletters/{id}/report`). Review, Templates and Topics list
+  from the same operations; Home, Journeys and Contacts are empty pages.
+  The mock keeps the newsletters it creates and changes
+  (`mock/newsletters.ts`) and the brand (`mock/brand.ts`) until the page
+  reloads.
 - Settings (`/settings`, `G S` or Settings in the view menu) renders
   `SettingsShell` in place of the sidebar; "Back to app" and `Esc` return
-  to the last page outside it. Its Infrastructure group is Instance
+  to the last page outside it. Its Workspace group is Brand
+  (`settings/brand.tsx`, from `/v1/settings/brand`: name, logo file,
+  primary color, font and the postal address every footer carries,
+  saved with Save brand); templates and newsletters use it. Its
+  Infrastructure group is Instance
   (`settings/instance.tsx`, from `/v1/settings/instance`: hostname,
   version, listeners with TLS and authentication, certificate, queue
   lifetime and retries, the SPF record `_spf.<hostname>` with every
   sending address, storage) and Sending limits
   (`settings/sending-limits.tsx`, from `/v1/settings/sending-limits`: the
   instance rate and connections, the limits per provider with any
-  backoff, and per source, each with its use now). Both only read; a form
-  that saves waits for the backend.
+  backoff, and per source, each with its use now). Both only read.
 - Send test is the primary action of Infrastructure, on the Overview and
   under `C` (`infrastructure/send-test.tsx`): To (an `EmailInput` that
   offers the instance's domains after "@"), From (postmaster at
@@ -179,7 +213,7 @@ tools without shell activation; call tools directly only inside
   it sends, the stages of the session; then the stamp, the message it
   made, how long it took and the session receipt.
 - The console follows `design.md` of `afluem/design-system`: a page
-  belongs to the Journeys or Infrastructure view, takes a free `G` letter,
+  belongs to the Messaging or Infrastructure view, takes a free `G` letter,
   and does not explain itself (labels, values, states, counts and failure
   messages; no paragraph under a title, no "mock" or "preview" note). Only
   built pages go into the sidebar, and a row or action links only to a

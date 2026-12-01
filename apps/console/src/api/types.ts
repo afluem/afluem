@@ -1,4 +1,5 @@
 import type {
+  Brand,
   DeliveryStats,
   DomainDetail,
   DomainList,
@@ -17,6 +18,17 @@ import type {
   MessageList,
   MessageStatus,
   MetricsReport,
+  NewsletterApproval,
+  NewsletterChecks,
+  NewsletterDetail,
+  NewsletterList,
+  NewsletterReport,
+  NewsletterRequest,
+  NewsletterStatus,
+  NewsletterTemplateList,
+  NewsletterTest,
+  NewsletterTestRequest,
+  NewsletterUpdate,
   QueueRetry,
   QueueSnapshot,
   QueueState,
@@ -32,6 +44,7 @@ import type {
   SuppressionRequest,
   TestSend,
   TestSendRequest,
+  TopicList,
   Webhook,
   WebhookDeliveryDetail,
   WebhookDeliveryList,
@@ -39,6 +52,10 @@ import type {
 } from "@afluem/api-client";
 
 export type {
+  Author,
+  BlockKind,
+  Brand,
+  CheckAction,
   CheckStatus,
   DeliveryBucket,
   DeliveryStats,
@@ -76,6 +93,27 @@ export type {
   MetricRow,
   MetricsReport,
   MetricValues,
+  Newsletter,
+  NewsletterApproval,
+  NewsletterBlock,
+  NewsletterCheck,
+  NewsletterCheckGroup,
+  NewsletterChecks,
+  NewsletterCounts,
+  NewsletterDetail,
+  NewsletterList,
+  NewsletterRates,
+  NewsletterReport,
+  NewsletterReportRates,
+  NewsletterRequest,
+  NewsletterReview,
+  NewsletterStatus,
+  NewsletterTemplate,
+  NewsletterTemplateList,
+  NewsletterTest,
+  NewsletterTestRequest,
+  NewsletterTotals,
+  NewsletterUpdate,
   OutcomeCounts,
   ProviderLimit,
   QueueProviderRow,
@@ -105,6 +143,8 @@ export type {
   SuppressionRequest,
   TestSend,
   TestSendRequest,
+  Topic,
+  TopicList,
   TranscriptLine,
   Webhook,
   WebhookAttempt,
@@ -158,4 +198,16 @@ export interface Api {
   checkDomain(id: string): Promise<DomainDetail>;
   listMessages(query: ListMessagesQuery): Promise<MessageList>;
   getMessage(id: string, query: GetMessageQuery): Promise<MessageDetail>;
+  listNewsletters(status?: NewsletterStatus): Promise<NewsletterList>;
+  createNewsletter(request: NewsletterRequest): Promise<NewsletterDetail>;
+  getNewsletter(id: string): Promise<NewsletterDetail>;
+  updateNewsletter(id: string, update: NewsletterUpdate): Promise<NewsletterDetail>;
+  getNewsletterChecks(id: string): Promise<NewsletterChecks>;
+  approveNewsletter(id: string, approval: NewsletterApproval): Promise<NewsletterDetail>;
+  sendNewsletterTest(id: string, request: NewsletterTestRequest): Promise<NewsletterTest>;
+  getNewsletterReport(id: string): Promise<NewsletterReport>;
+  listNewsletterTemplates(): Promise<NewsletterTemplateList>;
+  listTopics(): Promise<TopicList>;
+  getBrand(): Promise<Brand>;
+  putBrand(brand: Brand): Promise<Brand>;
 }

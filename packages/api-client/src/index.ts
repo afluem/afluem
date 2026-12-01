@@ -87,6 +87,33 @@ export type QueueSnapshot = Schemas["QueueSnapshot"];
 export type QueueProviderRow = Schemas["QueueProviderRow"];
 export type ReplySampleText = Schemas["ReplySampleText"];
 export type FindingList = Schemas["FindingList"];
+export type NewsletterStatus = Schemas["NewsletterStatus"];
+export type Author = Schemas["Author"];
+export type BlockKind = Schemas["BlockKind"];
+export type NewsletterBlock = Schemas["NewsletterBlock"];
+export type Newsletter = Schemas["Newsletter"];
+export type NewsletterDetail = Schemas["NewsletterDetail"];
+export type NewsletterReview = Schemas["NewsletterReview"];
+export type NewsletterCounts = Schemas["NewsletterCounts"];
+export type NewsletterRates = Schemas["NewsletterRates"];
+export type NewsletterTotals = Schemas["NewsletterTotals"];
+export type NewsletterList = Schemas["NewsletterList"];
+export type NewsletterRequest = Schemas["NewsletterRequest"];
+export type NewsletterUpdate = Schemas["NewsletterUpdate"];
+export type CheckAction = Schemas["CheckAction"];
+export type NewsletterCheck = Schemas["NewsletterCheck"];
+export type NewsletterCheckGroup = Schemas["NewsletterCheckGroup"];
+export type NewsletterChecks = Schemas["NewsletterChecks"];
+export type NewsletterApproval = Schemas["NewsletterApproval"];
+export type NewsletterTestRequest = Schemas["NewsletterTestRequest"];
+export type NewsletterTest = Schemas["NewsletterTest"];
+export type NewsletterReport = Schemas["NewsletterReport"];
+export type NewsletterReportRates = Schemas["NewsletterReportRates"];
+export type NewsletterTemplate = Schemas["NewsletterTemplate"];
+export type NewsletterTemplateList = Schemas["NewsletterTemplateList"];
+export type Topic = Schemas["Topic"];
+export type TopicList = Schemas["TopicList"];
+export type Brand = Schemas["Brand"];
 
 /**
  * A typed client for the Afluem API, generated from api/openapi.yaml. It

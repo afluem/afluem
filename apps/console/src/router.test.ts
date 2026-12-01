@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { pageOf, splitHref } from "./router.tsx";
+import { pageOf, splitHref, viewOf } from "./router.tsx";
 import { parseWindow } from "./windows.ts";
 
 test("keeps the query string and hash of design-system links", () => {
@@ -24,4 +24,15 @@ test("the sidebar marks Metrics on every metric tab", () => {
   expect(pageOf("/infrastructure/queues")).toBe("queues");
   expect(pageOf("/infrastructure/overview")).toBe("overview");
   expect(pageOf("/elsewhere")).toBe("");
+});
+
+test("Messaging pages open their view, and a newsletter marks Newsletters", () => {
+  expect(viewOf("/messaging/newsletters")).toBe("messaging");
+  expect(viewOf("/messaging")).toBe("messaging");
+  expect(viewOf("/infrastructure/overview")).toBe("infrastructure");
+  expect(viewOf("/messagingx")).toBe("infrastructure");
+  expect(pageOf("/messaging/newsletters/nl_01/checks")).toBe("newsletters");
+  expect(pageOf("/messaging/newsletters/new")).toBe("newsletters");
+  expect(pageOf("/messaging/review")).toBe("review");
+  expect(pageOf("/messaging/topics")).toBe("topics");
 });

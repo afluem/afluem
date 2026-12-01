@@ -10,7 +10,7 @@ import { formatCount } from "./metric-model.ts";
 import { placeholder } from "./placeholder.tsx";
 import { AddDomain } from "./setup-actions.tsx";
 
-const KINDS: RecordKind[] = ["spf", "dkim", "dmarc", "return_path"];
+const KINDS: RecordKind[] = ["spf", "dkim", "dmarc", "return_path", "tracking"];
 
 const time = (iso?: string) => (iso ? `${iso.slice(11, 16)} UTC` : "-");
 

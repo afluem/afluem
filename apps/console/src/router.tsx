@@ -50,11 +50,34 @@ import { WebhookPage } from "./infrastructure/webhook.tsx";
 import { WebhookDeliveryPage } from "./infrastructure/webhook-delivery.tsx";
 import { Webhooks } from "./infrastructure/webhooks.tsx";
 import { parseDeliveriesSearch, WEBHOOKS_PATH } from "./infrastructure/webhooks-model.ts";
-import { queueQuery } from "./queries.ts";
+import {
+  CONTACTS_PATH,
+  HOME_PATH,
+  JOURNEYS_PATH,
+  MESSAGING_PATH,
+  NEW_NEWSLETTER_PATH,
+  NEWSLETTER_TABS,
+  NEWSLETTERS_PATH,
+  type NewsletterTab,
+  newsletterPath,
+  parseNewslettersSearch,
+  parseTemplatePickSearch,
+  REVIEW_PATH,
+  TEMPLATES_PATH,
+  TOPICS_PATH,
+} from "./messaging/messaging-model.ts";
+import { NewProvider } from "./messaging/new.tsx";
+import { NewsletterPage } from "./messaging/newsletter.tsx";
+import { Newsletters } from "./messaging/newsletters.tsx";
+import { Contacts, Home, Journeys, Review, Templates, Topics } from "./messaging/pages.tsx";
+import { TemplatePick } from "./messaging/template-pick.tsx";
+import { newslettersQuery, queueQuery } from "./queries.ts";
 import { parseSearch, stringifySearch } from "./search.ts";
+import { BrandSettingsPage } from "./settings/brand.tsx";
 import { InstanceSettingsPage } from "./settings/instance.tsx";
 import { SendingLimitsPage } from "./settings/sending-limits.tsx";
 import {
+  BRAND_SETTINGS_PATH,
   INSTANCE_SETTINGS_PATH,
   SENDING_LIMITS_PATH,
   SETTINGS_PATH,
@@ -64,8 +87,63 @@ import { parseWindow } from "./windows.ts";
 export const OVERVIEW_PATH = "/infrastructure/overview";
 
 /** The Infrastructure sidebar: what happens now, how delivery behaved, and (later) what is set up. */
-function views(queued?: number): ShellView[] {
+function views(queued?: number, inReview?: number): ShellView[] {
   return [
+    {
+      id: "messaging",
+      label: "Messaging",
+      icon: <PageIcon name="envelope" />,
+      density: "comfortable",
+      pages: [
+        { group: "Now" },
+        { id: "home", label: "Home", href: HOME_PATH, key: "h", icon: <PageIcon name="house" /> },
+        {
+          id: "review",
+          label: "Review",
+          href: REVIEW_PATH,
+          key: "r",
+          icon: <PageIcon name="receipt" />,
+          count: inReview,
+        },
+        { group: "Send" },
+        {
+          id: "newsletters",
+          label: "Newsletters",
+          href: NEWSLETTERS_PATH,
+          key: "n",
+          icon: <PageIcon name="envelope" />,
+        },
+        {
+          id: "journeys",
+          label: "Journeys",
+          href: JOURNEYS_PATH,
+          key: "j",
+          icon: <PageIcon name="loop" />,
+        },
+        {
+          id: "templates",
+          label: "Templates",
+          href: TEMPLATES_PATH,
+          key: "t",
+          icon: <PageIcon name="page" />,
+        },
+        { group: "Audience" },
+        {
+          id: "contacts",
+          label: "Contacts",
+          href: CONTACTS_PATH,
+          key: "c",
+          icon: <PageIcon name="people" />,
+        },
+        {
+          id: "topics",
+          label: "Topics",
+          href: TOPICS_PATH,
+          key: "p",
+          icon: <PageIcon name="signature" />,
+        },
+      ],
+    },
     {
       id: "infrastructure",
       label: "Infrastructure",
@@ -143,6 +221,7 @@ const PAGES = views().flatMap((view) =>
 
 /** The sidebar page of a path: a metric tab is Metrics. */
 export function pageOf(path: string) {
+  if (path.startsWith(`${NEWSLETTERS_PATH}/`)) return "newsletters";
   if (path === METRICS_PATH || path.startsWith(`${METRICS_PATH}/`)) return "metrics";
   if (path.startsWith(`${MESSAGES_PATH}/`)) return "messages";
   if (path.startsWith(`${DOMAINS_PATH}/`)) return "domains";
@@ -152,6 +231,9 @@ export function pageOf(path: string) {
   if (path.startsWith(`${SUPPRESSIONS_PATH}/`)) return "suppressions";
   return PAGES.find((page) => page.href === path)?.id ?? "";
 }
+
+export const viewOf = (path: string) =>
+  path === MESSAGING_PATH || path.startsWith(`${MESSAGING_PATH}/`) ? "messaging" : "infrastructure";
 
 /**
  * Splits an href from the design system, which may carry ?sort=... or
@@ -167,6 +249,17 @@ export function splitHref(href: string) {
 }
 
 const SETTINGS: SettingsGroup[] = [
+  {
+    label: "Workspace",
+    pages: [
+      {
+        id: "brand",
+        label: "Brand",
+        href: BRAND_SETTINGS_PATH,
+        icon: <PageIcon name="signature" />,
+      },
+    ],
+  },
   {
     label: "Infrastructure",
     pages: [
@@ -201,6 +294,8 @@ function Shell() {
     if (!inSettings) setAppHref(href);
   }, [inSettings, href]);
   const queue = useQuery(queueQuery({}));
+  const newsletters = useQuery(newslettersQuery());
+  const view = viewOf(path);
   const commands: CommandItem[] = useMemo(
     () =>
       PAGES.map((page) => ({
@@ -232,17 +327,25 @@ function Shell() {
       <AppShell
         workspace={{ name: "afluem", initials: "af" }}
         user={{ name: "Local instance", email: "Accounts are not available yet" }}
-        views={views(queue.data?.total)}
-        view="infrastructure"
+        views={views(queue.data?.total, newsletters.data?.counts.in_review)}
+        view={view}
         page={pageOf(path)}
         settingsHref={INSTANCE_SETTINGS_PATH}
         onNavigate={go}
-        renderLink={({ href, ...props }) => <Link {...splitHref(href)} {...props} />}
+        renderLink={({ href, ...props }) => (
+          <Link {...splitHref(href)} activeOptions={{ exact: true }} {...props} />
+        )}
         onOpenCommandMenu={() => setCommandOpen(true)}
         onLogOut={() => {}}
-        sidebarFooter={<InstanceHealth />}
+        sidebarFooter={view === "infrastructure" ? <InstanceHealth /> : undefined}
       >
-        <Outlet />
+        {view === "messaging" ? (
+          <NewProvider onNavigate={go}>
+            <Outlet />
+          </NewProvider>
+        ) : (
+          <Outlet />
+        )}
       </AppShell>
       <CommandMenu items={commands} open={commandOpen} onOpenChange={setCommandOpen} />
     </>
@@ -498,6 +601,68 @@ const suppressions = createRoute({
   },
 });
 
+const messaging = createRoute({
+  getParentRoute: () => root,
+  path: MESSAGING_PATH,
+  beforeLoad: () => {
+    throw redirect({ to: HOME_PATH, replace: true });
+  },
+});
+
+const simple = <Path extends string>(path: Path, component: () => ReactNode) =>
+  createRoute({ getParentRoute: () => root, path, component });
+
+const newsletters = createRoute({
+  getParentRoute: () => root,
+  path: NEWSLETTERS_PATH,
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...parseNewslettersSearch(search),
+    scenario: typeof search.scenario === "string" ? search.scenario : undefined,
+  }),
+  component: function NewslettersRoute() {
+    const raw: Record<string, unknown> = newsletters.useSearch();
+    return <Newsletters search={parseNewslettersSearch(raw)} />;
+  },
+});
+
+const newNewsletter = createRoute({
+  getParentRoute: () => root,
+  path: NEW_NEWSLETTER_PATH,
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...parseTemplatePickSearch(search),
+    scenario: typeof search.scenario === "string" ? search.scenario : undefined,
+  }),
+  component: function NewNewsletterRoute() {
+    const raw: Record<string, unknown> = newNewsletter.useSearch();
+    const navigate = useNavigate();
+    return (
+      <TemplatePick
+        search={parseTemplatePickSearch(raw)}
+        onNavigate={(href) => navigate(splitHref(href))}
+      />
+    );
+  },
+});
+
+const newsletterRoute = (tab: NewsletterTab) => {
+  const route = createRoute({
+    getParentRoute: () => root,
+    path: newsletterPath("$id", tab),
+    component: function NewsletterRoute() {
+      const { id } = route.useParams() as { id: string };
+      const navigate = useNavigate();
+      return <NewsletterPage id={id} tab={tab} onNavigate={(href) => navigate(splitHref(href))} />;
+    },
+  });
+  return route;
+};
+
+const brandSettings = createRoute({
+  getParentRoute: () => root,
+  path: BRAND_SETTINGS_PATH,
+  component: BrandSettingsPage,
+});
+
 const queues = createRoute({
   getParentRoute: () => root,
   path: QUEUES_PATH,
@@ -527,6 +692,17 @@ export const router = createRouter({
     webhookDelivery,
     suppressions,
     ...metricRoutes,
+    messaging,
+    simple(HOME_PATH, Home),
+    simple(REVIEW_PATH, Review),
+    simple(JOURNEYS_PATH, Journeys),
+    simple(TEMPLATES_PATH, Templates),
+    simple(CONTACTS_PATH, Contacts),
+    simple(TOPICS_PATH, Topics),
+    newsletters,
+    newNewsletter,
+    ...NEWSLETTER_TABS.map(newsletterRoute),
+    brandSettings,
   ]),
   parseSearch,
   stringifySearch,

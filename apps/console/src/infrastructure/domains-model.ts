@@ -17,6 +17,7 @@ export const RECORD_LABEL: Record<RecordKind, string> = {
   dkim: "DKIM",
   dmarc: "DMARC",
   return_path: "Return-Path",
+  tracking: "Tracking",
 };
 
 export const RECORD_WORD: Record<RecordState, string> = {

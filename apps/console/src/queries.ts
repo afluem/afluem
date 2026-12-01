@@ -13,6 +13,7 @@ import {
   type ListReplyStatsQuery,
   type ListSuppressionsQuery,
   type ListWebhookDeliveriesQuery,
+  type NewsletterStatus,
   type StatsMetricsQuery,
   type StatsQueueQuery,
   type StatsWindow,
@@ -198,3 +199,37 @@ export const suppressionQuery = (recipient: string) =>
     queryKey: key("suppressions", "one", recipient),
     queryFn: () => api.getSuppression(recipient),
   });
+
+export const newslettersQuery = (status?: NewsletterStatus) =>
+  queryOptions({
+    queryKey: key("newsletters", "list", status ?? null),
+    queryFn: () => api.listNewsletters(status),
+    placeholderData: keepPreviousData,
+  });
+
+export const newsletterQuery = (id: string) =>
+  queryOptions({ queryKey: key("newsletters", "one", id), queryFn: () => api.getNewsletter(id) });
+
+export const newsletterChecksQuery = (id: string) =>
+  queryOptions({
+    queryKey: key("newsletters", "checks", id),
+    queryFn: () => api.getNewsletterChecks(id),
+  });
+
+export const newsletterReportQuery = (id: string) =>
+  queryOptions({
+    queryKey: key("newsletters", "report", id),
+    queryFn: () => api.getNewsletterReport(id),
+  });
+
+export const templatesQuery = () =>
+  queryOptions({
+    queryKey: key("newsletter-templates"),
+    queryFn: () => api.listNewsletterTemplates(),
+  });
+
+export const topicsQuery = () =>
+  queryOptions({ queryKey: key("topics"), queryFn: () => api.listTopics() });
+
+export const brandQuery = () =>
+  queryOptions({ queryKey: key("settings", "brand"), queryFn: () => api.getBrand() });

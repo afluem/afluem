@@ -31,6 +31,7 @@ test("lists each domain with the state of every record, linked to its page", asy
   const row = link.closest("tr");
   expect(row?.textContent).toContain("Failing");
   expect(row?.textContent).toContain("Mismatch");
+  expect(within(table).getByRole("columnheader", { name: "Tracking" })).toBeTruthy();
 });
 
 test("a domain shows each record, what was found and the last check", async () => {
@@ -38,6 +39,8 @@ test("a domain shows each record, what was found and the last check", async () =
   expect(await screen.findAllByText("bounce.example.net")).toHaveLength(2);
   expect(screen.getByRole("heading", { level: 2, name: "Last check" })).toBeTruthy();
   expect(screen.getByText("expected mail.example.com")).toBeTruthy();
+  expect(screen.getByText("CNAME click")).toBeTruthy();
+  expect(screen.getAllByText("track.mail.example.com").length).toBeGreaterThan(0);
 });
 
 test("Check DNS now runs a check and shows its time", async () => {

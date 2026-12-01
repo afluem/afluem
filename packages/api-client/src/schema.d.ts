@@ -624,6 +624,195 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/newsletters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List newsletters
+         * @description Every newsletter of the workspace, newest first, with the count of each status and the totals of the newsletters sent in the last 30 days.
+         */
+        get: operations["listNewsletters"];
+        put?: never;
+        /**
+         * Create a newsletter draft
+         * @description A draft from a template, with the brand of the workspace. With a prompt, the agent writes the blocks of the template from it.
+         */
+        post: operations["createNewsletter"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/newsletters/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show a newsletter, its blocks and who gets it */
+        get: operations["getNewsletter"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a newsletter
+         * @description Changes the fields sent and leaves the rest. Status in_review asks for a review and draft sends it back with changes requested; a scheduled or sent newsletter answers 409.
+         */
+        patch: operations["updateNewsletter"];
+        trace?: never;
+    };
+    "/v1/newsletters/{id}/checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check a newsletter before it is approved
+         * @description Every check on the current version, by group. A failed check blocks approval; a warning does not.
+         */
+        get: operations["getNewsletterChecks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/newsletters/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a newsletter and schedule or send it
+         * @description Sends at send_at, or now when it is absent. A newsletter with a failed check, or not in review, answers 409. Sending cannot be undone.
+         */
+        post: operations["approveNewsletter"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/newsletters/{id}/test-sends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a test of a newsletter
+         * @description Sends the current version to a few addresses, with the subject prefixed by [Test]. The newsletter does not change status.
+         */
+        post: operations["sendNewsletterTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/newsletters/{id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show what a sent newsletter did
+         * @description Delivery, opens, clicks, bounces and unsubscribes, against the average of the last 10 newsletters; opens by hour for the first 24 hours; clicks by link; and results by mailbox provider. A newsletter not sent yet answers 409.
+         */
+        get: operations["getNewsletterReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/newsletter-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List newsletter templates
+         * @description The templates ready to use, then the ones the workspace saved, each with its blocks and how many checks it passes before anything is written.
+         */
+        get: operations["listNewsletterTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/topics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List topics
+         * @description The topics contacts subscribe to, with their subscribers and the newsletters sent to each. Largest first.
+         */
+        get: operations["listTopics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/settings/brand": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show the brand of the workspace
+         * @description The logo, color, font and postal address templates use.
+         */
+        get: operations["getBrand"];
+        /**
+         * Save the brand of the workspace
+         * @description Replaces the brand. Drafts made after the change use it; a scheduled or sent newsletter keeps the one it was approved with.
+         */
+        put: operations["putBrand"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1051,8 +1240,11 @@ export interface components {
          * @enum {string}
          */
         DomainStatus: "verified" | "attention" | "failing" | "pending";
-        /** @enum {string} */
-        RecordKind: "spf" | "dkim" | "dmarc" | "return_path";
+        /**
+         * @description tracking is the CNAME click.<domain> to the instance's tracking host, which carries the links and the open pixel of marketing mail.
+         * @enum {string}
+         */
+        RecordKind: "spf" | "dkim" | "dmarc" | "return_path" | "tracking";
         /** @enum {string} */
         RecordState: "verified" | "missing" | "mismatch" | "pending";
         DnsRecordSummary: {
@@ -1458,6 +1650,294 @@ export interface components {
             /** @description Why, kept as the record's evidence. */
             note?: string;
         };
+        /**
+         * @description draft while it is written; in_review once a review is asked for; scheduled after approval with a send time; sent once it went out.
+         * @enum {string}
+         */
+        NewsletterStatus: "draft" | "in_review" | "scheduled" | "sent";
+        /**
+         * @description Who wrote it, "agent" or the name of a person.
+         * @example agent
+         * @example Ana Souza
+         */
+        Author: string;
+        /** @enum {string} */
+        BlockKind: "logo" | "bar" | "heading" | "text" | "image" | "button" | "columns" | "item" | "date";
+        NewsletterBlock: {
+            id: string;
+            kind: components["schemas"]["BlockKind"];
+            by: components["schemas"]["Author"];
+            /** @description The bold first line of an item, or the alt text of an image. */
+            title?: string;
+            /** @description The text, with merge fields such as {first_name}. */
+            text?: string;
+            /** @description Where a button or an image links to. */
+            href?: string;
+        };
+        Newsletter: {
+            /** @example nl_01 */
+            id: string;
+            /**
+             * @description What the workspace calls it; readers see the subject.
+             * @example November product update
+             */
+            name: string;
+            subject: string;
+            status: components["schemas"]["NewsletterStatus"];
+            /**
+             * @description The topic it goes to.
+             * @example Product updates
+             */
+            topic: string;
+            /** @description The people on the topic now, or who were sent it once sent. */
+            recipients: number;
+            drafted_by: components["schemas"]["Author"];
+            /** @description The person who changed the agent's draft. */
+            edited_by?: string;
+            approved_by?: string;
+            /**
+             * Format: date-time
+             * @description When it goes out or went out; absent for a draft or a newsletter in review.
+             */
+            send_at?: string;
+            /** @description Shares from 0 to 1, once sent. */
+            delivered_rate?: number;
+            opened_rate?: number;
+            clicked_rate?: number;
+            /** Format: date-time */
+            created_at: string;
+        };
+        NewsletterReview: {
+            reviewer: string;
+            requested_by: string;
+            /** Format: date-time */
+            requested_at: string;
+            /** @enum {string} */
+            state: "waiting" | "approved" | "changes_requested";
+        };
+        NewsletterDetail: components["schemas"]["Newsletter"] & {
+            preview_text: string;
+            /**
+             * Format: email
+             * @example news@example.net
+             */
+            from: string;
+            from_status?: components["schemas"]["DomainStatus"];
+            template: {
+                id: string;
+                name: string;
+            };
+            /** @example Active in 90 days */
+            segment: string;
+            /** @description People on the topic and in the segment left out by a suppression. */
+            suppressed: number;
+            /** @description The people it goes to. */
+            gets: number;
+            blocks: components["schemas"]["NewsletterBlock"][];
+            /** @description The text a merge field takes when a contact has no value for it. */
+            fallbacks: {
+                [key: string]: string;
+            };
+            /**
+             * @description What the agent drafted it from.
+             * @example the changelog
+             */
+            drafted_from?: string;
+            review?: components["schemas"]["NewsletterReview"];
+            last_test?: components["schemas"]["NewsletterTest"];
+            /** @example bulk */
+            ip_pool: string;
+            version: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        NewsletterCounts: {
+            all: number;
+            draft: number;
+            in_review: number;
+            scheduled: number;
+            sent: number;
+        };
+        NewsletterRates: {
+            delivered_rate: number;
+            opened_rate: number;
+            clicked_rate: number;
+            unsubscribed_rate: number;
+        };
+        /** @description The newsletters sent in the last 30 days, and the rates of the 30 days before. */
+        NewsletterTotals: components["schemas"]["NewsletterRates"] & {
+            /** @description Messages sent. */
+            sent: number;
+            newsletters: number;
+            unsubscribed: number;
+            previous: components["schemas"]["NewsletterRates"];
+        };
+        NewsletterList: {
+            data: components["schemas"]["Newsletter"][];
+            counts: components["schemas"]["NewsletterCounts"];
+            totals: components["schemas"]["NewsletterTotals"];
+        };
+        NewsletterRequest: {
+            /**
+             * @description The id of a template.
+             * @example product-update
+             */
+            template: string;
+            /** @example Product updates */
+            topic: string;
+            /** @description What the agent should write; without it the blocks keep the template's text. */
+            prompt?: string;
+        };
+        NewsletterUpdate: {
+            name?: string;
+            subject?: string;
+            preview_text?: string;
+            /** Format: email */
+            from?: string;
+            template?: string;
+            blocks?: components["schemas"]["NewsletterBlock"][];
+            fallbacks?: {
+                [key: string]: string;
+            };
+            /**
+             * @description in_review asks for a review; draft requests changes.
+             * @enum {string}
+             */
+            status?: "draft" | "in_review";
+        };
+        CheckAction: {
+            /** @enum {string} */
+            kind: "add_domain" | "set_fallback";
+            /** @example Add news.example.net */
+            label: string;
+            /** @description The domain to add, or the merge field to set a fallback for. */
+            value: string;
+        };
+        NewsletterCheck: {
+            id: string;
+            status: components["schemas"]["CheckStatus"];
+            title: string;
+            detail?: string;
+            /** @description What was measured. */
+            value?: string;
+            action?: components["schemas"]["CheckAction"];
+        };
+        NewsletterCheckGroup: {
+            /** @enum {string} */
+            id: "content" | "links" | "law" | "deliverability";
+            title: string;
+            checks: components["schemas"]["NewsletterCheck"][];
+        };
+        NewsletterChecks: {
+            version: number;
+            /** Format: date-time */
+            checked_at: string;
+            groups: components["schemas"]["NewsletterCheckGroup"][];
+        };
+        NewsletterApproval: {
+            /**
+             * Format: date-time
+             * @description When to send; absent sends now.
+             */
+            send_at?: string;
+        };
+        NewsletterTestRequest: {
+            to: string[];
+        };
+        NewsletterTest: {
+            to: string[];
+            /** Format: date-time */
+            sent_at: string;
+        };
+        NewsletterReportRates: {
+            delivered_rate: number;
+            opened_rate: number;
+            clicked_rate: number;
+            bounced_rate: number;
+            unsubscribed_rate: number;
+        };
+        NewsletterReport: components["schemas"]["NewsletterReportRates"] & {
+            sent: number;
+            delivered: number;
+            /** @description Bounced addresses, now suppressed. */
+            bounced: number;
+            /** @description Unsubscribed from this topic. */
+            unsubscribed: number;
+            /** @description The average of the last 10 newsletters sent. */
+            average: components["schemas"]["NewsletterReportRates"];
+            /** @description The first 24 hours, oldest first. */
+            opens_by_hour: {
+                /** Format: date-time */
+                start: string;
+                opened: number;
+                clicked: number;
+            }[];
+            /** @description Most clicked first. */
+            links: {
+                url: string;
+                clicks: number;
+            }[];
+            /** @description Most sent first. */
+            providers: {
+                provider: components["schemas"]["DimensionValue"];
+                sent: number;
+                delivered_rate: number;
+                opened_rate: number;
+                clicked_rate: number;
+                spam_rate: number;
+            }[];
+        };
+        NewsletterTemplate: {
+            /** @example product-update */
+            id: string;
+            /** @example Product update */
+            name: string;
+            /**
+             * @example What shipped
+             * @example one block per change
+             */
+            hint: string;
+            /**
+             * @description starter ships with the instance, saved was saved by the workspace, blank has only the logo and the footer.
+             * @enum {string}
+             */
+            kind: "starter" | "saved" | "blank";
+            /** @description The blocks in order, from the top. */
+            blocks: components["schemas"]["BlockKind"][];
+            /** @description The checks it passes before anything is written. */
+            checks_passed: number;
+            checks_total: number;
+        };
+        NewsletterTemplateList: {
+            data: components["schemas"]["NewsletterTemplate"][];
+        };
+        Topic: {
+            id: string;
+            /** @example Product updates */
+            name: string;
+            subscribers: number;
+            newsletters_sent: number;
+            /** Format: date-time */
+            last_sent_at?: string;
+        };
+        TopicList: {
+            data: components["schemas"]["Topic"][];
+        };
+        Brand: {
+            /** @example Acme */
+            name: string;
+            /**
+             * @description The file name of the logo.
+             * @example acme-logo.png
+             */
+            logo: string;
+            /** @example #2451b3 */
+            primary_color: string;
+            /** @enum {string} */
+            font: "system" | "helvetica" | "georgia" | "ibm_plex_sans";
+            /** @description The address every footer carries. */
+            postal_address: string;
+        };
         /** @description An error, as RFC 9457 problem details. */
         Problem: {
             /** @description A URI that identifies the problem type. */
@@ -1484,6 +1964,7 @@ export interface components {
         };
     };
     parameters: {
+        NewsletterId: string;
         /** @description The start of a fixed range, inclusive. Use with end, instead of window. */
         Start: string;
         /** @description The end of a fixed range, exclusive. */
@@ -2384,6 +2865,293 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QueueSnapshot"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listNewsletters: {
+        parameters: {
+            query?: {
+                /** @description Keep newsletters in this status. */
+                status?: components["schemas"]["NewsletterStatus"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The newsletters. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsletterList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createNewsletter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewsletterRequest"];
+            };
+        };
+        responses: {
+            /** @description The draft. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsletterDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getNewsletter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["NewsletterId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The newsletter. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsletterDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateNewsletter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["NewsletterId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewsletterUpdate"];
+            };
+        };
+        responses: {
+            /** @description The newsletter after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsletterDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getNewsletterChecks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["NewsletterId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The checks. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsletterChecks"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    approveNewsletter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["NewsletterId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewsletterApproval"];
+            };
+        };
+        responses: {
+            /** @description The newsletter, scheduled or sent. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsletterDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    sendNewsletterTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["NewsletterId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewsletterTestRequest"];
+            };
+        };
+        responses: {
+            /** @description The test, sent. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsletterTest"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getNewsletterReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["NewsletterId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsletterReport"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listNewsletterTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The templates. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsletterTemplateList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listTopics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The topics. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopicList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getBrand: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The brand. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Brand"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    putBrand: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Brand"];
+            };
+        };
+        responses: {
+            /** @description The brand, saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Brand"];
                 };
             };
             default: components["responses"]["Problem"];

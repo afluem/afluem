@@ -344,6 +344,87 @@ func (Server) ListFindings(context.Context, ListFindingsRequestObject) (ListFind
 	return nil, errNotImplemented
 }
 
+// ListNewsletters is not implemented yet.
+func (Server) ListNewsletters(_ context.Context, req ListNewslettersRequestObject) (ListNewslettersResponseObject, error) {
+	if req.Params.Status != nil && !req.Params.Status.Valid() {
+		return nil, badRequest("status must be draft, in_review, scheduled or sent")
+	}
+	return nil, errNotImplemented
+}
+
+// CreateNewsletter is not implemented yet.
+func (Server) CreateNewsletter(_ context.Context, req CreateNewsletterRequestObject) (CreateNewsletterResponseObject, error) {
+	if req.Body == nil || req.Body.Template == "" || req.Body.Topic == "" {
+		return nil, badRequest("template and topic are required")
+	}
+	return nil, errNotImplemented
+}
+
+// GetNewsletter is not implemented yet.
+func (Server) GetNewsletter(context.Context, GetNewsletterRequestObject) (GetNewsletterResponseObject, error) {
+	return nil, errNotImplemented
+}
+
+// UpdateNewsletter is not implemented yet.
+func (Server) UpdateNewsletter(_ context.Context, req UpdateNewsletterRequestObject) (UpdateNewsletterResponseObject, error) {
+	if req.Body == nil {
+		return nil, badRequest("a body is required")
+	}
+	if req.Body.Status != nil && !req.Body.Status.Valid() {
+		return nil, badRequest("status must be draft or in_review")
+	}
+	return nil, errNotImplemented
+}
+
+// GetNewsletterChecks is not implemented yet.
+func (Server) GetNewsletterChecks(context.Context, GetNewsletterChecksRequestObject) (GetNewsletterChecksResponseObject, error) {
+	return nil, errNotImplemented
+}
+
+// ApproveNewsletter is not implemented yet.
+func (Server) ApproveNewsletter(context.Context, ApproveNewsletterRequestObject) (ApproveNewsletterResponseObject, error) {
+	return nil, errNotImplemented
+}
+
+// SendNewsletterTest is not implemented yet.
+func (Server) SendNewsletterTest(_ context.Context, req SendNewsletterTestRequestObject) (SendNewsletterTestResponseObject, error) {
+	if req.Body == nil || len(req.Body.To) == 0 || len(req.Body.To) > 5 {
+		return nil, badRequest("to must hold between 1 and 5 addresses")
+	}
+	return nil, errNotImplemented
+}
+
+// GetNewsletterReport is not implemented yet.
+func (Server) GetNewsletterReport(context.Context, GetNewsletterReportRequestObject) (GetNewsletterReportResponseObject, error) {
+	return nil, errNotImplemented
+}
+
+// ListNewsletterTemplates is not implemented yet.
+func (Server) ListNewsletterTemplates(context.Context, ListNewsletterTemplatesRequestObject) (ListNewsletterTemplatesResponseObject, error) {
+	return nil, errNotImplemented
+}
+
+// ListTopics is not implemented yet.
+func (Server) ListTopics(context.Context, ListTopicsRequestObject) (ListTopicsResponseObject, error) {
+	return nil, errNotImplemented
+}
+
+// GetBrand is not implemented yet.
+func (Server) GetBrand(context.Context, GetBrandRequestObject) (GetBrandResponseObject, error) {
+	return nil, errNotImplemented
+}
+
+// PutBrand is not implemented yet.
+func (Server) PutBrand(_ context.Context, req PutBrandRequestObject) (PutBrandResponseObject, error) {
+	if req.Body == nil || req.Body.Name == "" || req.Body.PostalAddress == "" {
+		return nil, badRequest("name and postal_address are required")
+	}
+	if !req.Body.Font.Valid() {
+		return nil, badRequest("font must be system, helvetica, georgia or ibm_plex_sans")
+	}
+	return nil, errNotImplemented
+}
+
 // New returns the API handler, with RFC 9457 problem details for
 // malformed requests, handler errors and paths the API does not define.
 func New() http.Handler {

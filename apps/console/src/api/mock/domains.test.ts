@@ -48,7 +48,7 @@ test("a pending domain has no check until one runs", () => {
   const checked = checkDomain("dom_04", later);
   expect(checked.checked_at).toBe("2026-11-30T14:38:12Z");
   expect(checked.status).toBe("verified");
-  expect(checked.last_check?.queries).toHaveLength(4);
+  expect(checked.last_check?.queries).toHaveLength(5);
 });
 
 test("an unknown domain answers 404", () => {
@@ -64,7 +64,35 @@ test("a domain added by hand is pending, then every record is missing until it i
     "missing",
     "missing",
     "missing",
+    "missing",
   ]);
   expect(() => addDomain("mail.acme-example.com", NOW)).toThrow(/already/);
   expect(() => addDomain("not a domain", NOW)).toThrow(ApiError);
+});
+
+test("each domain has a tracking CNAME at click to the instance's tracking host", () => {
+  const net = getDomain("dom_03", NOW);
+  expect(net.dns_records.find((r) => r.kind === "tracking")).toMatchObject({
+    state: "verified",
+    severity: "ok",
+    type: "CNAME",
+    host: "click",
+    expected: "track.mail.example.com",
+  });
+  expect(net.last_check?.queries.find((q) => q.kind === "tracking")?.question).toBe(
+    "CNAME click.example.net",
+  );
+});
+
+test("a subdomain is added like any domain, and a missing tracking CNAME only warns", async () => {
+  const { addDomain } = await import("./domains.ts");
+  const d = addDomain("news.example.net", NOW);
+  expect(d).toMatchObject({ name: "news.example.net", status: "pending" });
+  const checked = checkDomain(d.id, NOW);
+  expect(checked.dns_records.find((r) => r.kind === "tracking")).toMatchObject({
+    state: "missing",
+    severity: "warn",
+    host: "click",
+  });
+  expect(checked.status).toBe("failing");
 });

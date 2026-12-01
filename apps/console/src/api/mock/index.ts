@@ -1,6 +1,7 @@
 import { ApiError } from "../errors.ts";
 import { currentScenario } from "../scenario.ts";
 import type { Api } from "../types.ts";
+import { getBrand, putBrand } from "./brand.ts";
 import { addDomain, checkDomain, getDomain, listDomains } from "./domains.ts";
 import { logAt } from "./engine.ts";
 import { findings } from "./findings.ts";
@@ -8,6 +9,18 @@ import { instance } from "./instance.ts";
 import { addIp, ipDetail, ipPools } from "./ip-pools.ts";
 import { messageDetail } from "./message-detail.ts";
 import { listMessages } from "./messages.ts";
+import { listNewsletterTemplates } from "./newsletter-templates.ts";
+import {
+  approveNewsletter,
+  createNewsletter,
+  getNewsletter,
+  getNewsletterChecks,
+  getNewsletterReport,
+  listNewsletters,
+  listTopics,
+  sendNewsletterTest,
+  updateNewsletter,
+} from "./newsletters.ts";
 import { pauseQueue, resumeQueue, retryQueue } from "./queue-control.ts";
 import { instanceSettings, sendingLimits } from "./settings.ts";
 import { deliveryStats, metricsReport, queueSnapshot, replyStats, sourceStats } from "./stats.ts";
@@ -130,6 +143,22 @@ export const mockApi: Api = {
   listDomains: () => answer(() => listDomains(mockNow())),
   getDomain: (id) => answer(() => getDomain(id, mockNow())),
   checkDomain: (id) => answer(() => checkDomain(id, mockNow())),
+  listNewsletters: (status) =>
+    answer(() => listNewsletters(mockNow(), status, currentScenario() === "empty")),
+  createNewsletter: async (request) => {
+    if (request.prompt) await new Promise((resolve) => setTimeout(resolve, 900));
+    return answer(() => createNewsletter(request, mockNow()));
+  },
+  getNewsletter: (id) => answer(() => getNewsletter(id)),
+  updateNewsletter: (id, update) => answer(() => updateNewsletter(id, update, mockNow())),
+  getNewsletterChecks: (id) => answer(() => getNewsletterChecks(id)),
+  approveNewsletter: (id, approval) => answer(() => approveNewsletter(id, approval, mockNow())),
+  sendNewsletterTest: (id, request) => answer(() => sendNewsletterTest(id, request, mockNow())),
+  getNewsletterReport: (id) => answer(() => getNewsletterReport(id)),
+  listNewsletterTemplates: () => answer(() => listNewsletterTemplates()),
+  listTopics: () => answer(() => listTopics(currentScenario() === "empty")),
+  getBrand: () => answer(() => getBrand()),
+  putBrand: (brand) => answer(() => putBrand(brand)),
   listFindings: () =>
     answer(() => ({
       data:

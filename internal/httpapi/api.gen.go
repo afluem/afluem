@@ -18,6 +18,87 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for BlockKind.
+const (
+	BlockKindBar     BlockKind = "bar"
+	BlockKindButton  BlockKind = "button"
+	BlockKindColumns BlockKind = "columns"
+	BlockKindDate    BlockKind = "date"
+	BlockKindHeading BlockKind = "heading"
+	BlockKindImage   BlockKind = "image"
+	BlockKindItem    BlockKind = "item"
+	BlockKindLogo    BlockKind = "logo"
+	BlockKindText    BlockKind = "text"
+)
+
+// Valid indicates whether the value is a known member of the BlockKind enum.
+func (e BlockKind) Valid() bool {
+	switch e {
+	case BlockKindBar:
+		return true
+	case BlockKindButton:
+		return true
+	case BlockKindColumns:
+		return true
+	case BlockKindDate:
+		return true
+	case BlockKindHeading:
+		return true
+	case BlockKindImage:
+		return true
+	case BlockKindItem:
+		return true
+	case BlockKindLogo:
+		return true
+	case BlockKindText:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BrandFont.
+const (
+	BrandFontGeorgia     BrandFont = "georgia"
+	BrandFontHelvetica   BrandFont = "helvetica"
+	BrandFontIbmPlexSans BrandFont = "ibm_plex_sans"
+	BrandFontSystem      BrandFont = "system"
+)
+
+// Valid indicates whether the value is a known member of the BrandFont enum.
+func (e BrandFont) Valid() bool {
+	switch e {
+	case BrandFontGeorgia:
+		return true
+	case BrandFontHelvetica:
+		return true
+	case BrandFontIbmPlexSans:
+		return true
+	case BrandFontSystem:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CheckActionKind.
+const (
+	CheckActionKindAddDomain   CheckActionKind = "add_domain"
+	CheckActionKindSetFallback CheckActionKind = "set_fallback"
+)
+
+// Valid indicates whether the value is a known member of the CheckActionKind enum.
+func (e CheckActionKind) Valid() bool {
+	switch e {
+	case CheckActionKindAddDomain:
+		return true
+	case CheckActionKindSetFallback:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CheckStatus.
 const (
 	CheckStatusFail CheckStatus = "fail"
@@ -588,12 +669,121 @@ func (e MetricName) Valid() bool {
 	}
 }
 
+// Defines values for NewsletterCheckGroupId.
+const (
+	NewsletterCheckGroupIdContent        NewsletterCheckGroupId = "content"
+	NewsletterCheckGroupIdDeliverability NewsletterCheckGroupId = "deliverability"
+	NewsletterCheckGroupIdLaw            NewsletterCheckGroupId = "law"
+	NewsletterCheckGroupIdLinks          NewsletterCheckGroupId = "links"
+)
+
+// Valid indicates whether the value is a known member of the NewsletterCheckGroupId enum.
+func (e NewsletterCheckGroupId) Valid() bool {
+	switch e {
+	case NewsletterCheckGroupIdContent:
+		return true
+	case NewsletterCheckGroupIdDeliverability:
+		return true
+	case NewsletterCheckGroupIdLaw:
+		return true
+	case NewsletterCheckGroupIdLinks:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NewsletterReviewState.
+const (
+	NewsletterReviewStateApproved         NewsletterReviewState = "approved"
+	NewsletterReviewStateChangesRequested NewsletterReviewState = "changes_requested"
+	NewsletterReviewStateWaiting          NewsletterReviewState = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the NewsletterReviewState enum.
+func (e NewsletterReviewState) Valid() bool {
+	switch e {
+	case NewsletterReviewStateApproved:
+		return true
+	case NewsletterReviewStateChangesRequested:
+		return true
+	case NewsletterReviewStateWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NewsletterStatus.
+const (
+	NewsletterStatusDraft     NewsletterStatus = "draft"
+	NewsletterStatusInReview  NewsletterStatus = "in_review"
+	NewsletterStatusScheduled NewsletterStatus = "scheduled"
+	NewsletterStatusSent      NewsletterStatus = "sent"
+)
+
+// Valid indicates whether the value is a known member of the NewsletterStatus enum.
+func (e NewsletterStatus) Valid() bool {
+	switch e {
+	case NewsletterStatusDraft:
+		return true
+	case NewsletterStatusInReview:
+		return true
+	case NewsletterStatusScheduled:
+		return true
+	case NewsletterStatusSent:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NewsletterTemplateKind.
+const (
+	NewsletterTemplateKindBlank   NewsletterTemplateKind = "blank"
+	NewsletterTemplateKindSaved   NewsletterTemplateKind = "saved"
+	NewsletterTemplateKindStarter NewsletterTemplateKind = "starter"
+)
+
+// Valid indicates whether the value is a known member of the NewsletterTemplateKind enum.
+func (e NewsletterTemplateKind) Valid() bool {
+	switch e {
+	case NewsletterTemplateKindBlank:
+		return true
+	case NewsletterTemplateKindSaved:
+		return true
+	case NewsletterTemplateKindStarter:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NewsletterUpdateStatus.
+const (
+	NewsletterUpdateStatusDraft    NewsletterUpdateStatus = "draft"
+	NewsletterUpdateStatusInReview NewsletterUpdateStatus = "in_review"
+)
+
+// Valid indicates whether the value is a known member of the NewsletterUpdateStatus enum.
+func (e NewsletterUpdateStatus) Valid() bool {
+	switch e {
+	case NewsletterUpdateStatusDraft:
+		return true
+	case NewsletterUpdateStatusInReview:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RecordKind.
 const (
 	RecordKindDkim       RecordKind = "dkim"
 	RecordKindDmarc      RecordKind = "dmarc"
 	RecordKindReturnPath RecordKind = "return_path"
 	RecordKindSpf        RecordKind = "spf"
+	RecordKindTracking   RecordKind = "tracking"
 )
 
 // Valid indicates whether the value is a known member of the RecordKind enum.
@@ -606,6 +796,8 @@ func (e RecordKind) Valid() bool {
 	case RecordKindReturnPath:
 		return true
 	case RecordKindSpf:
+		return true
+	case RecordKindTracking:
 		return true
 	default:
 		return false
@@ -1002,6 +1194,50 @@ func (e ListReplyStatsParamsClass) Valid() bool {
 	}
 }
 
+// Author Who wrote it, "agent" or the name of a person.
+//
+// Examples: agent, Ana Souza
+type Author = string
+
+// BlockKind defines model for BlockKind.
+type BlockKind string
+
+// Brand defines model for Brand.
+type Brand struct {
+	Font BrandFont `json:"font"`
+
+	// Logo The file name of the logo.
+	//
+	// Examples: acme-logo.png
+	Logo string `json:"logo"`
+
+	// Name Examples: Acme
+	Name string `json:"name"`
+
+	// PostalAddress The address every footer carries.
+	PostalAddress string `json:"postal_address"`
+
+	// PrimaryColor Examples: #2451b3
+	PrimaryColor string `json:"primary_color"`
+}
+
+// BrandFont defines model for Brand.Font.
+type BrandFont string
+
+// CheckAction defines model for CheckAction.
+type CheckAction struct {
+	Kind CheckActionKind `json:"kind"`
+
+	// Label Examples: Add news.example.net
+	Label string `json:"label"`
+
+	// Value The domain to add, or the merge field to set a fallback for.
+	Value string `json:"value"`
+}
+
+// CheckActionKind defines model for CheckAction.Kind.
+type CheckActionKind string
+
 // CheckStatus ok, or warn and fail past the thresholds set for this instance.
 type CheckStatus string
 
@@ -1049,9 +1285,11 @@ type DimensionValue struct {
 // DnsQuery defines model for DnsQuery.
 type DnsQuery struct {
 	// Answer The answer as DNS gave it, or NXDOMAIN.
-	Answer string     `json:"answer"`
-	Kind   RecordKind `json:"kind"`
-	Ms     float32    `json:"ms"`
+	Answer string `json:"answer"`
+
+	// Kind tracking is the CNAME click.<domain> to the instance's tracking host, which carries the links and the open pixel of marketing mail.
+	Kind RecordKind `json:"kind"`
+	Ms   float32    `json:"ms"`
 
 	// Question Examples: TXT _dmarc.example.org
 	Question string `json:"question"`
@@ -1068,7 +1306,9 @@ type DnsRecordCheck struct {
 	// Host The name to publish, relative to the domain; @ is the domain itself.
 	//
 	// Examples: afl1._domainkey
-	Host string     `json:"host"`
+	Host string `json:"host"`
+
+	// Kind tracking is the CNAME click.<domain> to the instance's tracking host, which carries the links and the open pixel of marketing mail.
 	Kind RecordKind `json:"kind"`
 
 	// Severity ok, or warn and fail past the thresholds set for this instance.
@@ -1082,6 +1322,7 @@ type DnsRecordCheckType string
 
 // DnsRecordSummary defines model for DnsRecordSummary.
 type DnsRecordSummary struct {
+	// Kind tracking is the CNAME click.<domain> to the instance's tracking host, which carries the links and the open pixel of marketing mail.
 	Kind RecordKind `json:"kind"`
 
 	// Severity ok, or warn and fail past the thresholds set for this instance.
@@ -1651,6 +1892,359 @@ type MetricsReport struct {
 	Totals MetricValues `json:"totals"`
 }
 
+// Newsletter defines model for Newsletter.
+type Newsletter struct {
+	ApprovedBy  *string   `json:"approved_by,omitempty"`
+	ClickedRate *float32  `json:"clicked_rate,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
+
+	// DeliveredRate Shares from 0 to 1, once sent.
+	DeliveredRate *float32 `json:"delivered_rate,omitempty"`
+
+	// DraftedBy Who wrote it, "agent" or the name of a person.
+	//
+	// Examples: agent, Ana Souza
+	DraftedBy Author `json:"drafted_by"`
+
+	// EditedBy The person who changed the agent's draft.
+	EditedBy *string `json:"edited_by,omitempty"`
+
+	// Id Examples: nl_01
+	Id string `json:"id"`
+
+	// Name What the workspace calls it; readers see the subject.
+	//
+	// Examples: November product update
+	Name       string   `json:"name"`
+	OpenedRate *float32 `json:"opened_rate,omitempty"`
+
+	// Recipients The people on the topic now, or who were sent it once sent.
+	Recipients int `json:"recipients"`
+
+	// SendAt When it goes out or went out; absent for a draft or a newsletter in review.
+	SendAt *time.Time `json:"send_at,omitempty"`
+
+	// Status draft while it is written; in_review once a review is asked for; scheduled after approval with a send time; sent once it went out.
+	Status  NewsletterStatus `json:"status"`
+	Subject string           `json:"subject"`
+
+	// Topic The topic it goes to.
+	//
+	// Examples: Product updates
+	Topic string `json:"topic"`
+}
+
+// NewsletterApproval defines model for NewsletterApproval.
+type NewsletterApproval struct {
+	// SendAt When to send; absent sends now.
+	SendAt *time.Time `json:"send_at,omitempty"`
+}
+
+// NewsletterBlock defines model for NewsletterBlock.
+type NewsletterBlock struct {
+	// By Who wrote it, "agent" or the name of a person.
+	//
+	// Examples: agent, Ana Souza
+	By Author `json:"by"`
+
+	// Href Where a button or an image links to.
+	Href *string   `json:"href,omitempty"`
+	Id   string    `json:"id"`
+	Kind BlockKind `json:"kind"`
+
+	// Text The text, with merge fields such as {first_name}.
+	Text *string `json:"text,omitempty"`
+
+	// Title The bold first line of an item, or the alt text of an image.
+	Title *string `json:"title,omitempty"`
+}
+
+// NewsletterCheck defines model for NewsletterCheck.
+type NewsletterCheck struct {
+	Action *CheckAction `json:"action,omitempty"`
+	Detail *string      `json:"detail,omitempty"`
+	Id     string       `json:"id"`
+
+	// Status ok, or warn and fail past the thresholds set for this instance.
+	Status CheckStatus `json:"status"`
+	Title  string      `json:"title"`
+
+	// Value What was measured.
+	Value *string `json:"value,omitempty"`
+}
+
+// NewsletterCheckGroup defines model for NewsletterCheckGroup.
+type NewsletterCheckGroup struct {
+	Checks []NewsletterCheck      `json:"checks"`
+	Id     NewsletterCheckGroupId `json:"id"`
+	Title  string                 `json:"title"`
+}
+
+// NewsletterCheckGroupId defines model for NewsletterCheckGroup.Id.
+type NewsletterCheckGroupId string
+
+// NewsletterChecks defines model for NewsletterChecks.
+type NewsletterChecks struct {
+	CheckedAt time.Time              `json:"checked_at"`
+	Groups    []NewsletterCheckGroup `json:"groups"`
+	Version   int                    `json:"version"`
+}
+
+// NewsletterCounts defines model for NewsletterCounts.
+type NewsletterCounts struct {
+	All       int `json:"all"`
+	Draft     int `json:"draft"`
+	InReview  int `json:"in_review"`
+	Scheduled int `json:"scheduled"`
+	Sent      int `json:"sent"`
+}
+
+// NewsletterDetail defines model for NewsletterDetail.
+type NewsletterDetail struct {
+	ApprovedBy  *string           `json:"approved_by,omitempty"`
+	Blocks      []NewsletterBlock `json:"blocks"`
+	ClickedRate *float32          `json:"clicked_rate,omitempty"`
+	CreatedAt   time.Time         `json:"created_at"`
+
+	// DeliveredRate Shares from 0 to 1, once sent.
+	DeliveredRate *float32 `json:"delivered_rate,omitempty"`
+
+	// DraftedBy Who wrote it, "agent" or the name of a person.
+	//
+	// Examples: agent, Ana Souza
+	DraftedBy Author `json:"drafted_by"`
+
+	// DraftedFrom What the agent drafted it from.
+	//
+	// Examples: the changelog
+	DraftedFrom *string `json:"drafted_from,omitempty"`
+
+	// EditedBy The person who changed the agent's draft.
+	EditedBy *string `json:"edited_by,omitempty"`
+
+	// Fallbacks The text a merge field takes when a contact has no value for it.
+	Fallbacks map[string]string `json:"fallbacks"`
+
+	// From Examples: news@example.net
+	From openapi_types.Email `json:"from"`
+
+	// FromStatus verified when every record matches; attention when a record that costs deliverability is missing; failing when a record that stops mail or bounces is wrong; pending before the first check.
+	FromStatus *DomainStatus `json:"from_status,omitempty"`
+
+	// Gets The people it goes to.
+	Gets int `json:"gets"`
+
+	// Id Examples: nl_01
+	Id string `json:"id"`
+
+	// IpPool Examples: bulk
+	IpPool   string          `json:"ip_pool"`
+	LastTest *NewsletterTest `json:"last_test,omitempty"`
+
+	// Name What the workspace calls it; readers see the subject.
+	//
+	// Examples: November product update
+	Name        string   `json:"name"`
+	OpenedRate  *float32 `json:"opened_rate,omitempty"`
+	PreviewText string   `json:"preview_text"`
+
+	// Recipients The people on the topic now, or who were sent it once sent.
+	Recipients int               `json:"recipients"`
+	Review     *NewsletterReview `json:"review,omitempty"`
+
+	// Segment Examples: Active in 90 days
+	Segment string `json:"segment"`
+
+	// SendAt When it goes out or went out; absent for a draft or a newsletter in review.
+	SendAt *time.Time `json:"send_at,omitempty"`
+
+	// Status draft while it is written; in_review once a review is asked for; scheduled after approval with a send time; sent once it went out.
+	Status  NewsletterStatus `json:"status"`
+	Subject string           `json:"subject"`
+
+	// Suppressed People on the topic and in the segment left out by a suppression.
+	Suppressed int `json:"suppressed"`
+	Template   struct {
+		Id   string `json:"id"`
+		Name string `json:"name"`
+	} `json:"template"`
+
+	// Topic The topic it goes to.
+	//
+	// Examples: Product updates
+	Topic     string    `json:"topic"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Version   int       `json:"version"`
+}
+
+// NewsletterList defines model for NewsletterList.
+type NewsletterList struct {
+	Counts NewsletterCounts `json:"counts"`
+	Data   []Newsletter     `json:"data"`
+
+	// Totals The newsletters sent in the last 30 days, and the rates of the 30 days before.
+	Totals NewsletterTotals `json:"totals"`
+}
+
+// NewsletterRates defines model for NewsletterRates.
+type NewsletterRates struct {
+	ClickedRate      float32 `json:"clicked_rate"`
+	DeliveredRate    float32 `json:"delivered_rate"`
+	OpenedRate       float32 `json:"opened_rate"`
+	UnsubscribedRate float32 `json:"unsubscribed_rate"`
+}
+
+// NewsletterReport defines model for NewsletterReport.
+type NewsletterReport struct {
+	// Average The average of the last 10 newsletters sent.
+	Average NewsletterReportRates `json:"average"`
+
+	// Bounced Bounced addresses, now suppressed.
+	Bounced       int     `json:"bounced"`
+	BouncedRate   float32 `json:"bounced_rate"`
+	ClickedRate   float32 `json:"clicked_rate"`
+	Delivered     int     `json:"delivered"`
+	DeliveredRate float32 `json:"delivered_rate"`
+
+	// Links Most clicked first.
+	Links []struct {
+		Clicks int    `json:"clicks"`
+		Url    string `json:"url"`
+	} `json:"links"`
+	OpenedRate float32 `json:"opened_rate"`
+
+	// OpensByHour The first 24 hours, oldest first.
+	OpensByHour []struct {
+		Clicked int       `json:"clicked"`
+		Opened  int       `json:"opened"`
+		Start   time.Time `json:"start"`
+	} `json:"opens_by_hour"`
+
+	// Providers Most sent first.
+	Providers []struct {
+		ClickedRate   float32        `json:"clicked_rate"`
+		DeliveredRate float32        `json:"delivered_rate"`
+		OpenedRate    float32        `json:"opened_rate"`
+		Provider      DimensionValue `json:"provider"`
+		Sent          int            `json:"sent"`
+		SpamRate      float32        `json:"spam_rate"`
+	} `json:"providers"`
+	Sent int `json:"sent"`
+
+	// Unsubscribed Unsubscribed from this topic.
+	Unsubscribed     int     `json:"unsubscribed"`
+	UnsubscribedRate float32 `json:"unsubscribed_rate"`
+}
+
+// NewsletterReportRates defines model for NewsletterReportRates.
+type NewsletterReportRates struct {
+	BouncedRate      float32 `json:"bounced_rate"`
+	ClickedRate      float32 `json:"clicked_rate"`
+	DeliveredRate    float32 `json:"delivered_rate"`
+	OpenedRate       float32 `json:"opened_rate"`
+	UnsubscribedRate float32 `json:"unsubscribed_rate"`
+}
+
+// NewsletterRequest defines model for NewsletterRequest.
+type NewsletterRequest struct {
+	// Prompt What the agent should write; without it the blocks keep the template's text.
+	Prompt *string `json:"prompt,omitempty"`
+
+	// Template The id of a template.
+	//
+	// Examples: product-update
+	Template string `json:"template"`
+
+	// Topic Examples: Product updates
+	Topic string `json:"topic"`
+}
+
+// NewsletterReview defines model for NewsletterReview.
+type NewsletterReview struct {
+	RequestedAt time.Time             `json:"requested_at"`
+	RequestedBy string                `json:"requested_by"`
+	Reviewer    string                `json:"reviewer"`
+	State       NewsletterReviewState `json:"state"`
+}
+
+// NewsletterReviewState defines model for NewsletterReview.State.
+type NewsletterReviewState string
+
+// NewsletterStatus draft while it is written; in_review once a review is asked for; scheduled after approval with a send time; sent once it went out.
+type NewsletterStatus string
+
+// NewsletterTemplate defines model for NewsletterTemplate.
+type NewsletterTemplate struct {
+	// Blocks The blocks in order, from the top.
+	Blocks []BlockKind `json:"blocks"`
+
+	// ChecksPassed The checks it passes before anything is written.
+	ChecksPassed int `json:"checks_passed"`
+	ChecksTotal  int `json:"checks_total"`
+
+	// Hint Examples: What shipped, one block per change
+	Hint string `json:"hint"`
+
+	// Id Examples: product-update
+	Id string `json:"id"`
+
+	// Kind starter ships with the instance, saved was saved by the workspace, blank has only the logo and the footer.
+	Kind NewsletterTemplateKind `json:"kind"`
+
+	// Name Examples: Product update
+	Name string `json:"name"`
+}
+
+// NewsletterTemplateKind starter ships with the instance, saved was saved by the workspace, blank has only the logo and the footer.
+type NewsletterTemplateKind string
+
+// NewsletterTemplateList defines model for NewsletterTemplateList.
+type NewsletterTemplateList struct {
+	Data []NewsletterTemplate `json:"data"`
+}
+
+// NewsletterTest defines model for NewsletterTest.
+type NewsletterTest struct {
+	SentAt time.Time             `json:"sent_at"`
+	To     []openapi_types.Email `json:"to"`
+}
+
+// NewsletterTestRequest defines model for NewsletterTestRequest.
+type NewsletterTestRequest struct {
+	To []openapi_types.Email `json:"to"`
+}
+
+// NewsletterTotals The newsletters sent in the last 30 days, and the rates of the 30 days before.
+type NewsletterTotals struct {
+	ClickedRate   float32         `json:"clicked_rate"`
+	DeliveredRate float32         `json:"delivered_rate"`
+	Newsletters   int             `json:"newsletters"`
+	OpenedRate    float32         `json:"opened_rate"`
+	Previous      NewsletterRates `json:"previous"`
+
+	// Sent Messages sent.
+	Sent             int     `json:"sent"`
+	Unsubscribed     int     `json:"unsubscribed"`
+	UnsubscribedRate float32 `json:"unsubscribed_rate"`
+}
+
+// NewsletterUpdate defines model for NewsletterUpdate.
+type NewsletterUpdate struct {
+	Blocks      *[]NewsletterBlock   `json:"blocks,omitempty"`
+	Fallbacks   *map[string]string   `json:"fallbacks,omitempty"`
+	From        *openapi_types.Email `json:"from,omitempty"`
+	Name        *string              `json:"name,omitempty"`
+	PreviewText *string              `json:"preview_text,omitempty"`
+
+	// Status in_review asks for a review; draft requests changes.
+	Status   *NewsletterUpdateStatus `json:"status,omitempty"`
+	Subject  *string                 `json:"subject,omitempty"`
+	Template *string                 `json:"template,omitempty"`
+}
+
+// NewsletterUpdateStatus in_review asks for a review; draft requests changes.
+type NewsletterUpdateStatus string
+
 // OutcomeCounts Messages by their outcome now. sent is delivered plus deferred plus returned.
 type OutcomeCounts struct {
 	// Deferred Messages still in the queue: the last attempt had a 4xx reply, or no attempt has finished yet.
@@ -1763,7 +2357,7 @@ type QueueState struct {
 	Provider DimensionValue `json:"provider"`
 }
 
-// RecordKind defines model for RecordKind.
+// RecordKind tracking is the CNAME click.<domain> to the instance's tracking host, which carries the links and the open pixel of marketing mail.
 type RecordKind string
 
 // RecordState defines model for RecordState.
@@ -2018,6 +2612,22 @@ type TestSendRequest struct {
 	To     openapi_types.Email `json:"to"`
 }
 
+// Topic defines model for Topic.
+type Topic struct {
+	Id         string     `json:"id"`
+	LastSentAt *time.Time `json:"last_sent_at,omitempty"`
+
+	// Name Examples: Product updates
+	Name            string `json:"name"`
+	NewslettersSent int    `json:"newsletters_sent"`
+	Subscribers     int    `json:"subscribers"`
+}
+
+// TopicList defines model for TopicList.
+type TopicList struct {
+	Data []Topic `json:"data"`
+}
+
 // TranscriptLine defines model for TranscriptLine.
 type TranscriptLine struct {
 	// From C is what the instance sent, S what the receiving server replied.
@@ -2183,6 +2793,9 @@ type IpPoolFilter = []string
 // Limit defines model for Limit.
 type Limit = int
 
+// NewsletterId defines model for NewsletterId.
+type NewsletterId = string
+
 // ProviderFilter defines model for ProviderFilter.
 type ProviderFilter = []string
 
@@ -2278,6 +2891,12 @@ type GetMessageParams struct {
 
 // GetMessageParamsSort defines parameters for GetMessage.
 type GetMessageParamsSort string
+
+// ListNewslettersParams defines parameters for ListNewsletters.
+type ListNewslettersParams struct {
+	// Status Keep newsletters in this status.
+	Status *NewsletterStatus `form:"status,omitempty" json:"status,omitempty"`
+}
 
 // GetDeliveryStatsParams defines parameters for GetDeliveryStats.
 type GetDeliveryStatsParams struct {
@@ -2409,6 +3028,21 @@ type ListWebhookDeliveriesParams struct {
 // AddDomainJSONRequestBody defines body for AddDomain for application/json ContentType.
 type AddDomainJSONRequestBody AddDomainJSONBody
 
+// CreateNewsletterJSONRequestBody defines body for CreateNewsletter for application/json ContentType.
+type CreateNewsletterJSONRequestBody = NewsletterRequest
+
+// UpdateNewsletterJSONRequestBody defines body for UpdateNewsletter for application/json ContentType.
+type UpdateNewsletterJSONRequestBody = NewsletterUpdate
+
+// ApproveNewsletterJSONRequestBody defines body for ApproveNewsletter for application/json ContentType.
+type ApproveNewsletterJSONRequestBody = NewsletterApproval
+
+// SendNewsletterTestJSONRequestBody defines body for SendNewsletterTest for application/json ContentType.
+type SendNewsletterTestJSONRequestBody = NewsletterTestRequest
+
+// PutBrandJSONRequestBody defines body for PutBrand for application/json ContentType.
+type PutBrandJSONRequestBody = Brand
+
 // AddSuppressionJSONRequestBody defines body for AddSuppression for application/json ContentType.
 type AddSuppressionJSONRequestBody = SuppressionRequest
 
@@ -2453,6 +3087,33 @@ type ServerInterface interface {
 	// GetMessage Show one message and every delivery attempt
 	// (GET /v1/messages/{id})
 	GetMessage(w http.ResponseWriter, r *http.Request, id string, params GetMessageParams)
+	// ListNewsletterTemplates List newsletter templates
+	// (GET /v1/newsletter-templates)
+	ListNewsletterTemplates(w http.ResponseWriter, r *http.Request)
+	// ListNewsletters List newsletters
+	// (GET /v1/newsletters)
+	ListNewsletters(w http.ResponseWriter, r *http.Request, params ListNewslettersParams)
+	// CreateNewsletter Create a newsletter draft
+	// (POST /v1/newsletters)
+	CreateNewsletter(w http.ResponseWriter, r *http.Request)
+	// GetNewsletter Show a newsletter, its blocks and who gets it
+	// (GET /v1/newsletters/{id})
+	GetNewsletter(w http.ResponseWriter, r *http.Request, id NewsletterId)
+	// UpdateNewsletter Change a newsletter
+	// (PATCH /v1/newsletters/{id})
+	UpdateNewsletter(w http.ResponseWriter, r *http.Request, id NewsletterId)
+	// ApproveNewsletter Approve a newsletter and schedule or send it
+	// (POST /v1/newsletters/{id}/approve)
+	ApproveNewsletter(w http.ResponseWriter, r *http.Request, id NewsletterId)
+	// GetNewsletterChecks Check a newsletter before it is approved
+	// (GET /v1/newsletters/{id}/checks)
+	GetNewsletterChecks(w http.ResponseWriter, r *http.Request, id NewsletterId)
+	// GetNewsletterReport Show what a sent newsletter did
+	// (GET /v1/newsletters/{id}/report)
+	GetNewsletterReport(w http.ResponseWriter, r *http.Request, id NewsletterId)
+	// SendNewsletterTest Send a test of a newsletter
+	// (POST /v1/newsletters/{id}/test-sends)
+	SendNewsletterTest(w http.ResponseWriter, r *http.Request, id NewsletterId)
 	// PauseQueue Hold the mail for a provider
 	// (POST /v1/queues/{provider}/pause)
 	PauseQueue(w http.ResponseWriter, r *http.Request, provider string)
@@ -2462,6 +3123,12 @@ type ServerInterface interface {
 	// RetryQueue Try every message waiting for a provider now
 	// (POST /v1/queues/{provider}/retry)
 	RetryQueue(w http.ResponseWriter, r *http.Request, provider string)
+	// GetBrand Show the brand of the workspace
+	// (GET /v1/settings/brand)
+	GetBrand(w http.ResponseWriter, r *http.Request)
+	// PutBrand Save the brand of the workspace
+	// (PUT /v1/settings/brand)
+	PutBrand(w http.ResponseWriter, r *http.Request)
 	// GetInstanceSettings Show how this instance is set up
 	// (GET /v1/settings/instance)
 	GetInstanceSettings(w http.ResponseWriter, r *http.Request)
@@ -2498,6 +3165,9 @@ type ServerInterface interface {
 	// SendTest Send a test message and wait for the receiver's reply
 	// (POST /v1/test-sends)
 	SendTest(w http.ResponseWriter, r *http.Request)
+	// ListTopics List topics
+	// (GET /v1/topics)
+	ListTopics(w http.ResponseWriter, r *http.Request)
 	// ListWebhooks List webhook endpoints
 	// (GET /v1/webhooks)
 	ListWebhooks(w http.ResponseWriter, r *http.Request)
@@ -3066,6 +3736,223 @@ func (siw *ServerInterfaceWrapper) GetMessage(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// ListNewsletterTemplates operation middleware
+func (siw *ServerInterfaceWrapper) ListNewsletterTemplates(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListNewsletterTemplates(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListNewsletters operation middleware
+func (siw *ServerInterfaceWrapper) ListNewsletters(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListNewslettersParams
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListNewsletters(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateNewsletter operation middleware
+func (siw *ServerInterfaceWrapper) CreateNewsletter(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateNewsletter(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetNewsletter operation middleware
+func (siw *ServerInterfaceWrapper) GetNewsletter(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id NewsletterId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetNewsletter(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateNewsletter operation middleware
+func (siw *ServerInterfaceWrapper) UpdateNewsletter(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id NewsletterId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateNewsletter(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ApproveNewsletter operation middleware
+func (siw *ServerInterfaceWrapper) ApproveNewsletter(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id NewsletterId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ApproveNewsletter(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetNewsletterChecks operation middleware
+func (siw *ServerInterfaceWrapper) GetNewsletterChecks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id NewsletterId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetNewsletterChecks(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetNewsletterReport operation middleware
+func (siw *ServerInterfaceWrapper) GetNewsletterReport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id NewsletterId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetNewsletterReport(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SendNewsletterTest operation middleware
+func (siw *ServerInterfaceWrapper) SendNewsletterTest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id NewsletterId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SendNewsletterTest(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // PauseQueue operation middleware
 func (siw *ServerInterfaceWrapper) PauseQueue(w http.ResponseWriter, r *http.Request) {
 
@@ -3135,6 +4022,34 @@ func (siw *ServerInterfaceWrapper) RetryQueue(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RetryQueue(w, r, provider)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetBrand operation middleware
+func (siw *ServerInterfaceWrapper) GetBrand(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBrand(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutBrand operation middleware
+func (siw *ServerInterfaceWrapper) PutBrand(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutBrand(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3817,6 +4732,20 @@ func (siw *ServerInterfaceWrapper) SendTest(w http.ResponseWriter, r *http.Reque
 	handler.ServeHTTP(w, r)
 }
 
+// ListTopics operation middleware
+func (siw *ServerInterfaceWrapper) ListTopics(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTopics(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListWebhooks operation middleware
 func (siw *ServerInterfaceWrapper) ListWebhooks(w http.ResponseWriter, r *http.Request) {
 
@@ -4201,6 +5130,18 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/ip-pools/{id}/ips", wrapper.AddIp)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/stats/metrics", wrapper.GetStatsMetrics)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/stats/queue", wrapper.GetStatsQueue)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/newsletters", wrapper.ListNewsletters)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/newsletters", wrapper.CreateNewsletter)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/newsletters/{id}", wrapper.GetNewsletter)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/newsletters/{id}", wrapper.UpdateNewsletter)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/newsletters/{id}/checks", wrapper.GetNewsletterChecks)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/newsletters/{id}/approve", wrapper.ApproveNewsletter)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/newsletters/{id}/test-sends", wrapper.SendNewsletterTest)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/newsletters/{id}/report", wrapper.GetNewsletterReport)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/newsletter-templates", wrapper.ListNewsletterTemplates)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/topics", wrapper.ListTopics)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/settings/brand", wrapper.GetBrand)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/settings/brand", wrapper.PutBrand)
 
 	return m
 }
@@ -4671,6 +5612,359 @@ func (response GetMessagedefaultApplicationProblemPlusJSONResponse) VisitGetMess
 	return err
 }
 
+type ListNewsletterTemplatesRequestObject struct {
+}
+
+type ListNewsletterTemplatesResponseObject interface {
+	VisitListNewsletterTemplatesResponse(w http.ResponseWriter) error
+}
+
+type ListNewsletterTemplates200JSONResponse NewsletterTemplateList
+
+func (response ListNewsletterTemplates200JSONResponse) VisitListNewsletterTemplatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListNewsletterTemplatesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListNewsletterTemplatesdefaultApplicationProblemPlusJSONResponse) VisitListNewsletterTemplatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListNewslettersRequestObject struct {
+	Params ListNewslettersParams
+}
+
+type ListNewslettersResponseObject interface {
+	VisitListNewslettersResponse(w http.ResponseWriter) error
+}
+
+type ListNewsletters200JSONResponse NewsletterList
+
+func (response ListNewsletters200JSONResponse) VisitListNewslettersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListNewslettersdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListNewslettersdefaultApplicationProblemPlusJSONResponse) VisitListNewslettersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateNewsletterRequestObject struct {
+	Body *CreateNewsletterJSONRequestBody
+}
+
+type CreateNewsletterResponseObject interface {
+	VisitCreateNewsletterResponse(w http.ResponseWriter) error
+}
+
+type CreateNewsletter201JSONResponse NewsletterDetail
+
+func (response CreateNewsletter201JSONResponse) VisitCreateNewsletterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateNewsletterdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateNewsletterdefaultApplicationProblemPlusJSONResponse) VisitCreateNewsletterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNewsletterRequestObject struct {
+	Id NewsletterId `json:"id"`
+}
+
+type GetNewsletterResponseObject interface {
+	VisitGetNewsletterResponse(w http.ResponseWriter) error
+}
+
+type GetNewsletter200JSONResponse NewsletterDetail
+
+func (response GetNewsletter200JSONResponse) VisitGetNewsletterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNewsletterdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetNewsletterdefaultApplicationProblemPlusJSONResponse) VisitGetNewsletterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateNewsletterRequestObject struct {
+	Id   NewsletterId `json:"id"`
+	Body *UpdateNewsletterJSONRequestBody
+}
+
+type UpdateNewsletterResponseObject interface {
+	VisitUpdateNewsletterResponse(w http.ResponseWriter) error
+}
+
+type UpdateNewsletter200JSONResponse NewsletterDetail
+
+func (response UpdateNewsletter200JSONResponse) VisitUpdateNewsletterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateNewsletterdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateNewsletterdefaultApplicationProblemPlusJSONResponse) VisitUpdateNewsletterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApproveNewsletterRequestObject struct {
+	Id   NewsletterId `json:"id"`
+	Body *ApproveNewsletterJSONRequestBody
+}
+
+type ApproveNewsletterResponseObject interface {
+	VisitApproveNewsletterResponse(w http.ResponseWriter) error
+}
+
+type ApproveNewsletter200JSONResponse NewsletterDetail
+
+func (response ApproveNewsletter200JSONResponse) VisitApproveNewsletterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApproveNewsletterdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ApproveNewsletterdefaultApplicationProblemPlusJSONResponse) VisitApproveNewsletterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNewsletterChecksRequestObject struct {
+	Id NewsletterId `json:"id"`
+}
+
+type GetNewsletterChecksResponseObject interface {
+	VisitGetNewsletterChecksResponse(w http.ResponseWriter) error
+}
+
+type GetNewsletterChecks200JSONResponse NewsletterChecks
+
+func (response GetNewsletterChecks200JSONResponse) VisitGetNewsletterChecksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNewsletterChecksdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetNewsletterChecksdefaultApplicationProblemPlusJSONResponse) VisitGetNewsletterChecksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNewsletterReportRequestObject struct {
+	Id NewsletterId `json:"id"`
+}
+
+type GetNewsletterReportResponseObject interface {
+	VisitGetNewsletterReportResponse(w http.ResponseWriter) error
+}
+
+type GetNewsletterReport200JSONResponse NewsletterReport
+
+func (response GetNewsletterReport200JSONResponse) VisitGetNewsletterReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNewsletterReportdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetNewsletterReportdefaultApplicationProblemPlusJSONResponse) VisitGetNewsletterReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendNewsletterTestRequestObject struct {
+	Id   NewsletterId `json:"id"`
+	Body *SendNewsletterTestJSONRequestBody
+}
+
+type SendNewsletterTestResponseObject interface {
+	VisitSendNewsletterTestResponse(w http.ResponseWriter) error
+}
+
+type SendNewsletterTest201JSONResponse NewsletterTest
+
+func (response SendNewsletterTest201JSONResponse) VisitSendNewsletterTestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendNewsletterTestdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SendNewsletterTestdefaultApplicationProblemPlusJSONResponse) VisitSendNewsletterTestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PauseQueueRequestObject struct {
 	Provider string `json:"provider"`
 }
@@ -4777,6 +6071,83 @@ type RetryQueuedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response RetryQueuedefaultApplicationProblemPlusJSONResponse) VisitRetryQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBrandRequestObject struct {
+}
+
+type GetBrandResponseObject interface {
+	VisitGetBrandResponse(w http.ResponseWriter) error
+}
+
+type GetBrand200JSONResponse Brand
+
+func (response GetBrand200JSONResponse) VisitGetBrandResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBranddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetBranddefaultApplicationProblemPlusJSONResponse) VisitGetBrandResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutBrandRequestObject struct {
+	Body *PutBrandJSONRequestBody
+}
+
+type PutBrandResponseObject interface {
+	VisitPutBrandResponse(w http.ResponseWriter) error
+}
+
+type PutBrand200JSONResponse Brand
+
+func (response PutBrand200JSONResponse) VisitPutBrandResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutBranddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response PutBranddefaultApplicationProblemPlusJSONResponse) VisitPutBrandResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -5249,6 +6620,44 @@ func (response SendTestdefaultApplicationProblemPlusJSONResponse) VisitSendTestR
 	return err
 }
 
+type ListTopicsRequestObject struct {
+}
+
+type ListTopicsResponseObject interface {
+	VisitListTopicsResponse(w http.ResponseWriter) error
+}
+
+type ListTopics200JSONResponse TopicList
+
+func (response ListTopics200JSONResponse) VisitListTopicsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTopicsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListTopicsdefaultApplicationProblemPlusJSONResponse) VisitListTopicsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListWebhooksRequestObject struct {
 }
 
@@ -5562,6 +6971,33 @@ type StrictServerInterface interface {
 	// GetMessage Show one message and every delivery attempt
 	// (GET /v1/messages/{id})
 	GetMessage(ctx context.Context, request GetMessageRequestObject) (GetMessageResponseObject, error)
+	// ListNewsletterTemplates List newsletter templates
+	// (GET /v1/newsletter-templates)
+	ListNewsletterTemplates(ctx context.Context, request ListNewsletterTemplatesRequestObject) (ListNewsletterTemplatesResponseObject, error)
+	// ListNewsletters List newsletters
+	// (GET /v1/newsletters)
+	ListNewsletters(ctx context.Context, request ListNewslettersRequestObject) (ListNewslettersResponseObject, error)
+	// CreateNewsletter Create a newsletter draft
+	// (POST /v1/newsletters)
+	CreateNewsletter(ctx context.Context, request CreateNewsletterRequestObject) (CreateNewsletterResponseObject, error)
+	// GetNewsletter Show a newsletter, its blocks and who gets it
+	// (GET /v1/newsletters/{id})
+	GetNewsletter(ctx context.Context, request GetNewsletterRequestObject) (GetNewsletterResponseObject, error)
+	// UpdateNewsletter Change a newsletter
+	// (PATCH /v1/newsletters/{id})
+	UpdateNewsletter(ctx context.Context, request UpdateNewsletterRequestObject) (UpdateNewsletterResponseObject, error)
+	// ApproveNewsletter Approve a newsletter and schedule or send it
+	// (POST /v1/newsletters/{id}/approve)
+	ApproveNewsletter(ctx context.Context, request ApproveNewsletterRequestObject) (ApproveNewsletterResponseObject, error)
+	// GetNewsletterChecks Check a newsletter before it is approved
+	// (GET /v1/newsletters/{id}/checks)
+	GetNewsletterChecks(ctx context.Context, request GetNewsletterChecksRequestObject) (GetNewsletterChecksResponseObject, error)
+	// GetNewsletterReport Show what a sent newsletter did
+	// (GET /v1/newsletters/{id}/report)
+	GetNewsletterReport(ctx context.Context, request GetNewsletterReportRequestObject) (GetNewsletterReportResponseObject, error)
+	// SendNewsletterTest Send a test of a newsletter
+	// (POST /v1/newsletters/{id}/test-sends)
+	SendNewsletterTest(ctx context.Context, request SendNewsletterTestRequestObject) (SendNewsletterTestResponseObject, error)
 	// PauseQueue Hold the mail for a provider
 	// (POST /v1/queues/{provider}/pause)
 	PauseQueue(ctx context.Context, request PauseQueueRequestObject) (PauseQueueResponseObject, error)
@@ -5571,6 +7007,12 @@ type StrictServerInterface interface {
 	// RetryQueue Try every message waiting for a provider now
 	// (POST /v1/queues/{provider}/retry)
 	RetryQueue(ctx context.Context, request RetryQueueRequestObject) (RetryQueueResponseObject, error)
+	// GetBrand Show the brand of the workspace
+	// (GET /v1/settings/brand)
+	GetBrand(ctx context.Context, request GetBrandRequestObject) (GetBrandResponseObject, error)
+	// PutBrand Save the brand of the workspace
+	// (PUT /v1/settings/brand)
+	PutBrand(ctx context.Context, request PutBrandRequestObject) (PutBrandResponseObject, error)
 	// GetInstanceSettings Show how this instance is set up
 	// (GET /v1/settings/instance)
 	GetInstanceSettings(ctx context.Context, request GetInstanceSettingsRequestObject) (GetInstanceSettingsResponseObject, error)
@@ -5607,6 +7049,9 @@ type StrictServerInterface interface {
 	// SendTest Send a test message and wait for the receiver's reply
 	// (POST /v1/test-sends)
 	SendTest(ctx context.Context, request SendTestRequestObject) (SendTestResponseObject, error)
+	// ListTopics List topics
+	// (GET /v1/topics)
+	ListTopics(ctx context.Context, request ListTopicsRequestObject) (ListTopicsResponseObject, error)
 	// ListWebhooks List webhook endpoints
 	// (GET /v1/webhooks)
 	ListWebhooks(ctx context.Context, request ListWebhooksRequestObject) (ListWebhooksResponseObject, error)
@@ -5977,6 +7422,264 @@ func (sh *strictHandler) GetMessage(w http.ResponseWriter, r *http.Request, id s
 	}
 }
 
+// ListNewsletterTemplates operation middleware
+func (sh *strictHandler) ListNewsletterTemplates(w http.ResponseWriter, r *http.Request) {
+	var request ListNewsletterTemplatesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListNewsletterTemplates(ctx, request.(ListNewsletterTemplatesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListNewsletterTemplates")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListNewsletterTemplatesResponseObject); ok {
+		if err := validResponse.VisitListNewsletterTemplatesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListNewsletters operation middleware
+func (sh *strictHandler) ListNewsletters(w http.ResponseWriter, r *http.Request, params ListNewslettersParams) {
+	var request ListNewslettersRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListNewsletters(ctx, request.(ListNewslettersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListNewsletters")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListNewslettersResponseObject); ok {
+		if err := validResponse.VisitListNewslettersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateNewsletter operation middleware
+func (sh *strictHandler) CreateNewsletter(w http.ResponseWriter, r *http.Request) {
+	var request CreateNewsletterRequestObject
+
+	var body CreateNewsletterJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateNewsletter(ctx, request.(CreateNewsletterRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateNewsletter")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateNewsletterResponseObject); ok {
+		if err := validResponse.VisitCreateNewsletterResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetNewsletter operation middleware
+func (sh *strictHandler) GetNewsletter(w http.ResponseWriter, r *http.Request, id NewsletterId) {
+	var request GetNewsletterRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetNewsletter(ctx, request.(GetNewsletterRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetNewsletter")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetNewsletterResponseObject); ok {
+		if err := validResponse.VisitGetNewsletterResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateNewsletter operation middleware
+func (sh *strictHandler) UpdateNewsletter(w http.ResponseWriter, r *http.Request, id NewsletterId) {
+	var request UpdateNewsletterRequestObject
+
+	request.Id = id
+
+	var body UpdateNewsletterJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateNewsletter(ctx, request.(UpdateNewsletterRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateNewsletter")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateNewsletterResponseObject); ok {
+		if err := validResponse.VisitUpdateNewsletterResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ApproveNewsletter operation middleware
+func (sh *strictHandler) ApproveNewsletter(w http.ResponseWriter, r *http.Request, id NewsletterId) {
+	var request ApproveNewsletterRequestObject
+
+	request.Id = id
+
+	var body ApproveNewsletterJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ApproveNewsletter(ctx, request.(ApproveNewsletterRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ApproveNewsletter")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ApproveNewsletterResponseObject); ok {
+		if err := validResponse.VisitApproveNewsletterResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetNewsletterChecks operation middleware
+func (sh *strictHandler) GetNewsletterChecks(w http.ResponseWriter, r *http.Request, id NewsletterId) {
+	var request GetNewsletterChecksRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetNewsletterChecks(ctx, request.(GetNewsletterChecksRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetNewsletterChecks")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetNewsletterChecksResponseObject); ok {
+		if err := validResponse.VisitGetNewsletterChecksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetNewsletterReport operation middleware
+func (sh *strictHandler) GetNewsletterReport(w http.ResponseWriter, r *http.Request, id NewsletterId) {
+	var request GetNewsletterReportRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetNewsletterReport(ctx, request.(GetNewsletterReportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetNewsletterReport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetNewsletterReportResponseObject); ok {
+		if err := validResponse.VisitGetNewsletterReportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SendNewsletterTest operation middleware
+func (sh *strictHandler) SendNewsletterTest(w http.ResponseWriter, r *http.Request, id NewsletterId) {
+	var request SendNewsletterTestRequestObject
+
+	request.Id = id
+
+	var body SendNewsletterTestJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SendNewsletterTest(ctx, request.(SendNewsletterTestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SendNewsletterTest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SendNewsletterTestResponseObject); ok {
+		if err := validResponse.VisitSendNewsletterTestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // PauseQueue operation middleware
 func (sh *strictHandler) PauseQueue(w http.ResponseWriter, r *http.Request, provider string) {
 	var request PauseQueueRequestObject
@@ -6048,6 +7751,61 @@ func (sh *strictHandler) RetryQueue(w http.ResponseWriter, r *http.Request, prov
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RetryQueueResponseObject); ok {
 		if err := validResponse.VisitRetryQueueResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetBrand operation middleware
+func (sh *strictHandler) GetBrand(w http.ResponseWriter, r *http.Request) {
+	var request GetBrandRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetBrand(ctx, request.(GetBrandRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetBrand")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetBrandResponseObject); ok {
+		if err := validResponse.VisitGetBrandResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutBrand operation middleware
+func (sh *strictHandler) PutBrand(w http.ResponseWriter, r *http.Request) {
+	var request PutBrandRequestObject
+
+	var body PutBrandJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutBrand(ctx, request.(PutBrandRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutBrand")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutBrandResponseObject); ok {
+		if err := validResponse.VisitPutBrandResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -6367,6 +8125,30 @@ func (sh *strictHandler) SendTest(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SendTestResponseObject); ok {
 		if err := validResponse.VisitSendTestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListTopics operation middleware
+func (sh *strictHandler) ListTopics(w http.ResponseWriter, r *http.Request) {
+	var request ListTopicsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListTopics(ctx, request.(ListTopicsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTopics")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTopicsResponseObject); ok {
+		if err := validResponse.VisitListTopicsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

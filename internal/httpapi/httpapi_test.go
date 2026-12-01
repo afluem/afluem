@@ -63,6 +63,14 @@ func TestAlphaOperationsAnswerNotImplemented(t *testing.T) {
 		"/v1/webhooks/wh_01/deliveries/whd_01",
 		"/v1/suppressions?q=lena&reason=hard_bounce&limit=25",
 		"/v1/stats/replies?class=returned&samples=2&source=key_01",
+		"/v1/newsletters",
+		"/v1/newsletters?status=in_review",
+		"/v1/newsletters/nl_01",
+		"/v1/newsletters/nl_01/checks",
+		"/v1/newsletters/nl_04/report",
+		"/v1/newsletter-templates",
+		"/v1/topics",
+		"/v1/settings/brand",
 	} {
 		rec := httptest.NewRecorder()
 		New().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
@@ -99,6 +107,7 @@ func TestStatsRejectParamsOutsideTheContract(t *testing.T) {
 		"/v1/suppressions?limit=0",
 		"/v1/webhooks/wh_01/deliveries?status=lost",
 		"/v1/webhooks/wh_01/deliveries?limit=101",
+		"/v1/newsletters?status=archived",
 	} {
 		rec := httptest.NewRecorder()
 		New().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
@@ -184,6 +193,32 @@ func TestAddDomainAndIpAnswerNotImplemented(t *testing.T) {
 		New().ServeHTTP(rec, req)
 		if rec.Code != http.StatusNotImplemented {
 			t.Errorf("%s: %d %s", path, rec.Code, rec.Body)
+		}
+	}
+}
+
+func TestNewsletterWritesCheckTheirBody(t *testing.T) {
+	for _, tc := range []struct {
+		method, path, body string
+		want               int
+	}{
+		{http.MethodPost, "/v1/newsletters", `{"template":"product-update","topic":"Product updates"}`, http.StatusNotImplemented},
+		{http.MethodPost, "/v1/newsletters", `{"template":"","topic":"Product updates"}`, http.StatusBadRequest},
+		{http.MethodPatch, "/v1/newsletters/nl_01", `{"status":"in_review"}`, http.StatusNotImplemented},
+		{http.MethodPatch, "/v1/newsletters/nl_01", `{"status":"sent"}`, http.StatusBadRequest},
+		{http.MethodPost, "/v1/newsletters/nl_01/approve", `{}`, http.StatusNotImplemented},
+		{http.MethodPost, "/v1/newsletters/nl_01/approve", `{"send_at":"2026-12-02T09:00:00Z"}`, http.StatusNotImplemented},
+		{http.MethodPost, "/v1/newsletters/nl_01/test-sends", `{"to":["ana@example.com"]}`, http.StatusNotImplemented},
+		{http.MethodPost, "/v1/newsletters/nl_01/test-sends", `{"to":[]}`, http.StatusBadRequest},
+		{http.MethodPut, "/v1/settings/brand", `{"name":"Acme","logo":"acme-logo.png","primary_color":"#2451b3","font":"georgia","postal_address":"Acme, 100 Example Street"}`, http.StatusNotImplemented},
+		{http.MethodPut, "/v1/settings/brand", `{"name":"Acme","logo":"acme-logo.png","primary_color":"#2451b3","font":"comic","postal_address":"Acme, 100 Example Street"}`, http.StatusBadRequest},
+	} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+		req.Header.Set("Content-Type", "application/json")
+		New().ServeHTTP(rec, req)
+		if rec.Code != tc.want {
+			t.Errorf("%s %s %s: %d %s", tc.method, tc.path, tc.body, rec.Code, rec.Body)
 		}
 	}
 }
