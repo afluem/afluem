@@ -15,16 +15,11 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/afluem/bounce"
+	"github.com/afluem/suppression"
 
 	"github.com/afluem/afluem/internal/delivery"
 	"github.com/afluem/afluem/internal/store"
-)
-
-// Suppression reasons.
-const (
-	ReasonBounced    = "bounced"
-	ReasonComplained = "complained"
-	ReasonManual     = "manual"
+	"github.com/afluem/afluem/internal/suppressions"
 )
 
 // Metrics counts what ingestion did, by provider.
@@ -85,11 +80,12 @@ func New(pool *pgxpool.Pool, metrics *Metrics) *Ingester {
 // A second event with the same connection and Key changes nothing. A new
 // event creates its message, external when e.MessageID is empty, or moves
 // the existing one with delivery.Next. A permanent bounce that the bounce
-// library marks SuppressionConsider suppresses the recipient with the
-// evidence "dsn:<code>", and a complaint with "fbl:<feedback type>"
-// ("fbl:unknown" without one). An active suppression keeps its first
-// evidence; a lifted one is suppressed again only by an event that
-// happened after it was lifted.
+// library marks SuppressionConsider records a hard_bounce of the recipient
+// on all mail with the source "dsn:<code>", and a complaint a complaint
+// with "fbl:<feedback type>" ("fbl:unknown" without one), through the
+// suppression List in the same transaction. A revoked record becomes
+// active again only through an event that happened after the revocation.
+// An address the List cannot normalize is stored without a record.
 func (in *Ingester) Store(ctx context.Context, e delivery.Event) error {
 	var conn pgtype.UUID
 	if err := conn.Scan(e.ConnectionID); err != nil {
@@ -134,8 +130,16 @@ func (in *Ingester) Store(ctx context.Context, e delivery.Event) error {
 		}
 	}
 
-	if reason, evidence, ok := Suppression(e); ok {
-		if _, err := q.Suppress(ctx, store.SuppressParams{Address: e.Recipient, Reason: reason, Evidence: evidence, EventAt: at}); err != nil {
+	if reason, source, ok := Suppression(e); ok {
+		_, err := suppressions.New(tx).Suppress(ctx, suppression.Record{
+			Tenant:     suppressions.Tenant,
+			Recipient:  e.Recipient,
+			Topic:      suppression.AllMail,
+			Reason:     reason,
+			OccurredAt: e.At,
+			Source:     source,
+		})
+		if err != nil && !errors.Is(err, suppression.ErrInvalidAddress) {
 			return fmt.Errorf("ingest: suppress: %w", err)
 		}
 	}
@@ -148,15 +152,15 @@ func (in *Ingester) Store(ctx context.Context, e delivery.Event) error {
 }
 
 // Suppression reports whether e suppresses its recipient, with the reason
-// and the evidence to record.
-func Suppression(e delivery.Event) (reason, evidence string, ok bool) {
+// and the source to record.
+func Suppression(e delivery.Event) (reason suppression.Reason, source string, ok bool) {
 	switch e.Type {
 	case delivery.TypeComplained:
-		return ReasonComplained, "fbl:" + cmp.Or(e.FeedbackType, "unknown"), true
+		return suppression.ReasonComplaint, "fbl:" + cmp.Or(e.FeedbackType, "unknown"), true
 	case delivery.TypeBounced:
 		c := e.Classification
 		if c.Failure == bounce.FailurePermanent && c.Suppression == bounce.SuppressionConsider && c.Code != "" {
-			return ReasonBounced, "dsn:" + c.Code, true
+			return suppression.ReasonHardBounce, "dsn:" + c.Code, true
 		}
 	}
 	return "", "", false

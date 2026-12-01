@@ -74,8 +74,10 @@ both rows disconnected and calls nothing in AWS.
 4. Each event is stored in one transaction: the event, the state of its
    message (which only moves forward, so a late event never undoes a
    newer one) and, for a complaint or a permanent bounce to an address
-   that does not exist, a suppression of the recipient in Afluem. The
-   SES suppression list stays as it is.
+   that does not exist, a suppression record of the recipient on all
+   mail, kept by the [suppression](https://github.com/afluem/suppression)
+   library. A replayed event older than a removal does not suppress the
+   address again. The SES suppression list stays as it is.
 5. The source deletes the message from the queue only after every event
    in it is stored. It is the only change Afluem makes in AWS.
 
@@ -105,7 +107,8 @@ connection names).
 1. Approve. A person approves version N of a newsletter or a journey
    email; the approval stores the rendered HTML and plain text once, as a
    send, and adds one outbox row per recipient in the same transaction.
-   An address that an active suppression holds gets no row. A row keeps
+   An address gets no row while an active record holds it: on all mail,
+   on all marketing (a send with a topic) or on the send's topic. A row keeps
    only the recipient's merge values, so a 100 KB newsletter to 100,000
    people stores the body once. Each row is due at the scheduled time,
    or at that clock time in the recipient's time zone (UTC without one),

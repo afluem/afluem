@@ -1,0 +1,26 @@
+-- name: FindSuppressionRecords :many
+SELECT * FROM suppression_records
+WHERE recipient = $1 AND tenant = ANY(sqlc.arg(tenants)::text[]);
+
+-- name: GetSuppressionRecord :one
+SELECT * FROM suppression_records
+WHERE tenant = $1 AND recipient = $2 AND topic = $3 AND reason = $4;
+
+-- name: InsertSuppressionRecord :execrows
+INSERT INTO suppression_records (tenant, recipient, topic, reason, occurred_at, expires_at, revoked_at, source, created_at, updated_at, version)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 1)
+ON CONFLICT DO NOTHING;
+
+-- name: UpdateSuppressionRecord :execrows
+UPDATE suppression_records SET
+    occurred_at = $5,
+    expires_at = $6,
+    revoked_at = $7,
+    source = $8,
+    created_at = $9,
+    updated_at = $10,
+    version = version + 1
+WHERE tenant = $1 AND recipient = $2 AND topic = $3 AND reason = $4 AND version = sqlc.arg(version);
+
+-- name: DeleteSuppressionRecords :execrows
+DELETE FROM suppression_records WHERE tenant = $1 AND recipient = $2;

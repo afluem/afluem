@@ -52,8 +52,9 @@ tools without shell activation; call tools directly only inside
   STARTTLS required, AUTH PLAIN, a small session pool, per-command
   timeouts; replies classified with `bounce`).
 - `internal/send`: `Enqueue` (the seam the approve endpoint calls: one
-  `sends` row and one `outbox` row per recipient, suppressed addresses
-  left out, idempotent), `Builder` (the RFC 5322 message, merge fields,
+  `sends` row and one `outbox` row per recipient, addresses an active
+  record on `*`, on `*marketing` (a send with a topic) or on the send's
+  topic holds left out in SQL, idempotent), `Builder` (the RFC 5322 message, merge fields,
   VERP, `List-Unsubscribe`, an optional DKIM `Signer`) and `Dispatcher`
   (claims due rows with `FOR UPDATE SKIP LOCKED`, a token bucket per
   connection on its row, retries, the reaper, pauses on bounce and
@@ -61,6 +62,13 @@ tools without shell activation; call tools directly only inside
 - `internal/ingest`: stores one event per transaction, idempotent on
   (connection, key); updates the message with `delivery.Next` and records
   suppressions; the Prometheus counters by provider.
+- `internal/suppressions`: the suppression records of the instance
+  (`suppression_records`, tenant `default`) behind the
+  `github.com/afluem/suppression` `List`: `Store` meets the library's
+  store contract (`storetest`), and `New` takes a pool or a transaction,
+  so ingest records a hard bounce or a complaint on `*` in the event's
+  transaction. The `suppressions` table of `00002` is no longer read or
+  written and goes in a later release.
 - `internal/worker`: the `worker` mode: a supervisor that reads the active
   `provider_connections` every minute and keeps one event source running
   per connection (every 5 seconds it also stops a disconnected one and

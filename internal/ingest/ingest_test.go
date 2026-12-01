@@ -7,11 +7,12 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus"
@@ -20,11 +21,13 @@ import (
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 
 	"github.com/afluem/bounce"
+	"github.com/afluem/suppression"
 
 	"github.com/afluem/afluem/internal/database"
 	"github.com/afluem/afluem/internal/delivery"
 	"github.com/afluem/afluem/internal/provider/ses"
 	"github.com/afluem/afluem/internal/store"
+	"github.com/afluem/afluem/internal/suppressions"
 )
 
 func startDatabase(t *testing.T) *pgxpool.Pool {
@@ -227,48 +230,42 @@ func TestIngest(t *testing.T) {
 		}
 
 		want := map[string]string{
-			"bob@example.net":   "bounced dsn:5.1.1",
-			"carol@example.net": "complained fbl:abuse",
-			"dan@example.net":   "complained fbl:unknown",
+			"bob@example.net":     "* hard_bounce dsn:5.1.1",
+			"carol@example.net":   "* complaint fbl:abuse, * hard_bounce dsn:5.1.1",
+			"dan@example.net":     "* complaint fbl:unknown",
+			"policy@example.net":  "",
+			"unknown@example.net": "",
+			"full@example.net":    "",
 		}
 		for addr, w := range want {
-			s, err := q.GetSuppression(t.Context(), addr)
-			if err != nil {
-				t.Errorf("%s: %v", addr, err)
-				continue
-			}
-			if got := s.Reason + " " + s.Evidence; got != w {
+			if got := active(t, pool, addr); got != w {
 				t.Errorf("%s: %q, want %q", addr, got, w)
-			}
-		}
-		for _, addr := range []string{"policy@example.net", "unknown@example.net", "full@example.net"} {
-			if _, err := q.GetSuppression(t.Context(), addr); !errors.Is(err, pgx.ErrNoRows) {
-				t.Errorf("%s suppressed: %v", addr, err)
 			}
 		}
 	})
 
-	t.Run("a lifted suppression returns only on a newer event", func(t *testing.T) {
+	t.Run("a revoked suppression returns only on a newer event", func(t *testing.T) {
 		in, _ := newIngester(t, pool)
 		conn := connection(t, q)
 		addr := "lifted@example.net"
 		if err := in.Store(t.Context(), bounced(conn, "l1", addr, "5.1.1", bounce.SuppressionConsider, "2026-11-20T10:00:00Z")); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := pool.Exec(t.Context(), "UPDATE suppressions SET lifted_at = '2026-11-21T00:00:00Z' WHERE address = $1", addr); err != nil {
+		key := suppression.Key{Tenant: suppressions.Tenant, Recipient: addr, Topic: suppression.AllMail, Reason: suppression.ReasonHardBounce}
+		if _, err := suppressions.New(pool).Revoke(t.Context(), key); err != nil {
 			t.Fatal(err)
 		}
 		if err := in.Store(t.Context(), bounced(conn, "l2", addr, "5.1.2", bounce.SuppressionConsider, "2026-11-20T11:00:00Z")); err != nil {
 			t.Fatal(err)
 		}
-		if s, _ := q.GetSuppression(t.Context(), addr); !s.LiftedAt.Valid || s.Evidence != "dsn:5.1.1" {
-			t.Fatalf("an older bounce suppressed again: %+v", s)
+		if got := active(t, pool, addr); got != "" {
+			t.Fatalf("an older bounce suppressed again: %q", got)
 		}
-		if err := in.Store(t.Context(), bounced(conn, "l3", addr, "5.1.10", bounce.SuppressionConsider, "2026-11-22T00:00:00Z")); err != nil {
+		if err := in.Store(t.Context(), bounced(conn, "l3", addr, "5.1.10", bounce.SuppressionConsider, time.Now().Add(time.Minute).UTC().Format(time.RFC3339))); err != nil {
 			t.Fatal(err)
 		}
-		if s, _ := q.GetSuppression(t.Context(), addr); s.LiftedAt.Valid || s.Evidence != "dsn:5.1.10" {
-			t.Fatalf("a newer bounce did not suppress again: %+v", s)
+		if got := active(t, pool, addr); got != "* hard_bounce dsn:5.1.10" {
+			t.Fatalf("a newer bounce did not suppress again: %q", got)
 		}
 	})
 
@@ -362,8 +359,8 @@ func TestIngest(t *testing.T) {
 		if code != "5.1.1" || category != string(bounce.CategoryRecipientUnknown) {
 			t.Errorf("stored reply %s category %s", code, category)
 		}
-		if _, err := q.GetSuppression(t.Context(), "dave@example.net"); !errors.Is(err, pgx.ErrNoRows) {
-			t.Errorf("a transient bounce suppressed: %v", err)
+		if got := active(t, pool, "dave@example.net"); got != "" {
+			t.Errorf("a transient bounce suppressed: %q", got)
 		}
 		var region, identity, set string
 		if err := pool.QueryRow(t.Context(), "SELECT region, identity, configuration_set FROM delivery_events WHERE connection_id = $1 AND recipient = 'bob@example.net' AND type = 'accepted'", conn).Scan(&region, &identity, &set); err != nil {
@@ -380,4 +377,20 @@ func TestIngest(t *testing.T) {
 			t.Fatal("stored an event without a valid connection")
 		}
 	})
+}
+
+func active(t *testing.T, pool *pgxpool.Pool, addr string) string {
+	t.Helper()
+	recs, err := suppressions.New(pool).Records(t.Context(), suppressions.Tenant, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, r := range recs {
+		if r.Active(time.Now()) {
+			out = append(out, r.Topic+" "+string(r.Reason)+" "+r.Source)
+		}
+	}
+	slices.Sort(out)
+	return strings.Join(out, ", ")
 }

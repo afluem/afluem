@@ -18,10 +18,13 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 
+	"github.com/afluem/suppression"
+
 	"github.com/afluem/afluem/internal/database"
 	"github.com/afluem/afluem/internal/delivery"
 	"github.com/afluem/afluem/internal/ingest"
 	"github.com/afluem/afluem/internal/store"
+	"github.com/afluem/afluem/internal/suppressions"
 )
 
 var quiet = slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -161,10 +164,20 @@ func TestPlanSendsNewContactsInSteps(t *testing.T) {
 func TestEnqueueDropsSuppressedAndIsIdempotent(t *testing.T) {
 	pool := startDatabase(t)
 	conn := sendConnection(t, pool, "ses")
-	if _, err := pool.Exec(t.Context(), `INSERT INTO suppressions (address, reason, evidence) VALUES ('bounced@example.net', 'bounced', 'dsn:5.1.1')`); err != nil {
-		t.Fatal(err)
+	list := suppressions.New(pool)
+	for _, r := range []suppression.Record{
+		{Recipient: "bounced@example.net", Topic: suppression.AllMail, Reason: suppression.ReasonHardBounce, Source: "dsn:5.1.1"},
+		{Recipient: "lifted@example.net", Topic: suppression.AllMail, Reason: suppression.ReasonManual},
+		{Recipient: "marketing@example.net", Topic: suppression.AllMarketing, Reason: suppression.ReasonComplaint},
+		{Recipient: "left@example.net", Topic: "product-updates", Reason: suppression.ReasonUnsubscribe},
+		{Recipient: "other@example.net", Topic: "events", Reason: suppression.ReasonUnsubscribe},
+	} {
+		r.Tenant = suppressions.Tenant
+		if _, err := list.Suppress(t.Context(), r); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if _, err := pool.Exec(t.Context(), `INSERT INTO suppressions (address, reason, evidence, lifted_at) VALUES ('lifted@example.net', 'manual', 'manual', now())`); err != nil {
+	if _, err := list.Revoke(t.Context(), suppression.Key{Tenant: suppressions.Tenant, Recipient: "lifted@example.net", Topic: suppression.AllMail, Reason: suppression.ReasonManual}); err != nil {
 		t.Fatal(err)
 	}
 	s := newsletter(conn.ID.String())
@@ -172,19 +185,22 @@ func TestEnqueueDropsSuppressedAndIsIdempotent(t *testing.T) {
 		{Address: "alice@example.net", Fields: map[string]string{"first_name": "Alice"}, UnsubscribeURL: "https://afluem.example.com/u/a"},
 		{Address: "Bounced@example.net"},
 		{Address: "lifted@example.net"},
+		{Address: "marketing@example.net"},
+		{Address: "left@example.net"},
+		{Address: "other@example.net"},
 	}
 	res := enqueueTx(t, pool, s, rs)
-	if res.Queued != 2 || res.Suppressed != 1 || res.Duplicates != 0 || res.SendID == "" {
+	if res.Queued != 3 || res.Suppressed != 3 || res.Duplicates != 0 || res.SendID == "" {
 		t.Fatalf("first enqueue %+v", res)
 	}
 	again := enqueueTx(t, pool, s, append(rs, Recipient{Address: "carol@example.net"}))
-	if again.SendID != res.SendID || again.Queued != 1 || again.Suppressed != 1 || again.Duplicates != 2 {
+	if again.SendID != res.SendID || again.Queued != 1 || again.Suppressed != 3 || again.Duplicates != 3 {
 		t.Fatalf("second enqueue %+v", again)
 	}
-	if n := count(t, pool, `SELECT count(*) FROM outbox WHERE send_id = $1 AND state = 'queued'`, uuidOf(t, res.SendID)); n != 3 {
-		t.Errorf("%d outbox rows, want 3", n)
+	if n := count(t, pool, `SELECT count(*) FROM outbox WHERE send_id = $1 AND state = 'queued'`, uuidOf(t, res.SendID)); n != 4 {
+		t.Errorf("%d outbox rows, want 4", n)
 	}
-	if n := count(t, pool, `SELECT count(*) FROM outbox WHERE recipient = 'bounced@example.net'`); n != 0 {
+	if n := count(t, pool, `SELECT count(*) FROM outbox WHERE recipient IN ('bounced@example.net', 'marketing@example.net', 'left@example.net')`); n != 0 {
 		t.Error("a suppressed address reached the outbox")
 	}
 	if n := count(t, pool, `SELECT count(*) FROM sends`); n != 1 {

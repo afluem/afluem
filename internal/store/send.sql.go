@@ -100,12 +100,22 @@ func (q *Queries) ConnectionRates(ctx context.Context, arg ConnectionRatesParams
 }
 
 const countSuppressed = `-- name: CountSuppressed :one
-SELECT count(*) FROM suppressions
-WHERE address = ANY($1::text[]) AND lifted_at IS NULL
+SELECT count(DISTINCT lower(s.recipient)) FROM suppression_records s
+WHERE lower(s.recipient) = ANY($1::text[])
+    AND s.tenant = ANY($2::text[])
+    AND s.revoked_at IS NULL
+    AND (s.expires_at IS NULL OR s.expires_at > now())
+    AND (s.topic = '*' OR (s.topic = '*marketing' AND $3::text IS NOT NULL) OR s.topic = $3::text)
 `
 
-func (q *Queries) CountSuppressed(ctx context.Context, addresses []string) (int64, error) {
-	row := q.db.QueryRow(ctx, countSuppressed, addresses)
+type CountSuppressedParams struct {
+	Addresses []string
+	Tenants   []string
+	Topic     *string
+}
+
+func (q *Queries) CountSuppressed(ctx context.Context, arg CountSuppressedParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countSuppressed, arg.Addresses, arg.Tenants, arg.Topic)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -116,8 +126,14 @@ INSERT INTO outbox (connection_id, send_id, recipient, merge, unsubscribe_url, h
 SELECT $1, $2, r.recipient, r.merge, NULLIF(r.unsubscribe_url, ''), r.headers, r.next_attempt_at
 FROM jsonb_to_recordset($3::jsonb)
     AS r (recipient text, merge jsonb, unsubscribe_url text, headers jsonb, next_attempt_at timestamptz)
+CROSS JOIN (SELECT topic FROM sends WHERE sends.id = $2) AS snd
 WHERE NOT EXISTS (
-    SELECT 1 FROM suppressions s WHERE s.address = r.recipient AND s.lifted_at IS NULL
+    SELECT 1 FROM suppression_records s
+    WHERE lower(s.recipient) = r.recipient
+        AND s.tenant = ANY($4::text[])
+        AND s.revoked_at IS NULL
+        AND (s.expires_at IS NULL OR s.expires_at > now())
+        AND (s.topic = '*' OR (s.topic = '*marketing' AND snd.topic IS NOT NULL) OR s.topic = snd.topic)
 )
 ON CONFLICT (send_id, recipient) DO NOTHING
 RETURNING id, recipient
@@ -127,6 +143,7 @@ type EnqueueRecipientsParams struct {
 	ConnectionID pgtype.UUID
 	SendID       pgtype.UUID
 	Recipients   []byte
+	Tenants      []string
 }
 
 type EnqueueRecipientsRow struct {
@@ -135,7 +152,12 @@ type EnqueueRecipientsRow struct {
 }
 
 func (q *Queries) EnqueueRecipients(ctx context.Context, arg EnqueueRecipientsParams) ([]EnqueueRecipientsRow, error) {
-	rows, err := q.db.Query(ctx, enqueueRecipients, arg.ConnectionID, arg.SendID, arg.Recipients)
+	rows, err := q.db.Query(ctx, enqueueRecipients,
+		arg.ConnectionID,
+		arg.SendID,
+		arg.Recipients,
+		arg.Tenants,
+	)
 	if err != nil {
 		return nil, err
 	}

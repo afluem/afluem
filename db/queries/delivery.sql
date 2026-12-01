@@ -45,19 +45,6 @@ UPDATE messages SET
     last_event_at = GREATEST(last_event_at, sqlc.arg(event_at))
 WHERE id = $1;
 
--- name: Suppress :execrows
-INSERT INTO suppressions (address, reason, evidence)
-VALUES ($1, $2, $3)
-ON CONFLICT (address) DO UPDATE SET
-    reason = EXCLUDED.reason,
-    evidence = EXCLUDED.evidence,
-    created_at = now(),
-    lifted_at = NULL
-WHERE suppressions.lifted_at IS NOT NULL AND suppressions.lifted_at < sqlc.arg(event_at);
-
--- name: GetSuppression :one
-SELECT * FROM suppressions WHERE address = $1;
-
 -- name: GetMessage :one
 SELECT * FROM messages
 WHERE connection_id = $1 AND provider_message_id = $2 AND recipient = $3;

@@ -130,24 +130,6 @@ func (q *Queries) GetMessageForUpdate(ctx context.Context, arg GetMessageForUpda
 	return i, err
 }
 
-const getSuppression = `-- name: GetSuppression :one
-SELECT id, address, reason, evidence, created_at, lifted_at FROM suppressions WHERE address = $1
-`
-
-func (q *Queries) GetSuppression(ctx context.Context, address string) (Suppression, error) {
-	row := q.db.QueryRow(ctx, getSuppression, address)
-	var i Suppression
-	err := row.Scan(
-		&i.ID,
-		&i.Address,
-		&i.Reason,
-		&i.Evidence,
-		&i.CreatedAt,
-		&i.LiftedAt,
-	)
-	return i, err
-}
-
 const insertDeliveryEvent = `-- name: InsertDeliveryEvent :execrows
 INSERT INTO delivery_events (
     connection_id, key, source, type, provider_message_id, recipient, occurred_at,
@@ -300,37 +282,6 @@ func (q *Queries) ListActiveProviderConnections(ctx context.Context) ([]Provider
 		return nil, err
 	}
 	return items, nil
-}
-
-const suppress = `-- name: Suppress :execrows
-INSERT INTO suppressions (address, reason, evidence)
-VALUES ($1, $2, $3)
-ON CONFLICT (address) DO UPDATE SET
-    reason = EXCLUDED.reason,
-    evidence = EXCLUDED.evidence,
-    created_at = now(),
-    lifted_at = NULL
-WHERE suppressions.lifted_at IS NOT NULL AND suppressions.lifted_at < $4
-`
-
-type SuppressParams struct {
-	Address  string
-	Reason   string
-	Evidence string
-	EventAt  pgtype.Timestamptz
-}
-
-func (q *Queries) Suppress(ctx context.Context, arg SuppressParams) (int64, error) {
-	result, err := q.db.Exec(ctx, suppress,
-		arg.Address,
-		arg.Reason,
-		arg.Evidence,
-		arg.EventAt,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const updateMessageState = `-- name: UpdateMessageState :exec

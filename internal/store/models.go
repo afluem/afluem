@@ -170,3 +170,17 @@ type Suppression struct {
 	CreatedAt pgtype.Timestamptz
 	LiftedAt  pgtype.Timestamptz
 }
+
+type SuppressionRecord struct {
+	Tenant     string
+	Recipient  string
+	Topic      string
+	Reason     string
+	OccurredAt pgtype.Timestamptz
+	ExpiresAt  pgtype.Timestamptz
+	RevokedAt  pgtype.Timestamptz
+	Source     string
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+	Version    int64
+}

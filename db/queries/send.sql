@@ -15,15 +15,25 @@ INSERT INTO outbox (connection_id, send_id, recipient, merge, unsubscribe_url, h
 SELECT sqlc.arg(connection_id), sqlc.arg(send_id), r.recipient, r.merge, NULLIF(r.unsubscribe_url, ''), r.headers, r.next_attempt_at
 FROM jsonb_to_recordset(sqlc.arg(recipients)::jsonb)
     AS r (recipient text, merge jsonb, unsubscribe_url text, headers jsonb, next_attempt_at timestamptz)
+CROSS JOIN (SELECT topic FROM sends WHERE sends.id = sqlc.arg(send_id)) AS snd
 WHERE NOT EXISTS (
-    SELECT 1 FROM suppressions s WHERE s.address = r.recipient AND s.lifted_at IS NULL
+    SELECT 1 FROM suppression_records s
+    WHERE lower(s.recipient) = r.recipient
+        AND s.tenant = ANY(sqlc.arg(tenants)::text[])
+        AND s.revoked_at IS NULL
+        AND (s.expires_at IS NULL OR s.expires_at > now())
+        AND (s.topic = '*' OR (s.topic = '*marketing' AND snd.topic IS NOT NULL) OR s.topic = snd.topic)
 )
 ON CONFLICT (send_id, recipient) DO NOTHING
 RETURNING id, recipient;
 
 -- name: CountSuppressed :one
-SELECT count(*) FROM suppressions
-WHERE address = ANY(sqlc.arg(addresses)::text[]) AND lifted_at IS NULL;
+SELECT count(DISTINCT lower(s.recipient)) FROM suppression_records s
+WHERE lower(s.recipient) = ANY(sqlc.arg(addresses)::text[])
+    AND s.tenant = ANY(sqlc.arg(tenants)::text[])
+    AND s.revoked_at IS NULL
+    AND (s.expires_at IS NULL OR s.expires_at > now())
+    AND (s.topic = '*' OR (s.topic = '*marketing' AND sqlc.narg(topic)::text IS NOT NULL) OR s.topic = sqlc.narg(topic)::text);
 
 -- name: ListSendConnections :many
 SELECT * FROM provider_connections

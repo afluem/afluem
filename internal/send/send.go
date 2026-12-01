@@ -24,6 +24,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/afluem/afluem/internal/store"
+	"github.com/afluem/afluem/internal/suppressions"
 )
 
 // Outbox states.
@@ -168,7 +169,7 @@ func enqueue(ctx context.Context, tx pgx.Tx, s Send, recipients []Recipient, now
 		return Result{}, fmt.Errorf("send: insert send: %w", err)
 	}
 
-	suppressed, err := q.CountSuppressed(ctx, addresses)
+	suppressed, err := q.CountSuppressed(ctx, store.CountSuppressedParams{Addresses: addresses, Tenants: suppressions.Tenants, Topic: optional(s.Topic)})
 	if err != nil {
 		return Result{}, fmt.Errorf("send: count suppressed: %w", err)
 	}
@@ -176,7 +177,7 @@ func enqueue(ctx context.Context, tx pgx.Tx, s Send, recipients []Recipient, now
 	if err != nil {
 		return Result{}, fmt.Errorf("send: encode recipients: %w", err)
 	}
-	queued, err := q.EnqueueRecipients(ctx, store.EnqueueRecipientsParams{ConnectionID: conn, SendID: id, Recipients: payload})
+	queued, err := q.EnqueueRecipients(ctx, store.EnqueueRecipientsParams{ConnectionID: conn, SendID: id, Recipients: payload, Tenants: suppressions.Tenants})
 	if err != nil {
 		return Result{}, fmt.Errorf("send: enqueue: %w", err)
 	}
