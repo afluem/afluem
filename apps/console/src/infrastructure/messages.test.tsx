@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createQueryClient } from "../queries.ts";
 import { Messages } from "./messages.tsx";
@@ -69,6 +69,22 @@ test("an applied filter shows its values and removes itself", async () => {
   expect(remove.parentElement?.textContent).toBe("Status is Deferred or Returned");
   fireEvent.click(remove);
   expect(onSearchChange).toHaveBeenCalledWith({ window: "24h" });
+});
+
+test("a newsletter's messages are its whole send, behind a chip that gives the range back", async () => {
+  const { onSearchChange } = renderMessages({ window: "1h", newsletter: "nl_04" });
+  const remove = screen.getByRole("button", { name: "Remove Newsletter filter" });
+  await waitFor(() =>
+    expect(remove.parentElement?.textContent).toBe("Newsletter is October product update"),
+  );
+  expect(await screen.findByText(/^25 of 12,/)).toBeTruthy();
+  expect(screen.queryByRole("group", { name: "Range" })).toBeNull();
+  const link = bodyRows()[0]?.querySelector("a.af-rowlink");
+  expect(link?.getAttribute("href")).toMatch(
+    /^\/infrastructure\/messages\/msg_NL04X[0-9A-Z]+\?window=1h&newsletter=nl_04$/,
+  );
+  fireEvent.click(remove);
+  expect(onSearchChange).toHaveBeenCalledWith({ window: "1h" });
 });
 
 test("a search that matches nothing offers to clear the filters", async () => {

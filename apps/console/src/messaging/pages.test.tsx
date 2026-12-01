@@ -2,6 +2,7 @@ import { ToastProvider } from "@afluem/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { logAt } from "../api/mock/engine.ts";
 import { getNewsletter, resetNewsletters } from "../api/mock/newsletters.ts";
 import { createQueryClient } from "../queries.ts";
 import { Journeys, Review, Templates, Topics } from "./pages.tsx";
@@ -79,7 +80,7 @@ test("the template pick shows each template's blocks and brand, and Use makes th
   fireEvent.click(screen.getByRole("switch", { name: /Draft from the changelog/ }));
   fireEvent.click(screen.getByRole("button", { name: "Use Offer" }));
   await waitFor(() => expect(onNavigate).toHaveBeenCalledWith("/messaging/newsletters/nl_15"));
-  expect(getNewsletter("nl_15")).toMatchObject({
+  expect(getNewsletter(logAt(new Date()), "nl_15")).toMatchObject({
     topic: "Offers",
     drafted_by: "Ana Souza",
     template: { id: "offer" },

@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { logAt } from "../api/mock/engine.ts";
 import { listMessages } from "../api/mock/messages.ts";
+import { listNewsletterMessages } from "../api/mock/newsletter-messages.ts";
 import { createQueryClient } from "../queries.ts";
 import { Message } from "./message.tsx";
 import type { MessagesSearch } from "./messages-model.ts";
@@ -73,4 +74,13 @@ test("a message outside the log says so and leads back to the list", async () =>
   expect(screen.getByRole("link", { name: "Back to the list" }).getAttribute("href")).toBe(
     "/infrastructure/messages?window=24h&status=returned",
   );
+});
+
+test("a newsletter's message names the newsletter and links to its report", async () => {
+  const sent = listNewsletterMessages(logAt(NOW), { newsletter: "nl_04", limit: 1 });
+  renderMessage(sent.data[0]?.id ?? "", { window: "24h", newsletter: "nl_04" });
+  expect(await screen.findByText("Accepted from Newsletter")).toBeTruthy();
+  const links = screen.getAllByRole("link", { name: "October product update" });
+  expect(links.map((l) => l.getAttribute("href"))).toContain("/messaging/newsletters/nl_04/report");
+  expect(screen.getByText(`1 of ${sent.total.toLocaleString("en-US")}`)).toBeTruthy();
 });

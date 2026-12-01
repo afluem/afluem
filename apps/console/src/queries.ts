@@ -11,6 +11,7 @@ import {
   type GetMessageQuery,
   type ListContactsQuery,
   type ListMessagesQuery,
+  type ListNewsletterRecipientsQuery,
   type ListReplyStatsQuery,
   type ListSuppressionsQuery,
   type ListWebhookDeliveriesQuery,
@@ -221,6 +222,19 @@ export const newsletterReportQuery = (id: string) =>
   queryOptions({
     queryKey: key("newsletters", "report", id),
     queryFn: () => api.getNewsletterReport(id),
+  });
+
+export const newsletterRecipientsQuery = (
+  id: string,
+  query: Omit<ListNewsletterRecipientsQuery, "cursor" | "limit">,
+) =>
+  infiniteQueryOptions({
+    queryKey: key("newsletters", "recipients", id, query),
+    queryFn: ({ pageParam }) =>
+      api.listNewsletterRecipients(id, { ...query, limit: 25, cursor: pageParam }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => (last.has_more ? last.next_cursor : undefined),
+    placeholderData: keepPreviousData,
   });
 
 export const templatesQuery = () =>

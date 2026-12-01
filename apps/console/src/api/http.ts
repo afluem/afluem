@@ -103,6 +103,10 @@ export function createHttpApi(baseUrl = window.location.origin): Api {
       ),
     getNewsletterReport: async (id) =>
       unwrap(await client.GET("/v1/newsletters/{id}/report", { params: { path: { id } } })),
+    listNewsletterRecipients: async (id, query) =>
+      unwrap(
+        await client.GET("/v1/newsletters/{id}/recipients", { params: { path: { id }, query } }),
+      ),
     listNewsletterTemplates: async () => unwrap(await client.GET("/v1/newsletter-templates")),
     listTopics: async () => unwrap(await client.GET("/v1/topics")),
     listContacts: async (query) => unwrap(await client.GET("/v1/contacts", { params: { query } })),

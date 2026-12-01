@@ -42,7 +42,7 @@ test("a topic has as many contacts as it has subscribers, and its suppressed one
     const list = listContacts(log, { topic: topic.name, limit: 1 });
     expect(list.total).toBe(topic.subscribers);
   }
-  const november = getNewsletter("nl_01");
+  const november = getNewsletter(log, "nl_01");
   const left = listContacts(log, { topic: november.topic, status: ["suppressed"] });
   expect(left.total).toBe(november.suppressed);
   expect(left.total).toBe(214);
@@ -85,6 +85,20 @@ test("a topic change moves the topic's subscribers, and a topic the contact left
   const rafael = getContact(log, "con_000002");
   expect(rafael.left_topics).toEqual([{ topic: "Tips", left_at: "2026-10-27T16:42:00Z" }]);
   expect(rafael.received.find((r) => r.id === "nl_05")?.outcome).toBe("unsubscribed");
+});
+
+test("contacts carry an IANA time zone, or none", () => {
+  expect(getContact(log, "con_000001").time_zone).toBe("Europe/Berlin");
+  expect(getContact(log, "con_000005").time_zone).toBeUndefined();
+  const zones = new Set(listContacts(log, { limit: 100 }).data.map((c) => c.time_zone));
+  expect(zones.size).toBeGreaterThan(5);
+  expect(updateContact(log, "con_000005", { time_zone: "Europe/Lisbon" }).time_zone).toBe(
+    "Europe/Lisbon",
+  );
+  expect(updateContact(log, "con_000005", { time_zone: "" }).time_zone).toBeUndefined();
+  expect(() => updateContact(log, "con_000005", { time_zone: "Mars/Olympus" })).toThrow(
+    /not an IANA time zone/,
+  );
 });
 
 test("adds a contact by hand once per address", () => {

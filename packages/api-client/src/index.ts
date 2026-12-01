@@ -109,6 +109,12 @@ export type NewsletterTestRequest = Schemas["NewsletterTestRequest"];
 export type NewsletterTest = Schemas["NewsletterTest"];
 export type NewsletterReport = Schemas["NewsletterReport"];
 export type NewsletterReportRates = Schemas["NewsletterReportRates"];
+export type NewsletterRecipient = Schemas["NewsletterRecipient"];
+export type NewsletterRecipientCounts = Schemas["NewsletterRecipientCounts"];
+export type NewsletterRecipientList = Schemas["NewsletterRecipientList"];
+export type ListNewsletterRecipientsQuery = NonNullable<
+  paths["/v1/newsletters/{id}/recipients"]["get"]["parameters"]["query"]
+>;
 export type NewsletterTemplate = Schemas["NewsletterTemplate"];
 export type NewsletterTemplateList = Schemas["NewsletterTemplateList"];
 export type Topic = Schemas["Topic"];

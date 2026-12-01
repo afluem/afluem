@@ -161,8 +161,10 @@ paths:
       description: >-
         Messages accepted in the window that match the search and the
         filters. A message is one recipient: a send to three recipients
-        creates three messages. Pass next_cursor back as cursor for the
-        following page.
+        creates three messages. With newsletter, the list holds every
+        message of that send whatever the window or range, and from and to
+        bound the send. Pass next_cursor back as cursor for the following
+        page.
       tags: [Messages]
       x-stability-level: alpha
       parameters:
@@ -189,6 +191,7 @@ paths:
         - $ref: "#/components/parameters/SendingDomainFilter"
         - $ref: "#/components/parameters/IpPoolFilter"
         - $ref: "#/components/parameters/IpFilter"
+        - $ref: "#/components/parameters/NewsletterFilter"
         - $ref: "#/components/parameters/Start"
         - $ref: "#/components/parameters/End"
         - name: sort
@@ -257,6 +260,7 @@ paths:
         - $ref: "#/components/parameters/ProviderFilter"
         - $ref: "#/components/parameters/SendingDomainFilter"
         - $ref: "#/components/parameters/IpPoolFilter"
+        - $ref: "#/components/parameters/NewsletterFilter"
         - name: sort
           in: query
           schema:
@@ -1140,6 +1144,54 @@ paths:
                 $ref: "#/components/schemas/NewsletterReport"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/newsletters/{id}/recipients:
+    get:
+      operationId: listNewsletterRecipients
+      summary: List who a sent newsletter went to, and what happened
+      description: >-
+        One row per contact it was sent to, the latest outcome first, with
+        how far it went and when, and the count of each outcome under the
+        same search. The counts are the report's: opened holds the people
+        who clicked too, and delivered everyone not returned. A newsletter
+        not sent yet answers 409.
+      tags: [Messaging]
+      x-stability-level: alpha
+      parameters:
+        - $ref: "#/components/parameters/NewsletterId"
+        - name: outcome
+          in: query
+          description: >-
+            Keep the recipients that reached this outcome: delivered keeps
+            every recipient not returned, opened keeps those who opened or
+            clicked, and the others keep their own.
+          schema:
+            $ref: "#/components/schemas/ContactOutcome"
+        - name: q
+          in: query
+          description: Part of the name or the address.
+          schema:
+            type: string
+            maxLength: 200
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+        - name: cursor
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: One page of recipients and the counts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NewsletterRecipientList"
+        default:
+          $ref: "#/components/responses/Problem"
   /v1/newsletter-templates:
     get:
       operationId: listNewsletterTemplates
@@ -1503,6 +1555,15 @@ components:
         maxItems: 20
         items:
           type: string
+    NewsletterFilter:
+      name: newsletter
+      in: query
+      description: >-
+        Keep the messages of one newsletter, by newsletter id. The window
+        and the range do not apply: the list holds the whole send.
+      schema:
+        type: string
+        maxLength: 100
     IpPoolFilter:
       name: ip_pool
       in: query
@@ -1630,8 +1691,11 @@ components:
                 $ref: "#/components/schemas/DeliveryBucket"
     SourceType:
       type: string
-      description: test is a message sent from the console with Send test.
-      enum: [api_key, smtp_credential, journey, test]
+      description: >-
+        test is a message sent from the console with Send test; newsletter
+        is one message of a newsletter send, and its source id is the
+        newsletter id.
+      enum: [api_key, smtp_credential, journey, newsletter, test]
     Source:
       type: object
       required: [type, id, name]
@@ -1642,7 +1706,7 @@ components:
           type: string
         name:
           type: string
-          description: The name of the API key, the username of the SMTP credential, or the name of the journey.
+          description: The name of the API key, the username of the SMTP credential, or the name of the journey or the newsletter.
     SourceStats:
       allOf:
         - $ref: "#/components/schemas/OutcomeCounts"
@@ -3011,7 +3075,23 @@ components:
           examples: [Product updates]
         recipients:
           type: integer
-          description: The people on the topic now, or who were sent it once sent.
+          description: >-
+            Who gets it: before the send the same count as gets, the topic's
+            subscribers less the suppressed and those outside the segment;
+            once sent, the people it was sent to.
+        local_time:
+          type: boolean
+          description: >-
+            send_at is a clock time in each person's time zone, and UTC for a
+            contact without one.
+        first_send_at:
+          type: string
+          format: date-time
+          description: With local_time, when the first local send goes out, in UTC.
+        last_send_at:
+          type: string
+          format: date-time
+          description: With local_time, when the last local send goes out, in UTC.
         drafted_by:
           $ref: "#/components/schemas/Author"
         edited_by:
@@ -3022,7 +3102,9 @@ components:
         send_at:
           type: string
           format: date-time
-          description: When it goes out or went out; absent for a draft or a newsletter in review.
+          description: >-
+            When it goes out or went out; absent for a draft or a newsletter
+            in review. With local_time, the clock time each person gets it at.
         delivered_rate:
           type: number
           description: Shares from 0 to 1, once sent.
@@ -3051,7 +3133,7 @@ components:
       allOf:
         - $ref: "#/components/schemas/Newsletter"
         - type: object
-          required: [preview_text, from, template, segment, suppressed, gets, blocks, fallbacks, ip_pool, version, updated_at]
+          required: [preview_text, from, template, segment, subscribers, suppressed, outside_segment, gets, time_zones, without_time_zone, blocks, fallbacks, ip_pool, version, updated_at]
           properties:
             preview_text:
               type: string
@@ -3073,12 +3155,36 @@ components:
             segment:
               type: string
               examples: [Active in 90 days]
+            subscribers:
+              type: integer
+              description: The contacts that get the topic, the suppressed ones included.
             suppressed:
               type: integer
-              description: People on the topic and in the segment left out by a suppression.
+              description: Subscribers left out by an active suppression record on "*".
+            outside_segment:
+              type: integer
+              description: Subscribers not suppressed and left out by the segment.
             gets:
               type: integer
-              description: The people it goes to.
+              description: >-
+                The people it goes to: subscribers less suppressed less
+                outside_segment; once sent, the people it was sent to.
+            time_zones:
+              type: array
+              description: The people who get it by time zone, the most first.
+              items:
+                type: object
+                required: [time_zone, count]
+                properties:
+                  time_zone:
+                    type: string
+                    description: An IANA time zone name.
+                    examples: [Europe/Berlin]
+                  count:
+                    type: integer
+            without_time_zone:
+              type: integer
+              description: The people who get it and have no time zone; a local send reaches them in UTC.
             blocks:
               type: array
               items:
@@ -3266,6 +3372,13 @@ components:
           type: string
           format: date-time
           description: When to send; absent sends now.
+        local_time:
+          type: boolean
+          description: >-
+            Send at the clock time of send_at in each person's time zone,
+            and in UTC to a contact without one; absent or false sends at
+            send_at. Needs send_at, and every local send must be in the
+            future.
         version:
           type: integer
           minimum: 1
@@ -3320,7 +3433,7 @@ components:
       allOf:
         - $ref: "#/components/schemas/NewsletterReportRates"
         - type: object
-          required: [sent, delivered, bounced, unsubscribed, average, opens_by_hour, links, providers]
+          required: [sent, delivered, bounced, opened, clicked, complained, unsubscribed, average, opens_by_hour, links, providers]
           properties:
             sent:
               type: integer
@@ -3329,6 +3442,15 @@ components:
             bounced:
               type: integer
               description: Bounced addresses, now suppressed.
+            opened:
+              type: integer
+              description: People who opened it, those who clicked included.
+            clicked:
+              type: integer
+              description: People who clicked a link.
+            complained:
+              type: integer
+              description: People who marked it as spam.
             unsubscribed:
               type: integer
               description: Unsubscribed from this topic.
@@ -3338,7 +3460,9 @@ components:
                 - $ref: "#/components/schemas/NewsletterReportRates"
             opens_by_hour:
               type: array
-              description: The first 24 hours, oldest first.
+              description: >-
+                The first 24 hours from the first send, oldest first: the
+                people whose first open fell in each hour.
               items:
                 type: object
                 required: [start, opened, clicked]
@@ -3348,8 +3472,10 @@ components:
                     format: date-time
                   opened:
                     type: integer
+                    description: People whose first open fell in this hour.
                   clicked:
                     type: integer
+                    description: Of those, the people who clicked.
             links:
               type: array
               description: Most clicked first.
@@ -3380,6 +3506,72 @@ components:
                     type: number
                   spam_rate:
                     type: number
+    NewsletterRecipient:
+      type: object
+      required: [contact_id, email, provider, outcome, at]
+      properties:
+        contact_id:
+          type: string
+          examples: [con_000002]
+        email:
+          type: string
+          format: email
+          examples: [rafael@example.net]
+        name:
+          type: string
+          examples: [Rafael Costa]
+        provider:
+          description: The mailbox provider of the address.
+          allOf:
+            - $ref: "#/components/schemas/DimensionValue"
+        outcome:
+          $ref: "#/components/schemas/ContactOutcome"
+        at:
+          type: string
+          format: date-time
+          description: When the outcome happened.
+        message_id:
+          type: string
+          description: The message of this send to the contact, as Messages lists it.
+          examples: [msg_NL04X0002]
+    NewsletterRecipientCounts:
+      type: object
+      required: [all, delivered, opened, clicked, returned, complained, unsubscribed]
+      description: Recipients that match the search, by the outcome they reached.
+      properties:
+        all:
+          type: integer
+        delivered:
+          type: integer
+        opened:
+          type: integer
+        clicked:
+          type: integer
+        returned:
+          type: integer
+        complained:
+          type: integer
+        unsubscribed:
+          type: integer
+    NewsletterRecipientList:
+      type: object
+      required: [data, total, has_more, counts]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/NewsletterRecipient"
+        total:
+          type: integer
+          minimum: 0
+          description: Recipients that match every filter, on every page.
+        has_more:
+          type: boolean
+        next_cursor:
+          type: string
+          description: Present when has_more is true.
+        counts:
+          $ref: "#/components/schemas/NewsletterRecipientCounts"
     NewsletterTemplate:
       type: object
       required: [id, name, hint, kind, blocks, checks_passed, checks_total]
@@ -3496,6 +3688,11 @@ components:
           examples: [[Product updates, Tips]]
         source:
           $ref: "#/components/schemas/ContactSource"
+        time_zone:
+          type: string
+          maxLength: 64
+          description: An IANA time zone name; a newsletter sent in local time reaches a contact without one in UTC.
+          examples: [Europe/Berlin]
         created_at:
           type: string
           format: date-time
@@ -3605,6 +3802,10 @@ components:
         name:
           type: string
           maxLength: 200
+        time_zone:
+          type: string
+          maxLength: 64
+          description: An IANA time zone name.
         topics:
           type: array
           maxItems: 50
@@ -3617,6 +3818,10 @@ components:
         name:
           type: string
           maxLength: 200
+        time_zone:
+          type: string
+          maxLength: 64
+          description: An IANA time zone name; an empty string removes it.
         topics:
           type: array
           description: Every topic the contact gets after the change, by name.

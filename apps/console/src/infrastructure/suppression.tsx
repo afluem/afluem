@@ -14,7 +14,7 @@ import { ArrowRight, CloudOff, Inbox } from "lucide-react";
 import { useEffect } from "react";
 import { ApiError, type Message, type Suppression } from "../api/index.ts";
 import { messagesQuery, suppressionQuery } from "../queries.ts";
-import { failure } from "./copy.ts";
+import { failure, namedByPeople } from "./copy.ts";
 import {
   listHref,
   type MessagesSearch,
@@ -46,7 +46,7 @@ const MESSAGE_COLUMNS: Column<Message>[] = [
     header: "Source",
     width: 180,
     cell: (m) => (
-      <span className={m.source.type === "journey" ? undefined : "af-mono"}>{m.source.name}</span>
+      <span className={namedByPeople(m.source.type) ? undefined : "af-mono"}>{m.source.name}</span>
     ),
   },
   {
@@ -83,7 +83,7 @@ export function SuppressionPage({ recipient }: { recipient: string }) {
       header: "Source",
       cell: (s) =>
         s.origin ? (
-          <span className={s.origin.type === "journey" ? undefined : "af-mono"}>
+          <span className={namedByPeople(s.origin.type) ? undefined : "af-mono"}>
             {s.origin.name}
           </span>
         ) : (

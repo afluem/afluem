@@ -16,8 +16,8 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Clock, CloudOff, Inbox, RefreshCw, Search } from "lucide-react";
 import { useEffect } from "react";
 import { MESSAGE_STATUSES, type Message, STATS_WINDOWS, type StatsWindow } from "../api/index.ts";
-import { messagesQuery, metricsQuery, sourceStatsQuery } from "../queries.ts";
-import { failure } from "./copy.ts";
+import { messagesQuery, metricsQuery, newsletterQuery, sourceStatsQuery } from "../queries.ts";
+import { failure, namedByPeople } from "./copy.ts";
 import {
   changeMessagesSearch,
   fullTime,
@@ -42,7 +42,7 @@ function columns(window: StatsWindow): Column<Message>[] {
       header: "Source",
       width: 150,
       cell: (m) => (
-        <span className={m.source.type === "journey" ? "af-muted" : "af-mono af-muted"}>
+        <span className={namedByPeople(m.source.type) ? "af-muted" : "af-mono af-muted"}>
           {m.source.name}
         </span>
       ),
@@ -98,8 +98,20 @@ export interface MessagesProps {
 }
 
 export function Messages({ search, onSearchChange }: MessagesProps) {
-  const { window, q, status, source, sort, provider, sending_domain, ip_pool, ip, start, end } =
-    search;
+  const {
+    window,
+    q,
+    status,
+    source,
+    sort,
+    provider,
+    sending_domain,
+    ip_pool,
+    ip,
+    newsletter,
+    start,
+    end,
+  } = search;
   const range = start && end ? { start, end } : { window };
   const wanted = search.page ?? 1;
   const go = (changes: Partial<MessagesSearch>) =>
@@ -116,11 +128,13 @@ export function Messages({ search, onSearchChange }: MessagesProps) {
         sending_domain,
         ip_pool,
         ip,
+        newsletter,
         sort: sort ?? "-created_at",
       },
       PAGE_SIZE,
     ),
   );
+  const sentBy = useQuery({ ...newsletterQuery(newsletter ?? ""), enabled: Boolean(newsletter) });
   const sources = useQuery(sourceStatsQuery(window));
   const providers = useQuery(
     metricsQuery({ ...range, metrics: ["sent"], group_by: "provider", limit: 20 }, false),
@@ -165,7 +179,9 @@ export function Messages({ search, onSearchChange }: MessagesProps) {
   const total = data?.pages[0]?.total ?? 0;
   const sourceName = (id: string) =>
     sources.data?.data.find((s) => s.source.id === id)?.source.name ?? id;
-  const filtered = Boolean(q || status || source || provider || sending_domain || ip_pool || ip);
+  const filtered = Boolean(
+    q || status || source || provider || sending_domain || ip_pool || ip || newsletter,
+  );
   const extra = [
     { key: "provider", label: "Provider", values: provider },
     { key: "sending_domain", label: "Sending domain", values: sending_domain },
@@ -173,19 +189,23 @@ export function Messages({ search, onSearchChange }: MessagesProps) {
     { key: "ip", label: "IP", values: ip },
   ] as const;
   const span = start && end ? Date.parse(end) - Date.parse(start) : 0;
-  const cols = columns(start && end ? (span > 86_400_000 ? "7d" : "24h") : window);
+  const cols = columns(
+    newsletter ? "7d" : start && end ? (span > 86_400_000 ? "7d" : "24h") : window,
+  );
 
   return (
     <>
       {header}
       <Toolbar
         end={
-          <Segmented
-            label="Range"
-            value={window}
-            onValueChange={(next) => go({ window: next })}
-            options={STATS_WINDOWS.map((value) => ({ value, label: value }))}
-          />
+          newsletter ? undefined : (
+            <Segmented
+              label="Range"
+              value={window}
+              onValueChange={(next) => go({ window: next })}
+              options={STATS_WINDOWS.map((value) => ({ value, label: value }))}
+            />
+          )
         }
       >
         <ListSearch
@@ -193,6 +213,13 @@ export function Messages({ search, onSearchChange }: MessagesProps) {
           onSearch={(next) => go({ q: next })}
           label="Search recipient, subject or message id"
         />
+        {newsletter ? (
+          <FilterChip
+            label="Newsletter"
+            value={sentBy.data?.name ?? newsletter}
+            onRemove={() => go({ newsletter: undefined })}
+          />
+        ) : null}
         {status ? (
           <FilterChip
             label="Status"
@@ -222,7 +249,16 @@ export function Messages({ search, onSearchChange }: MessagesProps) {
             <Menu.Trigger render={<FilterChip label="Source" />} />
             <Menu.Popup align="start">
               {(sources.data?.data ?? []).map((s) => (
-                <Menu.Item key={s.source.id} onClick={() => go({ source: [s.source.id] })}>
+                <Menu.Item
+                  key={s.source.id}
+                  onClick={() =>
+                    go(
+                      s.source.type === "newsletter"
+                        ? { newsletter: s.source.id }
+                        : { source: [s.source.id] },
+                    )
+                  }
+                >
                   {s.source.name}
                 </Menu.Item>
               ))}
@@ -239,7 +275,7 @@ export function Messages({ search, onSearchChange }: MessagesProps) {
             />
           ) : null,
         )}
-        {start && end ? (
+        {start && end && !newsletter ? (
           <FilterChip
             label="Range"
             value={`${start.slice(5, 16).replace("T", " ")} to ${end.slice(5, 16).replace("T", " ")}`}
@@ -276,6 +312,7 @@ export function Messages({ search, onSearchChange }: MessagesProps) {
                         sending_domain: undefined,
                         ip_pool: undefined,
                         ip: undefined,
+                        newsletter: undefined,
                       })
                     }
                   >

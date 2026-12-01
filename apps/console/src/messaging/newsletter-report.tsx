@@ -1,4 +1,14 @@
-import { BarChart, Card, type Column, DataTable, EmptyState, Metric, Metrics } from "@afluem/react";
+import {
+  BarChart,
+  type BarSeries,
+  Card,
+  type Column,
+  DataTable,
+  EmptyState,
+  Legend,
+  Metric,
+  Metrics,
+} from "@afluem/react";
 import { useQuery } from "@tanstack/react-query";
 import { CloudOff } from "lucide-react";
 import type { NewsletterReport } from "../api/index.ts";
@@ -49,6 +59,11 @@ const INBOX_COLUMNS: Column<Inbox>[] = [
 
 const vs = (current: number, average: number) => `${points(current, average)} vs last 10`;
 
+const OPEN_SERIES: BarSeries[] = [
+  { id: "opened", label: "Opened, no click", tone: "neutral" },
+  { id: "clicked", label: "Opened and clicked", tone: "airmail" },
+];
+
 export function Report({ id }: { id: string }) {
   const report = useQuery(newsletterReportQuery(id));
   const r = report.data;
@@ -95,14 +110,14 @@ export function Report({ id }: { id: string }) {
         />
       </Metrics>
       <div className="af-columns af-columns--lead">
-        <Card title="Opens by hour" aside={<p>First 24 hours</p>} padded>
+        <Card title="Opens by hour, first 24 hours" aside={<Legend series={OPEN_SERIES} />} padded>
           <BarChart
-            label="Opens by hour, first 24 hours"
-            series={[{ id: "opened", label: "Opened", tone: "airmail" }]}
+            label="People who opened in the first 24 hours, by the hour of their first open, split by whether they clicked"
+            series={OPEN_SERIES}
             data={(r?.opens_by_hour ?? []).map((h) => ({
               label: hhmm(h.start),
               title: `${h.start.slice(5, 10)} ${hhmm(h.start)} UTC`,
-              values: [h.opened],
+              values: [h.opened - h.clicked, h.clicked],
             }))}
             every={6}
           />

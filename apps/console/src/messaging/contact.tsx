@@ -203,6 +203,9 @@ export function ContactPage({ id }: { id: string }) {
           <PanelSection title="Contact">
             <PanelRow label="Email">{c?.email ?? "-"}</PanelRow>
             <PanelRow label="Name">{c?.name ?? "-"}</PanelRow>
+            <PanelRow label="Time zone">
+              {c?.time_zone ? <span className="af-mono">{c.time_zone}</span> : "-"}
+            </PanelRow>
             <PanelRow label="Added" note={c ? sourceLine(c.source) : undefined}>
               <span className="af-mono">{day(c?.created_at)}</span>
             </PanelRow>

@@ -33,7 +33,7 @@ import {
   sourceStatsQuery,
 } from "../queries.ts";
 import { stringifySearch } from "../search.ts";
-import { BUCKET_LABEL, failure, SOURCE_TYPE_LABEL, WINDOW_LABEL } from "./copy.ts";
+import { BUCKET_LABEL, failure, namedByPeople, SOURCE_TYPE_LABEL, WINDOW_LABEL } from "./copy.ts";
 import { domainPath } from "./domains-model.ts";
 import { ipPath } from "./ips.tsx";
 import { MESSAGES_PATH } from "./messages-model.ts";
@@ -113,7 +113,7 @@ const SOURCE_COLUMNS: Column<SourceStats>[] = [
     id: "name",
     header: "Source",
     cell: (s) =>
-      s.source.type === "journey" ? (
+      namedByPeople(s.source.type) ? (
         s.source.name
       ) : (
         <span className="af-mono">{s.source.name}</span>

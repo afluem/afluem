@@ -133,7 +133,7 @@ export interface paths {
         };
         /**
          * List messages
-         * @description Messages accepted in the window that match the search and the filters. A message is one recipient: a send to three recipients creates three messages. Pass next_cursor back as cursor for the following page.
+         * @description Messages accepted in the window that match the search and the filters. A message is one recipient: a send to three recipients creates three messages. With newsletter, the list holds every message of that send whatever the window or range, and from and to bound the send. Pass next_cursor back as cursor for the following page.
          */
         get: operations["listMessages"];
         put?: never;
@@ -749,6 +749,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/newsletters/{id}/recipients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List who a sent newsletter went to, and what happened
+         * @description One row per contact it was sent to, the latest outcome first, with how far it went and when, and the count of each outcome under the same search. The counts are the report's: opened holds the people who clicked too, and delivered everyone not returned. A newsletter not sent yet answers 409.
+         */
+        get: operations["listNewsletterRecipients"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/newsletter-templates": {
         parameters: {
             query?: never;
@@ -980,14 +1000,14 @@ export interface components {
             buckets: components["schemas"]["DeliveryBucket"][];
         };
         /**
-         * @description test is a message sent from the console with Send test.
+         * @description test is a message sent from the console with Send test; newsletter is one message of a newsletter send, and its source id is the newsletter id.
          * @enum {string}
          */
-        SourceType: "api_key" | "smtp_credential" | "journey" | "test";
+        SourceType: "api_key" | "smtp_credential" | "journey" | "newsletter" | "test";
         Source: {
             type: components["schemas"]["SourceType"];
             id: string;
-            /** @description The name of the API key, the username of the SMTP credential, or the name of the journey. */
+            /** @description The name of the API key, the username of the SMTP credential, or the name of the journey or the newsletter. */
             name: string;
         };
         SourceStats: components["schemas"]["OutcomeCounts"] & {
@@ -1794,15 +1814,27 @@ export interface components {
              * @example Product updates
              */
             topic: string;
-            /** @description The people on the topic now, or who were sent it once sent. */
+            /** @description Who gets it: before the send the same count as gets, the topic's subscribers less the suppressed and those outside the segment; once sent, the people it was sent to. */
             recipients: number;
+            /** @description send_at is a clock time in each person's time zone, and UTC for a contact without one. */
+            local_time?: boolean;
+            /**
+             * Format: date-time
+             * @description With local_time, when the first local send goes out, in UTC.
+             */
+            first_send_at?: string;
+            /**
+             * Format: date-time
+             * @description With local_time, when the last local send goes out, in UTC.
+             */
+            last_send_at?: string;
             drafted_by: components["schemas"]["Author"];
             /** @description The person who changed the agent's draft. */
             edited_by?: string;
             approved_by?: string;
             /**
              * Format: date-time
-             * @description When it goes out or went out; absent for a draft or a newsletter in review.
+             * @description When it goes out or went out; absent for a draft or a newsletter in review. With local_time, the clock time each person gets it at.
              */
             send_at?: string;
             /** @description Shares from 0 to 1, once sent. */
@@ -1834,10 +1866,25 @@ export interface components {
             };
             /** @example Active in 90 days */
             segment: string;
-            /** @description People on the topic and in the segment left out by a suppression. */
+            /** @description The contacts that get the topic, the suppressed ones included. */
+            subscribers: number;
+            /** @description Subscribers left out by an active suppression record on "*". */
             suppressed: number;
-            /** @description The people it goes to. */
+            /** @description Subscribers not suppressed and left out by the segment. */
+            outside_segment: number;
+            /** @description The people it goes to: subscribers less suppressed less outside_segment; once sent, the people it was sent to. */
             gets: number;
+            /** @description The people who get it by time zone, the most first. */
+            time_zones: {
+                /**
+                 * @description An IANA time zone name.
+                 * @example Europe/Berlin
+                 */
+                time_zone: string;
+                count: number;
+            }[];
+            /** @description The people who get it and have no time zone; a local send reaches them in UTC. */
+            without_time_zone: number;
             blocks: components["schemas"]["NewsletterBlock"][];
             /** @description The text a merge field takes when a contact has no value for it. */
             fallbacks: {
@@ -1945,6 +1992,8 @@ export interface components {
              * @description When to send; absent sends now.
              */
             send_at?: string;
+            /** @description Send at the clock time of send_at in each person's time zone, and in UTC to a contact without one; absent or false sends at send_at. Needs send_at, and every local send must be in the future. */
+            local_time?: boolean;
             /** @description The version the person reviewed; another current version answers 409. */
             version: number;
             /** @description The HTML part, rendered from that version by @afluem/email. */
@@ -1972,15 +2021,23 @@ export interface components {
             delivered: number;
             /** @description Bounced addresses, now suppressed. */
             bounced: number;
+            /** @description People who opened it, those who clicked included. */
+            opened: number;
+            /** @description People who clicked a link. */
+            clicked: number;
+            /** @description People who marked it as spam. */
+            complained: number;
             /** @description Unsubscribed from this topic. */
             unsubscribed: number;
             /** @description The average of the last 10 newsletters sent. */
             average: components["schemas"]["NewsletterReportRates"];
-            /** @description The first 24 hours, oldest first. */
+            /** @description The first 24 hours from the first send, oldest first: the people whose first open fell in each hour. */
             opens_by_hour: {
                 /** Format: date-time */
                 start: string;
+                /** @description People whose first open fell in this hour. */
                 opened: number;
+                /** @description Of those, the people who clicked. */
                 clicked: number;
             }[];
             /** @description Most clicked first. */
@@ -1997,6 +2054,49 @@ export interface components {
                 clicked_rate: number;
                 spam_rate: number;
             }[];
+        };
+        NewsletterRecipient: {
+            /** @example con_000002 */
+            contact_id: string;
+            /**
+             * Format: email
+             * @example rafael@example.net
+             */
+            email: string;
+            /** @example Rafael Costa */
+            name?: string;
+            /** @description The mailbox provider of the address. */
+            provider: components["schemas"]["DimensionValue"];
+            outcome: components["schemas"]["ContactOutcome"];
+            /**
+             * Format: date-time
+             * @description When the outcome happened.
+             */
+            at: string;
+            /**
+             * @description The message of this send to the contact, as Messages lists it.
+             * @example msg_NL04X0002
+             */
+            message_id?: string;
+        };
+        /** @description Recipients that match the search, by the outcome they reached. */
+        NewsletterRecipientCounts: {
+            all: number;
+            delivered: number;
+            opened: number;
+            clicked: number;
+            returned: number;
+            complained: number;
+            unsubscribed: number;
+        };
+        NewsletterRecipientList: {
+            data: components["schemas"]["NewsletterRecipient"][];
+            /** @description Recipients that match every filter, on every page. */
+            total: number;
+            has_more: boolean;
+            /** @description Present when has_more is true. */
+            next_cursor?: string;
+            counts: components["schemas"]["NewsletterRecipientCounts"];
         };
         NewsletterTemplate: {
             /** @example product-update */
@@ -2078,6 +2178,11 @@ export interface components {
              */
             topics: string[];
             source: components["schemas"]["ContactSource"];
+            /**
+             * @description An IANA time zone name; a newsletter sent in local time reaches a contact without one in UTC.
+             * @example Europe/Berlin
+             */
+            time_zone?: string;
             /** Format: date-time */
             created_at: string;
             /** @description The outcome of the latest newsletter or message sent to the contact. */
@@ -2144,10 +2249,14 @@ export interface components {
             /** Format: email */
             email: string;
             name?: string;
+            /** @description An IANA time zone name. */
+            time_zone?: string;
             topics: string[];
         };
         ContactUpdate: {
             name?: string;
+            /** @description An IANA time zone name; an empty string removes it. */
+            time_zone?: string;
             /** @description Every topic the contact gets after the change, by name. */
             topics?: string[];
         };
@@ -2295,6 +2404,8 @@ export interface components {
         SendingDomainFilter: string[];
         /** @description Keep messages sent from any of these addresses. */
         IpFilter: string[];
+        /** @description Keep the messages of one newsletter, by newsletter id. The window and the range do not apply: the list holds the whole send. */
+        NewsletterFilter: string;
         /** @description Keep messages sent through any of these IP pools. */
         IpPoolFilter: string[];
         /** @description How far back to count from now. Buckets are 5 minutes for 1h, 1 hour for 24h and 6 hours for 7d. */
@@ -2482,6 +2593,8 @@ export interface operations {
                 ip_pool?: components["parameters"]["IpPoolFilter"];
                 /** @description Keep messages sent from any of these addresses. */
                 ip?: components["parameters"]["IpFilter"];
+                /** @description Keep the messages of one newsletter, by newsletter id. The window and the range do not apply: the list holds the whole send. */
+                newsletter?: components["parameters"]["NewsletterFilter"];
                 /** @description The start of a fixed range, inclusive. Use with end, instead of window. */
                 start?: components["parameters"]["Start"];
                 /** @description The end of a fixed range, exclusive. */
@@ -2530,6 +2643,8 @@ export interface operations {
                 sending_domain?: components["parameters"]["SendingDomainFilter"];
                 /** @description Keep messages sent through any of these IP pools. */
                 ip_pool?: components["parameters"]["IpPoolFilter"];
+                /** @description Keep the messages of one newsletter, by newsletter id. The window and the range do not apply: the list holds the whole send. */
+                newsletter?: components["parameters"]["NewsletterFilter"];
                 sort?: "created_at" | "-created_at";
             };
             header?: never;
@@ -3382,6 +3497,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NewsletterReport"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listNewsletterRecipients: {
+        parameters: {
+            query?: {
+                /** @description Keep the recipients that reached this outcome: delivered keeps every recipient not returned, opened keeps those who opened or clicked, and the others keep their own. */
+                outcome?: components["schemas"]["ContactOutcome"];
+                /** @description Part of the name or the address. */
+                q?: string;
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["NewsletterId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of recipients and the counts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsletterRecipientList"];
                 };
             };
             default: components["responses"]["Problem"];

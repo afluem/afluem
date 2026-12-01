@@ -1,6 +1,9 @@
+import { localSends } from "../../time-zones.ts";
 import { ApiError } from "../errors.ts";
 import type {
   Author,
+  ListNewsletterRecipientsQuery,
+  Newsletter,
   NewsletterApproval,
   NewsletterBlock,
   NewsletterCheck,
@@ -9,6 +12,7 @@ import type {
   NewsletterDetail,
   NewsletterList,
   NewsletterRates,
+  NewsletterRecipientList,
   NewsletterReport,
   NewsletterReportRates,
   NewsletterRequest,
@@ -20,16 +24,41 @@ import type {
   Topic,
   TopicList,
 } from "../types.ts";
+import { PROVIDERS, SEGMENT, type SentNewsletter } from "./deliveries.ts";
+import type { Log } from "./engine.ts";
 import { findTemplate } from "./newsletter-templates.ts";
 import { apportion } from "./random.ts";
-import { isTopic, subscribersOf, suppressedOn, TOPICS } from "./topics.ts";
+import { audience, listRecipients, type Tally, tally } from "./recipients.ts";
+import { isTopic, subscribersOf, TOPICS } from "./topics.ts";
 
 export const AGENT = "agent";
 export const ME = "Ana Souza";
 export const REVIEWER = "Tiago Ferraz";
 
-interface MockNewsletter extends NewsletterDetail {
-  unsubscribed_rate?: number;
+type Computed =
+  | "recipients"
+  | "subscribers"
+  | "suppressed"
+  | "outside_segment"
+  | "gets"
+  | "time_zones"
+  | "without_time_zone"
+  | "delivered_rate"
+  | "opened_rate"
+  | "clicked_rate"
+  | "first_send_at"
+  | "last_send_at";
+
+/** How likely a reader is to open, click and leave; what a send does is counted per contact. */
+interface Propensity {
+  delivered: number;
+  opened: number;
+  clicked: number;
+  unsubscribed: number;
+}
+
+interface MockNewsletter extends Omit<NewsletterDetail, Computed> {
+  propensity?: Propensity;
   plain_chars?: number;
   size_kb?: number;
   content?: { version: number; html: string; text: string };
@@ -39,14 +68,7 @@ const DAY = 86_400_000;
 const count = new Intl.NumberFormat("en-US");
 const isoOf = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 
-const audience = (topic: string) => {
-  const subscribers = subscribersOf(topic);
-  return {
-    recipients: subscribers,
-    suppressed: suppressedOn(TOPICS.find((t) => t.name === topic)?.subscribers ?? 0),
-    gets: Math.round(subscribers * 0.785),
-  };
-};
+const HOUR = 3_600_000;
 
 let seq = 0;
 const block = (
@@ -93,8 +115,8 @@ interface Seed {
   approved_by?: string;
   created: string;
   send_at?: string;
+  local_time?: boolean;
   rates?: [number, number, number, number];
-  recipients?: number;
   template?: string;
 }
 
@@ -109,6 +131,7 @@ const SEEDS: Seed[] = [
     approved_by: REVIEWER,
     created: "2026-11-26T10:12:00Z",
     send_at: "2026-12-02T09:00:00Z",
+    local_time: true,
     template: "offer",
   },
   {
@@ -151,7 +174,6 @@ const SEEDS: Seed[] = [
     created: "2026-11-21T10:00:00Z",
     send_at: "2026-11-24T09:00:00Z",
     rates: [0.995, 0.412, 0.058, 0.0031],
-    recipients: 12_650,
     template: "offer",
   },
   {
@@ -165,7 +187,6 @@ const SEEDS: Seed[] = [
     created: "2026-11-12T14:00:00Z",
     send_at: "2026-11-17T15:00:00Z",
     rates: [0.996, 0.382, 0.094, 0.0012],
-    recipients: 4_020,
     template: "event-invite",
   },
   {
@@ -179,7 +200,6 @@ const SEEDS: Seed[] = [
     created: "2026-11-06T09:00:00Z",
     send_at: "2026-11-10T14:00:00Z",
     rates: [0.996, 0.439, 0.064, 0.0019],
-    recipients: 9_105,
     template: "digest",
   },
   {
@@ -193,7 +213,6 @@ const SEEDS: Seed[] = [
     created: "2026-10-30T13:20:00Z",
     send_at: "2026-11-03T09:00:00Z",
     rates: [0.997, 0.491, 0.072, 0.0018],
-    recipients: 15_448,
   },
   {
     id: "nl_05",
@@ -205,7 +224,6 @@ const SEEDS: Seed[] = [
     created: "2026-10-22T10:00:00Z",
     send_at: "2026-10-27T14:00:00Z",
     rates: [0.995, 0.44, 0.058, 0.0021],
-    recipients: 9_212,
     template: "letter",
   },
   {
@@ -219,7 +237,6 @@ const SEEDS: Seed[] = [
     created: "2026-10-02T15:00:00Z",
     send_at: "2026-10-06T09:00:00Z",
     rates: [0.998, 0.473, 0.081, 0.0015],
-    recipients: 15_120,
     template: "changelog",
   },
   {
@@ -233,7 +250,6 @@ const SEEDS: Seed[] = [
     created: "2026-09-24T12:00:00Z",
     send_at: "2026-09-29T09:00:00Z",
     rates: [0.997, 0.468, 0.069, 0.0017],
-    recipients: 14_980,
   },
   {
     id: "nl_13",
@@ -246,7 +262,6 @@ const SEEDS: Seed[] = [
     created: "2026-09-17T09:00:00Z",
     send_at: "2026-09-22T09:00:00Z",
     rates: [0.994, 0.415, 0.051, 0.0029],
-    recipients: 12_410,
     template: "offer",
   },
   {
@@ -259,7 +274,6 @@ const SEEDS: Seed[] = [
     created: "2026-09-08T11:00:00Z",
     send_at: "2026-09-14T10:00:00Z",
     rates: [0.998, 0.524, 0.113, 0.0008],
-    recipients: 3_880,
     template: "event-invite",
   },
 ];
@@ -267,8 +281,6 @@ const SEEDS: Seed[] = [
 function fromSeed(s: Seed): MockNewsletter {
   const template = findTemplate(s.template ?? "product-update");
   const from = blocksFor(template, s.drafted_by);
-  const sized = audience(s.topic);
-  const recipients = s.recipients ?? sized.recipients;
   const rates = s.rates;
   return {
     id: s.id,
@@ -276,17 +288,19 @@ function fromSeed(s: Seed): MockNewsletter {
     subject: s.subject,
     status: s.status,
     topic: s.topic,
-    recipients,
     drafted_by: s.drafted_by,
     ...(s.edited_by ? { edited_by: s.edited_by } : {}),
     ...(s.approved_by ? { approved_by: s.approved_by } : {}),
     ...(s.send_at ? { send_at: s.send_at } : {}),
+    ...(s.local_time ? { local_time: true } : {}),
     ...(rates
       ? {
-          delivered_rate: rates[0],
-          opened_rate: rates[1],
-          clicked_rate: rates[2],
-          unsubscribed_rate: rates[3],
+          propensity: {
+            delivered: rates[0],
+            opened: rates[1],
+            clicked: rates[2],
+            unsubscribed: rates[3],
+          },
         }
       : {}),
     created_at: s.created,
@@ -294,9 +308,7 @@ function fromSeed(s: Seed): MockNewsletter {
     from: "news@example.net",
     from_status: "verified",
     template: { id: template.id, name: template.name },
-    segment: "Active in 90 days",
-    suppressed: sized.suppressed,
-    gets: s.status === "sent" ? recipients : sized.gets,
+    segment: SEGMENT,
     blocks: [
       ...from.filter((b) => b.kind === "logo"),
       ...(s.subject ? [block("heading", s.drafted_by, { text: s.name })] : []),
@@ -326,7 +338,6 @@ const NOVEMBER: MockNewsletter = {
   subject: "What changed in November, {first_name}",
   status: "in_review",
   topic: "Product updates",
-  recipients: 15_541,
   drafted_by: AGENT,
   edited_by: ME,
   created_at: "2026-11-28T09:12:00Z",
@@ -334,9 +345,7 @@ const NOVEMBER: MockNewsletter = {
   from: "news@example.net",
   from_status: "verified",
   template: { id: "product-update", name: "Product update" },
-  segment: "Active in 90 days",
-  suppressed: 214,
-  gets: 12_203,
+  segment: SEGMENT,
   blocks: [
     { id: "blk_n0", kind: "logo", by: AGENT },
     { id: "blk_n1", kind: "heading", by: AGENT, text: "What changed in November" },
@@ -391,9 +400,89 @@ function find(id: string) {
   return n;
 }
 
-const detail = (n: MockNewsletter): NewsletterDetail => {
-  const { unsubscribed_rate: _u, plain_chars: _p, size_kb: _s, content: _c, ...rest } = n;
-  return structuredClone(rest);
+const isoOf2 = (ms: number) => isoOf(Math.floor(ms / 1000) * 1000);
+
+const DEFAULT_PROPENSITY: Propensity = {
+  delivered: 0.996,
+  opened: 0.47,
+  clicked: 0.068,
+  unsubscribed: 0.002,
+};
+
+const sentView = (n: MockNewsletter): SentNewsletter => {
+  const p = n.propensity ?? DEFAULT_PROPENSITY;
+  return {
+    id: n.id,
+    name: n.name,
+    subject: n.subject,
+    from: n.from,
+    topic: n.topic,
+    send_at: n.send_at ?? n.created_at,
+    ...(n.local_time ? { local_time: true } : {}),
+    segment: n.segment,
+    delivered_rate: p.delivered,
+    opened_rate: p.opened,
+    clicked_rate: p.clicked,
+    unsubscribed_rate: p.unsubscribed,
+  };
+};
+
+const isSent = (n: MockNewsletter) => n.status === "sent" && n.send_at !== undefined;
+
+const tallyOf = (log: Log, n: MockNewsletter) => tally(log, sentView(n));
+
+function ratesOf(t: Tally) {
+  const c = t.counts;
+  return {
+    delivered_rate: c.all ? c.delivered / c.all : 0,
+    opened_rate: c.delivered ? c.opened / c.delivered : 0,
+    clicked_rate: c.delivered ? c.clicked / c.delivered : 0,
+    bounced_rate: c.all ? c.returned / c.all : 0,
+    unsubscribed_rate: c.delivered ? c.unsubscribed / c.delivered : 0,
+  };
+}
+
+function computed(log: Log, n: MockNewsletter): Pick<NewsletterDetail, Computed> {
+  const a = audience(log, n.topic, n.segment);
+  const who = { subscribers: a.subscribers, suppressed: a.suppressed, outside_segment: a.outside };
+  if (isSent(n)) {
+    const t = tallyOf(log, n);
+    const { bounced_rate: _b, unsubscribed_rate: _u, ...rates } = ratesOf(t);
+    return {
+      ...who,
+      recipients: t.counts.all,
+      gets: t.counts.all,
+      time_zones: t.zones,
+      without_time_zone: t.zoneless,
+      ...rates,
+      ...(n.local_time && t.counts.all > 0
+        ? { first_send_at: isoOf2(t.first), last_send_at: isoOf2(t.last) }
+        : {}),
+    };
+  }
+  const sends =
+    n.local_time && n.send_at
+      ? localSends(
+          n.send_at,
+          a.zones.map((z) => z.time_zone),
+          a.zoneless > 0,
+        )
+      : undefined;
+  return {
+    ...who,
+    recipients: a.gets,
+    gets: a.gets,
+    time_zones: a.zones,
+    without_time_zone: a.zoneless,
+    ...(sends
+      ? { first_send_at: isoOf2(sends.first.at), last_send_at: isoOf2(sends.last.at) }
+      : {}),
+  };
+}
+
+const detail = (log: Log, n: MockNewsletter): NewsletterDetail => {
+  const { propensity: _r, plain_chars: _p, size_kb: _s, content: _c, ...rest } = n;
+  return { ...structuredClone(rest), ...computed(log, n) };
 };
 
 const time = (n: MockNewsletter) => Date.parse(n.send_at ?? n.created_at);
@@ -406,56 +495,60 @@ function ordered(list: MockNewsletter[]) {
   return [...unsent, ...sent];
 }
 
-function weighted(list: MockNewsletter[]): NewsletterRates {
-  const total = list.reduce((sum, n) => sum + n.recipients, 0) || 1;
-  const avg = (pick: (n: MockNewsletter) => number | undefined) =>
-    list.reduce((sum, n) => sum + (pick(n) ?? 0) * n.recipients, 0) / total;
+function weighted(log: Log, list: MockNewsletter[]): NewsletterRates {
+  const counts = list.map((n) => tallyOf(log, n).counts);
+  const sent = counts.reduce((sum, c) => sum + c.all, 0);
+  const delivered = counts.reduce((sum, c) => sum + c.delivered, 0);
+  const sum = (pick: (c: (typeof counts)[number]) => number) =>
+    counts.reduce((total, c) => total + pick(c), 0);
   return {
-    delivered_rate: avg((n) => n.delivered_rate),
-    opened_rate: avg((n) => n.opened_rate),
-    clicked_rate: avg((n) => n.clicked_rate),
-    unsubscribed_rate: avg((n) => n.unsubscribed_rate),
+    delivered_rate: sent ? delivered / sent : 0,
+    opened_rate: delivered ? sum((c) => c.opened) / delivered : 0,
+    clicked_rate: delivered ? sum((c) => c.clicked) / delivered : 0,
+    unsubscribed_rate: delivered ? sum((c) => c.unsubscribed) / delivered : 0,
   };
 }
 
-const unsubscribedOf = (n: MockNewsletter) =>
-  Math.round(n.recipients * (n.delivered_rate ?? 1) * (n.unsubscribed_rate ?? 0));
+function listItem(log: Log, n: MockNewsletter): Newsletter {
+  const d = detail(log, n);
+  const pick = <K extends keyof NewsletterDetail>(key: K) =>
+    d[key] === undefined ? {} : { [key]: d[key] };
+  return {
+    id: d.id,
+    name: d.name,
+    subject: d.subject,
+    status: d.status,
+    topic: d.topic,
+    recipients: d.recipients,
+    drafted_by: d.drafted_by,
+    ...pick("edited_by"),
+    ...pick("approved_by"),
+    ...pick("send_at"),
+    ...pick("local_time"),
+    ...pick("first_send_at"),
+    ...pick("last_send_at"),
+    ...pick("delivered_rate"),
+    ...pick("opened_rate"),
+    ...pick("clicked_rate"),
+    created_at: d.created_at,
+  };
+}
 
 export function listNewsletters(
-  now: Date,
+  log: Log,
   status?: NewsletterStatus,
   empty = false,
 ): NewsletterList {
   const all = empty ? [] : NEWSLETTERS;
-  const t = now.getTime();
+  const t = log.now * 1000;
   const sentIn = (from: number, to: number) =>
-    all.filter((n) => n.status === "sent" && time(n) > from && time(n) <= to);
+    all.filter((n) => isSent(n) && time(n) > from && time(n) <= to);
   const recent = sentIn(t - 30 * DAY, t);
   const before = sentIn(t - 60 * DAY, t - 30 * DAY);
-  const rates = weighted(recent);
+  const rates = weighted(log, recent);
   const by = (s: NewsletterStatus) => all.filter((n) => n.status === s).length;
   return {
-    data: ordered(all.filter((n) => !status || n.status === status)).map((n) => {
-      const { blocks: _b, ...rest } = detail(n);
-      const {
-        preview_text: _p,
-        from: _f,
-        from_status: _fs,
-        template: _t,
-        segment: _sg,
-        suppressed: _su,
-        gets: _g,
-        fallbacks: _fb,
-        drafted_from: _df,
-        review: _r,
-        last_test: _l,
-        ip_pool: _ip,
-        version: _v,
-        updated_at: _ua,
-        ...item
-      } = rest;
-      return item;
-    }),
+    data: ordered(all.filter((n) => !status || n.status === status)).map((n) => listItem(log, n)),
     counts: {
       all: all.length,
       draft: by("draft"),
@@ -465,15 +558,15 @@ export function listNewsletters(
     },
     totals: {
       ...rates,
-      sent: recent.reduce((sum, n) => sum + n.recipients, 0),
+      sent: recent.reduce((sum, n) => sum + tallyOf(log, n).counts.all, 0),
       newsletters: recent.length,
-      unsubscribed: recent.reduce((sum, n) => sum + unsubscribedOf(n), 0),
-      previous: before.length > 0 ? weighted(before) : rates,
+      unsubscribed: recent.reduce((sum, n) => sum + tallyOf(log, n).counts.unsubscribed, 0),
+      previous: before.length > 0 ? weighted(log, before) : rates,
     },
   };
 }
 
-export const getNewsletter = (id: string) => detail(find(id));
+export const getNewsletter = (log: Log, id: string) => detail(log, find(id));
 
 const domainOf = (address: string) => address.split("@")[1] ?? "";
 
@@ -502,7 +595,8 @@ function plainText(n: Pick<NewsletterDetail, "blocks">, footer: string) {
 
 const hhmm = (iso: string) => iso.slice(11, 16);
 
-function checkGroups(n: MockNewsletter): NewsletterCheckGroup[] {
+function checkGroups(log: Log, n: MockNewsletter): NewsletterCheckGroup[] {
+  const who = audience(log, n.topic, n.segment);
   const domain = domainOf(n.from);
   const root = domain.split(".").length === 2;
   const usesMerge = n.subject.includes(MERGE) || n.blocks.some((b) => b.text?.includes(MERGE));
@@ -546,7 +640,7 @@ function checkGroups(n: MockNewsletter): NewsletterCheckGroup[] {
         value: "0",
       };
 
-  const empty = Math.round(n.gets * 0.1567);
+  const empty = who.unnamed;
   const merge: NewsletterCheck = !usesMerge
     ? ok("merge", "No merge fields to fill", "0")
     : fallback
@@ -680,7 +774,7 @@ function checkGroups(n: MockNewsletter): NewsletterCheckGroup[] {
           `${n.size_kb ?? 30 + n.blocks.length * 2} KB`,
           "Gmail clips messages over 102 KB.",
         ),
-        ok("suppressed", "Suppressed addresses left out", count.format(n.suppressed)),
+        ok("suppressed", "Suppressed addresses left out", count.format(who.suppressed)),
         ok(
           "steps",
           "New contacts go out in steps",
@@ -692,9 +786,9 @@ function checkGroups(n: MockNewsletter): NewsletterCheckGroup[] {
   ];
 }
 
-export function getNewsletterChecks(id: string): NewsletterChecks {
+export function getNewsletterChecks(log: Log, id: string): NewsletterChecks {
   const n = find(id);
-  return { version: n.version, checked_at: n.updated_at, groups: checkGroups(n) };
+  return { version: n.version, checked_at: n.updated_at, groups: checkGroups(log, n) };
 }
 
 const editable = (n: MockNewsletter) => {
@@ -703,7 +797,7 @@ const editable = (n: MockNewsletter) => {
   }
 };
 
-export function updateNewsletter(id: string, update: NewsletterUpdate, now: Date) {
+export function updateNewsletter(log: Log, id: string, update: NewsletterUpdate, now: Date) {
   const n = find(id);
   editable(n);
   const at = isoOf(now.getTime());
@@ -730,17 +824,20 @@ export function updateNewsletter(id: string, update: NewsletterUpdate, now: Date
   }
   n.version += 1;
   n.updated_at = at;
-  return detail(n);
+  return detail(log, n);
 }
 
 export const approvedContent = (id: string) => find(id).content;
 
-export function approveNewsletter(id: string, approval: NewsletterApproval, now: Date) {
+export function approveNewsletter(log: Log, id: string, approval: NewsletterApproval, now: Date) {
   const n = find(id);
   if (n.status !== "in_review") {
     throw new ApiError(409, "Only a newsletter in review can be approved.");
   }
-  const failed = checkGroups(n)
+  if (approval.local_time && !approval.send_at) {
+    throw new ApiError(400, "local_time needs send_at.");
+  }
+  const failed = checkGroups(log, n)
     .flatMap((g) => g.checks)
     .find((c) => c.status === "fail");
   if (failed) throw new ApiError(409, `A failed check blocks approval: ${failed.title}.`);
@@ -753,22 +850,34 @@ export function approveNewsletter(id: string, approval: NewsletterApproval, now:
   n.content = { version: approval.version, html: approval.html, text: approval.text };
   if (n.review) n.review = { ...n.review, state: "approved" };
   if (approval.send_at) {
-    if (!(Date.parse(approval.send_at) > t)) {
+    if (approval.local_time) {
+      const a = audience(log, n.topic, n.segment);
+      const sends = localSends(
+        approval.send_at,
+        a.zones.map((z) => z.time_zone),
+        a.zoneless > 0,
+      );
+      if (sends && !(sends.first.at > t)) {
+        throw new ApiError(
+          400,
+          `The first local send, ${isoOf2(sends.first.at).slice(0, 16).replace("T", " ")} UTC in ${sends.first.zone}, has passed.`,
+        );
+      }
+    } else if (!(Date.parse(approval.send_at) > t)) {
       throw new ApiError(400, "send_at must be in the future.");
     }
     n.status = "scheduled";
     n.send_at = approval.send_at;
+    if (approval.local_time) n.local_time = true;
+    else delete n.local_time;
   } else {
     n.status = "sent";
     n.send_at = isoOf(t);
-    n.recipients = n.gets;
-    n.delivered_rate = 0.996;
-    n.opened_rate = 0.47;
-    n.clicked_rate = 0.068;
-    n.unsubscribed_rate = 0.002;
+    delete n.local_time;
+    n.propensity = { ...DEFAULT_PROPENSITY };
   }
   n.updated_at = isoOf(t);
-  return detail(n);
+  return detail(log, n);
 }
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -790,10 +899,6 @@ export function sendNewsletterTest(
   return test;
 }
 
-const SHAPE = [
-  120, 104, 68, 48, 36, 32, 34, 38, 30, 24, 20, 16, 14, 12, 10, 9, 10, 14, 18, 20, 16, 12, 9, 7,
-];
-
 const LINKS: Record<string, string[]> = {
   "Product updates": [
     "example.net/changelog",
@@ -811,64 +916,68 @@ const LINKS: Record<string, string[]> = {
   ],
 };
 
-const PROVIDERS = [
-  { id: "gmail", label: "Gmail", weight: 6920, d: 0.999, o: 1.059, c: 1.097, spam: 0.0001 },
-  { id: "yahoo", label: "Yahoo", weight: 1960, d: 0.996, o: 0.9, c: 0.9, spam: 0.0003 },
-  { id: "outlook", label: "Outlook.com", weight: 2110, d: 0.994, o: 0.841, c: 0.778, spam: 0.0005 },
-  {
-    id: "microsoft_365",
-    label: "Microsoft 365",
-    weight: 1840,
-    d: 0.992,
-    o: 0.912,
-    c: 1.167,
-    spam: 0,
-  },
-  { id: "other", label: "Other", weight: 1398, d: 0.99, o: 0.85, c: 0.8, spam: 0.0002 },
-  { id: "icloud", label: "Apple iCloud", weight: 1220, d: 1, o: 1.246, c: 0.847, spam: 0 },
-];
-
-function reportRates(n: MockNewsletter): NewsletterReportRates {
-  const delivered = Math.round(n.recipients * (n.delivered_rate ?? 0));
-  return {
-    delivered_rate: n.delivered_rate ?? 0,
-    opened_rate: n.opened_rate ?? 0,
-    clicked_rate: n.clicked_rate ?? 0,
-    bounced_rate: n.recipients ? (n.recipients - delivered) / n.recipients : 0,
-    unsubscribed_rate: n.unsubscribed_rate ?? 0,
-  };
-}
-
-export function getNewsletterReport(id: string): NewsletterReport {
+export function getNewsletterReport(log: Log, id: string): NewsletterReport {
   const n = find(id);
-  if (n.status !== "sent" || !n.send_at) {
+  if (!isSent(n)) {
     throw new ApiError(409, `${n.name} has not been sent yet.`);
   }
-  const rates = reportRates(n);
-  const delivered = Math.round(n.recipients * rates.delivered_rate);
-  const opened = Math.round(delivered * rates.opened_rate);
-  const clicked = Math.round(delivered * rates.clicked_rate);
-  const earlier = NEWSLETTERS.filter((x) => x.status === "sent" && time(x) < time(n))
+  const t = tallyOf(log, n);
+  const c = t.counts;
+  const rates = ratesOf(t);
+  const earlier = NEWSLETTERS.filter((x) => isSent(x) && time(x) < time(n))
     .sort((a, b) => time(b) - time(a))
     .slice(0, 10)
-    .map(reportRates);
+    .map((x) => ratesOf(tallyOf(log, x)));
   const mean = (pick: (r: NewsletterReportRates) => number) =>
     earlier.length ? earlier.reduce((sum, r) => sum + pick(r), 0) / earlier.length : pick(rates);
-  const start = Date.parse(n.send_at);
-  const opens = apportion(opened, SHAPE);
-  const clicks = apportion(clicked, SHAPE);
+  const opened = Array.from({ length: 24 }, () => 0);
+  const clicked = Array.from({ length: 24 }, () => 0);
+  const byProvider = new Map<
+    string,
+    {
+      label: string;
+      sent: number;
+      delivered: number;
+      opened: number;
+      clicked: number;
+      spam: number;
+    }
+  >();
+  for (const { d } of t.rows) {
+    if (d.opened_at !== undefined) {
+      const h = Math.floor((d.opened_at - t.first) / HOUR);
+      if (h >= 0 && h < 24) {
+        opened[h] = (opened[h] ?? 0) + 1;
+        if (d.outcome === "clicked") clicked[h] = (clicked[h] ?? 0) + 1;
+      }
+    }
+    const p = byProvider.get(d.provider.id) ?? {
+      label: d.provider.label,
+      sent: 0,
+      delivered: 0,
+      opened: 0,
+      clicked: 0,
+      spam: 0,
+    };
+    p.sent += 1;
+    if (d.outcome !== "returned") p.delivered += 1;
+    if (d.outcome === "opened" || d.outcome === "clicked") p.opened += 1;
+    if (d.outcome === "clicked") p.clicked += 1;
+    if (d.outcome === "complained") p.spam += 1;
+    byProvider.set(d.provider.id, p);
+  }
   const urls = LINKS[n.topic] ?? LINKS["Product updates"] ?? [];
-  const linkClicks = apportion(clicked, [612, 301, 148, 51]);
-  const sentBy = apportion(
-    n.recipients,
-    PROVIDERS.map((p) => p.weight),
-  );
+  const linkClicks = apportion(c.clicked, [612, 301, 148, 51]);
+  const share = (part: number, whole: number) => (whole ? part / whole : 0);
   return {
     ...rates,
-    sent: n.recipients,
-    delivered,
-    bounced: n.recipients - delivered,
-    unsubscribed: unsubscribedOf(n),
+    sent: c.all,
+    delivered: c.delivered,
+    bounced: c.returned,
+    opened: c.opened,
+    clicked: c.clicked,
+    complained: c.complained,
+    unsubscribed: c.unsubscribed,
     average: {
       delivered_rate: mean((r) => r.delivered_rate),
       opened_rate: mean((r) => r.opened_rate),
@@ -876,21 +985,45 @@ export function getNewsletterReport(id: string): NewsletterReport {
       bounced_rate: mean((r) => r.bounced_rate),
       unsubscribed_rate: mean((r) => r.unsubscribed_rate),
     },
-    opens_by_hour: SHAPE.map((_, h) => ({
-      start: isoOf(start + h * 3_600_000),
-      opened: opens[h] ?? 0,
-      clicked: clicks[h] ?? 0,
+    opens_by_hour: opened.map((count, h) => ({
+      start: isoOf2(t.first + h * HOUR),
+      opened: count,
+      clicked: clicked[h] ?? 0,
     })),
     links: urls.map((url, k) => ({ url, clicks: linkClicks[k] ?? 0 })),
-    providers: PROVIDERS.map((p, k) => ({
-      provider: { id: p.id, label: p.label },
-      sent: sentBy[k] ?? 0,
-      delivered_rate: Math.min(1, p.d),
-      opened_rate: Math.min(1, rates.opened_rate * p.o),
-      clicked_rate: Math.min(1, rates.clicked_rate * p.c),
-      spam_rate: p.spam,
-    })).sort((a, b) => b.sent - a.sent),
+    providers: PROVIDERS.flatMap((provider) => {
+      const p = byProvider.get(provider.id);
+      if (!p) return [];
+      return [
+        {
+          provider: { id: provider.id, label: p.label },
+          sent: p.sent,
+          delivered_rate: share(p.delivered, p.sent),
+          opened_rate: share(p.opened, p.delivered),
+          clicked_rate: share(p.clicked, p.delivered),
+          spam_rate: share(p.spam, p.delivered),
+        },
+      ];
+    }).sort((a, b) => b.sent - a.sent),
   };
+}
+
+export function listNewsletterRecipients(
+  log: Log,
+  id: string,
+  query: ListNewsletterRecipientsQuery,
+): NewsletterRecipientList {
+  const n = find(id);
+  if (!isSent(n)) {
+    throw new ApiError(409, `${n.name} has not been sent yet.`);
+  }
+  return listRecipients(log, sentView(n), query);
+}
+
+/** A sent newsletter as Messages and the deliveries read it, or undefined. */
+export function sentNewsletter(id: string): SentNewsletter | undefined {
+  const n = NEWSLETTERS.find((x) => x.id === id);
+  return n && isSent(n) ? sentView(n) : undefined;
 }
 
 const AGENT_SUBJECT: Record<string, string> = {
@@ -905,7 +1038,11 @@ const AGENT_SUBJECT: Record<string, string> = {
 const shortDate = (now: Date) =>
   now.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
-export function createNewsletter(request: NewsletterRequest, now: Date): NewsletterDetail {
+export function createNewsletter(
+  log: Log,
+  request: NewsletterRequest,
+  now: Date,
+): NewsletterDetail {
   const template = findTemplate(request.template);
   if (!isTopic(request.topic)) {
     throw new ApiError(400, `No topic ${request.topic}.`);
@@ -913,7 +1050,6 @@ export function createNewsletter(request: NewsletterRequest, now: Date): Newslet
   const prompt = request.prompt?.trim();
   const by: Author = prompt ? AGENT : ME;
   const at = isoOf(now.getTime());
-  const sized = audience(request.topic);
   const id = `nl_${String(NEWSLETTERS.length + 1).padStart(2, "0")}`;
   const n: MockNewsletter = {
     id,
@@ -921,16 +1057,13 @@ export function createNewsletter(request: NewsletterRequest, now: Date): Newslet
     subject: prompt ? (AGENT_SUBJECT[template.id] ?? template.name) : "",
     status: "draft",
     topic: request.topic,
-    recipients: sized.recipients,
     drafted_by: by,
     created_at: at,
     preview_text: prompt ? prompt.slice(0, 90) : "",
     from: "news@example.net",
     from_status: "verified",
     template: { id: template.id, name: template.name },
-    segment: "Active in 90 days",
-    suppressed: sized.suppressed,
-    gets: sized.gets,
+    segment: SEGMENT,
     blocks: blocksFor(template, by, prompt),
     fallbacks: {},
     ...(prompt
@@ -941,21 +1074,12 @@ export function createNewsletter(request: NewsletterRequest, now: Date): Newslet
     updated_at: at,
   };
   NEWSLETTERS.push(n);
-  return detail(n);
+  return detail(log, n);
 }
 
-export function sentNewsletters() {
-  return NEWSLETTERS.filter((n) => n.status === "sent" && n.send_at)
-    .map((n) => ({
-      id: n.id,
-      name: n.name,
-      topic: n.topic,
-      send_at: n.send_at ?? n.created_at,
-      delivered_rate: n.delivered_rate ?? 1,
-      opened_rate: n.opened_rate ?? 0,
-      clicked_rate: n.clicked_rate ?? 0,
-      unsubscribed_rate: n.unsubscribed_rate ?? 0,
-    }))
+export function sentNewsletters(): SentNewsletter[] {
+  return NEWSLETTERS.filter(isSent)
+    .map(sentView)
     .sort((a, b) => a.send_at.localeCompare(b.send_at));
 }
 

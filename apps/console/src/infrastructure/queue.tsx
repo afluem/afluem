@@ -29,7 +29,7 @@ import {
 import { useEffect } from "react";
 import { api, type Message, type ReplyStats } from "../api/index.ts";
 import { findingsQuery, messagesQuery, queueQuery, queueRepliesQuery } from "../queries.ts";
-import { failure, SOURCE_TYPE_LABEL } from "./copy.ts";
+import { failure, namedByPeople, SOURCE_TYPE_LABEL } from "./copy.ts";
 import { listHref, type MessagesSearch, messageHref, stamp } from "./messages-model.ts";
 import { formatCount } from "./metric-model.ts";
 import { formatAge, replyCause, replyCode } from "./overview-model.ts";
@@ -67,7 +67,7 @@ const MESSAGE_COLUMNS: Column<Message>[] = [
     width: 180,
     cell: (m) => (
       <span
-        className={m.source.type === "journey" ? undefined : "af-mono"}
+        className={namedByPeople(m.source.type) ? undefined : "af-mono"}
         title={SOURCE_TYPE_LABEL[m.source.type]}
       >
         {m.source.name}

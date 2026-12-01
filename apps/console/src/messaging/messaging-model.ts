@@ -3,6 +3,7 @@ import type { StatusKind } from "@afluem/react";
 import type {
   BlockKind,
   Brand,
+  ContactOutcome,
   Newsletter,
   NewsletterCheck,
   NewsletterCheckGroup,
@@ -10,6 +11,7 @@ import type {
   NewsletterStatus,
 } from "../api/index.ts";
 import { stringifySearch } from "../search.ts";
+import { localSends } from "../time-zones.ts";
 
 export const MESSAGING_PATH = "/messaging";
 export const HOME_PATH = `${MESSAGING_PATH}/home`;
@@ -28,6 +30,7 @@ export const NEWSLETTER_TABS = [
   "plain-text",
   "html",
   "report",
+  "recipients",
 ] as const;
 
 export type NewsletterTab = (typeof NEWSLETTER_TABS)[number];
@@ -100,6 +103,60 @@ export function points(current: number, previous: number) {
   const diff = Math.round((current - previous) * 1000) / 10;
   return `${diff > 0 ? "+" : diff < 0 ? "-" : ""}${Math.abs(diff).toFixed(1)} pt`;
 }
+
+/** The first and last send of a time in each person's time zone, for who gets it. */
+export const localSendsOf = (
+  n: Pick<NewsletterDetail, "time_zones" | "without_time_zone">,
+  sendAt: string,
+) =>
+  localSends(
+    sendAt,
+    n.time_zones.map((z) => z.time_zone),
+    n.without_time_zone > 0,
+  );
+
+export const whenMs = (ms: number) => when(new Date(ms).toISOString());
+
+export const OUTCOMES: ContactOutcome[] = [
+  "delivered",
+  "opened",
+  "clicked",
+  "returned",
+  "complained",
+  "unsubscribed",
+];
+
+export interface RecipientsSearch {
+  q?: string;
+  outcome?: ContactOutcome;
+  page?: number;
+}
+
+export function parseRecipientsSearch(raw: Record<string, unknown>): RecipientsSearch {
+  const search: RecipientsSearch = {};
+  const q = typeof raw.q === "string" ? raw.q.trim() : "";
+  if (q) search.q = q;
+  const outcome = OUTCOMES.find((o) => o === raw.outcome);
+  if (outcome) search.outcome = outcome;
+  const page = Number(raw.page);
+  if (Number.isInteger(page) && page > 1) search.page = page;
+  return search;
+}
+
+/** A change to the search or the outcome starts again from the first page. */
+export function changeRecipientsSearch(
+  current: RecipientsSearch,
+  changes: Partial<RecipientsSearch>,
+): RecipientsSearch {
+  const next: RecipientsSearch = { ...current, ...changes };
+  if (!("page" in changes)) delete next.page;
+  if (!next.q) delete next.q;
+  if (!next.outcome) delete next.outcome;
+  return next;
+}
+
+export const recipientsHref = (id: string, search: RecipientsSearch) =>
+  `${newsletterPath(id, "recipients")}${stringifySearch({ ...search })}`;
 
 export function toImprove(groups: NewsletterCheckGroup[]): ImproveGroup[] {
   const all = groups.flatMap((g) => g.checks);

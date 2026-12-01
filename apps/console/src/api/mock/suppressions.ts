@@ -75,6 +75,10 @@ function logRecords(log: Log): Suppression[] {
 
 const added = new Map<string, Suppression>();
 const removed = new Set<string>();
+
+/** Counts the records added and removed in this session. */
+let changes = 0;
+export const suppressionsVersion = () => changes;
 const keyOf = (r: { recipient: string; topic: string }) => `${r.recipient}|${r.topic}`;
 
 /** The records of the log, less those removed in this session, plus those added in it. */
@@ -107,6 +111,7 @@ export function addSuppression(log: Log, request: SuppressionRequest, now: numbe
     created_at: at,
   };
   added.set(keyOf(record), record);
+  changes += 1;
   return record;
 }
 
@@ -117,6 +122,7 @@ export function removeSuppression(log: Log, recipient: string, topic: string): v
     throw new ApiError(404, `No record for ${recipient} on ${topic}.`);
   if (added.has(key)) added.delete(key);
   else removed.add(key);
+  changes += 1;
 }
 
 export function activeRecords(log: Log): Suppression[] {

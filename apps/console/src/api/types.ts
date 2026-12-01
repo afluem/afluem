@@ -19,6 +19,7 @@ import type {
   IpPoolList,
   ListContactsQuery,
   ListMessagesQuery,
+  ListNewsletterRecipientsQuery,
   ListReplyStatsQuery,
   ListSuppressionsQuery,
   ListWebhookDeliveriesQuery,
@@ -30,6 +31,7 @@ import type {
   NewsletterChecks,
   NewsletterDetail,
   NewsletterList,
+  NewsletterRecipientList,
   NewsletterReport,
   NewsletterRequest,
   NewsletterStatus,
@@ -110,6 +112,7 @@ export type {
   ListenerSettings,
   ListenerState,
   ListMessagesQuery,
+  ListNewsletterRecipientsQuery,
   ListReplyStatsQuery,
   ListSuppressionsQuery,
   ListWebhookDeliveriesQuery,
@@ -133,6 +136,9 @@ export type {
   NewsletterDetail,
   NewsletterList,
   NewsletterRates,
+  NewsletterRecipient,
+  NewsletterRecipientCounts,
+  NewsletterRecipientList,
   NewsletterReport,
   NewsletterReportRates,
   NewsletterRequest,
@@ -236,6 +242,10 @@ export interface Api {
   approveNewsletter(id: string, approval: NewsletterApproval): Promise<NewsletterDetail>;
   sendNewsletterTest(id: string, request: NewsletterTestRequest): Promise<NewsletterTest>;
   getNewsletterReport(id: string): Promise<NewsletterReport>;
+  listNewsletterRecipients(
+    id: string,
+    query: ListNewsletterRecipientsQuery,
+  ): Promise<NewsletterRecipientList>;
   listNewsletterTemplates(): Promise<NewsletterTemplateList>;
   listTopics(): Promise<TopicList>;
   listContacts(query: ListContactsQuery): Promise<ContactList>;

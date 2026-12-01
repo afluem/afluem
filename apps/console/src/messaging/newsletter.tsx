@@ -5,6 +5,7 @@ import {
   Avatar,
   Button,
   type Check,
+  Checkbox,
   Checklist,
   CodeBlock,
   Device,
@@ -39,6 +40,7 @@ import { DOMAIN_STATUS, domainPath } from "../infrastructure/domains-model.ts";
 import { MESSAGES_PATH } from "../infrastructure/messages-model.ts";
 import { formatCount } from "../infrastructure/metric-model.ts";
 import { brandQuery, newsletterChecksQuery, newsletterQuery, templatesQuery } from "../queries.ts";
+import { stringifySearch } from "../search.ts";
 import { contactsHref } from "./contacts-model.ts";
 import { EmailEditor, EmailFrame, INK, SURFACE, useRenderedEmail } from "./email-body.tsx";
 import {
@@ -46,14 +48,18 @@ import {
   defaultSendAt,
   emailProps,
   hhmm,
+  localSendsOf,
   NEWSLETTER_STATUS,
   NEWSLETTERS_PATH,
   type NewsletterTab,
   newsletterPath,
   parseSendAt,
+  type RecipientsSearch,
   toImprove,
   when,
+  whenMs,
 } from "./messaging-model.ts";
+import { Recipients } from "./newsletter-recipients.tsx";
 import { Report } from "./newsletter-report.tsx";
 
 type When = "now" | "schedule";
@@ -70,6 +76,8 @@ function statusLine(n: NewsletterDetail, tab: NewsletterTab) {
   const people = `${formatCount(n.gets)} people, ${n.topic}`;
   if (n.status === "sent")
     return `Sent ${when(n.send_at)} UTC to ${formatCount(n.recipients)} people, ${n.topic}`;
+  if (n.status === "scheduled" && n.local_time)
+    return `${when(n.send_at)} in each person's time zone, ${people}`;
   if (n.status === "scheduled") return `${when(n.send_at)} UTC, ${people}`;
   if (tab === "checks") return people;
   return `Saved ${hhmm(n.updated_at)}`;
@@ -196,21 +204,38 @@ function Content({ n }: { n: NewsletterDetail }) {
     <div className="af-split">
       <EmailEditor n={n} brand={brand.data} />
       <Panel label="Newsletter settings">
-        <PanelSection title="To">
-          <PanelRow label="Topic">
-            {link({ href: contactsHref({ topic: n.topic }), children: n.topic })}
-          </PanelRow>
-          <PanelRow label="Segment">{n.segment}</PanelRow>
-          <PanelRow label="Suppressed, left out">
-            {link({
-              href: contactsHref({ topic: n.topic, status: "suppressed" }),
-              children: <span className="af-mono">{formatCount(n.suppressed)}</span>,
-            })}
-          </PanelRow>
-          <PanelRow label="Gets it">
-            <b className="af-mono">{formatCount(n.gets)}</b>
-          </PanelRow>
-        </PanelSection>
+        {n.status === "sent" ? (
+          <PanelSection title="To">
+            <PanelRow label="Topic">{n.topic}</PanelRow>
+            <PanelRow label="Sent to">
+              {link({
+                href: newsletterPath(n.id, "recipients"),
+                children: <span className="af-mono">{formatCount(n.recipients)}</span>,
+              })}
+            </PanelRow>
+          </PanelSection>
+        ) : (
+          <PanelSection title="To">
+            <PanelRow label="Subscribed" note={n.topic}>
+              {link({
+                href: contactsHref({ topic: n.topic }),
+                children: <span className="af-mono">{formatCount(n.subscribers)}</span>,
+              })}
+            </PanelRow>
+            <PanelRow label="Suppressed, left out">
+              {link({
+                href: contactsHref({ topic: n.topic, status: "suppressed" }),
+                children: <span className="af-mono">{formatCount(n.suppressed)}</span>,
+              })}
+            </PanelRow>
+            <PanelRow label="Outside the segment" note={n.segment}>
+              <span className="af-mono">{formatCount(n.outside_segment)}</span>
+            </PanelRow>
+            <PanelRow label={<b className="af-strong">Gets it</b>}>
+              <b className="af-mono">{formatCount(n.gets)}</b>
+            </PanelRow>
+          </PanelSection>
+        )}
         <PanelSection title="From">
           <PanelRow label={<span className="af-mono">{n.from}</span>}>
             {from ? <Status status={from.kind}>{from.word}</Status> : null}
@@ -268,23 +293,57 @@ function CheckActionButton({
   );
 }
 
+function LocalSends({
+  first,
+  last,
+  zoneless,
+  clock,
+}: {
+  first: { at: number; zone: string };
+  last: { at: number; zone: string };
+  zoneless: number;
+  clock: string;
+}) {
+  return (
+    <>
+      <PanelRow label="First send" note={first.zone}>
+        <span className="af-mono">{`${whenMs(first.at)} UTC`}</span>
+      </PanelRow>
+      <PanelRow label="Last send" note={last.zone}>
+        <span className="af-mono">{`${whenMs(last.at)} UTC`}</span>
+      </PanelRow>
+      <PanelRow label="No time zone" note={`At ${clock} UTC`}>
+        <span className="af-mono">{formatCount(zoneless)}</span>
+      </PanelRow>
+    </>
+  );
+}
+
 function Checks({
   n,
   mode,
   at,
   atError,
+  local,
   onModeChange,
   onAtChange,
+  onLocalChange,
   onNavigate,
 }: {
   n: NewsletterDetail;
   mode: When;
   at: string;
   atError?: string;
+  local: boolean;
   onModeChange: (mode: When) => void;
   onAtChange: (at: string) => void;
+  onLocalChange: (local: boolean) => void;
   onNavigate: (href: string) => void;
 }) {
+  const sendAt = mode === "schedule" && local ? parseSendAt(at) : null;
+  const planned = sendAt ? localSendsOf(n, sendAt) : undefined;
+  const scheduled =
+    n.status === "scheduled" && n.local_time && n.send_at ? localSendsOf(n, n.send_at) : undefined;
   const checks = useQuery(newsletterChecksQuery(n.id));
   const c = checks.data;
   const groups = c
@@ -364,9 +423,21 @@ function Checks({
             />
           ) : null}
         </PanelSection>
-        {fixed(n.status) ? null : (
+        {scheduled && n.send_at ? (
           <PanelSection title="When">
-            <div className="af-stack af-stack--tight">
+            <PanelRow label="Each person's time zone">
+              <span className="af-mono">{when(n.send_at)}</span>
+            </PanelRow>
+            <LocalSends
+              first={scheduled.first}
+              last={scheduled.last}
+              zoneless={n.without_time_zone}
+              clock={hhmm(n.send_at)}
+            />
+          </PanelSection>
+        ) : fixed(n.status) ? null : (
+          <PanelSection title="When">
+            <div className="af-form">
               <Segmented
                 label="When"
                 value={mode}
@@ -377,13 +448,23 @@ function Checks({
                 ]}
               />
               {mode === "schedule" ? (
-                <Field label="Date and time, UTC" error={atError}>
-                  <Input
-                    mono
-                    value={at}
-                    onChange={(event) => onAtChange(event.currentTarget.value)}
+                <>
+                  <Field
+                    label={local ? "Date and time, local" : "Date and time, UTC"}
+                    error={atError}
+                  >
+                    <Input
+                      mono
+                      value={at}
+                      onChange={(event) => onAtChange(event.currentTarget.value)}
+                    />
+                  </Field>
+                  <Checkbox
+                    label="In each person's time zone"
+                    checked={local}
+                    onChange={(event) => onLocalChange(event.currentTarget.checked)}
                   />
-                </Field>
+                </>
               ) : null}
             </div>
           </PanelSection>
@@ -392,6 +473,14 @@ function Checks({
           <PanelRow label="Gets it">
             <b className="af-mono">{formatCount(n.gets)}</b>
           </PanelRow>
+          {planned && sendAt ? (
+            <LocalSends
+              first={planned.first}
+              last={planned.last}
+              zoneless={n.without_time_zone}
+              clock={hhmm(sendAt)}
+            />
+          ) : null}
           <PanelRow label="Topic">{n.topic}</PanelRow>
           <PanelRow label="From">
             <span className="af-mono">{n.from}</span>
@@ -430,9 +519,17 @@ export interface NewsletterPageProps {
   id: string;
   tab: NewsletterTab;
   onNavigate: (href: string) => void;
+  search?: RecipientsSearch;
+  onSearchChange?: (next: RecipientsSearch) => void;
 }
 
-export function NewsletterPage({ id, tab, onNavigate }: NewsletterPageProps) {
+export function NewsletterPage({
+  id,
+  tab,
+  onNavigate,
+  search = {},
+  onSearchChange = () => {},
+}: NewsletterPageProps) {
   const newsletter = useQuery(newsletterQuery(id));
   const n = newsletter.data;
   const sent = n?.status === "sent";
@@ -441,6 +538,7 @@ export function NewsletterPage({ id, tab, onNavigate }: NewsletterPageProps) {
   const toast = useToast();
   const [mode, setMode] = useState<When>("schedule");
   const [at, setAt] = useState(() => defaultSendAt(new Date()));
+  const [local, setLocal] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["newsletters"] });
 
@@ -469,7 +567,7 @@ export function NewsletterPage({ id, tab, onNavigate }: NewsletterPageProps) {
       const brand = await queryClient.fetchQuery(brandQuery());
       const { html, text } = await renderNewsletter(emailProps(n, brand));
       return api.approveNewsletter(id, {
-        ...(sendAt ? { send_at: sendAt } : {}),
+        ...(sendAt ? { send_at: sendAt, ...(local ? { local_time: true } : {}) } : {}),
         version: n.version,
         html,
         text,
@@ -482,7 +580,9 @@ export function NewsletterPage({ id, tab, onNavigate }: NewsletterPageProps) {
         title:
           next.status === "sent"
             ? `Sent to ${formatCount(next.recipients)} people`
-            : `Scheduled for ${when(next.send_at)} UTC`,
+            : next.local_time
+              ? `Scheduled for ${when(next.send_at)} in each person's time zone`
+              : `Scheduled for ${when(next.send_at)} UTC`,
       });
       await refresh();
       onNavigate(newsletterPath(id, next.status === "sent" ? "report" : "content"));
@@ -547,7 +647,11 @@ export function NewsletterPage({ id, tab, onNavigate }: NewsletterPageProps) {
   const results = checks.data?.groups.flatMap((g) => g.checks.map((c) => c.status)) ?? [];
   const failed = results.includes("fail");
   const shown: NewsletterTab =
-    sent && tab === "checks" ? "report" : !sent && tab === "report" ? "content" : tab;
+    sent && tab === "checks"
+      ? "report"
+      : !sent && (tab === "report" || tab === "recipients")
+        ? "content"
+        : tab;
 
   let actions: ReactNode = null;
   if (n && sent) {
@@ -557,7 +661,7 @@ export function NewsletterPage({ id, tab, onNavigate }: NewsletterPageProps) {
           <Copy size={16} aria-hidden />
           Duplicate
         </Button>
-        <Button render={<a href={MESSAGES_PATH} />}>
+        <Button render={<a href={`${MESSAGES_PATH}${stringifySearch({ newsletter: id })}`} />}>
           Messages
           <ArrowRight size={16} aria-hidden />
         </Button>
@@ -606,6 +710,7 @@ export function NewsletterPage({ id, tab, onNavigate }: NewsletterPageProps) {
   const tabs = sent
     ? [
         { id: "report", label: "Report", href: newsletterPath(id, "report") },
+        { id: "recipients", label: "Recipients", href: newsletterPath(id, "recipients") },
         { id: "content", label: "Content", href: newsletterPath(id) },
       ]
     : [
@@ -655,12 +760,16 @@ export function NewsletterPage({ id, tab, onNavigate }: NewsletterPageProps) {
           mode={mode}
           at={at}
           atError={atError}
+          local={local}
           onModeChange={setMode}
           onAtChange={setAt}
+          onLocalChange={setLocal}
           onNavigate={onNavigate}
         />
       ) : shown === "report" ? (
         <Report id={id} />
+      ) : shown === "recipients" ? (
+        <Recipients id={id} search={search} onSearchChange={onSearchChange} />
       ) : (
         <Body n={n} tab={shown} />
       )}

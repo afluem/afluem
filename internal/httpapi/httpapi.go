@@ -150,6 +150,9 @@ func (Server) ListMessages(_ context.Context, req ListMessagesRequestObject) (Li
 	if p.Q != nil && len([]rune(*p.Q)) > 200 {
 		return nil, badRequest("q must be at most 200 characters")
 	}
+	if err := checkNewsletterFilter(p.Newsletter); err != nil {
+		return nil, err
+	}
 	if err := checkRange(p.Window, p.Start, p.End); err != nil {
 		return nil, err
 	}
@@ -172,6 +175,9 @@ func (Server) GetMessage(_ context.Context, req GetMessageRequestObject) (GetMes
 	if err := checkStatsParams(p.Window, nil); err != nil {
 		return nil, err
 	}
+	if err := checkNewsletterFilter(p.Newsletter); err != nil {
+		return nil, err
+	}
 	if err := checkRange(p.Window, p.Start, p.End); err != nil {
 		return nil, err
 	}
@@ -186,6 +192,13 @@ func (Server) GetMessage(_ context.Context, req GetMessageRequestObject) (GetMes
 		}
 	}
 	return nil, errNotImplemented
+}
+
+func checkNewsletterFilter(newsletter *NewsletterFilter) error {
+	if newsletter != nil && (*newsletter == "" || len([]rune(*newsletter)) > 100) {
+		return badRequest("newsletter must be a newsletter id of 1 to 100 characters")
+	}
+	return nil
 }
 
 // ListDomains is not implemented yet.
@@ -382,7 +395,13 @@ func (Server) GetNewsletterChecks(context.Context, GetNewsletterChecksRequestObj
 }
 
 // ApproveNewsletter is not implemented yet.
-func (Server) ApproveNewsletter(context.Context, ApproveNewsletterRequestObject) (ApproveNewsletterResponseObject, error) {
+func (Server) ApproveNewsletter(_ context.Context, req ApproveNewsletterRequestObject) (ApproveNewsletterResponseObject, error) {
+	if req.Body == nil {
+		return nil, badRequest("a body is required")
+	}
+	if req.Body.LocalTime != nil && *req.Body.LocalTime && req.Body.SendAt == nil {
+		return nil, badRequest("local_time needs send_at")
+	}
 	return nil, errNotImplemented
 }
 
@@ -396,6 +415,21 @@ func (Server) SendNewsletterTest(_ context.Context, req SendNewsletterTestReques
 
 // GetNewsletterReport is not implemented yet.
 func (Server) GetNewsletterReport(context.Context, GetNewsletterReportRequestObject) (GetNewsletterReportResponseObject, error) {
+	return nil, errNotImplemented
+}
+
+// ListNewsletterRecipients is not implemented yet.
+func (Server) ListNewsletterRecipients(_ context.Context, req ListNewsletterRecipientsRequestObject) (ListNewsletterRecipientsResponseObject, error) {
+	p := req.Params
+	if p.Limit != nil && (*p.Limit < 1 || *p.Limit > 100) {
+		return nil, badRequest("limit must be between 1 and 100")
+	}
+	if p.Q != nil && len([]rune(*p.Q)) > 200 {
+		return nil, badRequest("q must be at most 200 characters")
+	}
+	if p.Outcome != nil && !p.Outcome.Valid() {
+		return nil, badRequest("outcome must be delivered, opened, clicked, returned, complained or unsubscribed")
+	}
 	return nil, errNotImplemented
 }
 
@@ -447,8 +481,8 @@ func (Server) GetContact(context.Context, GetContactRequestObject) (GetContactRe
 
 // UpdateContact is not implemented yet.
 func (Server) UpdateContact(_ context.Context, req UpdateContactRequestObject) (UpdateContactResponseObject, error) {
-	if req.Body == nil || (req.Body.Name == nil && req.Body.Topics == nil) {
-		return nil, badRequest("name or topics is required")
+	if req.Body == nil || (req.Body.Name == nil && req.Body.Topics == nil && req.Body.TimeZone == nil) {
+		return nil, badRequest("name, time_zone or topics is required")
 	}
 	return nil, errNotImplemented
 }

@@ -2,7 +2,9 @@ import { ShortcutsProvider, ToastProvider } from "@afluem/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { resetNewsletters } from "../api/mock/newsletters.ts";
+import { logAt } from "../api/mock/engine.ts";
+import { getNewsletter, getNewsletterReport, resetNewsletters } from "../api/mock/newsletters.ts";
+import { formatCount } from "../infrastructure/metric-model.ts";
 import { createQueryClient } from "../queries.ts";
 import { NewDialog, NewProvider } from "./new.tsx";
 import { Newsletters } from "./newsletters.tsx";
@@ -36,15 +38,20 @@ test("lists every newsletter with its author, audience and results", async () =>
     "Drafted by the agent, edited by Ana Souza",
   );
   expect(november.closest("tr")?.textContent).toContain("In review");
-  expect(november.closest("tr")?.textContent).toContain("15,541 people");
+  const log = logAt(new Date());
+  const gets = formatCount(getNewsletter(log, "nl_01").gets);
+  expect(november.closest("tr")?.textContent).toContain(`${gets} people`);
   const october = within(table).getByRole("link", { name: "October product update" });
   expect(october.getAttribute("href")).toBe("/messaging/newsletters/nl_04/report");
   const row = october.closest("tr");
+  const r = getNewsletterReport(log, "nl_04");
   expect(row?.textContent).toContain("Drafted by the agent, approved by Tiago Ferraz");
   expect(row?.textContent).toContain("11-03 09:00");
-  expect(row?.textContent).toContain("99.7%");
-  expect(row?.textContent).toContain("49.1%");
-  expect(row?.textContent).toContain("7.2%");
+  expect(row?.textContent).toContain(`${formatCount(r.sent)} people`);
+  expect(row?.textContent).toContain(`${(r.delivered_rate * 100).toFixed(1)}%`);
+  expect(row?.textContent).toContain(`${(r.opened_rate * 100).toFixed(1)}%`);
+  const offer = within(table).getByRole("link", { name: "30% off annual plans until Dec 5" });
+  expect(offer.closest("tr")?.textContent).toContain("12-01 22:00to 12-02 17:00");
   expect(within(table).getAllByRole("row")).toHaveLength(15);
 });
 

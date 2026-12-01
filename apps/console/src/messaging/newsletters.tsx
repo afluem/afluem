@@ -56,7 +56,8 @@ const COLUMNS: Column<Newsletter>[] = [
     width: 140,
     align: "end",
     mono: true,
-    cell: (n) => when(n.send_at),
+    cell: (n) => when(n.local_time ? n.first_send_at : n.send_at),
+    detail: (n) => (n.local_time && n.last_send_at ? `to ${when(n.last_send_at)}` : undefined),
   },
   {
     id: "delivered",

@@ -22,8 +22,9 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, Clock, CloudOff } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ApiError, type MessageDetail, type Session } from "../api/index.ts";
+import { newsletterPath } from "../messaging/messaging-model.ts";
 import { messageQuery } from "../queries.ts";
-import { failure, REPLY_CATEGORY_LABEL, SOURCE_TYPE_LABEL } from "./copy.ts";
+import { failure, namedByPeople, REPLY_CATEGORY_LABEL, SOURCE_TYPE_LABEL } from "./copy.ts";
 import {
   listHref,
   listQuery,
@@ -50,6 +51,14 @@ const sessionTone = (s: Session): TimelineItem["status"] => {
   return "warn";
 };
 
+function SourceName({ m }: { m: MessageDetail }) {
+  if (m.source.type === "newsletter")
+    return <a href={newsletterPath(m.source.id, "report")}>{m.source.name}</a>;
+  return (
+    <span className={namedByPeople(m.source.type) ? undefined : "af-mono"}>{m.source.name}</span>
+  );
+}
+
 const sessionTitle = (s: Session) =>
   `Attempt ${s.number}: ${s.reply ? replyCode(s.reply) : "no reply"}`;
 
@@ -61,7 +70,7 @@ function timeline(m: MessageDetail): TimelineItem[] {
       title: `Accepted from ${SOURCE_TYPE_LABEL[m.source.type]}`,
       detail: (
         <>
-          <span className="af-mono">{m.source.name}</span>, {m.message_id}
+          <SourceName m={m} />, {m.message_id}
         </>
       ),
       time: stamp(m.created_at),
@@ -184,8 +193,7 @@ function Facts({ m }: { m: MessageDetail }) {
               label: "Source",
               value: (
                 <>
-                  <span className="af-mono">{m.source.name}</span>,{" "}
-                  {SOURCE_TYPE_LABEL[m.source.type]}
+                  <SourceName m={m} />, {SOURCE_TYPE_LABEL[m.source.type]}
                 </>
               ),
             },

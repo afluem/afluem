@@ -1057,6 +1057,7 @@ func (e ReplyCategory) Valid() bool {
 const (
 	SourceTypeApiKey         SourceType = "api_key"
 	SourceTypeJourney        SourceType = "journey"
+	SourceTypeNewsletter     SourceType = "newsletter"
 	SourceTypeSmtpCredential SourceType = "smtp_credential"
 	SourceTypeTest           SourceType = "test"
 )
@@ -1067,6 +1068,8 @@ func (e SourceType) Valid() bool {
 	case SourceTypeApiKey:
 		return true
 	case SourceTypeJourney:
+		return true
+	case SourceTypeNewsletter:
 		return true
 	case SourceTypeSmtpCredential:
 		return true
@@ -1427,6 +1430,11 @@ type Contact struct {
 	// SuppressionReason The reason of the record that suppresses the address; present when status is suppressed.
 	SuppressionReason *SuppressionReason `json:"suppression_reason,omitempty"`
 
+	// TimeZone An IANA time zone name; a newsletter sent in local time reaches a contact without one in UTC.
+	//
+	// Examples: Europe/Berlin
+	TimeZone *string `json:"time_zone,omitempty"`
+
 	// Topics The names of the topics the contact gets.
 	//
 	// Examples: ["Product updates","Tips"]
@@ -1473,6 +1481,11 @@ type ContactDetail struct {
 
 	// Suppressions The active suppression records of the address, as getSuppression lists them.
 	Suppressions []Suppression `json:"suppressions"`
+
+	// TimeZone An IANA time zone name; a newsletter sent in local time reaches a contact without one in UTC.
+	//
+	// Examples: Europe/Berlin
+	TimeZone *string `json:"time_zone,omitempty"`
 
 	// Topics The names of the topics the contact gets.
 	//
@@ -1651,9 +1664,12 @@ type ContactReceivedKind string
 
 // ContactRequest defines model for ContactRequest.
 type ContactRequest struct {
-	Email  openapi_types.Email `json:"email"`
-	Name   *string             `json:"name,omitempty"`
-	Topics []string            `json:"topics"`
+	Email openapi_types.Email `json:"email"`
+	Name  *string             `json:"name,omitempty"`
+
+	// TimeZone An IANA time zone name.
+	TimeZone *string  `json:"time_zone,omitempty"`
+	Topics   []string `json:"topics"`
 }
 
 // ContactSource defines model for ContactSource.
@@ -1685,6 +1701,9 @@ type ContactTopicLeft struct {
 // ContactUpdate defines model for ContactUpdate.
 type ContactUpdate struct {
 	Name *string `json:"name,omitempty"`
+
+	// TimeZone An IANA time zone name; an empty string removes it.
+	TimeZone *string `json:"time_zone,omitempty"`
 
 	// Topics Every topic the contact gets after the change, by name.
 	Topics *[]string `json:"topics,omitempty"`
@@ -2358,8 +2377,17 @@ type Newsletter struct {
 	// EditedBy The person who changed the agent's draft.
 	EditedBy *string `json:"edited_by,omitempty"`
 
+	// FirstSendAt With local_time, when the first local send goes out, in UTC.
+	FirstSendAt *time.Time `json:"first_send_at,omitempty"`
+
 	// Id Examples: nl_01
 	Id string `json:"id"`
+
+	// LastSendAt With local_time, when the last local send goes out, in UTC.
+	LastSendAt *time.Time `json:"last_send_at,omitempty"`
+
+	// LocalTime send_at is a clock time in each person's time zone, and UTC for a contact without one.
+	LocalTime *bool `json:"local_time,omitempty"`
 
 	// Name What the workspace calls it; readers see the subject.
 	//
@@ -2367,10 +2395,10 @@ type Newsletter struct {
 	Name       string   `json:"name"`
 	OpenedRate *float32 `json:"opened_rate,omitempty"`
 
-	// Recipients The people on the topic now, or who were sent it once sent.
+	// Recipients Who gets it: before the send the same count as gets, the topic's subscribers less the suppressed and those outside the segment; once sent, the people it was sent to.
 	Recipients int `json:"recipients"`
 
-	// SendAt When it goes out or went out; absent for a draft or a newsletter in review.
+	// SendAt When it goes out or went out; absent for a draft or a newsletter in review. With local_time, the clock time each person gets it at.
 	SendAt *time.Time `json:"send_at,omitempty"`
 
 	// Status draft while it is written; in_review once a review is asked for; scheduled after approval with a send time; sent once it went out.
@@ -2387,6 +2415,9 @@ type Newsletter struct {
 type NewsletterApproval struct {
 	// Html The HTML part, rendered from that version by @afluem/email.
 	Html string `json:"html"`
+
+	// LocalTime Send at the clock time of send_at in each person's time zone, and in UTC to a contact without one; absent or false sends at send_at. Needs send_at, and every local send must be in the future.
+	LocalTime *bool `json:"local_time,omitempty"`
 
 	// SendAt When to send; absent sends now.
 	SendAt *time.Time `json:"send_at,omitempty"`
@@ -2483,49 +2514,74 @@ type NewsletterDetail struct {
 	// Fallbacks The text a merge field takes when a contact has no value for it.
 	Fallbacks map[string]string `json:"fallbacks"`
 
+	// FirstSendAt With local_time, when the first local send goes out, in UTC.
+	FirstSendAt *time.Time `json:"first_send_at,omitempty"`
+
 	// From Examples: news@example.net
 	From openapi_types.Email `json:"from"`
 
 	// FromStatus verified when every record matches; attention when a record that costs deliverability is missing; failing when a record that stops mail or bounces is wrong; pending before the first check.
 	FromStatus *DomainStatus `json:"from_status,omitempty"`
 
-	// Gets The people it goes to.
+	// Gets The people it goes to: subscribers less suppressed less outside_segment; once sent, the people it was sent to.
 	Gets int `json:"gets"`
 
 	// Id Examples: nl_01
 	Id string `json:"id"`
 
 	// IpPool Examples: bulk
-	IpPool   string          `json:"ip_pool"`
-	LastTest *NewsletterTest `json:"last_test,omitempty"`
+	IpPool string `json:"ip_pool"`
+
+	// LastSendAt With local_time, when the last local send goes out, in UTC.
+	LastSendAt *time.Time      `json:"last_send_at,omitempty"`
+	LastTest   *NewsletterTest `json:"last_test,omitempty"`
+
+	// LocalTime send_at is a clock time in each person's time zone, and UTC for a contact without one.
+	LocalTime *bool `json:"local_time,omitempty"`
 
 	// Name What the workspace calls it; readers see the subject.
 	//
 	// Examples: November product update
-	Name        string   `json:"name"`
-	OpenedRate  *float32 `json:"opened_rate,omitempty"`
-	PreviewText string   `json:"preview_text"`
+	Name       string   `json:"name"`
+	OpenedRate *float32 `json:"opened_rate,omitempty"`
 
-	// Recipients The people on the topic now, or who were sent it once sent.
+	// OutsideSegment Subscribers not suppressed and left out by the segment.
+	OutsideSegment int    `json:"outside_segment"`
+	PreviewText    string `json:"preview_text"`
+
+	// Recipients Who gets it: before the send the same count as gets, the topic's subscribers less the suppressed and those outside the segment; once sent, the people it was sent to.
 	Recipients int               `json:"recipients"`
 	Review     *NewsletterReview `json:"review,omitempty"`
 
 	// Segment Examples: Active in 90 days
 	Segment string `json:"segment"`
 
-	// SendAt When it goes out or went out; absent for a draft or a newsletter in review.
+	// SendAt When it goes out or went out; absent for a draft or a newsletter in review. With local_time, the clock time each person gets it at.
 	SendAt *time.Time `json:"send_at,omitempty"`
 
 	// Status draft while it is written; in_review once a review is asked for; scheduled after approval with a send time; sent once it went out.
 	Status  NewsletterStatus `json:"status"`
 	Subject string           `json:"subject"`
 
-	// Suppressed People on the topic and in the segment left out by a suppression.
+	// Subscribers The contacts that get the topic, the suppressed ones included.
+	Subscribers int `json:"subscribers"`
+
+	// Suppressed Subscribers left out by an active suppression record on "*".
 	Suppressed int `json:"suppressed"`
 	Template   struct {
 		Id   string `json:"id"`
 		Name string `json:"name"`
 	} `json:"template"`
+
+	// TimeZones The people who get it by time zone, the most first.
+	TimeZones []struct {
+		Count int `json:"count"`
+
+		// TimeZone An IANA time zone name.
+		//
+		// Examples: Europe/Berlin
+		TimeZone string `json:"time_zone"`
+	} `json:"time_zones"`
 
 	// Topic The topic it goes to.
 	//
@@ -2533,6 +2589,9 @@ type NewsletterDetail struct {
 	Topic     string    `json:"topic"`
 	UpdatedAt time.Time `json:"updated_at"`
 	Version   int       `json:"version"`
+
+	// WithoutTimeZone The people who get it and have no time zone; a local send reaches them in UTC.
+	WithoutTimeZone int `json:"without_time_zone"`
 }
 
 // NewsletterList defines model for NewsletterList.
@@ -2552,15 +2611,72 @@ type NewsletterRates struct {
 	UnsubscribedRate float32 `json:"unsubscribed_rate"`
 }
 
+// NewsletterRecipient defines model for NewsletterRecipient.
+type NewsletterRecipient struct {
+	// At When the outcome happened.
+	At time.Time `json:"at"`
+
+	// ContactId Examples: con_000002
+	ContactId string `json:"contact_id"`
+
+	// Email Examples: rafael@example.net
+	Email openapi_types.Email `json:"email"`
+
+	// MessageId The message of this send to the contact, as Messages lists it.
+	//
+	// Examples: msg_NL04X0002
+	MessageId *string `json:"message_id,omitempty"`
+
+	// Name Examples: Rafael Costa
+	Name *string `json:"name,omitempty"`
+
+	// Outcome What happened to one newsletter or message sent to a contact, the furthest it went: delivered, opened, clicked, returned (bounced), complained (reported as spam) or unsubscribed (left the topic from it).
+	Outcome ContactOutcome `json:"outcome"`
+
+	// Provider The mailbox provider of the address.
+	Provider DimensionValue `json:"provider"`
+}
+
+// NewsletterRecipientCounts Recipients that match the search, by the outcome they reached.
+type NewsletterRecipientCounts struct {
+	All          int `json:"all"`
+	Clicked      int `json:"clicked"`
+	Complained   int `json:"complained"`
+	Delivered    int `json:"delivered"`
+	Opened       int `json:"opened"`
+	Returned     int `json:"returned"`
+	Unsubscribed int `json:"unsubscribed"`
+}
+
+// NewsletterRecipientList defines model for NewsletterRecipientList.
+type NewsletterRecipientList struct {
+	// Counts Recipients that match the search, by the outcome they reached.
+	Counts  NewsletterRecipientCounts `json:"counts"`
+	Data    []NewsletterRecipient     `json:"data"`
+	HasMore bool                      `json:"has_more"`
+
+	// NextCursor Present when has_more is true.
+	NextCursor *string `json:"next_cursor,omitempty"`
+
+	// Total Recipients that match every filter, on every page.
+	Total int `json:"total"`
+}
+
 // NewsletterReport defines model for NewsletterReport.
 type NewsletterReport struct {
 	// Average The average of the last 10 newsletters sent.
 	Average NewsletterReportRates `json:"average"`
 
 	// Bounced Bounced addresses, now suppressed.
-	Bounced       int     `json:"bounced"`
-	BouncedRate   float32 `json:"bounced_rate"`
-	ClickedRate   float32 `json:"clicked_rate"`
+	Bounced     int     `json:"bounced"`
+	BouncedRate float32 `json:"bounced_rate"`
+
+	// Clicked People who clicked a link.
+	Clicked     int     `json:"clicked"`
+	ClickedRate float32 `json:"clicked_rate"`
+
+	// Complained People who marked it as spam.
+	Complained    int     `json:"complained"`
 	Delivered     int     `json:"delivered"`
 	DeliveredRate float32 `json:"delivered_rate"`
 
@@ -2569,13 +2685,19 @@ type NewsletterReport struct {
 		Clicks int    `json:"clicks"`
 		Url    string `json:"url"`
 	} `json:"links"`
+
+	// Opened People who opened it, those who clicked included.
+	Opened     int     `json:"opened"`
 	OpenedRate float32 `json:"opened_rate"`
 
-	// OpensByHour The first 24 hours, oldest first.
+	// OpensByHour The first 24 hours from the first send, oldest first: the people whose first open fell in each hour.
 	OpensByHour []struct {
-		Clicked int       `json:"clicked"`
-		Opened  int       `json:"opened"`
-		Start   time.Time `json:"start"`
+		// Clicked Of those, the people who clicked.
+		Clicked int `json:"clicked"`
+
+		// Opened People whose first open fell in this hour.
+		Opened int       `json:"opened"`
+		Start  time.Time `json:"start"`
 	} `json:"opens_by_hour"`
 
 	// Providers Most sent first.
@@ -2932,10 +3054,10 @@ type Session struct {
 type Source struct {
 	Id string `json:"id"`
 
-	// Name The name of the API key, the username of the SMTP credential, or the name of the journey.
+	// Name The name of the API key, the username of the SMTP credential, or the name of the journey or the newsletter.
 	Name string `json:"name"`
 
-	// Type test is a message sent from the console with Send test.
+	// Type test is a message sent from the console with Send test; newsletter is one message of a newsletter send, and its source id is the newsletter id.
 	Type SourceType `json:"type"`
 }
 
@@ -2975,7 +3097,7 @@ type SourceStatsList struct {
 	Window StatsWindow `json:"window"`
 }
 
-// SourceType test is a message sent from the console with Send test.
+// SourceType test is a message sent from the console with Send test; newsletter is one message of a newsletter send, and its source id is the newsletter id.
 type SourceType string
 
 // StatsWindow defines model for StatsWindow.
@@ -3257,6 +3379,9 @@ type IpPoolFilter = []string
 // Limit defines model for Limit.
 type Limit = int
 
+// NewsletterFilter defines model for NewsletterFilter.
+type NewsletterFilter = string
+
 // NewsletterId defines model for NewsletterId.
 type NewsletterId = string
 
@@ -3324,6 +3449,9 @@ type ListMessagesParams struct {
 	// Ip Keep messages sent from any of these addresses.
 	Ip *IpFilter `form:"ip,omitempty" json:"ip,omitempty"`
 
+	// Newsletter Keep the messages of one newsletter, by newsletter id. The window and the range do not apply: the list holds the whole send.
+	Newsletter *NewsletterFilter `form:"newsletter,omitempty" json:"newsletter,omitempty"`
+
 	// Start The start of a fixed range, inclusive. Use with end, instead of window.
 	Start *Start `form:"start,omitempty" json:"start,omitempty"`
 
@@ -3366,8 +3494,11 @@ type GetMessageParams struct {
 	SendingDomain *SendingDomainFilter `form:"sending_domain,omitempty" json:"sending_domain,omitempty"`
 
 	// IpPool Keep messages sent through any of these IP pools.
-	IpPool *IpPoolFilter         `form:"ip_pool,omitempty" json:"ip_pool,omitempty"`
-	Sort   *GetMessageParamsSort `form:"sort,omitempty" json:"sort,omitempty"`
+	IpPool *IpPoolFilter `form:"ip_pool,omitempty" json:"ip_pool,omitempty"`
+
+	// Newsletter Keep the messages of one newsletter, by newsletter id. The window and the range do not apply: the list holds the whole send.
+	Newsletter *NewsletterFilter     `form:"newsletter,omitempty" json:"newsletter,omitempty"`
+	Sort       *GetMessageParamsSort `form:"sort,omitempty" json:"sort,omitempty"`
 }
 
 // GetMessageParamsSort defines parameters for GetMessage.
@@ -3377,6 +3508,17 @@ type GetMessageParamsSort string
 type ListNewslettersParams struct {
 	// Status Keep newsletters in this status.
 	Status *NewsletterStatus `form:"status,omitempty" json:"status,omitempty"`
+}
+
+// ListNewsletterRecipientsParams defines parameters for ListNewsletterRecipients.
+type ListNewsletterRecipientsParams struct {
+	// Outcome Keep the recipients that reached this outcome: delivered keeps every recipient not returned, opened keeps those who opened or clicked, and the others keep their own.
+	Outcome *ContactOutcome `form:"outcome,omitempty" json:"outcome,omitempty"`
+
+	// Q Part of the name or the address.
+	Q      *string `form:"q,omitempty" json:"q,omitempty"`
+	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
 // GetDeliveryStatsParams defines parameters for GetDeliveryStats.
@@ -3622,6 +3764,9 @@ type ServerInterface interface {
 	// GetNewsletterChecks Check a newsletter before it is approved
 	// (GET /v1/newsletters/{id}/checks)
 	GetNewsletterChecks(w http.ResponseWriter, r *http.Request, id NewsletterId)
+	// ListNewsletterRecipients List who a sent newsletter went to, and what happened
+	// (GET /v1/newsletters/{id}/recipients)
+	ListNewsletterRecipients(w http.ResponseWriter, r *http.Request, id NewsletterId, params ListNewsletterRecipientsParams)
 	// GetNewsletterReport Show what a sent newsletter did
 	// (GET /v1/newsletters/{id}/report)
 	GetNewsletterReport(w http.ResponseWriter, r *http.Request, id NewsletterId)
@@ -4245,6 +4390,19 @@ func (siw *ServerInterfaceWrapper) ListMessages(w http.ResponseWriter, r *http.R
 		return
 	}
 
+	// ------------- Optional query parameter "newsletter" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "newsletter", r.URL.Query(), &params.Newsletter, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "newsletter"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "newsletter", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "start" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "start", r.URL.Query(), &params.Start, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
@@ -4456,6 +4614,19 @@ func (siw *ServerInterfaceWrapper) GetMessage(w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	// ------------- Optional query parameter "newsletter" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "newsletter", r.URL.Query(), &params.Newsletter, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "newsletter"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "newsletter", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "sort" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "sort", r.URL.Query(), &params.Sort, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
@@ -4636,6 +4807,87 @@ func (siw *ServerInterfaceWrapper) GetNewsletterChecks(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetNewsletterChecks(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListNewsletterRecipients operation middleware
+func (siw *ServerInterfaceWrapper) ListNewsletterRecipients(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id NewsletterId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListNewsletterRecipientsParams
+
+	// ------------- Optional query parameter "outcome" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "outcome", r.URL.Query(), &params.Outcome, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "outcome"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "outcome", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListNewsletterRecipients(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5882,6 +6134,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/newsletters/{id}/approve", wrapper.ApproveNewsletter)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/newsletters/{id}/test-sends", wrapper.SendNewsletterTest)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/newsletters/{id}/report", wrapper.GetNewsletterReport)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/newsletters/{id}/recipients", wrapper.ListNewsletterRecipients)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/newsletter-templates", wrapper.ListNewsletterTemplates)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/topics", wrapper.ListTopics)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/contacts", wrapper.ListContacts)
@@ -6901,6 +7154,46 @@ type GetNewsletterChecksdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetNewsletterChecksdefaultApplicationProblemPlusJSONResponse) VisitGetNewsletterChecksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListNewsletterRecipientsRequestObject struct {
+	Id     NewsletterId `json:"id"`
+	Params ListNewsletterRecipientsParams
+}
+
+type ListNewsletterRecipientsResponseObject interface {
+	VisitListNewsletterRecipientsResponse(w http.ResponseWriter) error
+}
+
+type ListNewsletterRecipients200JSONResponse NewsletterRecipientList
+
+func (response ListNewsletterRecipients200JSONResponse) VisitListNewsletterRecipientsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListNewsletterRecipientsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListNewsletterRecipientsdefaultApplicationProblemPlusJSONResponse) VisitListNewsletterRecipientsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -8039,6 +8332,9 @@ type StrictServerInterface interface {
 	// GetNewsletterChecks Check a newsletter before it is approved
 	// (GET /v1/newsletters/{id}/checks)
 	GetNewsletterChecks(ctx context.Context, request GetNewsletterChecksRequestObject) (GetNewsletterChecksResponseObject, error)
+	// ListNewsletterRecipients List who a sent newsletter went to, and what happened
+	// (GET /v1/newsletters/{id}/recipients)
+	ListNewsletterRecipients(ctx context.Context, request ListNewsletterRecipientsRequestObject) (ListNewsletterRecipientsResponseObject, error)
 	// GetNewsletterReport Show what a sent newsletter did
 	// (GET /v1/newsletters/{id}/report)
 	GetNewsletterReport(ctx context.Context, request GetNewsletterReportRequestObject) (GetNewsletterReportResponseObject, error)
@@ -8867,6 +9163,33 @@ func (sh *strictHandler) GetNewsletterChecks(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetNewsletterChecksResponseObject); ok {
 		if err := validResponse.VisitGetNewsletterChecksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListNewsletterRecipients operation middleware
+func (sh *strictHandler) ListNewsletterRecipients(w http.ResponseWriter, r *http.Request, id NewsletterId, params ListNewsletterRecipientsParams) {
+	var request ListNewsletterRecipientsRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListNewsletterRecipients(ctx, request.(ListNewsletterRecipientsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListNewsletterRecipients")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListNewsletterRecipientsResponseObject); ok {
+		if err := validResponse.VisitListNewsletterRecipientsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -11,6 +11,7 @@ export interface Person {
   left: ContactTopicLeft[];
   source: ContactSource;
   created_at: string;
+  time_zone?: string;
   suppression?: Suppression;
   outcomes?: Record<string, "returned" | "complained" | "unsubscribed">;
 }
@@ -154,6 +155,33 @@ const LAST = [
 
 const DOMAINS = ["example.com", "example.net", "example.org"];
 
+/** The time zones of the contacts and the share of each; the rest have none. */
+export const ZONES: [string, number][] = [
+  ["America/Los_Angeles", 9],
+  ["America/Chicago", 6],
+  ["America/New_York", 13],
+  ["America/Sao_Paulo", 9],
+  ["Europe/London", 10],
+  ["Europe/Lisbon", 4],
+  ["Europe/Berlin", 12],
+  ["Africa/Lagos", 4],
+  ["Asia/Kolkata", 7],
+  ["Asia/Singapore", 4],
+  ["Asia/Tokyo", 6],
+  ["Australia/Sydney", 5],
+];
+
+const ZONELESS = 11;
+
+function zoneOf(r: number): string | undefined {
+  let at = r * (ZONES.reduce((sum, [, w]) => sum + w, 0) + ZONELESS);
+  for (const [zone, weight] of ZONES) {
+    at -= weight;
+    if (at < 0) return zone;
+  }
+  return undefined;
+}
+
 const SOURCES: ContactSource[] = [
   { type: "form", name: "Sign-up form" },
   { type: "form", name: "Sign-up form" },
@@ -195,6 +223,7 @@ const WRITTEN: Person[] = [
     left: [],
     source: { type: "form", name: "Sign-up form" },
     created_at: "2026-08-12T10:24:00Z",
+    time_zone: "Europe/Berlin",
   },
   {
     id: "con_000002",
@@ -204,6 +233,7 @@ const WRITTEN: Person[] = [
     left: [{ topic: "Tips", left_at: "2026-10-27T16:42:00Z" }],
     source: { type: "import", name: "customers-2026-06.csv" },
     created_at: "2026-06-03T09:00:00Z",
+    time_zone: "America/Sao_Paulo",
     outcomes: { nl_05: "unsubscribed" },
   },
   {
@@ -214,6 +244,7 @@ const WRITTEN: Person[] = [
     left: [],
     source: { type: "import", name: "customers-2026-06.csv" },
     created_at: "2026-06-03T09:00:00Z",
+    time_zone: "Europe/Lisbon",
     suppression: record("joao@example.org", "hard_bounce", "2026-10-06T09:03:41Z", "dsn:5.1.1"),
     outcomes: { nl_06: "returned" },
   },
@@ -225,6 +256,7 @@ const WRITTEN: Person[] = [
     left: [],
     source: { type: "form", name: "Sign-up form" },
     created_at: "2026-07-19T18:11:00Z",
+    time_zone: "Asia/Kolkata",
     suppression: record("priya@example.com", "complaint", "2026-11-24T11:26:05Z", "fbl:yahoo"),
     outcomes: { nl_09: "complained" },
   },
@@ -249,6 +281,7 @@ const WRITTEN: Person[] = [
     left: [],
     source: { type: "console", name: ME },
     created_at: "2026-11-28T15:40:00Z",
+    time_zone: "Asia/Tokyo",
   },
   {
     id: "con_000007",
@@ -258,6 +291,7 @@ const WRITTEN: Person[] = [
     left: [],
     source: { type: "form", name: "Sign-up form" },
     created_at: "2026-04-02T08:30:00Z",
+    time_zone: "Europe/Berlin",
     suppression: record("tomas@example.org", "manual", "2026-11-12T10:05:00Z", REVIEWER),
   },
 ];
@@ -300,7 +334,7 @@ const END = Date.parse("2026-11-29T18:00:00Z");
 function generate(): Person[] {
   const written = WRITTEN.map((p) => structuredClone(p));
   const seen = new Set(written.map((p) => p.email));
-  const sent = sentNewsletters();
+  const sent = sentNewsletters().filter((n) => Date.parse(n.send_at) < END);
   const taken = (kind: Kind) => written.filter((p) => kindOf(p) === kind).length;
   const kinds: Kind[] = [];
   for (const kind of ["hard_bounce", "complaint", "manual", "unsubscribed", "subscribed"] as const)
@@ -330,6 +364,7 @@ function generate(): Person[] {
     const early = kind !== "subscribed";
     const span = (early ? FIRST_SEND - 3 * DAY : END) - START;
     const created = START + Math.floor((1 - Math.sqrt(1 - r(5))) * span);
+    const zone = zoneOf(r(8));
     const person: Person = {
       id: "",
       email,
@@ -338,6 +373,7 @@ function generate(): Person[] {
       left: [],
       source: pick(SOURCES, r(7)),
       created_at: isoOf(Math.floor(created / 60_000) * 60_000),
+      ...(zone ? { time_zone: zone } : {}),
     };
     if (kind === "subscribed") subscribedPool.push(person.topics);
     else if (kind !== "unsubscribed") suppressedPool.push(person.topics);

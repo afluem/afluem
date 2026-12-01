@@ -70,6 +70,7 @@ import {
   type NewsletterTab,
   newsletterPath,
   parseNewslettersSearch,
+  parseRecipientsSearch,
   parseTemplatePickSearch,
   REVIEW_PATH,
   TEMPLATES_PATH,
@@ -658,10 +659,30 @@ const newsletterRoute = (tab: NewsletterTab) => {
   const route = createRoute({
     getParentRoute: () => root,
     path: newsletterPath("$id", tab),
+    validateSearch: (search: Record<string, unknown>) => ({
+      ...(tab === "recipients" ? parseRecipientsSearch(search) : {}),
+      scenario: typeof search.scenario === "string" ? search.scenario : undefined,
+    }),
     component: function NewsletterRoute() {
       const { id } = route.useParams() as { id: string };
+      const raw: Record<string, unknown> = route.useSearch();
       const navigate = useNavigate();
-      return <NewsletterPage id={id} tab={tab} onNavigate={(href) => navigate(splitHref(href))} />;
+      const scenario = typeof raw.scenario === "string" ? raw.scenario : undefined;
+      return (
+        <NewsletterPage
+          id={id}
+          tab={tab}
+          onNavigate={(href) => navigate(splitHref(href))}
+          search={parseRecipientsSearch(raw)}
+          onSearchChange={(next) =>
+            navigate({
+              to: newsletterPath(id, "recipients"),
+              search: { ...next, scenario },
+              replace: true,
+            })
+          }
+        />
+      );
     },
   });
   return route;

@@ -1,3 +1,4 @@
+import { isTimeZone } from "../../time-zones.ts";
 import { ApiError } from "../errors.ts";
 import type {
   Contact,
@@ -18,10 +19,10 @@ import type {
   ListContactsQuery,
   Suppression,
 } from "../types.ts";
+import { deliveryOf, sendTimeOf } from "./deliveries.ts";
 import type { Log } from "./engine.ts";
 import { sentNewsletters } from "./newsletters.ts";
 import { type Person, people } from "./people.ts";
-import { noise } from "./random.ts";
 import { activeRecords } from "./suppressions.ts";
 import { changeSubscribers, isTopic, resetSubscribers } from "./topics.ts";
 
@@ -31,8 +32,13 @@ const isoOf = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z
 
 const added: Person[] = [];
 const changed = new Map<string, Person>();
+let edits = 0;
 
-function everyone(): Person[] {
+/** Counts the changes to contacts in this session, so what is computed from them can be kept. */
+export const contactsVersion = () => edits;
+
+/** Every contact, newest first, with the changes of this session. */
+export function everyone(): Person[] {
   const base = people().people;
   const list = changed.size > 0 ? base.map((p) => changed.get(p.id) ?? p) : base;
   return added.length > 0 ? [...[...added].reverse(), ...list] : list;
@@ -49,13 +55,15 @@ function byId(id: string): Person | undefined {
 }
 
 function editable(p: Person): Person {
+  edits += 1;
   if (added.includes(p) || changed.get(p.id) === p) return p;
   const copy = structuredClone(p);
   changed.set(p.id, copy);
   return copy;
 }
 
-function suppressedAddresses(log: Log) {
+/** The active record on "*" of each suppressed address. */
+export function suppressedAddresses(log: Log) {
   const map = new Map<string, Suppression>();
   for (const r of activeRecords(log)) {
     if (r.topic === "*" && !map.has(r.recipient)) map.set(r.recipient, r);
@@ -66,38 +74,27 @@ function suppressedAddresses(log: Log) {
 const statusOf = (p: Person, record?: Suppression): ContactStatus =>
   record ? "suppressed" : p.topics.length > 0 ? "subscribed" : "unsubscribed";
 
-function hash(text: string) {
-  let h = 0;
-  for (let k = 0; k < text.length; k += 1) h = (Math.imul(h, 31) + text.charCodeAt(k)) | 0;
-  return h >>> 0;
-}
-
-function received(p: Person, record?: Suppression): ContactReceived[] {
+function received(log: Log, p: Person, record?: Suppression): ContactReceived[] {
   const out: ContactReceived[] = [];
+  const now = log.now * 1000;
   for (const n of sentNewsletters()) {
-    if (n.send_at <= p.created_at) continue;
-    const left = p.left.find((l) => l.topic === n.topic);
-    const held = p.topics.includes(n.topic) || (left !== undefined && n.send_at <= left.left_at);
-    if (!held) continue;
-    if (record && record.occurred_at < n.send_at) continue;
-    const roll = noise(hash(`${p.id}|${n.id}`));
-    const outcome: ContactOutcome =
-      p.outcomes?.[n.id] ??
-      (roll < n.clicked_rate ? "clicked" : roll < n.opened_rate ? "opened" : "delivered");
+    const d = deliveryOf(p, n, record, now);
+    if (!d) continue;
+    const outcome: ContactOutcome = d.outcome;
     out.push({
       kind: "newsletter",
       id: n.id,
       name: n.name,
       topic: n.topic,
-      sent_at: n.send_at,
+      sent_at: isoOf(sendTimeOf(p, n)),
       outcome,
     });
   }
   return out.reverse();
 }
 
-function toContact(p: Person, record?: Suppression): Contact {
-  const last = received(p, record)[0];
+function toContact(log: Log, p: Person, record?: Suppression): Contact {
+  const last = received(log, p, record)[0];
   return {
     id: p.id,
     email: p.email,
@@ -106,6 +103,7 @@ function toContact(p: Person, record?: Suppression): Contact {
     ...(record ? { suppression_reason: record.reason } : {}),
     topics: [...p.topics],
     source: { ...p.source },
+    ...(p.time_zone ? { time_zone: p.time_zone } : {}),
     created_at: p.created_at,
     ...(last ? { last_activity: last.outcome, last_activity_at: last.sent_at } : {}),
   };
@@ -115,10 +113,10 @@ function toDetail(log: Log, p: Person): ContactDetail {
   const records = activeRecords(log).filter((r) => r.recipient === p.email);
   const record = records.find((r) => r.topic === "*");
   return {
-    ...toContact(p, record),
+    ...toContact(log, p, record),
     left_topics: [...p.left].sort((a, b) => b.left_at.localeCompare(a.left_at)),
     suppressions: records.map((r) => ({ ...r })),
-    received: received(p, record),
+    received: received(log, p, record),
   };
 }
 
@@ -145,7 +143,7 @@ export function listContacts(log: Log, query: ListContactsQuery, empty = false):
   const limit = query.limit ?? 25;
   const has_more = offset + limit < matched.length;
   return {
-    data: matched.slice(offset, offset + limit).map((m) => toContact(m.person, m.record)),
+    data: matched.slice(offset, offset + limit).map((m) => toContact(log, m.person, m.record)),
     total: matched.length,
     has_more,
     ...(has_more ? { next_cursor: `o${offset + limit}` } : {}),
@@ -164,6 +162,10 @@ function checkTopics(topics: string[]) {
   if (unknown) throw new ApiError(400, `No topic ${unknown}.`);
 }
 
+function checkTimeZone(zone: string) {
+  if (!isTimeZone(zone)) throw new ApiError(400, `${zone} is not an IANA time zone.`);
+}
+
 function setTopics(p: Person, topics: string[]) {
   const next = [...new Set(topics)];
   for (const t of p.topics) if (!next.includes(t)) changeSubscribers(t, -1);
@@ -171,9 +173,10 @@ function setTopics(p: Person, topics: string[]) {
   p.topics = next;
 }
 
-let sequence = people().people.length;
+let sequence: number | undefined;
 const nextId = () => {
-  sequence += 1;
+  sequence = (sequence ?? people().people.length) + 1;
+  edits += 1;
   return `con_${String(sequence).padStart(6, "0")}`;
 };
 
@@ -182,6 +185,8 @@ export function createContact(log: Log, request: ContactRequest, now: Date): Con
   if (!EMAIL.test(email)) throw new ApiError(400, `${request.email} is not an email address.`);
   if (byEmail(email)) throw new ApiError(409, `${email} is already a contact.`);
   checkTopics(request.topics);
+  const zone = request.time_zone?.trim();
+  if (zone) checkTimeZone(zone);
   const name = request.name?.trim();
   const person: Person = {
     id: nextId(),
@@ -191,6 +196,7 @@ export function createContact(log: Log, request: ContactRequest, now: Date): Con
     left: [],
     source: { type: "console", name: ME },
     created_at: isoOf(now.getTime()),
+    ...(zone ? { time_zone: zone } : {}),
   };
   setTopics(person, request.topics);
   added.push(person);
@@ -213,7 +219,13 @@ export function updateContact(log: Log, id: string, update: ContactUpdate): Cont
       );
     }
   }
+  const zone = update.time_zone?.trim();
+  if (zone) checkTimeZone(zone);
   const p = editable(found);
+  if (update.time_zone !== undefined) {
+    if (zone) p.time_zone = zone;
+    else delete p.time_zone;
+  }
   if (update.name !== undefined) {
     const name = update.name.trim();
     if (name) p.name = name;
@@ -446,6 +458,7 @@ export function resetContacts() {
   added.length = 0;
   changed.clear();
   imports.clear();
-  sequence = people().people.length;
+  sequence = undefined;
+  edits += 1;
   resetSubscribers();
 }

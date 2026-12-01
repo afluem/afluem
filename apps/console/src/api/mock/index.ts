@@ -18,6 +18,12 @@ import { instance } from "./instance.ts";
 import { addIp, ipDetail, ipPools } from "./ip-pools.ts";
 import { messageDetail } from "./message-detail.ts";
 import { listMessages } from "./messages.ts";
+import {
+  isNewsletterMessage,
+  listNewsletterMessages,
+  newsletterMessageDetail,
+  newsletterSourceStats,
+} from "./newsletter-messages.ts";
 import { listNewsletterTemplates } from "./newsletter-templates.ts";
 import {
   approveNewsletter,
@@ -25,6 +31,7 @@ import {
   getNewsletter,
   getNewsletterChecks,
   getNewsletterReport,
+  listNewsletterRecipients,
   listNewsletters,
   listTopics,
   sendNewsletterTest,
@@ -94,7 +101,18 @@ export const mockApi: Api = {
       });
     }),
   getDeliveryStats: (window) => answer(() => deliveryStats(log(), window)),
-  listSourceStats: (window, limit) => answer(() => sourceStats(log(), window, limit)),
+  listSourceStats: (window, limit) =>
+    answer(() => {
+      const l = log();
+      const stats = sourceStats(l, window, 100);
+      const data = [
+        ...stats.data,
+        ...newsletterSourceStats(l, Date.parse(stats.from) / 1000, Date.parse(stats.to) / 1000),
+      ]
+        .sort((a, b) => b.sent - a.sent)
+        .slice(0, limit ?? 10);
+      return { ...stats, data };
+    }),
   listReplyStats: (query) =>
     answer(() => {
       checkRange(query);
@@ -108,11 +126,13 @@ export const mockApi: Api = {
   getStatsQueue: (query) => answer(() => queueSnapshot(log(), query)),
   listMessages: (query) =>
     answer(() => {
+      if (query.newsletter) return listNewsletterMessages(log(), query);
       checkRange(query);
       return listMessages(log(), query);
     }),
   getMessage: (id, query) =>
     answer(() => {
+      if (isNewsletterMessage(id)) return newsletterMessageDetail(log(), id, query);
       checkRange(query);
       return testMessage(id) ?? messageDetail(log(), id, query);
     }),
@@ -153,17 +173,19 @@ export const mockApi: Api = {
   getDomain: (id) => answer(() => getDomain(id, mockNow())),
   checkDomain: (id) => answer(() => checkDomain(id, mockNow())),
   listNewsletters: (status) =>
-    answer(() => listNewsletters(mockNow(), status, currentScenario() === "empty")),
+    answer(() => listNewsletters(log(), status, currentScenario() === "empty")),
   createNewsletter: async (request) => {
     if (request.prompt) await new Promise((resolve) => setTimeout(resolve, 900));
-    return answer(() => createNewsletter(request, mockNow()));
+    return answer(() => createNewsletter(log(), request, mockNow()));
   },
-  getNewsletter: (id) => answer(() => getNewsletter(id)),
-  updateNewsletter: (id, update) => answer(() => updateNewsletter(id, update, mockNow())),
-  getNewsletterChecks: (id) => answer(() => getNewsletterChecks(id)),
-  approveNewsletter: (id, approval) => answer(() => approveNewsletter(id, approval, mockNow())),
+  getNewsletter: (id) => answer(() => getNewsletter(log(), id)),
+  updateNewsletter: (id, update) => answer(() => updateNewsletter(log(), id, update, mockNow())),
+  getNewsletterChecks: (id) => answer(() => getNewsletterChecks(log(), id)),
+  approveNewsletter: (id, approval) =>
+    answer(() => approveNewsletter(log(), id, approval, mockNow())),
   sendNewsletterTest: (id, request) => answer(() => sendNewsletterTest(id, request, mockNow())),
-  getNewsletterReport: (id) => answer(() => getNewsletterReport(id)),
+  getNewsletterReport: (id) => answer(() => getNewsletterReport(log(), id)),
+  listNewsletterRecipients: (id, query) => answer(() => listNewsletterRecipients(log(), id, query)),
   listNewsletterTemplates: () => answer(() => listNewsletterTemplates()),
   listTopics: () => answer(() => listTopics(currentScenario() === "empty")),
   listContacts: (query) => answer(() => listContacts(log(), query, currentScenario() === "empty")),

@@ -13,7 +13,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CloudOff } from "lucide-react";
 import { useEffect } from "react";
 import type { ProviderLimit, SourceLimit } from "../api/index.ts";
-import { failure, SOURCE_TYPE_LABEL } from "../infrastructure/copy.ts";
+import { failure, namedByPeople, SOURCE_TYPE_LABEL } from "../infrastructure/copy.ts";
 import { stamp } from "../infrastructure/messages-model.ts";
 import { formatCount } from "../infrastructure/metric-model.ts";
 import { replyCode } from "../infrastructure/overview-model.ts";
@@ -80,7 +80,7 @@ const SOURCE_COLUMNS: Column<SourceLimit>[] = [
     header: "Source",
     width: 220,
     cell: (s) => (
-      <span className={s.source.type === "journey" ? undefined : "af-mono"}>{s.source.name}</span>
+      <span className={namedByPeople(s.source.type) ? undefined : "af-mono"}>{s.source.name}</span>
     ),
   },
   { id: "kind", header: "Kind", width: 150, cell: (s) => SOURCE_TYPE_LABEL[s.source.type] },

@@ -174,15 +174,19 @@ tools without shell activation; call tools directly only inside
   opens it. Newsletters (`messaging/newsletters.tsx`, from
   `/v1/newsletters`) shows the 30-day totals and a tab per status, kept
   in the URL as `status`; a row opens the newsletter, a sent one its
-  report. New newsletter (`/messaging/newsletters/new`,
+  report; its To column is who gets it (the newsletter's Gets it before
+  the send, the people sent it after), and a send in each person's time
+  zone shows its first and last send in UTC. New newsletter (`/messaging/newsletters/new`,
   `messaging/template-pick.tsx`, from `/v1/newsletter-templates`) picks a
   template with `TemplatePicker`, shows its blocks, the brand and the
   checks it passes,
   and creates the draft, written by the agent when "Fill it with the
   agent" is on. A newsletter (`messaging/newsletter.tsx`,
   `/messaging/newsletters/<id>` and `/checks`, `/preview`,
-  `/plain-text`, `/html`, `/report`) shows its blocks with the author of
-  each, who gets it and who wrote it; Preview, Plain text and HTML show
+  `/plain-text`, `/html`, `/report`, `/recipients`) shows its blocks with
+  the author of each, who gets it (Subscribed, the topic's contacts as
+  Contacts counts them, less Suppressed, left out, less Outside the
+  segment, is Gets it) and who wrote it; Preview, Plain text and HTML show
   the email `@afluem/email` renders from those blocks and the brand
   (`messaging/email-body.tsx`, `emailProps` in `messaging-model.ts`),
   with the footer links as the `{unsubscribe_url}` and `{topics_url}`
@@ -192,8 +196,25 @@ tools without shell activation; call tools directly only inside
   (`/v1/newsletters/{id}/approve`) renders the version on screen and
   sends its number with the HTML and the plain text, which are what goes
   out, and schedules it at `send_at` or, after a dialog, sends it now; a
-  newer version answers 409; a sent newsletter shows its report
-  (`/v1/newsletters/{id}/report`). Review, Templates and Topics list
+  newer version answers 409. "In each person's time zone" sends
+  `local_time: true`: `send_at` is then a clock time where each contact
+  is (`time_zone`, an IANA name; UTC without one), the panel shows the
+  first and last send in UTC from the detail's `time_zones` and
+  `without_time_zone`, the API refuses a time whose first local send has
+  passed, and a scheduled newsletter keeps `first_send_at` and
+  `last_send_at`. A sent newsletter shows its report
+  (`/v1/newsletters/{id}/report`): its opens by hour are the people
+  whose first open fell in each of the first 24 hours, split into
+  opened without a click and opened and clicked; Messages opens
+  `/infrastructure/messages?newsletter=<id>`, where a Newsletter chip
+  holds the whole send in place of the range (`newsletter` on
+  `listMessages` and `getMessage`). Recipients
+  (`/v1/newsletters/{id}/recipients`, `messaging/newsletter-recipients.tsx`)
+  lists each contact it was sent to with the inbox, the outcome and
+  when, with `q`, `outcome` and `page` in the URL; the Outcome chip
+  offers each outcome with its count, the counts are the report's
+  (opened holds the clicks, delivered everyone not returned), and a row
+  opens the contact. Review, Templates and Topics list
   from the same operations, and a topic opens Contacts filtered by it;
   Home and Journeys are empty pages. Contacts
   (`messaging/contacts.tsx`, from `/v1/contacts`) lists the people of the
@@ -209,7 +230,8 @@ tools without shell activation; call tools directly only inside
   `/messaging/contacts/<id>`) shows why it is suppressed with the record
   from Suppressions and Open in Infrastructure, its topics with Save
   topics (a topic the contact left cannot be checked again; the API
-  answers 409), and the newsletters it received with their outcome.
+  answers 409), its time zone, and the newsletters it received with
+  their outcome.
   Import (`messaging/contact-import.tsx`, `/messaging/contacts/import`)
   takes a CSV with `FileDrop`; `POST /v1/contact-imports` returns the
   agent's proposal, shown at `/messaging/contacts/import/<id>`: the file
@@ -219,9 +241,20 @@ tools without shell activation; call tools directly only inside
   person confirms (`/confirm`) and the page shows what was added,
   updated and skipped. The mock generates 21,996 contacts from a seed
   (`mock/people.ts`), with exactly the subscribers of each topic and,
-  among them, the suppressed count the newsletters leave out; the
-  bounced, complained and stopped ones are records of
-  `mock/suppressions.ts`, so Suppressions lists them. The mock keeps the
+  among them, the suppressed count the newsletters leave out, and a time
+  zone for about nine in ten; the bounced, complained and stopped ones
+  are records of `mock/suppressions.ts`, so Suppressions lists them.
+  What a newsletter does is counted per contact: `deliveryOf` in
+  `mock/deliveries.ts` says whether a contact got a send (on the topic,
+  not suppressed before it, in "Active in 90 days") and how far it went,
+  as of now; `mock/recipients.ts` adds that up into who gets an unsent
+  newsletter and what a sent one did, so the list, the newsletter, its
+  report, its recipients, each contact's received list and the
+  newsletter's messages in Messages (`mock/newsletter-messages.ts`, ids
+  `msg_NL<number>X<contact>`, source type `newsletter` with the
+  newsletter's id, linked to its report from the message page) count the
+  same people; the sources of the Overview list a newsletter in the
+  range it sent, and picking it in Messages opens its Newsletter chip. The mock keeps the
   newsletters it creates and changes (`mock/newsletters.ts`), the
   contacts, topic changes and imports (`mock/contacts.ts`,
   `mock/topics.ts`) and the brand (`mock/brand.ts`) until the page

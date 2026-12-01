@@ -16,7 +16,7 @@ import { Ban, CloudOff, Search } from "lucide-react";
 import { useEffect } from "react";
 import type { Suppression, SuppressionReason } from "../api/index.ts";
 import { suppressionsQuery } from "../queries.ts";
-import { failure } from "./copy.ts";
+import { failure, namedByPeople } from "./copy.ts";
 import { stamp } from "./messages-model.ts";
 import { formatCount } from "./metric-model.ts";
 import { placeholder } from "./placeholder.tsx";
@@ -66,7 +66,7 @@ const COLUMNS: Column<Suppression>[] = [
     header: "Source",
     cell: (s) =>
       s.origin ? (
-        <span className={s.origin.type === "journey" ? "af-muted" : "af-mono af-muted"}>
+        <span className={namedByPeople(s.origin.type) ? "af-muted" : "af-mono af-muted"}>
           {s.origin.name}
         </span>
       ) : (
