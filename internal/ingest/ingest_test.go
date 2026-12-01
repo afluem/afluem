@@ -242,6 +242,15 @@ func TestIngest(t *testing.T) {
 				t.Errorf("%s: %q, want %q", addr, got, w)
 			}
 		}
+		for k, w := range map[[2]string]string{
+			{"bob@example.net", "hard_bounce"}:   "0100019a-msg-b1",
+			{"carol@example.net", "complaint"}:   "0100019a-msg-1",
+			{"carol@example.net", "hard_bounce"}: "0100019a-msg-b4",
+		} {
+			if got := linked(t, pool, k[0], k[1]); got != w {
+				t.Errorf("%v linked to %q, want %q", k, got, w)
+			}
+		}
 	})
 
 	t.Run("a revoked suppression returns only on a newer event", func(t *testing.T) {
@@ -261,11 +270,17 @@ func TestIngest(t *testing.T) {
 		if got := active(t, pool, addr); got != "" {
 			t.Fatalf("an older bounce suppressed again: %q", got)
 		}
+		if got := linked(t, pool, addr, "hard_bounce"); got != "0100019a-msg-l1" {
+			t.Fatalf("an ignored bounce moved the link to %q", got)
+		}
 		if err := in.Store(t.Context(), bounced(conn, "l3", addr, "5.1.10", bounce.SuppressionConsider, time.Now().Add(time.Minute).UTC().Format(time.RFC3339))); err != nil {
 			t.Fatal(err)
 		}
 		if got := active(t, pool, addr); got != "* hard_bounce dsn:5.1.10" {
 			t.Fatalf("a newer bounce did not suppress again: %q", got)
+		}
+		if got := linked(t, pool, addr, "hard_bounce"); got != "0100019a-msg-l3" {
+			t.Fatalf("the newer bounce linked %q", got)
 		}
 	})
 
@@ -393,4 +408,16 @@ func active(t *testing.T, pool *pgxpool.Pool, addr string) string {
 	}
 	slices.Sort(out)
 	return strings.Join(out, ", ")
+}
+
+func linked(t *testing.T, pool *pgxpool.Pool, addr, reason string) string {
+	t.Helper()
+	var id string
+	err := pool.QueryRow(t.Context(), `SELECT COALESCE(m.provider_message_id, '') FROM suppression_records s
+		LEFT JOIN messages m ON m.id = s.message_id
+		WHERE s.recipient = $1 AND s.reason = $2`, addr, reason).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
 }

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/afluem/suppression"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/afluem/afluem/internal/store"
 	"github.com/afluem/afluem/internal/suppressions"
@@ -72,7 +73,7 @@ func (s Server) ListSuppressions(ctx context.Context, req ListSuppressionsReques
 	}
 	out := ListSuppressions200JSONResponse{Total: int(total), Data: []Suppression{}}
 	for _, r := range rows {
-		out.Data = append(out.Data, suppressionOf(suppressions.RecordOf(r)))
+		out.Data = append(out.Data, suppressionOf(suppressions.RecordOf(r), r.MessageID))
 	}
 	if end := offset + len(rows); end < int(total) {
 		out.HasMore, out.NextCursor = true, nextCursor(end)
@@ -88,18 +89,18 @@ func (s Server) GetSuppression(ctx context.Context, req GetSuppressionRequestObj
 		return nil, notFound(req.Recipient + " is not suppressed")
 	}
 	list := suppressions.New(s.pool)
-	all, err := list.Records(ctx, suppressions.Tenant, recipient)
+	rows, err := store.New(s.pool).FindSuppressionRecords(ctx, store.FindSuppressionRecordsParams{Recipient: recipient, Tenants: []string{suppressions.Tenant}})
 	if err != nil {
 		return nil, fmt.Errorf("get suppression: %w", err)
 	}
-	if len(all) == 0 {
+	if len(rows) == 0 {
 		return nil, notFound(recipient + " is not suppressed")
 	}
 	out := GetSuppression200JSONResponse{Recipient: recipient, Records: []Suppression{}}
 	now := time.Now()
-	for _, r := range all {
-		if r.Active(now) {
-			out.Records = append(out.Records, suppressionOf(r))
+	for _, row := range rows {
+		if r := suppressions.RecordOf(row); r.Active(now) {
+			out.Records = append(out.Records, suppressionOf(r, row.MessageID))
 		}
 	}
 	transactional, err := list.Check(ctx, suppression.Request{Tenant: suppressions.Tenant, Recipient: recipient, Transactional: true})
@@ -154,7 +155,7 @@ func (s Server) AddSuppression(ctx context.Context, req AddSuppressionRequestObj
 	if err != nil {
 		return nil, fmt.Errorf("add suppression: %w", err)
 	}
-	return AddSuppression201JSONResponse(suppressionOf(r)), nil
+	return AddSuppression201JSONResponse(suppressionOf(r, pgtype.UUID{})), nil
 }
 
 // RemoveSuppression revokes the active records of an address on a topic.
@@ -187,7 +188,7 @@ func (s Server) RemoveSuppression(ctx context.Context, req RemoveSuppressionRequ
 	return RemoveSuppression204Response{}, nil
 }
 
-func suppressionOf(r suppression.Record) Suppression {
+func suppressionOf(r suppression.Record, message pgtype.UUID) Suppression {
 	out := Suppression{
 		Recipient:  r.Recipient,
 		Topic:      r.Topic,
@@ -197,6 +198,9 @@ func suppressionOf(r suppression.Record) Suppression {
 	}
 	if r.Source != "" {
 		out.Evidence = strp(r.Source)
+	}
+	if message.Valid {
+		out.MessageId = strp(message.String())
 	}
 	if !r.ExpiresAt.IsZero() {
 		e := r.ExpiresAt

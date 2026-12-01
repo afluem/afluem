@@ -67,7 +67,8 @@ tools without shell activation; call tools directly only inside
   `github.com/afluem/suppression` `List`: `Store` meets the library's
   store contract (`storetest`), and `New` takes a pool or a transaction,
   so ingest records a hard bounce or a complaint on `*` in the event's
-  transaction. The `suppressions` table of `00002` is no longer read or
+  transaction and, when the event is the fact the record holds, sets its
+  `message_id` (a column the library does not write). The `suppressions` table of `00002` is no longer read or
   written and goes in a later release.
 - `internal/worker`: the `worker` mode: a supervisor that reads the active
   `provider_connections` every minute and keeps one event source running
@@ -292,7 +293,8 @@ action, on the Overview and under `C`.
   (`DELETE /v1/suppressions/{recipient}?topic=`) revokes the active
   records of the address on that topic, kept as evidence, after a dialog
   that names the mail sent again. The server answers these four
-  operations; it does not yet link a record to its message.
+  operations; a record that a bounce or complaint caused names its
+  message (`message_id`, the `messages` row).
 - Webhooks (`webhooks.tsx`, `webhook.tsx`, `webhook-delivery.tsx`, from
   `/v1/webhooks`): an endpoint shows its deliveries of the last 24 hours,
   filterable by status, and its settings; a delivery shows each try, the

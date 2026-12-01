@@ -51,7 +51,7 @@ func (q *Queries) DeleteSuppressionRecords(ctx context.Context, arg DeleteSuppre
 }
 
 const findSuppressionRecords = `-- name: FindSuppressionRecords :many
-SELECT tenant, recipient, topic, reason, occurred_at, expires_at, revoked_at, source, created_at, updated_at, version FROM suppression_records
+SELECT tenant, recipient, topic, reason, occurred_at, expires_at, revoked_at, source, created_at, updated_at, version, message_id FROM suppression_records
 WHERE recipient = $1 AND tenant = ANY($2::text[])
 `
 
@@ -81,6 +81,7 @@ func (q *Queries) FindSuppressionRecords(ctx context.Context, arg FindSuppressio
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Version,
+			&i.MessageID,
 		); err != nil {
 			return nil, err
 		}
@@ -93,7 +94,7 @@ func (q *Queries) FindSuppressionRecords(ctx context.Context, arg FindSuppressio
 }
 
 const getSuppressionRecord = `-- name: GetSuppressionRecord :one
-SELECT tenant, recipient, topic, reason, occurred_at, expires_at, revoked_at, source, created_at, updated_at, version FROM suppression_records
+SELECT tenant, recipient, topic, reason, occurred_at, expires_at, revoked_at, source, created_at, updated_at, version, message_id FROM suppression_records
 WHERE tenant = $1 AND recipient = $2 AND topic = $3 AND reason = $4
 `
 
@@ -124,6 +125,7 @@ func (q *Queries) GetSuppressionRecord(ctx context.Context, arg GetSuppressionRe
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Version,
+		&i.MessageID,
 	)
 	return i, err
 }
@@ -167,7 +169,7 @@ func (q *Queries) InsertSuppressionRecord(ctx context.Context, arg InsertSuppres
 }
 
 const listActiveSuppressionRecords = `-- name: ListActiveSuppressionRecords :many
-SELECT tenant, recipient, topic, reason, occurred_at, expires_at, revoked_at, source, created_at, updated_at, version FROM suppression_records
+SELECT tenant, recipient, topic, reason, occurred_at, expires_at, revoked_at, source, created_at, updated_at, version, message_id FROM suppression_records
 WHERE tenant = ANY($1::text[])
     AND revoked_at IS NULL
     AND (expires_at IS NULL OR expires_at > now())
@@ -212,6 +214,7 @@ func (q *Queries) ListActiveSuppressionRecords(ctx context.Context, arg ListActi
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Version,
+			&i.MessageID,
 		); err != nil {
 			return nil, err
 		}
@@ -221,6 +224,30 @@ func (q *Queries) ListActiveSuppressionRecords(ctx context.Context, arg ListActi
 		return nil, err
 	}
 	return items, nil
+}
+
+const setSuppressionMessage = `-- name: SetSuppressionMessage :exec
+UPDATE suppression_records SET message_id = $5
+WHERE tenant = $1 AND recipient = $2 AND topic = $3 AND reason = $4
+`
+
+type SetSuppressionMessageParams struct {
+	Tenant    string
+	Recipient string
+	Topic     string
+	Reason    string
+	MessageID pgtype.UUID
+}
+
+func (q *Queries) SetSuppressionMessage(ctx context.Context, arg SetSuppressionMessageParams) error {
+	_, err := q.db.Exec(ctx, setSuppressionMessage,
+		arg.Tenant,
+		arg.Recipient,
+		arg.Topic,
+		arg.Reason,
+		arg.MessageID,
+	)
+	return err
 }
 
 const updateSuppressionRecord = `-- name: UpdateSuppressionRecord :execrows

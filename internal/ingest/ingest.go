@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -131,16 +132,8 @@ func (in *Ingester) Store(ctx context.Context, e delivery.Event) error {
 	}
 
 	if reason, source, ok := Suppression(e); ok {
-		_, err := suppressions.New(tx).Suppress(ctx, suppression.Record{
-			Tenant:     suppressions.Tenant,
-			Recipient:  e.Recipient,
-			Topic:      suppression.AllMail,
-			Reason:     reason,
-			OccurredAt: e.At,
-			Source:     source,
-		})
-		if err != nil && !errors.Is(err, suppression.ErrInvalidAddress) {
-			return fmt.Errorf("ingest: suppress: %w", err)
+		if err := suppress(ctx, q, tx, conn, e, reason, source); err != nil {
+			return err
 		}
 	}
 
@@ -148,6 +141,37 @@ func (in *Ingester) Store(ctx context.Context, e delivery.Event) error {
 		return fmt.Errorf("ingest: commit: %w", err)
 	}
 	in.metrics.Ingested.WithLabelValues(e.Source).Inc()
+	return nil
+}
+
+// suppress records the suppression e causes and, when e is the fact the
+// record now holds, links the record to e's message.
+func suppress(ctx context.Context, q *store.Queries, tx store.DBTX, conn pgtype.UUID, e delivery.Event, reason suppression.Reason, source string) error {
+	r, err := suppressions.New(tx).Suppress(ctx, suppression.Record{
+		Tenant:     suppressions.Tenant,
+		Recipient:  e.Recipient,
+		Topic:      suppression.AllMail,
+		Reason:     reason,
+		OccurredAt: e.At,
+		Source:     source,
+	})
+	if errors.Is(err, suppression.ErrInvalidAddress) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("ingest: suppress: %w", err)
+	}
+	if r.Source != source || !r.OccurredAt.Equal(e.At.UTC().Truncate(time.Millisecond)) || !r.RevokedAt.IsZero() {
+		return nil
+	}
+	m, err := q.GetMessage(ctx, store.GetMessageParams{ConnectionID: conn, ProviderMessageID: e.ProviderMessageID, Recipient: e.Recipient})
+	if err != nil {
+		return fmt.Errorf("ingest: read message: %w", err)
+	}
+	k := r.Key()
+	if err := q.SetSuppressionMessage(ctx, store.SetSuppressionMessageParams{Tenant: k.Tenant, Recipient: k.Recipient, Topic: k.Topic, Reason: string(k.Reason), MessageID: m.ID}); err != nil {
+		return fmt.Errorf("ingest: link suppression: %w", err)
+	}
 	return nil
 }
 

@@ -48,6 +48,31 @@ func TestSuppressions(t *testing.T) {
 		a.do(http.MethodGet, "/v1/suppressions?cursor=nope", "", http.StatusBadRequest, nil)
 	})
 
+	t.Run("a record names the message that caused it", func(t *testing.T) {
+		var conn, msg string
+		if err := pool.QueryRow(t.Context(), `INSERT INTO provider_connections (provider, account_id, region, external_id, queue_url)
+			VALUES ('ses', '123456789012', 'us-east-1', 'afl-ext-s', 'https://sqs.us-east-1.amazonaws.com/123456789012/q') RETURNING id`).Scan(&conn); err != nil {
+			t.Fatal(err)
+		}
+		if err := pool.QueryRow(t.Context(), `INSERT INTO messages (connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at)
+			VALUES ($1, 'm-1', 'bob@example.net', 'bounced', true, now(), now()) RETURNING id`, conn).Scan(&msg); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(t.Context(), `UPDATE suppression_records SET message_id = $1 WHERE recipient = 'bob@example.net'`, msg); err != nil {
+			t.Fatal(err)
+		}
+		var d SuppressionDetail
+		a.do(http.MethodGet, "/v1/suppressions/bob@example.net", "", http.StatusOK, &d)
+		if len(d.Records) != 1 || deref(d.Records[0].MessageId) != msg {
+			t.Fatalf("bob %+v, want message %s", d, msg)
+		}
+		var l SuppressionList
+		a.do(http.MethodGet, "/v1/suppressions?q=bob", "", http.StatusOK, &l)
+		if l.Total != 1 || deref(l.Data[0].MessageId) != msg {
+			t.Fatalf("list %+v, want message %s", l, msg)
+		}
+	})
+
 	t.Run("get says what a message would do now", func(t *testing.T) {
 		var d SuppressionDetail
 		a.do(http.MethodGet, "/v1/suppressions/carol@example.net", "", http.StatusOK, &d)

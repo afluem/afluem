@@ -183,4 +183,5 @@ type SuppressionRecord struct {
 	CreatedAt  pgtype.Timestamptz
 	UpdatedAt  pgtype.Timestamptz
 	Version    int64
+	MessageID  pgtype.UUID
 }
