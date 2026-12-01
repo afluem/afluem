@@ -48,3 +48,15 @@ WHERE id = $1;
 -- name: GetMessage :one
 SELECT * FROM messages
 WHERE connection_id = $1 AND provider_message_id = $2 AND recipient = $3;
+
+-- name: FillMessageMail :exec
+UPDATE messages SET
+    from_address = COALESCE(from_address, sqlc.narg(from_address)),
+    subject = COALESCE(subject, sqlc.narg(subject)),
+    header_message_id = COALESCE(header_message_id, sqlc.narg(header_message_id)),
+    sent_at = COALESCE(sent_at, sqlc.narg(sent_at)),
+    headers = COALESCE(headers, sqlc.narg(headers)),
+    region = COALESCE(region, sqlc.narg(region)),
+    identity = COALESCE(identity, sqlc.narg(identity)),
+    configuration_set = COALESCE(configuration_set, sqlc.narg(configuration_set))
+WHERE connection_id = $1 AND provider_message_id = $2 AND recipient = $3;

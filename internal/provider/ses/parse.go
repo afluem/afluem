@@ -57,6 +57,12 @@ type sesEvent struct {
 		Destination []string            `json:"destination"`
 		SourceArn   string              `json:"sourceArn"`
 		Tags        map[string][]string `json:"tags"`
+		Source      string              `json:"source"`
+		Headers     []delivery.Header   `json:"headers"`
+		Common      struct {
+			Subject   string `json:"subject"`
+			MessageID string `json:"messageId"`
+		} `json:"commonHeaders"`
 	} `json:"mail"`
 	Bounce *struct {
 		BounceType        string            `json:"bounceType"`
@@ -140,6 +146,10 @@ func parseRecord(body []byte, connectionID string) ([]delivery.Event, error) {
 	}
 	b := builder{connectionID: connectionID, kind: kind, messageID: r.Mail.MessageID}
 	b.region, b.identity = identityOf(r.Mail.SourceArn)
+	b.mail = delivery.Mail{From: r.Mail.Source, Subject: r.Mail.Common.Subject, HeaderMessageID: r.Mail.Common.MessageID, Headers: r.Mail.Headers}
+	if sent, err := time.Parse(time.RFC3339Nano, r.Mail.Timestamp); err == nil {
+		b.mail.SentAt = sent.UTC()
+	}
 	if sets := r.Mail.Tags["ses:configuration-set"]; len(sets) > 0 {
 		b.configurationSet = sets[0]
 	}
@@ -216,6 +226,7 @@ type builder struct {
 	region           string
 	identity         string
 	configurationSet string
+	mail             delivery.Mail
 }
 
 // identityOf returns the region and the identity name of an SES identity
@@ -262,6 +273,7 @@ func (b builder) each(addrs []string, timestamp string, fill func(*delivery.Even
 			Region:            b.region,
 			Identity:          b.identity,
 			ConfigurationSet:  b.configurationSet,
+			Mail:              b.mail,
 		}
 		fill(&e, i)
 		events = append(events, e)

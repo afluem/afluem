@@ -134,6 +134,21 @@ func TestParseKeepsReasonText(t *testing.T) {
 	}
 }
 
+func TestParseReadsTheMail(t *testing.T) {
+	e := parseFixture(t, "event-delivery.json")[0]
+	m := e.Mail
+	if m.From != "news@mail.example.net" || m.Subject != "Novembro na Example" || m.HeaderMessageID != "<n-2026-11@mail.example.net>" ||
+		!m.SentAt.Equal(time.Date(2026, 11, 20, 10, 0, 0, 120_000_000, time.UTC)) {
+		t.Errorf("mail %+v", m)
+	}
+	if len(m.Headers) != 4 || m.Headers[2] != (delivery.Header{Name: "Subject", Value: "=?UTF-8?Q?Novembro_na_Example?="}) {
+		t.Errorf("headers %+v", m.Headers)
+	}
+	if e := parseFixture(t, "event-reject.json")[0]; e.Mail.From != "news@mail.example.net" || e.Mail.Subject != "" || e.Mail.Headers != nil {
+		t.Errorf("a mail without common headers: %+v", e.Mail)
+	}
+}
+
 func TestKeyIsDeterministic(t *testing.T) {
 	a := parseFixture(t, "event-delivery.json")
 	b := parseFixture(t, "eventbridge-delivery.json")

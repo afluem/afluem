@@ -67,7 +67,10 @@ both rows disconnected and calls nothing in AWS.
    instance's own credentials when the connection names no role.
 3. Each message becomes one event per recipient: accepted, delivered,
    deferred, bounced, complained or rejected, with the region, the
-   sending identity and the configuration set the event names. Bounce and delay
+   sending identity and the configuration set the event names, and the
+   sender, subject, Message-ID, send time and headers of the message as
+   SES includes them; the first event that names one of these fills it
+   on the message, and a later event does not change it. Bounce and delay
    diagnostics are classified by the
    [bounce](https://github.com/afluem/bounce) library. Opens, clicks and
    subscription changes are read and skipped for now.

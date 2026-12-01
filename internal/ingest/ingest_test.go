@@ -203,6 +203,34 @@ func TestIngest(t *testing.T) {
 		}
 	})
 
+	t.Run("the first event that names a mail field sets it", func(t *testing.T) {
+		in, _ := newIngester(t, pool)
+		conn := connection(t, q)
+		sent := event(conn, "m-send", delivery.TypeAccepted, "2026-11-20T10:00:00Z")
+		sent.ProviderMessageID = "0100019a-mail"
+		sent.Region, sent.Identity, sent.ConfigurationSet = "us-east-1", "mail.example.net", "prod"
+		sent.Mail = delivery.Mail{From: "news@mail.example.net", SentAt: at("2026-11-20T10:00:00Z")}
+		later := event(conn, "m-deliv", delivery.TypeDelivered, "2026-11-20T10:00:02Z")
+		later.ProviderMessageID = "0100019a-mail"
+		later.Mail = delivery.Mail{From: "other@example.net", Subject: "Novembro", HeaderMessageID: "<n@mail.example.net>",
+			Headers: []delivery.Header{{Name: "Subject", Value: "Novembro"}}}
+		for _, e := range []delivery.Event{sent, later} {
+			if err := in.Store(t.Context(), e); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var from, subject, mid, region, identity, set, headers string
+		var sentAt time.Time
+		if err := pool.QueryRow(t.Context(), `SELECT from_address, subject, header_message_id, sent_at, headers::text, region, identity, configuration_set
+			FROM messages WHERE provider_message_id = '0100019a-mail'`).Scan(&from, &subject, &mid, &sentAt, &headers, &region, &identity, &set); err != nil {
+			t.Fatal(err)
+		}
+		if from != "news@mail.example.net" || subject != "Novembro" || mid != "<n@mail.example.net>" || !sentAt.Equal(at("2026-11-20T10:00:00Z")) ||
+			headers != `[{"name": "Subject", "value": "Novembro"}]` || region != "us-east-1" || identity != "mail.example.net" || set != "prod" {
+			t.Errorf("stored %s %s %s %s %s %s %s %s", from, subject, mid, sentAt, headers, region, identity, set)
+		}
+	})
+
 	t.Run("suppression", func(t *testing.T) {
 		in, _ := newIngester(t, pool)
 		conn := connection(t, q)

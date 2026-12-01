@@ -96,6 +96,31 @@ type Event struct {
 	// ConfigurationSet names the provider's configuration set the message
 	// was sent with, or "" when the event does not say.
 	ConfigurationSet string
+	// Mail is what the event says about the message itself, the same in
+	// every event of one message.
+	Mail Mail
+}
+
+// Mail is what a provider event says about the message it concerns. Each
+// field is empty when the event does not say.
+type Mail struct {
+	// From is the envelope sender.
+	From string
+	// Subject is the Subject header as the provider decoded it.
+	Subject string
+	// HeaderMessageID is the Message-ID header.
+	HeaderMessageID string
+	// SentAt is when the provider accepted the message.
+	SentAt time.Time
+	// Headers are the message headers in order, when the provider
+	// includes them.
+	Headers []Header
+}
+
+// Header is one message header.
+type Header struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
 }
 
 // Message is one message handed to a Transport.

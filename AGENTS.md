@@ -60,8 +60,10 @@ tools without shell activation; call tools directly only inside
   connection on its row, retries, the reaper, pauses on bounce and
   complaint rates).
 - `internal/ingest`: stores one event per transaction, idempotent on
-  (connection, key); updates the message with `delivery.Next` and records
-  suppressions; the Prometheus counters by provider.
+  (connection, key); updates the message with `delivery.Next`, fills its
+  empty mail columns (sender, subject, Message-ID, send time, headers,
+  region, identity, configuration set) from `delivery.Event.Mail` and the
+  event, and records suppressions; the Prometheus counters by provider.
 - `internal/suppressions`: the suppression records of the instance
   (`suppression_records`, tenant `default`) behind the
   `github.com/afluem/suppression` `List`: `Store` meets the library's

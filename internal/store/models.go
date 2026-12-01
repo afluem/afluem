@@ -52,6 +52,14 @@ type Message struct {
 	FirstEventAt      pgtype.Timestamptz
 	LastEventAt       pgtype.Timestamptz
 	OutboxID          pgtype.UUID
+	FromAddress       *string
+	Subject           *string
+	HeaderMessageID   *string
+	SentAt            pgtype.Timestamptz
+	Headers           []byte
+	Region            *string
+	Identity          *string
+	ConfigurationSet  *string
 }
 
 type Outbox struct {

@@ -73,8 +73,52 @@ func (q *Queries) DisconnectProviderConnection(ctx context.Context, id pgtype.UU
 	return err
 }
 
+const fillMessageMail = `-- name: FillMessageMail :exec
+UPDATE messages SET
+    from_address = COALESCE(from_address, $4),
+    subject = COALESCE(subject, $5),
+    header_message_id = COALESCE(header_message_id, $6),
+    sent_at = COALESCE(sent_at, $7),
+    headers = COALESCE(headers, $8),
+    region = COALESCE(region, $9),
+    identity = COALESCE(identity, $10),
+    configuration_set = COALESCE(configuration_set, $11)
+WHERE connection_id = $1 AND provider_message_id = $2 AND recipient = $3
+`
+
+type FillMessageMailParams struct {
+	ConnectionID      pgtype.UUID
+	ProviderMessageID string
+	Recipient         string
+	FromAddress       *string
+	Subject           *string
+	HeaderMessageID   *string
+	SentAt            pgtype.Timestamptz
+	Headers           []byte
+	Region            *string
+	Identity          *string
+	ConfigurationSet  *string
+}
+
+func (q *Queries) FillMessageMail(ctx context.Context, arg FillMessageMailParams) error {
+	_, err := q.db.Exec(ctx, fillMessageMail,
+		arg.ConnectionID,
+		arg.ProviderMessageID,
+		arg.Recipient,
+		arg.FromAddress,
+		arg.Subject,
+		arg.HeaderMessageID,
+		arg.SentAt,
+		arg.Headers,
+		arg.Region,
+		arg.Identity,
+		arg.ConfigurationSet,
+	)
+	return err
+}
+
 const getMessage = `-- name: GetMessage :one
-SELECT id, connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at, outbox_id FROM messages
+SELECT id, connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at, outbox_id, from_address, subject, header_message_id, sent_at, headers, region, identity, configuration_set FROM messages
 WHERE connection_id = $1 AND provider_message_id = $2 AND recipient = $3
 `
 
@@ -97,12 +141,20 @@ func (q *Queries) GetMessage(ctx context.Context, arg GetMessageParams) (Message
 		&i.FirstEventAt,
 		&i.LastEventAt,
 		&i.OutboxID,
+		&i.FromAddress,
+		&i.Subject,
+		&i.HeaderMessageID,
+		&i.SentAt,
+		&i.Headers,
+		&i.Region,
+		&i.Identity,
+		&i.ConfigurationSet,
 	)
 	return i, err
 }
 
 const getMessageForUpdate = `-- name: GetMessageForUpdate :one
-SELECT id, connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at, outbox_id FROM messages
+SELECT id, connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at, outbox_id, from_address, subject, header_message_id, sent_at, headers, region, identity, configuration_set FROM messages
 WHERE connection_id = $1 AND provider_message_id = $2 AND recipient = $3
 FOR UPDATE
 `
@@ -126,6 +178,14 @@ func (q *Queries) GetMessageForUpdate(ctx context.Context, arg GetMessageForUpda
 		&i.FirstEventAt,
 		&i.LastEventAt,
 		&i.OutboxID,
+		&i.FromAddress,
+		&i.Subject,
+		&i.HeaderMessageID,
+		&i.SentAt,
+		&i.Headers,
+		&i.Region,
+		&i.Identity,
+		&i.ConfigurationSet,
 	)
 	return i, err
 }

@@ -7,6 +7,7 @@ package ingest
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -131,6 +132,10 @@ func (in *Ingester) Store(ctx context.Context, e delivery.Event) error {
 		}
 	}
 
+	if err := fillMail(ctx, q, conn, e); err != nil {
+		return err
+	}
+
 	if reason, source, ok := Suppression(e); ok {
 		if err := suppress(ctx, q, tx, conn, e, reason, source); err != nil {
 			return err
@@ -141,6 +146,37 @@ func (in *Ingester) Store(ctx context.Context, e delivery.Event) error {
 		return fmt.Errorf("ingest: commit: %w", err)
 	}
 	in.metrics.Ingested.WithLabelValues(e.Source).Inc()
+	return nil
+}
+
+// fillMail stores what e says about its message in the columns of the
+// message that are still empty, so the first event that names a field
+// sets it.
+func fillMail(ctx context.Context, q *store.Queries, conn pgtype.UUID, e delivery.Event) error {
+	var headers []byte
+	if len(e.Mail.Headers) > 0 {
+		b, err := json.Marshal(e.Mail.Headers)
+		if err != nil {
+			return fmt.Errorf("ingest: encode headers: %w", err)
+		}
+		headers = b
+	}
+	err := q.FillMessageMail(ctx, store.FillMessageMailParams{
+		ConnectionID:      conn,
+		ProviderMessageID: e.ProviderMessageID,
+		Recipient:         e.Recipient,
+		FromAddress:       text(e.Mail.From),
+		Subject:           text(e.Mail.Subject),
+		HeaderMessageID:   text(e.Mail.HeaderMessageID),
+		SentAt:            pgtype.Timestamptz{Time: e.Mail.SentAt, Valid: !e.Mail.SentAt.IsZero()},
+		Headers:           headers,
+		Region:            text(e.Region),
+		Identity:          text(e.Identity),
+		ConfigurationSet:  text(e.ConfigurationSet),
+	})
+	if err != nil {
+		return fmt.Errorf("ingest: fill message: %w", err)
+	}
 	return nil
 }
 
