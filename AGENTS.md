@@ -64,6 +64,14 @@ tools without shell activation; call tools directly only inside
   empty mail columns (sender, subject, Message-ID, send time, headers,
   region, identity, configuration set) from `delivery.Event.Mail` and the
   event, and records suppressions; the Prometheus counters by provider.
+- `internal/rollups`: `delivery_rollups`, the delivery counters of each
+  5-minute bucket, mailbox provider and sending domain, counted by event
+  time (an accepted event is sent, a delivered one a delivery with its
+  latency bin, deferred, returned with its cause, complained); ingest adds
+  them in the event's transaction after the event's dedup, and the
+  dispatcher adds sent for the SMTP relay, which sends no events back.
+  `delivery.MailboxOf` and `delivery.SendingDomain` are the one rule for
+  both keys.
 - `internal/suppressions`: the suppression records of the instance
   (`suppression_records`, tenant `default`) behind the
   `github.com/afluem/suppression` `List`: `Store` meets the library's

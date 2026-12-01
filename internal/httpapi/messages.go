@@ -17,38 +17,17 @@ import (
 	"github.com/afluem/afluem/internal/store"
 )
 
-type mailbox struct {
-	id, label string
-	domains   []string
-}
-
-// mailboxes are the mailbox providers a recipient's domain names. A
-// domain that hosts its mail elsewhere, such as on Google Workspace or
-// Microsoft 365, counts as other until delivery resolves its MX hosts.
-var mailboxes = []mailbox{
-	{"gmail", "Gmail", []string{"gmail.com", "googlemail.com"}},
-	{"outlook", "Outlook.com", []string{"outlook.com", "hotmail.com", "live.com", "msn.com"}},
-	{"yahoo", "Yahoo", []string{"yahoo.com", "ymail.com", "rocketmail.com"}},
-	{"icloud", "Apple iCloud", []string{"icloud.com", "me.com", "mac.com"}},
-	{"proton", "Proton", []string{"proton.me", "protonmail.com", "pm.me"}},
-}
-
-var otherMailbox = DimensionValue{Id: "other", Label: "Other"}
+var otherMailbox = DimensionValue{Id: delivery.OtherMailbox.ID, Label: delivery.OtherMailbox.Label}
 
 func mailboxOf(recipient string) DimensionValue {
-	_, domain, _ := strings.Cut(recipient, "@")
-	for _, m := range mailboxes {
-		if slices.Contains(m.domains, strings.ToLower(domain)) {
-			return DimensionValue{Id: m.id, Label: m.label}
-		}
-	}
-	return otherMailbox
+	m := delivery.MailboxOf(recipient)
+	return DimensionValue{Id: m.ID, Label: m.Label}
 }
 
 func knownDomains() []string {
 	var out []string
-	for _, m := range mailboxes {
-		out = append(out, m.domains...)
+	for _, m := range delivery.Mailboxes {
+		out = append(out, m.Domains...)
 	}
 	return out
 }
@@ -138,9 +117,9 @@ func filterOf(p listParams, now time.Time) (messageFilter, error) {
 			if id == otherMailbox.Id {
 				f.other = true
 			}
-			for _, m := range mailboxes {
-				if m.id == id {
-					f.domains = append(f.domains, m.domains...)
+			for _, m := range delivery.Mailboxes {
+				if m.ID == id {
+					f.domains = append(f.domains, m.Domains...)
 				}
 			}
 		}

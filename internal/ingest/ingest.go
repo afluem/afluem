@@ -20,6 +20,7 @@ import (
 	"github.com/afluem/suppression"
 
 	"github.com/afluem/afluem/internal/delivery"
+	"github.com/afluem/afluem/internal/rollups"
 	"github.com/afluem/afluem/internal/store"
 	"github.com/afluem/afluem/internal/suppressions"
 )
@@ -122,6 +123,7 @@ func (in *Ingester) Store(ctx context.Context, e delivery.Event) error {
 	if err != nil {
 		return fmt.Errorf("ingest: insert message: %w", err)
 	}
+	sentAt := e.Mail.SentAt
 	if n == 0 {
 		m, err := q.GetMessageForUpdate(ctx, store.GetMessageForUpdateParams{ConnectionID: conn, ProviderMessageID: e.ProviderMessageID, Recipient: e.Recipient})
 		if err != nil {
@@ -130,16 +132,27 @@ func (in *Ingester) Store(ctx context.Context, e delivery.Event) error {
 		if err := q.UpdateMessageState(ctx, store.UpdateMessageStateParams{ID: m.ID, State: string(delivery.Next(delivery.State(m.State), e)), EventAt: at}); err != nil {
 			return fmt.Errorf("ingest: update message: %w", err)
 		}
+		if m.SentAt.Valid {
+			sentAt = m.SentAt.Time
+		}
 	}
 
 	if err := fillMail(ctx, q, conn, e); err != nil {
 		return err
 	}
 
+	counts := rollups.FromEvent(e, sentAt)
 	if reason, source, ok := Suppression(e); ok {
-		if err := suppress(ctx, q, tx, conn, e, reason, source); err != nil {
+		added, err := suppress(ctx, q, tx, conn, e, reason, source)
+		if err != nil {
 			return err
 		}
+		if added {
+			counts.SuppressionsAdded = 1
+		}
+	}
+	if err := rollups.Add(ctx, q, rollups.KeyOf(e.At, e.Recipient, e.Identity, e.Mail.From), counts); err != nil {
+		return fmt.Errorf("ingest: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
@@ -181,8 +194,9 @@ func fillMail(ctx context.Context, q *store.Queries, conn pgtype.UUID, e deliver
 }
 
 // suppress records the suppression e causes and, when e is the fact the
-// record now holds, links the record to e's message.
-func suppress(ctx context.Context, q *store.Queries, tx store.DBTX, conn pgtype.UUID, e delivery.Event, reason suppression.Reason, source string) error {
+// record now holds, links the record to e's message. It reports whether
+// the record is new.
+func suppress(ctx context.Context, q *store.Queries, tx store.DBTX, conn pgtype.UUID, e delivery.Event, reason suppression.Reason, source string) (bool, error) {
 	r, err := suppressions.New(tx).Suppress(ctx, suppression.Record{
 		Tenant:     suppressions.Tenant,
 		Recipient:  e.Recipient,
@@ -192,23 +206,24 @@ func suppress(ctx context.Context, q *store.Queries, tx store.DBTX, conn pgtype.
 		Source:     source,
 	})
 	if errors.Is(err, suppression.ErrInvalidAddress) {
-		return nil
+		return false, nil
 	}
 	if err != nil {
-		return fmt.Errorf("ingest: suppress: %w", err)
+		return false, fmt.Errorf("ingest: suppress: %w", err)
 	}
 	if r.Source != source || !r.OccurredAt.Equal(e.At.UTC().Truncate(time.Millisecond)) || !r.RevokedAt.IsZero() {
-		return nil
+		return false, nil
 	}
+	added := r.CreatedAt.Equal(r.UpdatedAt)
 	m, err := q.GetMessage(ctx, store.GetMessageParams{ConnectionID: conn, ProviderMessageID: e.ProviderMessageID, Recipient: e.Recipient})
 	if err != nil {
-		return fmt.Errorf("ingest: read message: %w", err)
+		return false, fmt.Errorf("ingest: read message: %w", err)
 	}
 	k := r.Key()
 	if err := q.SetSuppressionMessage(ctx, store.SetSuppressionMessageParams{Tenant: k.Tenant, Recipient: k.Recipient, Topic: k.Topic, Reason: string(k.Reason), MessageID: m.ID}); err != nil {
-		return fmt.Errorf("ingest: link suppression: %w", err)
+		return false, fmt.Errorf("ingest: link suppression: %w", err)
 	}
-	return nil
+	return added, nil
 }
 
 // Suppression reports whether e suppresses its recipient, with the reason

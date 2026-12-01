@@ -36,6 +36,33 @@ type DeliveryEvent struct {
 	ConfigurationSet   *string
 }
 
+type DeliveryRollup struct {
+	Bucket            pgtype.Timestamptz
+	Mailbox           string
+	SendingDomain     string
+	Sent              int64
+	Delivered         int64
+	Deferred          int64
+	Returned          int64
+	Complained        int64
+	ReturnedRecipient int64
+	ReturnedPolicy    int64
+	ReturnedExpired   int64
+	SuppressionsAdded int64
+	Lat0              int64
+	Lat1              int64
+	Lat2              int64
+	Lat3              int64
+	Lat4              int64
+	Lat5              int64
+	Lat6              int64
+	Lat7              int64
+	Lat8              int64
+	Lat9              int64
+	Lat10             int64
+	Lat11             int64
+}
+
 type Instance struct {
 	ID        pgtype.UUID
 	Singleton bool

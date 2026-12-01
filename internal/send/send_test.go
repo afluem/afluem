@@ -317,6 +317,9 @@ func TestDispatchRecordsEachOutcome(t *testing.T) {
 		mid != "<"+outboxID+"@example.com>" || !strings.Contains(headers, `"Feedback-ID"`) {
 		t.Errorf("sent mail from=%q subject=%q message-id=%q headers=%s", from, subject, mid, headers)
 	}
+	if n := count(t, pool, `SELECT COALESCE(sum(sent), 0) FROM delivery_rollups`); n != 0 {
+		t.Errorf("an SES send counted %d sent in the rollups; its Send event counts it", n)
+	}
 
 	var attempts int
 	var next time.Time
@@ -586,4 +589,20 @@ func uuidOf(t *testing.T, s string) pgtype.UUID {
 		t.Fatal(err)
 	}
 	return id
+}
+
+func TestDispatchCountsRelaySendsInTheRollups(t *testing.T) {
+	pool := startDatabase(t)
+	conn := sendConnection(t, pool, "smtp")
+	enqueueTx(t, pool, newsletter(conn.ID.String()), []Recipient{{Address: "alice@gmail.com"}, {Address: "bob@corp.example.org"}})
+	d, _ := newTestDispatcher(t, pool, testConfig(), &fakeTransport{})
+	if _, err := d.Dispatch(t.Context(), conn); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, pool, `SELECT COALESCE(sum(sent), 0) FROM delivery_rollups WHERE mailbox = 'gmail' AND sending_domain = 'example.com'`); n != 1 {
+		t.Errorf("gmail sent %d, want 1", n)
+	}
+	if n := count(t, pool, `SELECT COALESCE(sum(sent), 0) FROM delivery_rollups`); n != 2 {
+		t.Errorf("sent %d, want 2", n)
+	}
 }

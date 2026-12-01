@@ -26,6 +26,7 @@ import (
 	"github.com/afluem/afluem/internal/database"
 	"github.com/afluem/afluem/internal/delivery"
 	"github.com/afluem/afluem/internal/provider/ses"
+	"github.com/afluem/afluem/internal/rollups"
 	"github.com/afluem/afluem/internal/store"
 	"github.com/afluem/afluem/internal/suppressions"
 )
@@ -228,6 +229,62 @@ func TestIngest(t *testing.T) {
 		if from != "news@mail.example.net" || subject != "Novembro" || mid != "<n@mail.example.net>" || !sentAt.Equal(at("2026-11-20T10:00:00Z")) ||
 			headers != `[{"name": "Subject", "value": "Novembro"}]` || region != "us-east-1" || identity != "mail.example.net" || set != "prod" {
 			t.Errorf("stored %s %s %s %s %s %s %s %s", from, subject, mid, sentAt, headers, region, identity, set)
+		}
+	})
+
+	t.Run("rollups count each event once, by event time, in any order", func(t *testing.T) {
+		in, _ := newIngester(t, pool)
+		conn := connection(t, q)
+		sentAt := at("2026-11-25T10:01:00Z")
+		mk := func(key, rcpt string, typ delivery.Type, when string) delivery.Event {
+			e := event(conn, "r-"+key, typ, when)
+			e.ProviderMessageID, e.Recipient, e.Identity = "r-msg-"+rcpt, rcpt, "rollup.example"
+			e.Mail = delivery.Mail{From: "news@rollup.example", SentAt: sentAt}
+			return e
+		}
+		bounceEv := mk("b", "cid@corp.example.org", delivery.TypeBounced, "2026-11-25T10:06:00Z")
+		bounceEv.Classification = delivery.Classification{Failure: bounce.FailurePermanent, Suppression: bounce.SuppressionConsider,
+			Code: "5.1.1", Category: bounce.CategoryRecipientUnknown, RulesVersion: bounce.RulesVersion}
+		events := []delivery.Event{
+			mk("a1", "ana@gmail.com", delivery.TypeAccepted, "2026-11-25T10:01:00Z"),
+			mk("d1", "ana@gmail.com", delivery.TypeDelivered, "2026-11-25T10:01:03Z"),
+			mk("a2", "bob@yahoo.com", delivery.TypeAccepted, "2026-11-25T10:01:00Z"),
+			mk("f2", "bob@yahoo.com", delivery.TypeDeferred, "2026-11-25T10:02:00Z"),
+			mk("a3", "cid@corp.example.org", delivery.TypeAccepted, "2026-11-25T10:01:00Z"),
+			bounceEv,
+		}
+		all := append(append([]delivery.Event{}, events...), events...)
+		slices.Reverse(all[:6])
+		for _, e := range all {
+			if err := in.Store(t.Context(), e); err != nil {
+				t.Fatal(err)
+			}
+		}
+		rows, err := q.ListRollups(t.Context(), store.ListRollupsParams{
+			RangeFrom: pgtype.Timestamptz{Time: at("2026-11-25T00:00:00Z"), Valid: true},
+			RangeTo:   pgtype.Timestamptz{Time: at("2026-11-26T00:00:00Z"), Valid: true},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]rollups.Counts{}
+		for _, r := range rows {
+			k, c := rollups.Row(r)
+			got[k.Bucket.Format("15:04")+" "+k.Mailbox+" "+k.SendingDomain] = c
+		}
+		want := map[string]rollups.Counts{
+			"10:00 gmail rollup.example": {Sent: 1, Delivered: 1, Latency: [rollups.Bins]int64{0, 0, 1}},
+			"10:00 yahoo rollup.example": {Sent: 1, Deferred: 1},
+			"10:00 other rollup.example": {Sent: 1},
+			"10:05 other rollup.example": {Returned: 1, ReturnedRecipient: 1, SuppressionsAdded: 1},
+		}
+		if len(got) != len(want) {
+			t.Fatalf("rows %v", got)
+		}
+		for k, w := range want {
+			if got[k] != w {
+				t.Errorf("%s: %+v, want %+v", k, got[k], w)
+			}
 		}
 	})
 

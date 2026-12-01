@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/afluem/afluem/internal/delivery"
 	"github.com/afluem/afluem/internal/store"
 )
 
@@ -60,9 +61,9 @@ func (s Server) metricGroups(ctx context.Context, sc metricScope, from, to time.
 		return nil, nil
 	}
 	var ids, domains []string
-	for _, m := range mailboxes {
-		for _, d := range m.domains {
-			ids, domains = append(ids, m.id), append(domains, d)
+	for _, m := range delivery.Mailboxes {
+		for _, d := range m.Domains {
+			ids, domains = append(ids, m.ID), append(domains, d)
 		}
 	}
 	rows, err := store.New(s.pool).MetricGroups(ctx, store.MetricGroupsParams{
@@ -161,9 +162,9 @@ func only(rows []store.MetricGroupsRow) store.MetricGroupsRow {
 
 func keyLabel(kind, id string) DimensionValue {
 	if kind == string(MetricDimensionProvider) {
-		for _, m := range mailboxes {
-			if m.id == id {
-				return DimensionValue{Id: m.id, Label: m.label}
+		for _, m := range delivery.Mailboxes {
+			if m.ID == id {
+				return DimensionValue{Id: m.ID, Label: m.Label}
 			}
 		}
 		return otherMailbox
@@ -204,9 +205,9 @@ func (s Server) GetStatsMetrics(ctx context.Context, req GetStatsMetricsRequestO
 			if id == otherMailbox.Id {
 				sc.other = true
 			}
-			for _, m := range mailboxes {
-				if m.id == id {
-					sc.domains = append(sc.domains, m.domains...)
+			for _, m := range delivery.Mailboxes {
+				if m.ID == id {
+					sc.domains = append(sc.domains, m.Domains...)
 				}
 			}
 		}

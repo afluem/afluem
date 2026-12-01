@@ -1,0 +1,28 @@
+-- +goose Up
+CREATE TABLE delivery_rollups (
+    bucket timestamptz NOT NULL,
+    mailbox text NOT NULL,
+    sending_domain text NOT NULL,
+    sent bigint NOT NULL DEFAULT 0,
+    delivered bigint NOT NULL DEFAULT 0,
+    deferred bigint NOT NULL DEFAULT 0,
+    returned bigint NOT NULL DEFAULT 0,
+    complained bigint NOT NULL DEFAULT 0,
+    returned_recipient bigint NOT NULL DEFAULT 0,
+    returned_policy bigint NOT NULL DEFAULT 0,
+    returned_expired bigint NOT NULL DEFAULT 0,
+    suppressions_added bigint NOT NULL DEFAULT 0,
+    lat_0 bigint NOT NULL DEFAULT 0,
+    lat_1 bigint NOT NULL DEFAULT 0,
+    lat_2 bigint NOT NULL DEFAULT 0,
+    lat_3 bigint NOT NULL DEFAULT 0,
+    lat_4 bigint NOT NULL DEFAULT 0,
+    lat_5 bigint NOT NULL DEFAULT 0,
+    lat_6 bigint NOT NULL DEFAULT 0,
+    lat_7 bigint NOT NULL DEFAULT 0,
+    lat_8 bigint NOT NULL DEFAULT 0,
+    lat_9 bigint NOT NULL DEFAULT 0,
+    lat_10 bigint NOT NULL DEFAULT 0,
+    lat_11 bigint NOT NULL DEFAULT 0,
+    PRIMARY KEY (bucket, mailbox, sending_domain)
+) WITH (fillfactor = 90);

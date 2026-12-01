@@ -21,6 +21,8 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/afluem/afluem/internal/delivery"
+	"github.com/afluem/afluem/internal/provider/smtp"
+	"github.com/afluem/afluem/internal/rollups"
 	"github.com/afluem/afluem/internal/store"
 )
 
@@ -330,10 +332,16 @@ func (d *Dispatcher) accept(ctx context.Context, log *slog.Logger, conn store.Pr
 		}); err != nil {
 			return err
 		}
-		return q.UpsertSentMessage(ctx, store.UpsertSentMessageParams{
+		if err := q.UpsertSentMessage(ctx, store.UpsertSentMessageParams{
 			ConnectionID: conn.ID, ProviderMessageID: id, Recipient: r.Recipient, At: ts(now), OutboxID: r.ID,
 			FromAddress: optional(sent.From), Subject: optional(sent.Subject), HeaderMessageID: optional(sent.HeaderMessageID), Headers: sent.headers, Identity: optional(sent.domain),
-		})
+		}); err != nil {
+			return err
+		}
+		if conn.Provider != smtp.Name {
+			return nil
+		}
+		return rollups.Add(ctx, q, rollups.KeyOf(now, r.Recipient, sent.domain, sent.From), rollups.Counts{Sent: 1})
 	})
 	if err != nil {
 		log.ErrorContext(ctx, "record accepted message failed; the reaper may send it again", "provider_message_id", id, "error", err)
