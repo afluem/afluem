@@ -44,8 +44,6 @@ func TestAlphaOperationsAnswerNotImplemented(t *testing.T) {
 		"/v1/stats/sources?limit=5",
 		"/v1/stats/replies",
 		"/v1/findings",
-		"/v1/stats/metrics?metrics=sent,delivered_rate&group_by=provider&compare=previous_period&trend_points=12&provider=gmail",
-		"/v1/stats/metrics?metrics=sent&" + recentRange(),
 		"/v1/stats/queue?provider=microsoft_365",
 		"/v1/domains",
 		"/v1/domains/dom_01",

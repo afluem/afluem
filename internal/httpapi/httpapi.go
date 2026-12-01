@@ -166,25 +166,6 @@ func (Server) ListReplyStats(_ context.Context, req ListReplyStatsRequestObject)
 	)
 }
 
-func (Server) GetStatsMetrics(_ context.Context, req GetStatsMetricsRequestObject) (GetStatsMetricsResponseObject, error) {
-	p := req.Params
-	metrics := check(len(p.Metrics) >= 1 && len(p.Metrics) <= 32, "metrics must name between 1 and 32 metrics")
-	for _, m := range p.Metrics {
-		if metrics == nil && !m.Valid() {
-			metrics = badRequest("metrics has an unknown metric: " + string(m))
-		}
-	}
-	return nil, notImplemented(
-		checkWindow(p.Window),
-		checkLimit(p.Limit),
-		checkRange(p.Window, p.Start, p.End),
-		metrics,
-		checkEnum(p.GroupBy, "group_by must be time, provider, sending_domain, source or ip_pool"),
-		checkEnum(p.Compare, "compare must be none or previous_period"),
-		check(p.TrendPoints == nil || (*p.TrendPoints >= 0 && *p.TrendPoints <= 24), "trend_points must be between 0 and 24"),
-	)
-}
-
 func (Server) GetStatsQueue(context.Context, GetStatsQueueRequestObject) (GetStatsQueueResponseObject, error) {
 	return nil, errNotImplemented
 }

@@ -531,9 +531,9 @@ func (q *Queries) SetSendTokens(ctx context.Context, arg SetSendTokensParams) er
 
 const upsertSentMessage = `-- name: UpsertSentMessage :exec
 INSERT INTO messages (connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at, outbox_id,
-    from_address, subject, header_message_id, sent_at, headers)
+    from_address, subject, header_message_id, sent_at, headers, identity)
 VALUES ($1, $2, $3, 'accepted', false, $4, $4, $5,
-    $6, $7, $8, $4, $9)
+    $6, $7, $8, $4, $9, $10)
 ON CONFLICT (connection_id, provider_message_id, recipient) DO UPDATE SET
     external = false,
     outbox_id = EXCLUDED.outbox_id,
@@ -542,7 +542,8 @@ ON CONFLICT (connection_id, provider_message_id, recipient) DO UPDATE SET
     subject = EXCLUDED.subject,
     header_message_id = EXCLUDED.header_message_id,
     sent_at = EXCLUDED.sent_at,
-    headers = EXCLUDED.headers
+    headers = EXCLUDED.headers,
+    identity = COALESCE(EXCLUDED.identity, messages.identity)
 `
 
 type UpsertSentMessageParams struct {
@@ -555,6 +556,7 @@ type UpsertSentMessageParams struct {
 	Subject           *string
 	HeaderMessageID   *string
 	Headers           []byte
+	Identity          *string
 }
 
 func (q *Queries) UpsertSentMessage(ctx context.Context, arg UpsertSentMessageParams) error {
@@ -568,6 +570,7 @@ func (q *Queries) UpsertSentMessage(ctx context.Context, arg UpsertSentMessagePa
 		arg.Subject,
 		arg.HeaderMessageID,
 		arg.Headers,
+		arg.Identity,
 	)
 	return err
 }

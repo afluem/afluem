@@ -108,9 +108,9 @@ WHERE state = 'sending' AND claimed_at < sqlc.arg(before);
 
 -- name: UpsertSentMessage :exec
 INSERT INTO messages (connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at, outbox_id,
-    from_address, subject, header_message_id, sent_at, headers)
+    from_address, subject, header_message_id, sent_at, headers, identity)
 VALUES ($1, $2, $3, 'accepted', false, sqlc.arg(at), sqlc.arg(at), sqlc.arg(outbox_id),
-    sqlc.narg(from_address), sqlc.narg(subject), sqlc.narg(header_message_id), sqlc.arg(at), sqlc.narg(headers))
+    sqlc.narg(from_address), sqlc.narg(subject), sqlc.narg(header_message_id), sqlc.arg(at), sqlc.narg(headers), sqlc.narg(identity))
 ON CONFLICT (connection_id, provider_message_id, recipient) DO UPDATE SET
     external = false,
     outbox_id = EXCLUDED.outbox_id,
@@ -119,7 +119,8 @@ ON CONFLICT (connection_id, provider_message_id, recipient) DO UPDATE SET
     subject = EXCLUDED.subject,
     header_message_id = EXCLUDED.header_message_id,
     sent_at = EXCLUDED.sent_at,
-    headers = EXCLUDED.headers;
+    headers = EXCLUDED.headers,
+    identity = COALESCE(EXCLUDED.identity, messages.identity);
 
 -- name: ConnectionRates :one
 SELECT

@@ -269,12 +269,13 @@ func randomBoundary() (string, error) {
 
 type sent struct {
 	delivery.Mail
+	domain  string
 	headers []byte
 }
 
 // sentMail reads what a built message says about itself: the envelope
-// sender, the decoded Subject, the Message-ID and the header fields in
-// order, unfolded.
+// sender, the decoded Subject, the Message-ID, the domain of From and the
+// header fields in order, unfolded.
 func sentMail(m delivery.Message) sent {
 	out := sent{Mail: delivery.Mail{From: m.From}}
 	head, _, _ := bytes.Cut(m.Raw, []byte("\r\n\r\n"))
@@ -304,6 +305,11 @@ func sentMail(m delivery.Message) sent {
 			}
 		case "message-id":
 			out.HeaderMessageID = f.Value
+		case "from":
+			if a, err := mail.ParseAddress(f.Value); err == nil {
+				_, d, _ := strings.Cut(a.Address, "@")
+				out.domain = strings.ToLower(d)
+			}
 		}
 	}
 	out.Headers = fields

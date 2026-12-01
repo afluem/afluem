@@ -81,8 +81,11 @@ tools without shell activation; call tools directly only inside
   of each `AFLUEM_*` variable.
 - `internal/httpapi`: the API. `api.gen.go` is generated; `httpapi.go`
   implements `StrictServerInterface`, with the Providers operations in
-  `providers.go`, the Messages operations in `messages.go` and the
-  Suppressions operations in `suppressions.go`
+  `providers.go`, the Messages operations in `messages.go`,
+  `getStatsMetrics` in `metrics.go` (one SQL aggregate, `MetricGroups`,
+  grouped by a key and a slot, run for the totals, the rows, the trend,
+  the rest and the previous period) and the Suppressions operations in
+  `suppressions.go`
   (over `internal/suppressions`; `page` and `nextCursor` read and write
   the offset cursor of a paged list); `New` takes its `Deps` (the pool,
   the `connection.AWS` and the principal).
@@ -268,7 +271,9 @@ action, on the Overview and under `C`.
   delivered (complained and unsubscribed too), deferred or returned
   (bounced, rejected), its mailbox provider comes from the recipient's
   domain (Gmail, Outlook.com, Yahoo, Apple iCloud, Proton, else Other),
-  its last reply from its latest event with a reply code, and the
+  its last reply from its latest event with a reply code, its sending
+  domain from its identity (the SES identity, or the From domain of mail
+  the instance sent; the envelope sender without one), and the
   neighbors from the same filters. The source, IP pool, IP, newsletter
   and journey filters match no message until sends record them.
 - Queues (`queues.tsx`, from `/v1/stats/queue`), whose count the sidebar

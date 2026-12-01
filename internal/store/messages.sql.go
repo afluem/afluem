@@ -22,7 +22,10 @@ WITH matched AS (
             OR split_part(m.recipient, '@', 2) = ANY($6::text[])
             OR ($7::boolean AND NOT split_part(m.recipient, '@', 2) = ANY($8::text[])))
         AND (cardinality($9::text[]) = 0
-            OR lower(split_part(COALESCE(m.from_address, ''), '@', 2)) = ANY($9::text[]))
+            OR lower(CASE
+                WHEN m.identity LIKE '%@%' THEN split_part(m.identity, '@', 2)
+                WHEN m.identity IS NOT NULL THEN m.identity
+                ELSE split_part(COALESCE(m.from_address, ''), '@', 2) END) = ANY($9::text[]))
         AND NOT EXISTS (
             SELECT 1 FROM unnest($10::text[]) AS t(term)
             WHERE strpos(lower(m.recipient || ' ' || COALESCE(m.subject, '') || ' ' || m.id::text || ' ' || m.provider_message_id || ' ' || COALESCE(m.header_message_id, '')), t.term) = 0
@@ -179,7 +182,10 @@ WITH matched AS (
             OR split_part(m.recipient, '@', 2) = ANY($8::text[])
             OR ($9::boolean AND NOT split_part(m.recipient, '@', 2) = ANY($10::text[])))
         AND (cardinality($11::text[]) = 0
-            OR lower(split_part(COALESCE(m.from_address, ''), '@', 2)) = ANY($11::text[]))
+            OR lower(CASE
+                WHEN m.identity LIKE '%@%' THEN split_part(m.identity, '@', 2)
+                WHEN m.identity IS NOT NULL THEN m.identity
+                ELSE split_part(COALESCE(m.from_address, ''), '@', 2) END) = ANY($11::text[]))
         AND NOT EXISTS (
             SELECT 1 FROM unnest($12::text[]) AS t(term)
             WHERE strpos(lower(m.recipient || ' ' || COALESCE(m.subject, '') || ' ' || m.id::text || ' ' || m.provider_message_id || ' ' || COALESCE(m.header_message_id, '')), t.term) = 0

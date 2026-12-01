@@ -29,7 +29,7 @@ func TestMessages(t *testing.T) {
 		var id string
 		if err := pool.QueryRow(t.Context(), `INSERT INTO messages (connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at,
 			from_address, subject, header_message_id, sent_at, headers, region, identity, configuration_set)
-			VALUES ($1, $2, $3, $4, true, $5, $5, $6, $7, $8, $5, $9, 'us-east-1', 'example.com', 'prod') RETURNING id`,
+			VALUES ($1, $2, $3, $4, true, $5, $5, $6, $7, $8, $5, $9, 'us-east-1', split_part($6, '@', 2), 'prod') RETURNING id`,
 			conn, "ses-"+m.key, m.rcpt, m.state, at, m.from, m.subject, fmt.Sprintf("<%s@example.com>", m.key),
 			`[{"name":"Subject","value":"`+m.subject+`"}]`).Scan(&id); err != nil {
 			t.Fatal(err)

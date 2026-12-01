@@ -9,7 +9,10 @@ WITH matched AS (
             OR split_part(m.recipient, '@', 2) = ANY(sqlc.arg(mailbox_domains)::text[])
             OR (sqlc.arg(other_mailbox)::boolean AND NOT split_part(m.recipient, '@', 2) = ANY(sqlc.arg(known_domains)::text[])))
         AND (cardinality(sqlc.arg(sending_domains)::text[]) = 0
-            OR lower(split_part(COALESCE(m.from_address, ''), '@', 2)) = ANY(sqlc.arg(sending_domains)::text[]))
+            OR lower(CASE
+                WHEN m.identity LIKE '%@%' THEN split_part(m.identity, '@', 2)
+                WHEN m.identity IS NOT NULL THEN m.identity
+                ELSE split_part(COALESCE(m.from_address, ''), '@', 2) END) = ANY(sqlc.arg(sending_domains)::text[]))
         AND NOT EXISTS (
             SELECT 1 FROM unnest(sqlc.arg(terms)::text[]) AS t(term)
             WHERE strpos(lower(m.recipient || ' ' || COALESCE(m.subject, '') || ' ' || m.id::text || ' ' || m.provider_message_id || ' ' || COALESCE(m.header_message_id, '')), t.term) = 0
@@ -61,7 +64,10 @@ WITH matched AS (
             OR split_part(m.recipient, '@', 2) = ANY(sqlc.arg(mailbox_domains)::text[])
             OR (sqlc.arg(other_mailbox)::boolean AND NOT split_part(m.recipient, '@', 2) = ANY(sqlc.arg(known_domains)::text[])))
         AND (cardinality(sqlc.arg(sending_domains)::text[]) = 0
-            OR lower(split_part(COALESCE(m.from_address, ''), '@', 2)) = ANY(sqlc.arg(sending_domains)::text[]))
+            OR lower(CASE
+                WHEN m.identity LIKE '%@%' THEN split_part(m.identity, '@', 2)
+                WHEN m.identity IS NOT NULL THEN m.identity
+                ELSE split_part(COALESCE(m.from_address, ''), '@', 2) END) = ANY(sqlc.arg(sending_domains)::text[]))
         AND NOT EXISTS (
             SELECT 1 FROM unnest(sqlc.arg(terms)::text[]) AS t(term)
             WHERE strpos(lower(m.recipient || ' ' || COALESCE(m.subject, '') || ' ' || m.id::text || ' ' || m.provider_message_id || ' ' || COALESCE(m.header_message_id, '')), t.term) = 0

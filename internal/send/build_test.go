@@ -188,7 +188,7 @@ func TestBuildRefusesUnsafeInput(t *testing.T) {
 func TestSentMailReadsTheBuiltHeader(t *testing.T) {
 	raw := "From: News <news@example.com>\r\nSubject: =?utf-8?q?Ol=C3=A1_Ana?=\r\n =?utf-8?q?_e_Bia?=\r\nMessage-ID: <o1@example.com>\r\n\r\nbody"
 	s := sentMail(delivery.Message{From: "b+o1@bounce.example.com", Raw: []byte(raw)})
-	if s.From != "b+o1@bounce.example.com" || s.Subject != "Olá Ana e Bia" || s.HeaderMessageID != "<o1@example.com>" || len(s.Headers) != 3 {
+	if s.From != "b+o1@bounce.example.com" || s.Subject != "Olá Ana e Bia" || s.HeaderMessageID != "<o1@example.com>" || s.domain != "example.com" || len(s.Headers) != 3 {
 		t.Fatalf("%+v", s)
 	}
 	if !strings.Contains(string(s.headers), `"name":"Subject","value":"=?utf-8?q?Ol=C3=A1_Ana?= =?utf-8?q?_e_Bia?="`) {
