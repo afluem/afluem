@@ -72,7 +72,9 @@ tools without shell activation; call tools directly only inside
   dispatcher adds sent for the SMTP relay, which sends no events back.
   `reply_rollups` counts each reply with a code per bucket, key, code,
   enhanced code and category; on a bounce, ingest checks for an earlier
-  deferral of the message with the same category (`deferred_first`).
+  deferral of the message with the same category (`deferred_first`), and
+  a deferral that arrives after its bounce adds it then, so the count does
+  not depend on the order SQS delivers.
   `delivery.MailboxOf` and `delivery.SendingDomain` are the one rule for
   both keys.
 - `internal/suppressions`: the suppression records of the instance
@@ -98,8 +100,8 @@ tools without shell activation; call tools directly only inside
   sending domain, and `RollupBucketSent` for the peak; `internal/stats`
   turns the sums into rates, latency bins and interpolated percentiles),
   `listReplyStats` in `replies.go` (`reply_rollups` by code, enhanced
-  code, category and mailbox provider; samples read from
-  `delivery_events` for the rows shown), `getStatsQueue` in `queue.go` (the
+  code, category and mailbox provider; samples grouped from the latest
+  1,000 matching `delivery_events` for the rows shown), `getStatsQueue` in `queue.go` (the
   deferred messages and the unsent outbox by recipient domain and age
   bucket, mapped to mailbox providers in Go; the rate from the rollups of
   the last 10 minutes; `Deps.GiveUpAfter` is the outbox lifetime),

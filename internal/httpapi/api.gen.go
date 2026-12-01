@@ -5090,7 +5090,7 @@ type ListReplyStatsParams struct {
 	// Class Keep 4xx replies (deferred) or 5xx replies and expiries (returned).
 	Class *ListReplyStatsParamsClass `form:"class,omitempty" json:"class,omitempty"`
 
-	// Samples How many reply texts to return with each row, the most frequent first.
+	// Samples How many reply texts to return with each row, the most frequent among the latest 1,000 replies with that code and enhanced code in the window; a reply without an enhanced code has none.
 	Samples *int `form:"samples,omitempty" json:"samples,omitempty"`
 
 	// Source Keep messages from any of these sources, by source id.

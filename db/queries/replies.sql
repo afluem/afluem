@@ -25,10 +25,32 @@ GROUP BY code, enhanced, category, mailbox;
 
 -- name: ReplySamples :many
 SELECT replace(e.reply_text, e.recipient, '<recipient>')::text AS text, count(*) AS count, max(e.occurred_at)::timestamptz AS last_seen_at
-FROM delivery_events e
-WHERE e.reply_code = sqlc.arg(code)::integer AND COALESCE(e.reply_enhanced, '') = sqlc.arg(enhanced)::text
-    AND e.reply_code IS NOT NULL AND e.reply_text IS NOT NULL
-    AND e.occurred_at >= sqlc.arg(range_from)::timestamptz AND e.occurred_at < sqlc.arg(range_to)::timestamptz
+FROM (
+    SELECT reply_text, recipient, occurred_at FROM delivery_events
+    WHERE reply_code = sqlc.arg(code)::integer AND reply_enhanced = sqlc.arg(enhanced)::text
+        AND occurred_at >= sqlc.arg(range_from)::timestamptz AND occurred_at < sqlc.arg(range_to)::timestamptz
+        AND reply_text IS NOT NULL
+    ORDER BY occurred_at DESC
+    LIMIT 1000
+) e
 GROUP BY 1
 ORDER BY count(*) DESC, 1
 LIMIT sqlc.arg(row_limit);
+
+-- name: LateDeferredBounce :one
+SELECT b.reply_code::integer AS code, COALESCE(b.reply_enhanced, '')::text AS enhanced, b.occurred_at, COALESCE(b.identity, '')::text AS identity
+FROM delivery_events b
+WHERE b.connection_id = $1 AND b.provider_message_id = $2 AND b.recipient = $3
+    AND b.type IN ('bounced', 'rejected') AND b.reply_code IS NOT NULL
+    AND b.category = sqlc.arg(category)::text AND b.occurred_at >= sqlc.arg(deferred_at)::timestamptz
+    AND NOT EXISTS (
+        SELECT 1 FROM delivery_events d
+        WHERE d.connection_id = b.connection_id AND d.provider_message_id = b.provider_message_id AND d.recipient = b.recipient
+            AND d.type = 'deferred' AND d.category = sqlc.arg(category)::text AND d.key <> sqlc.arg(key)::text
+    )
+ORDER BY b.occurred_at
+LIMIT 1;
+
+-- name: AddDeferredFirst :exec
+UPDATE reply_rollups SET deferred_first = deferred_first + 1
+WHERE bucket = $1 AND mailbox = $2 AND sending_domain = $3 AND code = $4 AND enhanced = $5 AND category = $6;

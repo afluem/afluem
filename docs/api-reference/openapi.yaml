@@ -116,7 +116,10 @@ paths:
             enum: [deferred, returned]
         - name: samples
           in: query
-          description: How many reply texts to return with each row, the most frequent first.
+          description: >-
+            How many reply texts to return with each row, the most frequent
+            among the latest 1,000 replies with that code and enhanced code
+            in the window; a reply without an enhanced code has none.
           schema:
             type: integer
             minimum: 0

@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus"
@@ -177,6 +178,11 @@ func (in *Ingester) Store(ctx context.Context, e delivery.Event) error {
 		if err := rollups.AddReply(ctx, q, key, r); err != nil {
 			return fmt.Errorf("ingest: %w", err)
 		}
+		if e.Type == delivery.TypeDeferred && r.Category != "" {
+			if err := lateDeferral(ctx, q, conn, e, r.Category); err != nil {
+				return err
+			}
+		}
 	}
 
 	if err := tx.Commit(ctx); err != nil {
@@ -214,6 +220,31 @@ func fillMail(ctx context.Context, q *store.Queries, conn pgtype.UUID, e deliver
 	})
 	if err != nil {
 		return fmt.Errorf("ingest: fill message: %w", err)
+	}
+	return nil
+}
+
+// lateDeferral counts deferred_first on a bounce stored before the
+// deferral e that preceded it, when no other deferral of the message with
+// the same category was stored; events of one message are serialized by
+// the lock on its row, so the bounce is counted once whatever the order.
+func lateDeferral(ctx context.Context, q *store.Queries, conn pgtype.UUID, e delivery.Event, category bounce.Category) error {
+	b, err := q.LateDeferredBounce(ctx, store.LateDeferredBounceParams{
+		ConnectionID: conn, ProviderMessageID: e.ProviderMessageID, Recipient: e.Recipient,
+		Category: string(category), DeferredAt: pgtype.Timestamptz{Time: e.At, Valid: true}, Key: e.Key,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("ingest: later bounce: %w", err)
+	}
+	k := rollups.KeyOf(b.OccurredAt.Time, e.Recipient, b.Identity, e.Mail.From)
+	if err := q.AddDeferredFirst(ctx, store.AddDeferredFirstParams{
+		Bucket: pgtype.Timestamptz{Time: k.Bucket, Valid: true}, Mailbox: k.Mailbox, SendingDomain: k.SendingDomain,
+		Code: b.Code, Enhanced: b.Enhanced, Category: string(category),
+	}); err != nil {
+		return fmt.Errorf("ingest: deferred first: %w", err)
 	}
 	return nil
 }

@@ -3490,7 +3490,7 @@ export interface operations {
                 limit?: components["parameters"]["TopLimit"];
                 /** @description Keep 4xx replies (deferred) or 5xx replies and expiries (returned). */
                 class?: "deferred" | "returned";
-                /** @description How many reply texts to return with each row, the most frequent first. */
+                /** @description How many reply texts to return with each row, the most frequent among the latest 1,000 replies with that code and enhanced code in the window; a reply without an enhanced code has none. */
                 samples?: number;
                 /** @description Keep messages from any of these sources, by source id. */
                 source?: components["parameters"]["SourceFilter"];

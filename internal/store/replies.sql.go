@@ -11,6 +11,32 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addDeferredFirst = `-- name: AddDeferredFirst :exec
+UPDATE reply_rollups SET deferred_first = deferred_first + 1
+WHERE bucket = $1 AND mailbox = $2 AND sending_domain = $3 AND code = $4 AND enhanced = $5 AND category = $6
+`
+
+type AddDeferredFirstParams struct {
+	Bucket        pgtype.Timestamptz
+	Mailbox       string
+	SendingDomain string
+	Code          int32
+	Enhanced      string
+	Category      string
+}
+
+func (q *Queries) AddDeferredFirst(ctx context.Context, arg AddDeferredFirstParams) error {
+	_, err := q.db.Exec(ctx, addDeferredFirst,
+		arg.Bucket,
+		arg.Mailbox,
+		arg.SendingDomain,
+		arg.Code,
+		arg.Enhanced,
+		arg.Category,
+	)
+	return err
+}
+
 const addReplyRollup = `-- name: AddReplyRollup :exec
 INSERT INTO reply_rollups AS r (bucket, mailbox, sending_domain, code, enhanced, category, attempts, deferred_first, last_seen_at)
 VALUES ($1, $2, $3, $4, $5, $6, 1, $7, $8)
@@ -72,6 +98,56 @@ func (q *Queries) DeferredWithCategory(ctx context.Context, arg DeferredWithCate
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const lateDeferredBounce = `-- name: LateDeferredBounce :one
+SELECT b.reply_code::integer AS code, COALESCE(b.reply_enhanced, '')::text AS enhanced, b.occurred_at, COALESCE(b.identity, '')::text AS identity
+FROM delivery_events b
+WHERE b.connection_id = $1 AND b.provider_message_id = $2 AND b.recipient = $3
+    AND b.type IN ('bounced', 'rejected') AND b.reply_code IS NOT NULL
+    AND b.category = $4::text AND b.occurred_at >= $5::timestamptz
+    AND NOT EXISTS (
+        SELECT 1 FROM delivery_events d
+        WHERE d.connection_id = b.connection_id AND d.provider_message_id = b.provider_message_id AND d.recipient = b.recipient
+            AND d.type = 'deferred' AND d.category = $4::text AND d.key <> $6::text
+    )
+ORDER BY b.occurred_at
+LIMIT 1
+`
+
+type LateDeferredBounceParams struct {
+	ConnectionID      pgtype.UUID
+	ProviderMessageID string
+	Recipient         string
+	Category          string
+	DeferredAt        pgtype.Timestamptz
+	Key               string
+}
+
+type LateDeferredBounceRow struct {
+	Code       int32
+	Enhanced   string
+	OccurredAt pgtype.Timestamptz
+	Identity   string
+}
+
+func (q *Queries) LateDeferredBounce(ctx context.Context, arg LateDeferredBounceParams) (LateDeferredBounceRow, error) {
+	row := q.db.QueryRow(ctx, lateDeferredBounce,
+		arg.ConnectionID,
+		arg.ProviderMessageID,
+		arg.Recipient,
+		arg.Category,
+		arg.DeferredAt,
+		arg.Key,
+	)
+	var i LateDeferredBounceRow
+	err := row.Scan(
+		&i.Code,
+		&i.Enhanced,
+		&i.OccurredAt,
+		&i.Identity,
+	)
+	return i, err
 }
 
 const replyGroups = `-- name: ReplyGroups :many
@@ -141,10 +217,14 @@ func (q *Queries) ReplyGroups(ctx context.Context, arg ReplyGroupsParams) ([]Rep
 
 const replySamples = `-- name: ReplySamples :many
 SELECT replace(e.reply_text, e.recipient, '<recipient>')::text AS text, count(*) AS count, max(e.occurred_at)::timestamptz AS last_seen_at
-FROM delivery_events e
-WHERE e.reply_code = $1::integer AND COALESCE(e.reply_enhanced, '') = $2::text
-    AND e.reply_code IS NOT NULL AND e.reply_text IS NOT NULL
-    AND e.occurred_at >= $3::timestamptz AND e.occurred_at < $4::timestamptz
+FROM (
+    SELECT reply_text, recipient, occurred_at FROM delivery_events
+    WHERE reply_code = $1::integer AND reply_enhanced = $2::text
+        AND occurred_at >= $3::timestamptz AND occurred_at < $4::timestamptz
+        AND reply_text IS NOT NULL
+    ORDER BY occurred_at DESC
+    LIMIT 1000
+) e
 GROUP BY 1
 ORDER BY count(*) DESC, 1
 LIMIT $5

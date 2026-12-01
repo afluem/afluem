@@ -123,7 +123,7 @@ func (s Server) ListReplyStats(ctx context.Context, req ListReplyStatsRequestObj
 			n := int(r.deferredFirst)
 			row.DeferredFirst = &n
 		}
-		if samples > 0 {
+		if samples > 0 && k.enhanced != "" {
 			texts, err := q.ReplySamples(ctx, store.ReplySamplesParams{
 				Code: k.code, Enhanced: k.enhanced, RangeFrom: ts(from), RangeTo: ts(to), RowLimit: int32(samples), //nolint:gosec // G115: samples is at most 5
 			})

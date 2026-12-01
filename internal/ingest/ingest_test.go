@@ -288,7 +288,7 @@ func TestIngest(t *testing.T) {
 		}
 	})
 
-	t.Run("reply rollups count each reply and a bounce deferred first for the same cause", func(t *testing.T) {
+	t.Run("reply rollups count each reply and a bounce deferred first for the same cause, in any order", func(t *testing.T) {
 		in, _ := newIngester(t, pool)
 		conn := connection(t, q)
 		mk := func(key, pm string, typ delivery.Type, when string, code int, enhanced string, cat bounce.Category) delivery.Event {
@@ -303,6 +303,11 @@ func TestIngest(t *testing.T) {
 			mk("b1", "m1", delivery.TypeBounced, "2026-11-26T10:20:00Z", 552, "5.2.2", bounce.CategoryMailboxFull),
 			mk("d2", "m2", delivery.TypeDeferred, "2026-11-26T10:00:00Z", 421, "4.7.0", bounce.CategoryRateLimited),
 			mk("b2", "m2", delivery.TypeBounced, "2026-11-26T10:20:00Z", 552, "5.2.2", bounce.CategoryMailboxFull),
+			mk("b3", "m3", delivery.TypeBounced, "2026-11-26T10:20:00Z", 552, "5.2.2", bounce.CategoryMailboxFull),
+			mk("d3", "m3", delivery.TypeDeferred, "2026-11-26T10:00:00Z", 452, "4.2.2", bounce.CategoryMailboxFull),
+			mk("b4", "m4", delivery.TypeBounced, "2026-11-26T10:20:00Z", 552, "5.2.2", bounce.CategoryMailboxFull),
+			mk("d4", "m4", delivery.TypeDeferred, "2026-11-26T10:00:00Z", 452, "4.2.2", bounce.CategoryMailboxFull),
+			mk("d5", "m4", delivery.TypeDeferred, "2026-11-26T10:05:00Z", 452, "4.2.2", bounce.CategoryMailboxFull),
 		} {
 			for range 2 {
 				if err := in.Store(t.Context(), e); err != nil {
@@ -323,7 +328,7 @@ func TestIngest(t *testing.T) {
 			}
 			got[code] = [2]int64{n, first}
 		}
-		want := map[int32][2]int64{421: {1, 0}, 452: {1, 0}, 552: {2, 1}}
+		want := map[int32][2]int64{421: {1, 0}, 452: {4, 0}, 552: {4, 3}}
 		for c, w := range want {
 			if got[c] != w {
 				t.Errorf("%d: %v, want %v (all %v)", c, got[c], w, got)
