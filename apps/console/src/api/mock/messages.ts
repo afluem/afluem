@@ -4,7 +4,7 @@ import { DEFERRED, DELIVERED, type Log, NONE, RETURNED, select } from "./engine.
 import { pausedAt, retriedAt } from "./queue-control.ts";
 import { noise } from "./random.ts";
 import { resolveRange } from "./stats.ts";
-import { iso, pageOf } from "./wire.ts";
+import { iso, messagePage } from "./wire.ts";
 
 const STATUS: MessageStatus[] = ["delivered", "deferred", "returned"];
 
@@ -140,7 +140,7 @@ export function listMessages(log: Log, query: ListMessagesQuery): MessageList {
     window: range.window ?? "24h",
     from: iso(range.from),
     to: iso(range.to),
-    ...pageOf(matched, query, (i) => toMessage(log, i)),
+    ...messagePage(matched, query, (i) => toMessage(log, i)),
   };
 }
 

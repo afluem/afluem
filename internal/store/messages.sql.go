@@ -12,7 +12,10 @@ import (
 )
 
 const countMessages = `-- name: CountMessages :one
-SELECT count(*) FROM messages_matching($1::timestamptz, $2::timestamptz, $3::text[], $4::text[], $5::text[], $6::text[])
+SELECT count(*) FROM (
+    SELECT 1 FROM messages_matching($1::timestamptz, $2::timestamptz, $3::text[], $4::text[], $5::text[], $6::text[])
+    LIMIT $7
+) capped
 `
 
 type CountMessagesParams struct {
@@ -22,6 +25,7 @@ type CountMessagesParams struct {
 	Mailboxes      []string
 	SendingDomains []string
 	Patterns       []string
+	Cap            int32
 }
 
 func (q *Queries) CountMessages(ctx context.Context, arg CountMessagesParams) (int64, error) {
@@ -32,6 +36,81 @@ func (q *Queries) CountMessages(ctx context.Context, arg CountMessagesParams) (i
 		arg.Mailboxes,
 		arg.SendingDomains,
 		arg.Patterns,
+		arg.Cap,
+	)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countMessagesNewer = `-- name: CountMessagesNewer :one
+SELECT count(*) FROM (
+    SELECT 1 FROM messages_matching($1::timestamptz, $2::timestamptz, $3::text[], $4::text[], $5::text[], $6::text[]) m
+    WHERE (m.created_at, m.id) > ($7::timestamptz, $8::uuid)
+    LIMIT $9
+) capped
+`
+
+type CountMessagesNewerParams struct {
+	RangeFrom      pgtype.Timestamptz
+	RangeTo        pgtype.Timestamptz
+	States         []string
+	Mailboxes      []string
+	SendingDomains []string
+	Patterns       []string
+	CreatedAt      pgtype.Timestamptz
+	ID             pgtype.UUID
+	Cap            int32
+}
+
+func (q *Queries) CountMessagesNewer(ctx context.Context, arg CountMessagesNewerParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countMessagesNewer,
+		arg.RangeFrom,
+		arg.RangeTo,
+		arg.States,
+		arg.Mailboxes,
+		arg.SendingDomains,
+		arg.Patterns,
+		arg.CreatedAt,
+		arg.ID,
+		arg.Cap,
+	)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countMessagesOlder = `-- name: CountMessagesOlder :one
+SELECT count(*) FROM (
+    SELECT 1 FROM messages_matching($1::timestamptz, $2::timestamptz, $3::text[], $4::text[], $5::text[], $6::text[]) m
+    WHERE (m.created_at, m.id) < ($7::timestamptz, $8::uuid)
+    LIMIT $9
+) capped
+`
+
+type CountMessagesOlderParams struct {
+	RangeFrom      pgtype.Timestamptz
+	RangeTo        pgtype.Timestamptz
+	States         []string
+	Mailboxes      []string
+	SendingDomains []string
+	Patterns       []string
+	CreatedAt      pgtype.Timestamptz
+	ID             pgtype.UUID
+	Cap            int32
+}
+
+func (q *Queries) CountMessagesOlder(ctx context.Context, arg CountMessagesOlderParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countMessagesOlder,
+		arg.RangeFrom,
+		arg.RangeTo,
+		arg.States,
+		arg.Mailboxes,
+		arg.SendingDomains,
+		arg.Patterns,
+		arg.CreatedAt,
+		arg.ID,
+		arg.Cap,
 	)
 	var count int64
 	err := row.Scan(&count)
@@ -111,7 +190,7 @@ func (q *Queries) GetMessageRow(ctx context.Context, id pgtype.UUID) (GetMessage
 	return i, err
 }
 
-const listMessages = `-- name: ListMessages :many
+const listMessagesNewest = `-- name: ListMessagesNewest :many
 SELECT m.id, m.connection_id, m.provider_message_id, m.recipient, m.state, m.external, m.first_event_at, m.last_event_at, m.outbox_id, m.from_address, m.subject, m.header_message_id, m.sent_at, m.headers, m.region, m.identity, m.configuration_set, m.mailbox, m.sending_domain, m.last_reply_code, m.last_reply_enhanced, m.last_reply_category, m.last_reply_at, m.created_at, m.search_text, c.provider AS connection_provider, o.attempts AS outbox_attempts
 FROM messages_matching($1::timestamptz, $2::timestamptz, $3::text[], $4::text[], $5::text[], $6::text[]) m
 JOIN provider_connections c ON c.id = m.connection_id
@@ -120,7 +199,7 @@ ORDER BY m.created_at DESC, m.id DESC
 LIMIT $8 OFFSET $7
 `
 
-type ListMessagesParams struct {
+type ListMessagesNewestParams struct {
 	RangeFrom      pgtype.Timestamptz
 	RangeTo        pgtype.Timestamptz
 	States         []string
@@ -131,7 +210,7 @@ type ListMessagesParams struct {
 	RowLimit       int32
 }
 
-type ListMessagesRow struct {
+type ListMessagesNewestRow struct {
 	ID                 pgtype.UUID
 	ConnectionID       pgtype.UUID
 	ProviderMessageID  string
@@ -161,8 +240,8 @@ type ListMessagesRow struct {
 	OutboxAttempts     *int32
 }
 
-func (q *Queries) ListMessages(ctx context.Context, arg ListMessagesParams) ([]ListMessagesRow, error) {
-	rows, err := q.db.Query(ctx, listMessages,
+func (q *Queries) ListMessagesNewest(ctx context.Context, arg ListMessagesNewestParams) ([]ListMessagesNewestRow, error) {
+	rows, err := q.db.Query(ctx, listMessagesNewest,
 		arg.RangeFrom,
 		arg.RangeTo,
 		arg.States,
@@ -176,9 +255,9 @@ func (q *Queries) ListMessages(ctx context.Context, arg ListMessagesParams) ([]L
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListMessagesRow
+	var items []ListMessagesNewestRow
 	for rows.Next() {
-		var i ListMessagesRow
+		var i ListMessagesNewestRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.ConnectionID,
@@ -218,19 +297,121 @@ func (q *Queries) ListMessages(ctx context.Context, arg ListMessagesParams) ([]L
 	return items, nil
 }
 
-const messageNeighbors = `-- name: MessageNeighbors :one
-SELECT position, previous_id::uuid AS previous_id, next_id::uuid AS next_id FROM (
-    SELECT id,
-        row_number() OVER w AS position,
-        lag(id) OVER w AS previous_id,
-        lead(id) OVER w AS next_id
-    FROM messages_matching($1::timestamptz, $2::timestamptz, $3::text[], $4::text[], $5::text[], $6::text[])
-    WINDOW w AS (ORDER BY created_at DESC, id DESC)
-) ranked
-WHERE id = $7::uuid
+const listMessagesOldest = `-- name: ListMessagesOldest :many
+SELECT m.id, m.connection_id, m.provider_message_id, m.recipient, m.state, m.external, m.first_event_at, m.last_event_at, m.outbox_id, m.from_address, m.subject, m.header_message_id, m.sent_at, m.headers, m.region, m.identity, m.configuration_set, m.mailbox, m.sending_domain, m.last_reply_code, m.last_reply_enhanced, m.last_reply_category, m.last_reply_at, m.created_at, m.search_text, c.provider AS connection_provider, o.attempts AS outbox_attempts
+FROM messages_matching($1::timestamptz, $2::timestamptz, $3::text[], $4::text[], $5::text[], $6::text[]) m
+JOIN provider_connections c ON c.id = m.connection_id
+LEFT JOIN outbox o ON o.id = m.outbox_id
+ORDER BY m.created_at, m.id
+LIMIT $8 OFFSET $7
 `
 
-type MessageNeighborsParams struct {
+type ListMessagesOldestParams struct {
+	RangeFrom      pgtype.Timestamptz
+	RangeTo        pgtype.Timestamptz
+	States         []string
+	Mailboxes      []string
+	SendingDomains []string
+	Patterns       []string
+	RowOffset      int32
+	RowLimit       int32
+}
+
+type ListMessagesOldestRow struct {
+	ID                 pgtype.UUID
+	ConnectionID       pgtype.UUID
+	ProviderMessageID  string
+	Recipient          string
+	State              string
+	External           bool
+	FirstEventAt       pgtype.Timestamptz
+	LastEventAt        pgtype.Timestamptz
+	OutboxID           pgtype.UUID
+	FromAddress        *string
+	Subject            *string
+	HeaderMessageID    *string
+	SentAt             pgtype.Timestamptz
+	Headers            []byte
+	Region             *string
+	Identity           *string
+	ConfigurationSet   *string
+	Mailbox            *string
+	SendingDomain      *string
+	LastReplyCode      *int32
+	LastReplyEnhanced  *string
+	LastReplyCategory  *string
+	LastReplyAt        pgtype.Timestamptz
+	CreatedAt          pgtype.Timestamptz
+	SearchText         *string
+	ConnectionProvider string
+	OutboxAttempts     *int32
+}
+
+func (q *Queries) ListMessagesOldest(ctx context.Context, arg ListMessagesOldestParams) ([]ListMessagesOldestRow, error) {
+	rows, err := q.db.Query(ctx, listMessagesOldest,
+		arg.RangeFrom,
+		arg.RangeTo,
+		arg.States,
+		arg.Mailboxes,
+		arg.SendingDomains,
+		arg.Patterns,
+		arg.RowOffset,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMessagesOldestRow
+	for rows.Next() {
+		var i ListMessagesOldestRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ConnectionID,
+			&i.ProviderMessageID,
+			&i.Recipient,
+			&i.State,
+			&i.External,
+			&i.FirstEventAt,
+			&i.LastEventAt,
+			&i.OutboxID,
+			&i.FromAddress,
+			&i.Subject,
+			&i.HeaderMessageID,
+			&i.SentAt,
+			&i.Headers,
+			&i.Region,
+			&i.Identity,
+			&i.ConfigurationSet,
+			&i.Mailbox,
+			&i.SendingDomain,
+			&i.LastReplyCode,
+			&i.LastReplyEnhanced,
+			&i.LastReplyCategory,
+			&i.LastReplyAt,
+			&i.CreatedAt,
+			&i.SearchText,
+			&i.ConnectionProvider,
+			&i.OutboxAttempts,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const messageMatches = `-- name: MessageMatches :one
+SELECT EXISTS (
+    SELECT 1 FROM messages_matching($1::timestamptz, $2::timestamptz, $3::text[], $4::text[], $5::text[], $6::text[]) m
+    WHERE m.id = $7::uuid
+)
+`
+
+type MessageMatchesParams struct {
 	RangeFrom      pgtype.Timestamptz
 	RangeTo        pgtype.Timestamptz
 	States         []string
@@ -240,14 +421,8 @@ type MessageNeighborsParams struct {
 	ID             pgtype.UUID
 }
 
-type MessageNeighborsRow struct {
-	Position   int64
-	PreviousID pgtype.UUID
-	NextID     pgtype.UUID
-}
-
-func (q *Queries) MessageNeighbors(ctx context.Context, arg MessageNeighborsParams) (MessageNeighborsRow, error) {
-	row := q.db.QueryRow(ctx, messageNeighbors,
+func (q *Queries) MessageMatches(ctx context.Context, arg MessageMatchesParams) (bool, error) {
+	row := q.db.QueryRow(ctx, messageMatches,
 		arg.RangeFrom,
 		arg.RangeTo,
 		arg.States,
@@ -256,7 +431,75 @@ func (q *Queries) MessageNeighbors(ctx context.Context, arg MessageNeighborsPara
 		arg.Patterns,
 		arg.ID,
 	)
-	var i MessageNeighborsRow
-	err := row.Scan(&i.Position, &i.PreviousID, &i.NextID)
-	return i, err
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const nextNewerMessage = `-- name: NextNewerMessage :one
+SELECT m.id FROM messages_matching($1::timestamptz, $2::timestamptz, $3::text[], $4::text[], $5::text[], $6::text[]) m
+WHERE (m.created_at, m.id) > ($7::timestamptz, $8::uuid)
+ORDER BY m.created_at, m.id
+LIMIT 1
+`
+
+type NextNewerMessageParams struct {
+	RangeFrom      pgtype.Timestamptz
+	RangeTo        pgtype.Timestamptz
+	States         []string
+	Mailboxes      []string
+	SendingDomains []string
+	Patterns       []string
+	CreatedAt      pgtype.Timestamptz
+	ID             pgtype.UUID
+}
+
+func (q *Queries) NextNewerMessage(ctx context.Context, arg NextNewerMessageParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, nextNewerMessage,
+		arg.RangeFrom,
+		arg.RangeTo,
+		arg.States,
+		arg.Mailboxes,
+		arg.SendingDomains,
+		arg.Patterns,
+		arg.CreatedAt,
+		arg.ID,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const nextOlderMessage = `-- name: NextOlderMessage :one
+SELECT m.id FROM messages_matching($1::timestamptz, $2::timestamptz, $3::text[], $4::text[], $5::text[], $6::text[]) m
+WHERE (m.created_at, m.id) < ($7::timestamptz, $8::uuid)
+ORDER BY m.created_at DESC, m.id DESC
+LIMIT 1
+`
+
+type NextOlderMessageParams struct {
+	RangeFrom      pgtype.Timestamptz
+	RangeTo        pgtype.Timestamptz
+	States         []string
+	Mailboxes      []string
+	SendingDomains []string
+	Patterns       []string
+	CreatedAt      pgtype.Timestamptz
+	ID             pgtype.UUID
+}
+
+func (q *Queries) NextOlderMessage(ctx context.Context, arg NextOlderMessageParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, nextOlderMessage,
+		arg.RangeFrom,
+		arg.RangeTo,
+		arg.States,
+		arg.Mailboxes,
+		arg.SendingDomains,
+		arg.Patterns,
+		arg.CreatedAt,
+		arg.ID,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }

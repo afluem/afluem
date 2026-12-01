@@ -1500,8 +1500,10 @@ export interface components {
         };
         MessageList: components["schemas"]["WindowBounds"] & {
             data: components["schemas"]["Message"][];
-            /** @description Messages that match the search and the filters, on every page. */
+            /** @description Messages that match the search and the filters, on every page, counted up to 10,000. */
             total: number;
+            /** @description True when more than total messages match, so total is a lower bound. */
+            total_capped: boolean;
             has_more: boolean;
             /** @description Present when has_more is true. */
             next_cursor?: string;
@@ -1653,9 +1655,12 @@ export interface components {
             value: string;
         };
         MessageNeighbors: {
-            /** @description Where the message sits in the list it was opened from. */
+            /** @description Where the message sits in the list it was opened from, counted up to 10,001. */
             position: number;
+            /** @description The messages of that list, counted up to 10,000. */
             total: number;
+            /** @description True when position or total reached its limit, so it is a lower bound. */
+            capped: boolean;
             /** @description The message above it in that list. */
             previous_id?: string;
             /** @description The message below it in that list. */

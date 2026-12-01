@@ -52,6 +52,7 @@ test("opened from a list, a message knows where it sits and its neighbors", () =
   expect(m.neighbors).toEqual({
     position: 2,
     total: list.total,
+    capped: false,
     previous_id: list.data[0]?.id,
     next_id: list.data[2]?.id,
   });

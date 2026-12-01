@@ -21,6 +21,10 @@ PostgreSQL holds all state, the send queue included: a message is either
 in the database or accepted by the provider, never only in memory or in a
 cache.
 
+The migrations create the `pg_trgm` extension for the message search, so
+the database user needs the CREATE privilege on the database. `pg_trgm`
+is a trusted extension, so that user does not need to be a superuser.
+
 ## Provider events
 
 A provider connection in Observe mode reads what a provider already

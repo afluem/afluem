@@ -2,7 +2,7 @@ import type { ListMessagesQuery, Message, MessageDetail, MessageList } from "../
 import { IPS, QUEUE_LIFETIME, R, REPLIES } from "./catalog.ts";
 import { headersOf, transcript } from "./message-detail.ts";
 import { hashText, noise } from "./random.ts";
-import { isoOf, pageOf } from "./wire.ts";
+import { isoOf, messagePage, neighborsAt } from "./wire.ts";
 
 const BULK = IPS.filter((ip) => ip.pool === "bulk");
 
@@ -74,7 +74,7 @@ export function bulkList<T>(
     window: query.window ?? "24h",
     from: isoOf(from),
     to: isoOf(Math.ceil(to / 1000) * 1000),
-    ...pageOf(rows, query, toMessage),
+    ...messagePage(rows, query, toMessage),
   };
 }
 
@@ -140,12 +140,7 @@ export function bulkDetail(
   if (ids && at >= 0) {
     const before = ids[at - 1];
     const after = ids[at + 1];
-    detail.neighbors = {
-      position: at + 1,
-      total: ids.length,
-      ...(before ? { previous_id: before } : {}),
-      ...(after ? { next_id: after } : {}),
-    };
+    detail.neighbors = neighborsAt(at, ids.length, before, after);
   }
   return detail;
 }

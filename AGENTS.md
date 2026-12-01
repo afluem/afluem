@@ -283,9 +283,14 @@ action, on the Overview and under `C`.
   `sending_domain` (`delivery.SendingDomain`) and the latest reply;
   `created_at` and `search_text` are generated columns. The filters are
   one SQL function, `messages_matching` (migration `00009`), that the
-  list, the count and the neighbors call; the list query is newest first,
-  and `messageQuery` in `messages.go` mirrors the page and the neighbors
-  for oldest first, so no query orders by a parameter. The source, IP pool, IP, newsletter
+  list, the count and the neighbors call, and a trigram index
+  (`pg_trgm`, migration `00010`) serves its search. Each order has its own
+  query (`ListMessagesNewest`, `ListMessagesOldest`), so no query orders
+  by a parameter. `total` and a position are counted up to 10,000
+  (`total_capped`, `capped`); the neighbors come from the `created_at`
+  index around the message. With 5 million messages in 24 hours the
+  count takes about 3 ms and a search about 25 ms (EXPLAIN ANALYZE on
+  2026-12-01). The source, IP pool, IP, newsletter
   and journey filters match no message until sends record them.
 - Queues (`queues.tsx`, from `/v1/stats/queue`), whose count the sidebar
   shows: a provider in its age matrix or rate table opens its queue

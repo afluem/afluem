@@ -127,71 +127,110 @@ func messageQueryOf(p listParams, now time.Time) (messageQuery, error) {
 
 func nonEmpty(v *[]string) bool { return v != nil && len(*v) > 0 }
 
-// count returns how many stored messages the list holds.
-func (mq messageQuery) count(ctx context.Context, q *store.Queries) (int, error) {
+// countCap is the limit up to which a list and a position in it are
+// counted; past it a count only says there are more.
+const countCap = 10_000
+
+// count returns how many stored messages the list holds, up to countCap,
+// and whether there are more.
+func (mq messageQuery) count(ctx context.Context, q *store.Queries) (int, bool, error) {
 	if mq.none {
-		return 0, nil
+		return 0, false, nil
 	}
 	n, err := q.CountMessages(ctx, store.CountMessagesParams{
 		RangeFrom: ts(mq.from), RangeTo: ts(mq.to), States: mq.states, Mailboxes: mq.mailboxes, SendingDomains: mq.domains, Patterns: mq.patterns,
+		Cap: countCap + 1,
 	})
 	if err != nil {
-		return 0, fmt.Errorf("count messages: %w", err)
+		return 0, false, fmt.Errorf("count messages: %w", err)
 	}
-	return int(n), nil
+	return min(int(n), countCap), n > countCap, nil
 }
 
-// page returns limit messages from offset in the list's order. The query
-// is newest first; oldest first reads the mirrored page and reverses it.
-func (mq messageQuery) page(ctx context.Context, q *store.Queries, total, offset, limit int) ([]store.ListMessagesRow, error) {
-	if mq.none || offset >= total {
-		return nil, nil
+// page returns up to limit messages from offset in the list's order, and
+// whether more follow.
+func (mq messageQuery) page(ctx context.Context, q *store.Queries, offset, limit int) ([]store.ListMessagesNewestRow, bool, error) {
+	if mq.none {
+		return nil, false, nil
 	}
-	if mq.oldestFirst {
-		end := total - offset
-		offset, limit = max(0, end-limit), min(limit, end)
-	}
-	rows, err := q.ListMessages(ctx, store.ListMessagesParams{
+	args := store.ListMessagesNewestParams{
 		RangeFrom: ts(mq.from), RangeTo: ts(mq.to), States: mq.states, Mailboxes: mq.mailboxes, SendingDomains: mq.domains, Patterns: mq.patterns,
-		RowOffset: int32(offset), RowLimit: int32(limit), //nolint:gosec // G115: limit is at most 100; offsets come from next_cursor
-	})
-	if err != nil {
-		return nil, fmt.Errorf("list messages: %w", err)
+		RowOffset: int32(offset), RowLimit: int32(limit + 1), //nolint:gosec // G115: limit is at most 100; offsets come from next_cursor
 	}
+	var rows []store.ListMessagesNewestRow
+	var err error
 	if mq.oldestFirst {
-		slices.Reverse(rows)
+		var oldest []store.ListMessagesOldestRow
+		oldest, err = q.ListMessagesOldest(ctx, store.ListMessagesOldestParams(args))
+		for _, r := range oldest {
+			rows = append(rows, store.ListMessagesNewestRow(r))
+		}
+	} else {
+		rows, err = q.ListMessagesNewest(ctx, args)
 	}
-	return rows, nil
+	if err != nil {
+		return nil, false, fmt.Errorf("list messages: %w", err)
+	}
+	if len(rows) > limit {
+		return rows[:limit], true, nil
+	}
+	return rows, false, nil
 }
 
-// neighbors returns where id sits in the list, or nil when it is not in
-// it. The query ranks newest first; oldest first mirrors the position and
-// swaps the neighbors.
-func (mq messageQuery) neighbors(ctx context.Context, q *store.Queries, id pgtype.UUID, total int) (*MessageNeighbors, error) {
+// neighbors returns where the message sits in the list, or nil when it is
+// not in it: the messages before it in the list's order counted up to
+// countCap, and the one on each side, found through the created_at index.
+func (mq messageQuery) neighbors(ctx context.Context, q *store.Queries, m store.Message, total int, totalCapped bool) (*MessageNeighbors, error) {
 	if mq.none {
 		return nil, nil
 	}
-	n, err := q.MessageNeighbors(ctx, store.MessageNeighborsParams{
-		RangeFrom: ts(mq.from), RangeTo: ts(mq.to), States: mq.states, Mailboxes: mq.mailboxes, SendingDomains: mq.domains, Patterns: mq.patterns, ID: id,
+	in, err := q.MessageMatches(ctx, store.MessageMatchesParams{
+		RangeFrom: ts(mq.from), RangeTo: ts(mq.to), States: mq.states, Mailboxes: mq.mailboxes, SendingDomains: mq.domains, Patterns: mq.patterns, ID: m.ID,
 	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
+	if err != nil || !in {
+		return nil, wrap("message neighbors", err)
+	}
+	newer, err := q.NextNewerMessage(ctx, store.NextNewerMessageParams{
+		RangeFrom: ts(mq.from), RangeTo: ts(mq.to), States: mq.states, Mailboxes: mq.mailboxes, SendingDomains: mq.domains, Patterns: mq.patterns, CreatedAt: m.CreatedAt, ID: m.ID,
+	})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, wrap("message neighbors", err)
+	}
+	older, err := q.NextOlderMessage(ctx, store.NextOlderMessageParams{
+		RangeFrom: ts(mq.from), RangeTo: ts(mq.to), States: mq.states, Mailboxes: mq.mailboxes, SendingDomains: mq.domains, Patterns: mq.patterns, CreatedAt: m.CreatedAt, ID: m.ID,
+	})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, wrap("message neighbors", err)
+	}
+	var before int64
+	if mq.oldestFirst {
+		before, err = q.CountMessagesOlder(ctx, store.CountMessagesOlderParams{
+			RangeFrom: ts(mq.from), RangeTo: ts(mq.to), States: mq.states, Mailboxes: mq.mailboxes, SendingDomains: mq.domains, Patterns: mq.patterns, CreatedAt: m.CreatedAt, ID: m.ID, Cap: countCap + 1,
+		})
+		newer, older = older, newer
+	} else {
+		before, err = q.CountMessagesNewer(ctx, store.CountMessagesNewerParams{
+			RangeFrom: ts(mq.from), RangeTo: ts(mq.to), States: mq.states, Mailboxes: mq.mailboxes, SendingDomains: mq.domains, Patterns: mq.patterns, CreatedAt: m.CreatedAt, ID: m.ID, Cap: countCap + 1,
+		})
 	}
 	if err != nil {
-		return nil, fmt.Errorf("message neighbors: %w", err)
+		return nil, wrap("message neighbors", err)
 	}
-	position, previous, next := int(n.Position), n.PreviousID, n.NextID
-	if mq.oldestFirst {
-		position, previous, next = total-position+1, n.NextID, n.PreviousID
+	out := &MessageNeighbors{Position: min(int(before)+1, countCap+1), Total: total, Capped: totalCapped || before >= countCap}
+	if newer.Valid {
+		out.PreviousId = strp(newer.String())
 	}
-	out := &MessageNeighbors{Position: position, Total: total}
-	if previous.Valid {
-		out.PreviousId = strp(previous.String())
-	}
-	if next.Valid {
-		out.NextId = strp(next.String())
+	if older.Valid {
+		out.NextId = strp(older.String())
 	}
 	return out, nil
+}
+
+func wrap(what string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("%s: %w", what, err)
 }
 
 // statesOf are the stored message states each status holds.
@@ -229,15 +268,15 @@ func (s Server) ListMessages(ctx context.Context, req ListMessagesRequestObject)
 		return nil, err
 	}
 	q := store.New(s.pool)
-	total, err := mq.count(ctx, q)
+	total, capped, err := mq.count(ctx, q)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := mq.page(ctx, q, total, offset, limit)
+	rows, more, err := mq.page(ctx, q, offset, limit)
 	if err != nil {
 		return nil, err
 	}
-	out := ListMessages200JSONResponse{Window: mq.window, From: mq.from, To: mq.to, Total: total, Data: []Message{}}
+	out := ListMessages200JSONResponse{Window: mq.window, From: mq.from, To: mq.to, Total: total, TotalCapped: capped, Data: []Message{}}
 	for _, r := range rows {
 		out.Data = append(out.Data, messageOf(store.Message{
 			ID: r.ID, Recipient: r.Recipient, State: r.State, External: r.External, CreatedAt: r.CreatedAt,
@@ -245,8 +284,8 @@ func (s Server) ListMessages(ctx context.Context, req ListMessagesRequestObject)
 			Mailbox: r.Mailbox, LastReplyCode: r.LastReplyCode, LastReplyEnhanced: r.LastReplyEnhanced, LastReplyCategory: r.LastReplyCategory,
 		}, r.ConnectionProvider, r.OutboxAttempts))
 	}
-	if end := offset + len(rows); end < total {
-		out.HasMore, out.NextCursor = true, nextCursor(end)
+	if more {
+		out.HasMore, out.NextCursor = true, nextCursor(offset+len(rows))
 	}
 	return out, nil
 }
@@ -300,11 +339,12 @@ func (s Server) GetMessage(ctx context.Context, req GetMessageRequestObject) (Ge
 		finished := r.LastEventAt.Time.UTC()
 		out.FinishedAt = &finished
 	}
-	total, err := mq.count(ctx, q)
+	total, capped, err := mq.count(ctx, q)
 	if err != nil {
 		return nil, err
 	}
-	if out.Neighbors, err = mq.neighbors(ctx, q, id, total); err != nil {
+	row := store.Message{ID: r.ID, CreatedAt: r.CreatedAt}
+	if out.Neighbors, err = mq.neighbors(ctx, q, row, total, capped); err != nil {
 		return nil, err
 	}
 	return out, nil

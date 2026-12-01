@@ -294,7 +294,7 @@ export function Message({ id, tab, search, onNavigate }: MessageProps) {
         actions={
           <>
             {neighbors ? (
-              <span className="af-mono af-muted">{`${formatCount(neighbors.position)} of ${formatCount(neighbors.total)}`}</span>
+              <span className="af-mono af-muted">{`${formatCount(neighbors.position)}${neighbors.capped && neighbors.position > neighbors.total ? "+" : ""} of ${formatCount(neighbors.total)}${neighbors.capped ? "+" : ""}`}</span>
             ) : null}
             <Button
               iconOnly

@@ -2452,7 +2452,7 @@ components:
       allOf:
         - $ref: "#/components/schemas/WindowBounds"
         - type: object
-          required: [data, total, has_more]
+          required: [data, total, total_capped, has_more]
           properties:
             data:
               type: array
@@ -2461,7 +2461,12 @@ components:
             total:
               type: integer
               minimum: 0
-              description: Messages that match the search and the filters, on every page.
+              description: >-
+                Messages that match the search and the filters, on every
+                page, counted up to 10,000.
+            total_capped:
+              type: boolean
+              description: True when more than total messages match, so total is a lower bound.
             has_more:
               type: boolean
             next_cursor:
@@ -2727,14 +2732,18 @@ components:
           type: string
     MessageNeighbors:
       type: object
-      required: [position, total]
+      required: [position, total, capped]
       properties:
         position:
           type: integer
           minimum: 1
-          description: Where the message sits in the list it was opened from.
+          description: Where the message sits in the list it was opened from, counted up to 10,001.
         total:
           type: integer
+          description: The messages of that list, counted up to 10,000.
+        capped:
+          type: boolean
+          description: True when position or total reached its limit, so it is a lower bound.
         previous_id:
           type: string
           description: The message above it in that list.

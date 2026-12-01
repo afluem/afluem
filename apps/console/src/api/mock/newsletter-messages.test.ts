@@ -19,7 +19,9 @@ beforeEach(() => {
 test("a newsletter's messages are its whole send, whatever the window", () => {
   const report = getNewsletterReport(log, "nl_04");
   const list = listNewsletterMessages(log, { newsletter: "nl_04", window: "1h" });
-  expect(list.total).toBe(report.sent);
+  expect(report.sent).toBeGreaterThan(10_000);
+  expect(list.total).toBe(10_000);
+  expect(list.total_capped).toBe(true);
   expect(list.from).toBe("2026-11-03T09:00:00Z");
   expect(list.data[0]).toMatchObject({
     source: { type: "newsletter", id: "nl_04", name: "October product update" },
@@ -40,7 +42,7 @@ test("a recipient's message opens with its session and its place in the send", (
   const message = newsletterMessageDetail(log, id, { newsletter: "nl_04" });
   expect(message).toMatchObject({ id, to: recipient?.email, dkim_domain: "example.net" });
   expect(message.sessions).toHaveLength(1);
-  expect(message.neighbors?.total).toBe(getNewsletterReport(log, "nl_04").sent);
+  expect(message.neighbors).toMatchObject({ total: 10_000, capped: true });
   expect(() => newsletterMessageDetail(log, "msg_NL04XZZZZZ", {})).toThrow(/No message/);
 });
 

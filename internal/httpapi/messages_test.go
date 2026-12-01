@@ -144,3 +144,44 @@ func TestMessages(t *testing.T) {
 		a.do(http.MethodGet, "/v1/messages/00000000-0000-0000-0000-000000000000", "", http.StatusNotFound, nil)
 	})
 }
+
+func TestMessagesCountUpToTheCap(t *testing.T) {
+	pool := connectiontest.Database(t)
+	a := newAPI(t, pool)
+	if _, err := pool.Exec(t.Context(), `INSERT INTO provider_connections (id, provider, account_id, region, external_id, queue_url)
+		VALUES ('00000000-0000-0000-0000-000000000001', 'ses', '123456789012', 'us-east-1', 'afl-ext-c', 'https://sqs.us-east-1.amazonaws.com/123456789012/q')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO messages (connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at, sent_at, mailbox)
+		SELECT '00000000-0000-0000-0000-000000000001', 'cap-' || i, 'u' || i || '@gmail.com', 'delivered', true, t, t, t, 'gmail'
+		FROM generate_series(1, 10050) AS i, LATERAL (SELECT now() - make_interval(secs => i) AS t) x`); err != nil {
+		t.Fatal(err)
+	}
+	var l MessageList
+	a.do(http.MethodGet, "/v1/messages?limit=2", "", http.StatusOK, &l)
+	if l.Total != 10000 || !l.TotalCapped || !l.HasMore || len(l.Data) != 2 {
+		t.Fatalf("list %d capped %v more %v rows %d", l.Total, l.TotalCapped, l.HasMore, len(l.Data))
+	}
+	var few MessageList
+	a.do(http.MethodGet, "/v1/messages?q=u1005", "", http.StatusOK, &few)
+	if few.TotalCapped || few.Total != 2 {
+		t.Fatalf("a search under the cap: %d capped %v", few.Total, few.TotalCapped)
+	}
+	var deepID, firstID string
+	if err := pool.QueryRow(t.Context(), `SELECT id FROM messages WHERE provider_message_id = 'cap-10040'`).Scan(&deepID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(t.Context(), `SELECT id FROM messages WHERE provider_message_id = 'cap-10050'`).Scan(&firstID); err != nil {
+		t.Fatal(err)
+	}
+	var deep MessageDetail
+	a.do(http.MethodGet, "/v1/messages/"+deepID, "", http.StatusOK, &deep)
+	if n := deep.Neighbors; n == nil || n.Position != 10001 || !n.Capped || n.PreviousId == nil || n.NextId == nil {
+		t.Fatalf("a message past the cap, newest first: %+v", deep.Neighbors)
+	}
+	var oldest MessageDetail
+	a.do(http.MethodGet, "/v1/messages/"+firstID+"?sort=created_at", "", http.StatusOK, &oldest)
+	if n := oldest.Neighbors; n == nil || n.Position != 1 || !n.Capped || n.PreviousId != nil || n.NextId == nil {
+		t.Fatalf("the oldest message, oldest first: %+v", oldest.Neighbors)
+	}
+}

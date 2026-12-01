@@ -3324,22 +3324,30 @@ type MessageList struct {
 	// To The end of the window, exclusive: the end of the bucket that holds the time of the request, so the last bucket may still be filling.
 	To time.Time `json:"to"`
 
-	// Total Messages that match the search and the filters, on every page.
-	Total  int         `json:"total"`
-	Window StatsWindow `json:"window"`
+	// Total Messages that match the search and the filters, on every page, counted up to 10,000.
+	Total int `json:"total"`
+
+	// TotalCapped True when more than total messages match, so total is a lower bound.
+	TotalCapped bool        `json:"total_capped"`
+	Window      StatsWindow `json:"window"`
 }
 
 // MessageNeighbors defines model for MessageNeighbors.
 type MessageNeighbors struct {
+	// Capped True when position or total reached its limit, so it is a lower bound.
+	Capped bool `json:"capped"`
+
 	// NextId The message below it in that list.
 	NextId *string `json:"next_id,omitempty"`
 
-	// Position Where the message sits in the list it was opened from.
+	// Position Where the message sits in the list it was opened from, counted up to 10,001.
 	Position int `json:"position"`
 
 	// PreviousId The message above it in that list.
 	PreviousId *string `json:"previous_id,omitempty"`
-	Total      int     `json:"total"`
+
+	// Total The messages of that list, counted up to 10,000.
+	Total int `json:"total"`
 }
 
 // MessageObserved defines model for MessageObserved.

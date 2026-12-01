@@ -4,7 +4,7 @@ import { QUEUE_LIFETIME, R, REPLIES, SOURCES } from "./catalog.ts";
 import { DEFERRED, DELIVERED, ipOf, type Log, NONE, RETURNED } from "./engine.ts";
 import { findMessage, matchList, nextAttempt, toMessage, words } from "./messages.ts";
 import { noise } from "./random.ts";
-import { iso } from "./wire.ts";
+import { iso, neighborsAt } from "./wire.ts";
 
 const isoMs = (seconds: number) => new Date(seconds * 1000).toISOString();
 
@@ -203,12 +203,12 @@ export function messageDetail(log: Log, id: string, query: GetMessageQuery): Mes
     if (at >= 0) {
       const before = matched[at - 1];
       const after = matched[at + 1];
-      detail.neighbors = {
-        position: at + 1,
-        total: matched.length,
-        ...(before !== undefined ? { previous_id: words(log, before).id } : {}),
-        ...(after !== undefined ? { next_id: words(log, after).id } : {}),
-      };
+      detail.neighbors = neighborsAt(
+        at,
+        matched.length,
+        before !== undefined ? words(log, before).id : undefined,
+        after !== undefined ? words(log, after).id : undefined,
+      );
     }
   }
   return detail;
