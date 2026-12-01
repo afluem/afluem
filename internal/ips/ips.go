@@ -132,7 +132,10 @@ type Provisioner struct {
 	Cloud    Cloud
 	Resolver Resolver
 	Hostname string
-	Log      *slog.Logger
+	// Zones are the blocklists an address is checked against before its
+	// reverse DNS is set.
+	Zones []Zone
+	Log   *slog.Logger
 	// Interval is how often it looks for due addresses; Retry is how long
 	// a step waits before it tries again.
 	Interval, Retry time.Duration
@@ -176,12 +179,51 @@ func (p *Provisioner) Step(ctx context.Context) (bool, error) {
 			return err
 		}
 		worked = true
-		if !ip.ReverseDnsAt.Valid {
+		switch {
+		case !ip.BlocklistsAt.Valid:
+			return p.blocklists(ctx, q, ip, now)
+		case !ip.ReverseDnsAt.Valid:
 			return p.reverseDNS(ctx, q, ip, now)
 		}
 		return q.PostponeIP(ctx, store.PostponeIPParams{ID: ip.ID, LastError: nil, NextAttemptAt: pgtype.Timestamptz{Time: now.Add(time.Hour), Valid: true}})
 	})
 	return worked, err
+}
+
+// blocklists checks the address against Zones before anything makes it
+// hard to give back: an Elastic IP with reverse DNS cannot be released.
+// A listed address waits for a person to replace it; a list that gives no
+// usable answer is asked again.
+func (p *Provisioner) blocklists(ctx context.Context, q *store.Queries, ip store.Ip, now time.Time) error {
+	public := deref(ip.PublicAddress)
+	results, err := Check(ctx, p.Resolver, public, p.Zones)
+	if err != nil {
+		return err
+	}
+	var listed, unknown []string
+	for _, l := range results {
+		if err := q.UpsertIPBlocklist(ctx, store.UpsertIPBlocklistParams{
+			IpID: ip.ID, Zone: l.Zone, Listed: l.Listed, Answer: l.Answer, CheckedAt: pgtype.Timestamptz{Time: now, Valid: true},
+		}); err != nil {
+			return err
+		}
+		switch {
+		case l.Listed:
+			listed = append(listed, l.Zone+" ("+l.Answer+")")
+		case l.Unknown:
+			unknown = append(unknown, l.Zone)
+		}
+	}
+	at := pgtype.Timestamptz{Time: now, Valid: true}
+	switch {
+	case len(listed) > 0:
+		msg := fmt.Sprintf("%s is listed on %s; replace it while its reverse DNS is not set", public, strings.Join(listed, ", "))
+		return q.PostponeIP(ctx, store.PostponeIPParams{ID: ip.ID, LastError: &msg, NextAttemptAt: pgtype.Timestamptz{Time: now.Add(time.Hour), Valid: true}})
+	case len(unknown) > 0:
+		msg := "no usable answer from " + strings.Join(unknown, ", ") + "; asking again"
+		return q.PostponeIP(ctx, store.PostponeIPParams{ID: ip.ID, LastError: &msg, NextAttemptAt: pgtype.Timestamptz{Time: now.Add(p.Retry), Valid: true}})
+	}
+	return q.SetIPBlocklistsClear(ctx, store.SetIPBlocklistsClearParams{ID: ip.ID, At: at})
 }
 
 // reverseDNS gives the address its own name and makes its reverse DNS
@@ -239,4 +281,35 @@ func deref(s *string) string {
 		return ""
 	}
 	return *s
+}
+
+// ErrHasReverseDNS means the address's reverse DNS was requested, so the
+// instance cannot release it.
+var ErrHasReverseDNS = errors.New("ips: the address has reverse DNS; release it outside Afluem once its record is removed")
+
+// Replace releases an address whose reverse DNS was not requested, such as
+// one on a blocklist, and allocates a new one in its pool.
+func Replace(ctx context.Context, pool *pgxpool.Pool, cloud Cloud, address string, now time.Time) (store.Ip, error) {
+	q := store.New(pool)
+	ip, err := q.GetIPByAddress(ctx, &address)
+	if err != nil {
+		return store.Ip{}, err
+	}
+	if ip.PtrRequestedAt.Valid || ip.ReverseDnsAt.Valid {
+		return store.Ip{}, ErrHasReverseDNS
+	}
+	if ip.AllocationID != nil {
+		if err := cloud.ReleaseAddress(ctx, *ip.AllocationID); err != nil {
+			return store.Ip{}, fmt.Errorf("ips: release %s: %w", address, err)
+		}
+	}
+	if ip.PrivateAddress != nil {
+		if err := cloud.UnassignPrivateAddress(ctx, ip.NetworkInterfaceID, *ip.PrivateAddress); err != nil {
+			return store.Ip{}, fmt.Errorf("ips: unassign %s: %w", *ip.PrivateAddress, err)
+		}
+	}
+	if err := q.DeleteIP(ctx, ip.ID); err != nil {
+		return store.Ip{}, fmt.Errorf("ips: delete %s: %w", address, err)
+	}
+	return Allocate(ctx, pool, cloud, ip.PoolID, now)
 }

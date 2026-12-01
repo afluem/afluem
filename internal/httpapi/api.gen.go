@@ -2516,6 +2516,8 @@ type IpPoolList struct {
 
 // IpProvisioningStep defines model for IpProvisioningStep.
 type IpProvisioningStep struct {
+	// Detail While the step waits, why and what to do, such as the A record to publish.
+	Detail     *string                 `json:"detail,omitempty"`
 	FinishedAt *time.Time              `json:"finished_at,omitempty"`
 	State      IpProvisioningStepState `json:"state"`
 	Step       IpProvisioningStepStep  `json:"step"`
@@ -5153,6 +5155,9 @@ type ServerInterface interface {
 	// GetIp Show one sending address
 	// (GET /v1/ips/{address})
 	GetIp(w http.ResponseWriter, r *http.Request, address string)
+	// ReplaceIp Replace an address that has no reverse DNS yet
+	// (POST /v1/ips/{address}/replace)
+	ReplaceIp(w http.ResponseWriter, r *http.Request, address string)
 	// ListJourneys List journeys
 	// (GET /v1/journeys)
 	ListJourneys(w http.ResponseWriter, r *http.Request, params ListJourneysParams)
@@ -5741,6 +5746,32 @@ func (siw *ServerInterfaceWrapper) GetIp(w http.ResponseWriter, r *http.Request)
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetIp(w, r, address)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReplaceIp operation middleware
+func (siw *ServerInterfaceWrapper) ReplaceIp(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "address" -------------
+	var address string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "address", r.PathValue("address"), &address, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "address", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReplaceIp(w, r, address)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8205,6 +8236,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/settings/sending-limits", wrapper.GetSendingLimits)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/test-sends", wrapper.SendTest)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/ips/{address}", wrapper.GetIp)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/ips/{address}/replace", wrapper.ReplaceIp)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/suppressions/{recipient}", wrapper.RemoveSuppression)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/suppressions/{recipient}", wrapper.GetSuppression)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/queues/{provider}/retry", wrapper.RetryQueue)
@@ -8910,6 +8942,45 @@ type GetIpdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetIpdefaultApplicationProblemPlusJSONResponse) VisitGetIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceIpRequestObject struct {
+	Address string `json:"address"`
+}
+
+type ReplaceIpResponseObject interface {
+	VisitReplaceIpResponse(w http.ResponseWriter) error
+}
+
+type ReplaceIp201JSONResponse IpAddress
+
+func (response ReplaceIp201JSONResponse) VisitReplaceIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceIpdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ReplaceIpdefaultApplicationProblemPlusJSONResponse) VisitReplaceIpResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -11155,6 +11226,9 @@ type StrictServerInterface interface {
 	// GetIp Show one sending address
 	// (GET /v1/ips/{address})
 	GetIp(ctx context.Context, request GetIpRequestObject) (GetIpResponseObject, error)
+	// ReplaceIp Replace an address that has no reverse DNS yet
+	// (POST /v1/ips/{address}/replace)
+	ReplaceIp(ctx context.Context, request ReplaceIpRequestObject) (ReplaceIpResponseObject, error)
 	// ListJourneys List journeys
 	// (GET /v1/journeys)
 	ListJourneys(ctx context.Context, request ListJourneysRequestObject) (ListJourneysResponseObject, error)
@@ -11818,6 +11892,32 @@ func (sh *strictHandler) GetIp(w http.ResponseWriter, r *http.Request, address s
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetIpResponseObject); ok {
 		if err := validResponse.VisitGetIpResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReplaceIp operation middleware
+func (sh *strictHandler) ReplaceIp(w http.ResponseWriter, r *http.Request, address string) {
+	var request ReplaceIpRequestObject
+
+	request.Address = address
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ReplaceIp(ctx, request.(ReplaceIpRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReplaceIp")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReplaceIpResponseObject); ok {
+		if err := validResponse.VisitReplaceIpResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

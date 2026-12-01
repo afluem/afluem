@@ -423,6 +423,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/ips/{address}/replace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace an address that has no reverse DNS yet
+         * @description Releases the address, such as one a blocklist lists, and allocates a new one in its pool. An address whose reverse DNS was requested cannot be released by the instance and answers 409.
+         */
+        post: operations["replaceIp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/suppressions/{recipient}": {
         parameters: {
             query?: never;
@@ -575,7 +595,7 @@ export interface paths {
         put?: never;
         /**
          * Add an address to a pool
-         * @description The instance allocates an address, sets its reverse DNS to a name of the instance, adds it to the instance's SPF record, checks it against the blocklists, and starts its 30-day warm-up. The address is provisioning until the last step finishes.
+         * @description The instance allocates an address, checks it against the blocklists, sets its reverse DNS to a name of the instance, adds it to the instance's SPF record, and starts its 30-day warm-up. The address is provisioning until the last step finishes; an address on a blocklist waits, and Replace swaps it before its reverse DNS is set.
          */
         post: operations["addIp"];
         delete?: never;
@@ -2048,6 +2068,8 @@ export interface components {
             state: "done" | "running" | "pending";
             /** Format: date-time */
             finished_at?: string;
+            /** @description While the step waits, why and what to do, such as the A record to publish. */
+            detail?: string;
         };
         IpDetail: components["schemas"]["IpAddress"] & {
             pool: {
@@ -3998,6 +4020,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IpDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    replaceIp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                address: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new address, provisioning. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IpAddress"];
                 };
             };
             default: components["responses"]["Problem"];

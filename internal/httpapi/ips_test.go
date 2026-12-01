@@ -49,11 +49,20 @@ func TestIPs(t *testing.T) {
 		t.Errorf("an address without a name says HELO %q, want the instance's hostname", detail.Helo)
 	}
 
+	var spare, replaced IpAddress
+	a.do(http.MethodPost, "/v1/ip-pools/"+id+"/ips", "", http.StatusCreated, &spare)
+	a.do(http.MethodPost, "/v1/ips/"+spare.Address+"/replace", "", http.StatusCreated, &replaced)
+	if replaced.Address == spare.Address || replaced.State != IpStateProvisioning {
+		t.Fatalf("replaced %+v", replaced)
+	}
+	a.do(http.MethodGet, "/v1/ips/"+spare.Address, "", http.StatusNotFound, nil)
+	a.do(http.MethodPost, "/v1/ips/198.51.100.9/replace", "", http.StatusNotFound, nil)
+
 	name := ""
 	resolver := ipstest.Resolver{}
 	p := &ips.Provisioner{Pool: pool, Cloud: cloud, Resolver: resolver, Hostname: "mail.example.com",
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Interval: time.Second, Retry: time.Nanosecond, Now: time.Now}
-	for range 4 {
+	for range 10 {
 		if _, err := p.Step(t.Context()); err != nil {
 			t.Fatal(err)
 		}
@@ -66,8 +75,32 @@ func TestIPs(t *testing.T) {
 	var done IpDetail
 	a.do(http.MethodGet, "/v1/ips/"+added.Address, "", http.StatusOK, &done)
 	if done.Helo == "mail.example.com" || done.PtrState != IpPtrStateMatches || done.Ptr == nil || *done.Ptr != done.Helo ||
-		(*done.Provisioning)[1].State != IpProvisioningStepStateDone {
+		(*done.Provisioning)[1].State != IpProvisioningStepStateDone || (*done.Provisioning)[2].State != IpProvisioningStepStateDone || len(done.Blocklists) != 0 {
 		t.Fatalf("after the reverse DNS: %+v", done)
+	}
+
+	a.do(http.MethodPost, "/v1/ips/"+added.Address+"/replace", "", http.StatusConflict, nil)
+
+	var waiting IpDetail
+	a.do(http.MethodGet, "/v1/ips/"+replaced.Address, "", http.StatusOK, &waiting)
+	if st := (*waiting.Provisioning)[2]; st.State != IpProvisioningStepStateRunning || st.Detail == nil ||
+		*st.Detail != "publish an A record "+waiting.Helo+" -> "+replaced.Address+"; reverse DNS waits for it" {
+		t.Errorf("the waiting step does not say what to publish: %+v", st)
+	}
+
+	var fresh IpAddress
+	a.do(http.MethodPost, "/v1/ip-pools/"+id+"/ips", "", http.StatusCreated, &fresh)
+	other := &ips.Provisioner{Pool: pool, Cloud: cloud, Resolver: resolver, Zones: []ips.Zone{{Name: "bl.example", Query: "bl.example"}},
+		Log: p.Log, Interval: time.Second, Retry: time.Hour, Now: func() time.Time { return time.Now().Add(time.Minute) }}
+	for range 3 {
+		if _, err := other.Step(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var checked IpDetail
+	a.do(http.MethodGet, "/v1/ips/"+fresh.Address, "", http.StatusOK, &checked)
+	if (*checked.Provisioning)[1].State != IpProvisioningStepStateDone || len(checked.Blocklists) != 1 || checked.Blocklists[0].Zone != "bl.example" || checked.Blocklists[0].Listed {
+		t.Errorf("after the blocklists %+v", checked)
 	}
 
 	a.do(http.MethodGet, "/v1/ips/198.51.100.9", "", http.StatusNotFound, nil)

@@ -93,6 +93,14 @@ type Ip struct {
 	PtrRequestedAt     pgtype.Timestamptz
 }
 
+type IpBlocklist struct {
+	IpID      pgtype.UUID
+	Zone      string
+	Listed    bool
+	Answer    string
+	CheckedAt pgtype.Timestamptz
+}
+
 type IpDrift struct {
 	Kind    string
 	Address string

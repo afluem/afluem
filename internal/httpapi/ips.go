@@ -16,8 +16,8 @@ import (
 
 // provisioningSteps are the steps of a new address, in order.
 var provisioningSteps = []IpProvisioningStepStep{
-	IpProvisioningStepStepAllocate, IpProvisioningStepStepReverseDns, IpProvisioningStepStepSpf,
-	IpProvisioningStepStepBlocklists, IpProvisioningStepStepWarmup,
+	IpProvisioningStepStepAllocate, IpProvisioningStepStepBlocklists, IpProvisioningStepStepReverseDns,
+	IpProvisioningStepStepSpf, IpProvisioningStepStepWarmup,
 }
 
 func empty[S ~[]E, E any](S) S { return make(S, 0) }
@@ -50,7 +50,7 @@ func (s Server) ipOf(ip store.Ip) IpAddress {
 			t := at.Time.UTC()
 			row.State, row.FinishedAt = IpProvisioningStepStateDone, &t
 		case !running:
-			row.State, running = IpProvisioningStepStateRunning, true
+			row.State, running, row.Detail = IpProvisioningStepStateRunning, true, ip.LastError
 		}
 		steps = append(steps, row)
 	}
@@ -107,6 +107,17 @@ func (s Server) GetIp(ctx context.Context, req GetIpRequestObject) (GetIpRespons
 	out.Pool.Id, out.Pool.Name = pool.ID.String(), pool.Name
 	out.Providers = empty(out.Providers)
 	out.Blocklists = empty(out.Blocklists)
+	lists, err := q.ListIPBlocklists(ctx, ip.ID)
+	if err != nil {
+		return nil, fmt.Errorf("ip: blocklists: %w", err)
+	}
+	for _, l := range lists {
+		out.Blocklists = append(out.Blocklists, struct {
+			CheckedAt time.Time `json:"checked_at"`
+			Listed    bool      `json:"listed"`
+			Zone      string    `json:"zone"`
+		}{CheckedAt: l.CheckedAt.Time.UTC(), Listed: l.Listed, Zone: l.Zone})
+	}
 	return out, nil
 }
 
@@ -140,4 +151,22 @@ func helo(ip store.Ip, instance string) string {
 		return *ip.Hostname
 	}
 	return instance
+}
+
+// ReplaceIp releases an address whose reverse DNS was not requested and
+// allocates a new one in its pool.
+func (s Server) ReplaceIp(ctx context.Context, req ReplaceIpRequestObject) (ReplaceIpResponseObject, error) {
+	if s.instance.IPs == nil {
+		return nil, problem{http.StatusServiceUnavailable, "replacing an address needs the instance on Amazon EC2"}
+	}
+	ip, err := ips.Replace(ctx, s.pool, s.instance.IPs, req.Address, time.Now().UTC())
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return nil, notFound("no sending address " + req.Address)
+	case errors.Is(err, ips.ErrHasReverseDNS):
+		return nil, problem{http.StatusConflict, err.Error()}
+	case err != nil:
+		return nil, problem{http.StatusBadGateway, err.Error()}
+	}
+	return ReplaceIp201JSONResponse(s.ipOf(ip)), nil
 }

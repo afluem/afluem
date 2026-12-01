@@ -1,8 +1,10 @@
 package ips_test
 
 import (
+	"errors"
 	"io"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -171,6 +173,9 @@ func TestProvisionerNamesTheAddressAndConfirmsItsReverseDNS(t *testing.T) {
 		}
 	}
 
+	if got := step(); !got.BlocklistsAt.Valid {
+		t.Fatalf("an address no list knows did not pass the blocklists: %+v", got)
+	}
 	got := step()
 	waits(got, "publish an A record "+name+" -> "+public+"; reverse DNS waits for it")
 	if deref(got.Hostname) != name || got.PtrRequestedAt.Valid {
@@ -199,11 +204,82 @@ func TestProvisionerNamesTheAddressAndConfirmsItsReverseDNS(t *testing.T) {
 
 	unnamed := &ips.Provisioner{Pool: pool, Cloud: cloud, Resolver: resolver, Log: p.Log, Interval: time.Second, Retry: time.Minute, Now: func() time.Time { return now }}
 	other, _ := ips.Allocate(t.Context(), pool, cloud, defaultPool(t, q), now)
-	if _, err := unnamed.Step(t.Context()); err != nil {
-		t.Fatal(err)
+	for range 3 {
+		now = now.Add(2 * time.Minute)
+		if _, err := unnamed.Step(t.Context()); err != nil {
+			t.Fatal(err)
+		}
 	}
 	got, _ = q.GetIPByAddress(t.Context(), other.PublicAddress)
 	if deref(got.LastError) != ips.ErrNoHostname.Error() || got.Hostname != nil {
 		t.Errorf("without a hostname: %+v", got)
+	}
+}
+
+func TestBlocklistsRunBeforeReverseDNSAndAListedAddressIsReplaced(t *testing.T) {
+	pool := connectiontest.Database(t)
+	q := store.New(pool)
+	cloud := ipstest.New()
+	ip, err := ips.Allocate(t.Context(), pool, cloud, defaultPool(t, q), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	public := deref(ip.PublicAddress)
+	octets := strings.Split(public, ".")
+	reversed := octets[3] + "." + octets[2] + "." + octets[1] + "." + octets[0]
+	zones := ips.Zones("secret-key")
+	if zones[0].Name != "zen.spamhaus.org" || zones[0].Query != "secret-key.zen.dq.spamhaus.net" || len(ips.Zones("")) != 3 {
+		t.Fatalf("zones %+v", zones)
+	}
+	resolver := ipstest.Resolver{reversed + ".secret-key.zen.dq.spamhaus.net": {"127.255.255.254"}}
+	current := public
+	now := time.Now()
+	p := &ips.Provisioner{Pool: pool, Cloud: cloud, Resolver: resolver, Hostname: "mail.example.com", Zones: zones,
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Interval: time.Second, Retry: time.Minute, Now: func() time.Time { return now }}
+	step := func() store.Ip {
+		t.Helper()
+		now = now.Add(2 * time.Hour)
+		if _, err := p.Step(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		got, _ := q.GetIPByAddress(t.Context(), &current)
+		return got
+	}
+
+	got := step()
+	if got.BlocklistsAt.Valid || deref(got.LastError) != "no usable answer from zen.spamhaus.org; asking again" {
+		t.Fatalf("a Spamhaus error code: %+v", got)
+	}
+	resolver[reversed+".secret-key.zen.dq.spamhaus.net"] = []string{"127.0.0.2"}
+	got = step()
+	if got.BlocklistsAt.Valid || got.PtrRequestedAt.Valid || deref(got.LastError) != public+" is listed on zen.spamhaus.org (127.0.0.2); replace it while its reverse DNS is not set" {
+		t.Fatalf("a listed address: %+v", got)
+	}
+	lists, _ := q.ListIPBlocklists(t.Context(), got.ID)
+	if len(lists) != 4 || !lists[3].Listed || lists[3].Zone != "zen.spamhaus.org" {
+		t.Fatalf("stored lists %+v", lists)
+	}
+
+	fresh, err := ips.Replace(t.Context(), pool, cloud, public, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if deref(fresh.PublicAddress) == public || cloud.Allocated[deref(ip.AllocationID)] != "" || len(cloud.Allocated) != 1 || len(cloud.Private) != 1 {
+		t.Fatalf("replace left %+v, cloud %+v", fresh, cloud)
+	}
+	if _, err := q.GetIPByAddress(t.Context(), &public); err == nil {
+		t.Error("the replaced address is still recorded")
+	}
+
+	newPublic := deref(fresh.PublicAddress)
+	current = newPublic
+	got = step()
+	if !got.BlocklistsAt.Valid {
+		t.Fatalf("a clean address did not pass: %+v", got)
+	}
+	resolver[ips.HostnameOf(got.Number, "mail.example.com")] = []string{newPublic}
+	step()
+	if _, err := ips.Replace(t.Context(), pool, cloud, newPublic, now); !errors.Is(err, ips.ErrHasReverseDNS) {
+		t.Fatalf("an address with reverse DNS requested was replaced: %v", err)
 	}
 }

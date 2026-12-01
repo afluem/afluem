@@ -10,7 +10,15 @@ instance's network interface, allocates an Elastic IP tagged
 `afluem=sending` and `afluem-ip=<the address's ID>`, and associates the
 two, recording each result as it returns. If a step fails, the steps
 before it are undone and the record is deleted. The address then
-provisions in the worker. It gets its own name, `o<n>.<hostname>`, such
+provisions in the worker. First it is checked against DNS blocklists:
+Spamhaus ZEN when `AFLUEM_SPAMHAUS_DQS_KEY` is set, then SpamCop,
+Barracuda and PSBL. Spamhaus answers no data to queries from Amazon's
+resolvers, so without a Data Query Service key it is skipped. A listed
+address waits, and Replace on the address releases it and allocates
+another in its pool. Replace works only before the reverse DNS is
+requested: Amazon EC2 does not release an Elastic IP that has reverse
+DNS, and the instance role cannot remove it. A list that answers with an
+error code is asked again a minute later. Then the address gets its own name, `o<n>.<hostname>`, such
 as `o1.mail.example.com`: the name of its reverse DNS and the name it
 gives in HELO. Once that name's A record is the address, Afluem asks
 Amazon EC2 to set the reverse DNS, waits until EC2 no longer reports the
@@ -94,12 +102,15 @@ the metadata hop limit to 2 so the container reaches it.
 
 - Set `AFLUEM_HOSTNAME` to the instance's name, such as `mail.example.com`.
   Each address is named under it, `o1.mail.example.com` and on.
+- Set `AFLUEM_SPAMHAUS_DQS_KEY` to a Spamhaus Data Query Service key so
+  new addresses are checked against Spamhaus ZEN.
 - Ask AWS to remove the port 25 restriction on the account, with the
   request form for email sending. Without it, mail to port 25 times out.
 - Publish an A record for each address's name as the address shows it,
   such as `o1.mail.example.com -> 203.0.113.11`. Amazon EC2 sets an
   Elastic IP's reverse DNS only when that A record names it, so the
-  reverse DNS step waits for it and retries every minute.
+  reverse DNS step waits for it and retries every minute. The address
+  shows the record it waits for on its provisioning step.
 - Make the operating system use each secondary private address. Amazon
   Linux configures them on its own; other distributions need a network
   configuration for each address.

@@ -195,6 +195,36 @@ func (q *Queries) ListAllIPs(ctx context.Context) ([]Ip, error) {
 	return items, nil
 }
 
+const listIPBlocklists = `-- name: ListIPBlocklists :many
+SELECT ip_id, zone, listed, answer, checked_at FROM ip_blocklists WHERE ip_id = $1 ORDER BY zone
+`
+
+func (q *Queries) ListIPBlocklists(ctx context.Context, ipID pgtype.UUID) ([]IpBlocklist, error) {
+	rows, err := q.db.Query(ctx, listIPBlocklists, ipID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IpBlocklist
+	for rows.Next() {
+		var i IpBlocklist
+		if err := rows.Scan(
+			&i.IpID,
+			&i.Zone,
+			&i.Listed,
+			&i.Answer,
+			&i.CheckedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listIPDrift = `-- name: ListIPDrift :many
 SELECT kind, address, detail, since FROM ip_drift ORDER BY since, kind, address
 `
@@ -365,6 +395,21 @@ func (q *Queries) SetIPAssociation(ctx context.Context, arg SetIPAssociationPara
 	return i, err
 }
 
+const setIPBlocklistsClear = `-- name: SetIPBlocklistsClear :exec
+UPDATE ips SET blocklists_at = $2, last_error = NULL, next_attempt_at = $2
+WHERE id = $1
+`
+
+type SetIPBlocklistsClearParams struct {
+	ID pgtype.UUID
+	At pgtype.Timestamptz
+}
+
+func (q *Queries) SetIPBlocklistsClear(ctx context.Context, arg SetIPBlocklistsClearParams) error {
+	_, err := q.db.Exec(ctx, setIPBlocklistsClear, arg.ID, arg.At)
+	return err
+}
+
 const setIPHostname = `-- name: SetIPHostname :exec
 UPDATE ips SET hostname = $2 WHERE id = $1
 `
@@ -422,6 +467,30 @@ type SetIPReverseDNSRequestedParams struct {
 
 func (q *Queries) SetIPReverseDNSRequested(ctx context.Context, arg SetIPReverseDNSRequestedParams) error {
 	_, err := q.db.Exec(ctx, setIPReverseDNSRequested, arg.ID, arg.At, arg.NextAttemptAt)
+	return err
+}
+
+const upsertIPBlocklist = `-- name: UpsertIPBlocklist :exec
+INSERT INTO ip_blocklists (ip_id, zone, listed, answer, checked_at) VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (ip_id, zone) DO UPDATE SET listed = EXCLUDED.listed, answer = EXCLUDED.answer, checked_at = EXCLUDED.checked_at
+`
+
+type UpsertIPBlocklistParams struct {
+	IpID      pgtype.UUID
+	Zone      string
+	Listed    bool
+	Answer    string
+	CheckedAt pgtype.Timestamptz
+}
+
+func (q *Queries) UpsertIPBlocklist(ctx context.Context, arg UpsertIPBlocklistParams) error {
+	_, err := q.db.Exec(ctx, upsertIPBlocklist,
+		arg.IpID,
+		arg.Zone,
+		arg.Listed,
+		arg.Answer,
+		arg.CheckedAt,
+	)
 	return err
 }
 

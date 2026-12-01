@@ -6,6 +6,7 @@ import (
 
 	"errors"
 	"fmt"
+	"net"
 	"slices"
 	"sync"
 
@@ -158,7 +159,7 @@ func (r Resolver) LookupHost(_ context.Context, name string) ([]string, error) {
 	if a, ok := r[name]; ok {
 		return a, nil
 	}
-	return nil, errors.New("no such host")
+	return nil, &net.DNSError{Err: "no such host", Name: name, IsNotFound: true}
 }
 
 // LookupAddr returns the names of address.
@@ -166,5 +167,5 @@ func (r Resolver) LookupAddr(_ context.Context, address string) ([]string, error
 	if n, ok := r[address]; ok {
 		return n, nil
 	}
-	return nil, errors.New("no such host")
+	return nil, &net.DNSError{Err: "no such host", Name: address, IsNotFound: true}
 }

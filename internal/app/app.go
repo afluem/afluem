@@ -100,7 +100,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		checker := &connection.Checker{Pool: pool, AWS: awsClients, Principal: principal, Log: log, Interval: time.Minute}
 		workers = append(workers, checker.Run)
 		provisioner := &ips.Provisioner{
-			Pool: pool, Cloud: cloud, Resolver: net.DefaultResolver, Hostname: cfg.Hostname, Log: log,
+			Pool: pool, Cloud: cloud, Resolver: net.DefaultResolver, Hostname: cfg.Hostname, Zones: ips.Zones(cfg.SpamhausDQSKey), Log: log,
 			Interval: 30 * time.Second, Retry: time.Minute, Now: time.Now,
 		}
 		workers = append(workers, provisioner.Run)

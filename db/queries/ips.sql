@@ -61,3 +61,14 @@ ON CONFLICT (kind, address) DO UPDATE SET detail = EXCLUDED.detail;
 
 -- name: ListIPDrift :many
 SELECT * FROM ip_drift ORDER BY since, kind, address;
+
+-- name: UpsertIPBlocklist :exec
+INSERT INTO ip_blocklists (ip_id, zone, listed, answer, checked_at) VALUES ($1, $2, $3, $4, sqlc.arg(checked_at))
+ON CONFLICT (ip_id, zone) DO UPDATE SET listed = EXCLUDED.listed, answer = EXCLUDED.answer, checked_at = EXCLUDED.checked_at;
+
+-- name: ListIPBlocklists :many
+SELECT * FROM ip_blocklists WHERE ip_id = $1 ORDER BY zone;
+
+-- name: SetIPBlocklistsClear :exec
+UPDATE ips SET blocklists_at = sqlc.arg(at), last_error = NULL, next_attempt_at = sqlc.arg(at)
+WHERE id = $1;

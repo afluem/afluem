@@ -593,6 +593,32 @@ paths:
                 $ref: "#/components/schemas/IpDetail"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/ips/{address}/replace:
+    post:
+      operationId: replaceIp
+      summary: Replace an address that has no reverse DNS yet
+      description: >-
+        Releases the address, such as one a blocklist lists, and allocates a
+        new one in its pool. An address whose reverse DNS was requested
+        cannot be released by the instance and answers 409.
+      tags: [IPs]
+      x-stability-level: alpha
+      parameters:
+        - name: address
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 45
+      responses:
+        "201":
+          description: The new address, provisioning.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IpAddress"
+        default:
+          $ref: "#/components/responses/Problem"
   /v1/suppressions/{recipient}:
     get:
       operationId: getSuppression
@@ -790,10 +816,12 @@ paths:
       operationId: addIp
       summary: Add an address to a pool
       description: >-
-        The instance allocates an address, sets its reverse DNS to a name
-        of the instance, adds it to the instance's SPF record, checks it
-        against the blocklists, and starts its 30-day warm-up. The address is provisioning until the last step
-        finishes.
+        The instance allocates an address, checks it against the
+        blocklists, sets its reverse DNS to a name of the instance, adds it
+        to the instance's SPF record, and starts its 30-day warm-up. The
+        address is provisioning until the last step finishes; an address
+        on a blocklist waits, and Replace swaps it before its reverse DNS
+        is set.
       tags: [IPs]
       x-stability-level: alpha
       parameters:
@@ -3419,6 +3447,9 @@ components:
         finished_at:
           type: string
           format: date-time
+        detail:
+          type: string
+          description: While the step waits, why and what to do, such as the A record to publish.
     IpDetail:
       allOf:
         - $ref: "#/components/schemas/IpAddress"
