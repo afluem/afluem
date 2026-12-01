@@ -72,13 +72,17 @@ import {
 } from "./webhooks.ts";
 
 /** The one clock of the mock; tests fix it with vi.setSystemTime. */
-export function mockNow(): Date {
+function mockNow(): Date {
   return new Date();
 }
 
+const seconds = () => mockNow().getTime() / 1000;
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 async function answer<T>(build: () => T): Promise<T> {
   const scenario = currentScenario();
-  await new Promise((resolve) => setTimeout(resolve, scenario === "slow" ? 2000 : 120));
+  await wait(scenario === "slow" ? 2000 : 120);
   if (scenario === "error") {
     throw new ApiError(503, "The database did not answer within 5s.");
   }
@@ -163,38 +167,35 @@ export const mockApi: Api = {
   pauseQueue: (provider) => answer(() => pauseQueue(provider, log().now)),
   resumeQueue: (provider) => answer(() => resumeQueue(provider)),
   sendTest: async (request) => {
-    await new Promise((resolve) => setTimeout(resolve, 1400));
+    await wait(1400);
     return answer(() => sendTest(request, mockNow()));
   },
   getInstanceSettings: () =>
-    answer(() =>
-      instanceSettings(log(), currentScenario() === "update", mockNow().getTime() / 1000),
-    ),
+    answer(() => instanceSettings(log(), currentScenario() === "update", seconds())),
   getSendingLimits: () => answer(() => sendingLimits(log())),
   listWebhooks: () => answer(() => listWebhooks(log())),
   getWebhook: (id) => answer(() => getWebhook(log(), id)),
   listWebhookDeliveries: (id, query) => answer(() => listWebhookDeliveries(log(), id, query)),
-  disableWebhook: (id) => answer(() => disableWebhook(log(), id, mockNow().getTime() / 1000)),
-  enableWebhook: (id) => answer(() => enableWebhook(log(), id, mockNow().getTime() / 1000)),
+  disableWebhook: (id) => answer(() => disableWebhook(log(), id, seconds())),
+  enableWebhook: (id) => answer(() => enableWebhook(log(), id, seconds())),
   redeliverWebhook: (id, deliveryId) =>
-    answer(() => redeliverWebhook(log(), id, deliveryId, mockNow().getTime() / 1000)),
+    answer(() => redeliverWebhook(log(), id, deliveryId, seconds())),
   getWebhookDelivery: (id, deliveryId) => answer(() => getWebhookDelivery(log(), id, deliveryId)),
-  getIp: (address) => answer(() => ipDetail(log(), address, mockNow().getTime() / 1000)),
-  listIpPools: () => answer(() => ipPools(log(), mockNow().getTime() / 1000)),
-  addSuppression: (request) =>
-    answer(() => addSuppression(log(), request, mockNow().getTime() / 1000)),
+  getIp: (address) => answer(() => ipDetail(log(), address, seconds())),
+  listIpPools: () => answer(() => ipPools(log(), seconds())),
+  addSuppression: (request) => answer(() => addSuppression(log(), request, seconds())),
   removeSuppression: (recipient, topic) => answer(() => removeSuppression(log(), recipient, topic)),
   getSuppression: (recipient) => answer(() => getSuppression(log(), recipient)),
   listSuppressions: (query) => answer(() => listSuppressions(log(), query)),
   addDomain: (name) => answer(() => addDomain(name, mockNow())),
-  addIp: (pool) => answer(() => addIp(log(), pool, mockNow().getTime() / 1000)),
+  addIp: (pool) => answer(() => addIp(log(), pool, seconds())),
   listDomains: () => answer(() => listDomains(mockNow())),
   getDomain: (id) => answer(() => getDomain(id, mockNow())),
   checkDomain: (id) => answer(() => checkDomain(id, mockNow())),
   listNewsletters: (status) =>
     answer(() => listNewsletters(log(), status, currentScenario() === "empty")),
   createNewsletter: async (request) => {
-    if (request.prompt) await new Promise((resolve) => setTimeout(resolve, 900));
+    if (request.prompt) await wait(900);
     return answer(() => createNewsletter(log(), request, mockNow()));
   },
   getNewsletter: (id) => answer(() => getNewsletter(log(), id)),
@@ -212,7 +213,7 @@ export const mockApi: Api = {
   getContact: (id) => answer(() => getContact(log(), id)),
   updateContact: (id, update) => answer(() => updateContact(log(), id, update)),
   createContactImport: async (request) => {
-    await new Promise((resolve) => setTimeout(resolve, 900));
+    await wait(900);
     return answer(() => createContactImport(log(), request, mockNow()));
   },
   getContactImport: (id) => answer(() => getContactImport(id)),
@@ -221,7 +222,7 @@ export const mockApi: Api = {
   listJourneys: (query) =>
     answer(() => listJourneys(log(), query, mockNow(), currentScenario() === "empty")),
   createJourney: async (request) => {
-    if (request.prompt) await new Promise((resolve) => setTimeout(resolve, 900));
+    if (request.prompt) await wait(900);
     return answer(() => createJourney(log(), request, mockNow()));
   },
   getJourney: (id) => answer(() => getJourney(log(), id, mockNow())),

@@ -1,25 +1,13 @@
-import { ShortcutsProvider } from "@afluem/react";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { fireEvent, screen } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
 import { logAt } from "../api/mock/engine.ts";
 import { listMessages } from "../api/mock/messages.ts";
 import { listNewsletterMessages } from "../api/mock/newsletter-messages.ts";
-import { createQueryClient } from "../queries.ts";
+import { fixClock, NOW, wrap } from "../testing.tsx";
 import { Message } from "./message.tsx";
 import type { MessagesSearch } from "./messages-model.ts";
 
-const NOW = new Date("2026-11-30T14:37:12Z");
-
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(NOW);
-});
-
-afterEach(() => {
-  cleanup();
-  vi.useRealTimers();
-});
+fixClock();
 
 function renderMessage(
   id: string,
@@ -27,13 +15,7 @@ function renderMessage(
   tab: "timeline" | "headers" = "timeline",
 ) {
   const onNavigate = vi.fn();
-  render(
-    <QueryClientProvider client={createQueryClient()}>
-      <ShortcutsProvider defaultEnabled>
-        <Message id={id} tab={tab} search={search} onNavigate={onNavigate} />
-      </ShortcutsProvider>
-    </QueryClientProvider>,
-  );
+  wrap(<Message id={id} tab={tab} search={search} onNavigate={onNavigate} />);
   return { onNavigate };
 }
 

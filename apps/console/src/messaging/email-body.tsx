@@ -27,7 +27,7 @@ function FooterRow({ brand, topic }: { brand?: Brand; topic: string }) {
   );
 }
 
-export type EditableEmail = Pick<
+type EditableEmail = Pick<
   NewsletterDetail,
   "subject" | "preview_text" | "from" | "blocks" | "topic" | "drafted_by" | "edited_by"
 >;

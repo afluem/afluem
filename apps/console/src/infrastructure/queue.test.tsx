@@ -1,26 +1,9 @@
-import { ToastProvider } from "@afluem/react";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { createQueryClient } from "../queries.ts";
+import { fireEvent, screen, within } from "@testing-library/react";
+import { expect, test } from "vitest";
+import { fixClock, wrap } from "../testing.tsx";
 import { QueuePage } from "./queue.tsx";
 
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date("2026-11-30T14:37:12Z"));
-});
-
-afterEach(() => {
-  cleanup();
-  vi.useRealTimers();
-});
-
-const wrap = (node: React.ReactNode) =>
-  render(
-    <QueryClientProvider client={createQueryClient()}>
-      <ToastProvider>{node}</ToastProvider>
-    </QueryClientProvider>,
-  );
+fixClock();
 
 test("a provider's queue lists what waits, each message linked within that list", async () => {
   wrap(<QueuePage provider="microsoft_365" />);

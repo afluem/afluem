@@ -1,34 +1,14 @@
-import { ShortcutsProvider, ToastProvider } from "@afluem/react";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
 import { resetContacts } from "../api/mock/contacts.ts";
 import { listTopics } from "../api/mock/newsletters.ts";
-import { createQueryClient } from "../queries.ts";
+import { fixClock, wrap } from "../testing.tsx";
 import { ContactPage } from "./contact.tsx";
 import { ContactImportPage, ContactImportStart } from "./contact-import.tsx";
 import { Contacts } from "./contacts.tsx";
 import { parseContactsSearch } from "./contacts-model.ts";
 
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date("2026-11-30T14:37:12Z"));
-  resetContacts();
-});
-
-afterEach(() => {
-  cleanup();
-  vi.useRealTimers();
-});
-
-const wrap = (node: React.ReactNode) =>
-  render(
-    <QueryClientProvider client={createQueryClient()}>
-      <ShortcutsProvider defaultEnabled>
-        <ToastProvider>{node}</ToastProvider>
-      </ShortcutsProvider>
-    </QueryClientProvider>,
-  );
+fixClock(resetContacts);
 
 test("the URL holds the search, the topic, the status and the reason, and only valid ones", () => {
   expect(

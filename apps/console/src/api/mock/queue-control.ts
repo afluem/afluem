@@ -1,11 +1,10 @@
 import { ApiError } from "../errors.ts";
 import type { QueueRetry, QueueState } from "../types.ts";
 import { PROVIDERS } from "./catalog.ts";
+import { iso } from "./wire.ts";
 
 const paused = new Map<string, number>();
 const retried = new Map<string, number>();
-
-const iso = (seconds: number) => new Date(seconds * 1000).toISOString().replace(".000Z", "Z");
 
 function provider(id: string) {
   const p = PROVIDERS.find((x) => x.id === id);

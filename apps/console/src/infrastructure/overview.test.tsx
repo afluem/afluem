@@ -1,28 +1,13 @@
-import { QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { createQueryClient } from "../queries.ts";
+import { fireEvent, screen, within } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
+import { fixClock, wrap } from "../testing.tsx";
 import { Overview } from "./overview.tsx";
 
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date("2026-11-30T14:37:12Z"));
-});
-
-afterEach(() => {
-  cleanup();
-  vi.useRealTimers();
-  window.history.replaceState(null, "", "/");
-});
+fixClock();
 
 function renderOverview(scenario?: string) {
-  window.history.replaceState(null, "", scenario ? `/?scenario=${scenario}` : "/");
   const onWindowChange = vi.fn();
-  render(
-    <QueryClientProvider client={createQueryClient()}>
-      <Overview window="24h" onWindowChange={onWindowChange} />
-    </QueryClientProvider>,
-  );
+  wrap(<Overview window="24h" onWindowChange={onWindowChange} />, scenario);
   return { onWindowChange };
 }
 

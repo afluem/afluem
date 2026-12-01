@@ -26,7 +26,7 @@ export const STATUS_TAB: Record<ContactStatus, string> = {
   suppressed: "Suppressed",
 };
 
-export const SUPPRESSED_WORD: Record<SuppressionReason, string> = {
+const SUPPRESSED_WORD: Record<SuppressionReason, string> = {
   hard_bounce: "Bounced",
   soft_bounce: "Bounced",
   complaint: "Complained",

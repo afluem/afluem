@@ -3,7 +3,8 @@ import { CircleArrowUp } from "lucide-react";
 import type { CheckStatus, ListenerState } from "../api/index.ts";
 import { instanceQuery } from "../queries.ts";
 import { LISTENER_LABEL } from "./copy.ts";
-import { formatAge, formatCount } from "./overview-model.ts";
+import { formatCount } from "./metric-model.ts";
+import { formatAge } from "./overview-model.ts";
 
 const LISTENER_DOT: Record<ListenerState, CheckStatus> = {
   listening: "ok",

@@ -7,6 +7,7 @@ import type {
 import { STATS_WINDOWS } from "../api/index.ts";
 import { many, stringifySearch } from "../search.ts";
 import { parseWindow } from "../windows.ts";
+import { WINDOW_LABEL } from "./copy.ts";
 import { MESSAGES_PATH } from "./messages-model.ts";
 
 export type MetricPageId = "sent" | "delivered" | "deferred" | "returned";
@@ -111,10 +112,6 @@ export function messagesHref(search: MetricSearch, status?: "delivered" | "defer
   return `${MESSAGES_PATH}${stringifySearch({ ...rangeQuery(search), status, ...filtersOf(search) })}`;
 }
 
-export function pageHref(id: MetricPageId, search: MetricSearch) {
-  return `${metricPath(id)}${stringifySearch({ ...search })}`;
-}
-
 /** "2026-11-24 06:00" for the range form, from the URL's "2026-11-24T06:00:00Z". */
 export const toFormTime = (iso: string) => iso.slice(0, 16).replace("T", " ");
 export const fromFormTime = (text: string) => `${text.replace(" ", "T")}:00Z`;
@@ -160,7 +157,7 @@ export const axisEvery = (buckets: number) => Math.max(1, Math.round(buckets / 6
 export const rangeLabel = (search: MetricSearch) => {
   if (search.start && search.end)
     return `${toFormTime(search.start)} to ${toFormTime(search.end)} UTC.`;
-  return `${{ "1h": "Last hour", "24h": "Last 24 hours", "7d": "Last 7 days" }[search.window]}, times in UTC.`;
+  return `${WINDOW_LABEL[search.window]}, times in UTC.`;
 };
 
 export const previousLabel = (search: MetricSearch) =>
@@ -170,19 +167,13 @@ const DAY = 86_400_000;
 const day = (time: number) => new Date(time).toISOString().slice(0, 10);
 const minute = (time: number) => new Date(time).toISOString().slice(0, 16).replace("T", " ");
 
-export const WINDOW_NAME: Record<StatsWindow, string> = {
-  "1h": "Last hour",
-  "24h": "Last 24 hours",
-  "7d": "Last 7 days",
-};
-
 const WINDOW_MS: Record<StatsWindow, number> = { "1h": 3_600_000, "24h": DAY, "7d": 7 * DAY };
 
 /** The windows as the range picker lists them, each with the days it covers for its calendar. */
 export const rangePresets = (now: number) =>
   STATS_WINDOWS.map((w) => ({
     value: w,
-    label: WINDOW_NAME[w],
+    label: WINDOW_LABEL[w],
     range: { from: minute(now - WINDOW_MS[w]), to: minute(now) },
   }));
 

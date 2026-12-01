@@ -20,11 +20,12 @@ import {
 } from "@afluem/react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, Clock, CloudOff } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ApiError, type MessageDetail, type Session } from "../api/index.ts";
 import { journeyPath } from "../messaging/journeys-model.ts";
 import { newsletterPath } from "../messaging/messaging-model.ts";
 import { messageQuery } from "../queries.ts";
+import { useTitle } from "../title.ts";
 import { failure, namedByPeople, REPLY_CATEGORY_LABEL, SOURCE_TYPE_LABEL } from "./copy.ts";
 import {
   listHref,
@@ -250,9 +251,7 @@ export function Message({ id, tab, search, onNavigate }: MessageProps) {
     run: () => previous && onNavigate(previous),
   });
 
-  useEffect(() => {
-    document.title = `${m?.to ?? "Message"} - afluem`;
-  }, [m?.to]);
+  useTitle(`${m?.to ?? "Message"}`);
 
   if (message.isError && !m) {
     const notFound = message.error instanceof ApiError && message.error.status === 404;

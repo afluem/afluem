@@ -13,13 +13,13 @@ import {
 } from "@afluem/react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Ban, CloudOff, Search } from "lucide-react";
-import { useEffect } from "react";
 import type { Suppression, SuppressionReason } from "../api/index.ts";
-import { suppressionsQuery } from "../queries.ts";
+import { PAGE_SIZE, suppressionsQuery, useWantedPages } from "../queries.ts";
+import { useTitle } from "../title.ts";
 import { failure, namedByPeople } from "./copy.ts";
 import { stamp } from "./messages-model.ts";
 import { formatCount } from "./metric-model.ts";
-import { placeholder } from "./placeholder.tsx";
+import { dash, placeholder } from "./placeholder.tsx";
 import { AddSuppression } from "./suppression-actions.tsx";
 import {
   changeSuppressionsSearch,
@@ -29,9 +29,6 @@ import {
   suppressionPath,
   topicLabel,
 } from "./suppressions-model.ts";
-
-const PAGE = 25;
-const dash = <span className="af-muted">-</span>;
 
 export const KIND: Record<SuppressionReason, StatusKind> = {
   hard_bounce: "fail",
@@ -102,20 +99,11 @@ export function Suppressions({ search, onSearchChange }: SuppressionsProps) {
   const go = (changes: Partial<SuppressionsSearch>) =>
     onSearchChange(changeSuppressionsSearch(search, changes));
   const list = useInfiniteQuery(suppressionsQuery({ q: search.q, reason: search.reason }));
-  const { data, hasNextPage, isFetchingNextPage, isPlaceholderData, fetchNextPage } = list;
-  const loaded = data?.pages.length ?? 0;
+  const { data, isPlaceholderData } = list;
+  const { rows, total, more } = useWantedPages(list, wanted);
 
-  useEffect(() => {
-    if (data && !isPlaceholderData && loaded < wanted && hasNextPage && !isFetchingNextPage)
-      void fetchNextPage();
-  }, [data, isPlaceholderData, loaded, wanted, hasNextPage, isFetchingNextPage, fetchNextPage]);
+  useTitle("Suppressions");
 
-  useEffect(() => {
-    document.title = "Suppressions - afluem";
-  }, []);
-
-  const rows = data?.pages.flatMap((p) => p.data).slice(0, wanted * PAGE) ?? [];
-  const total = data?.pages[0]?.total ?? 0;
   const header = (
     <PageHeader
       crumbs="Infrastructure"
@@ -170,7 +158,7 @@ export function Suppressions({ search, onSearchChange }: SuppressionsProps) {
         rowHref={(s) => suppressionPath(s.recipient)}
         rowNavigation
         pending={isPlaceholderData}
-        {...(data ? {} : placeholder(COLUMNS, PAGE))}
+        {...(data ? {} : placeholder(COLUMNS, PAGE_SIZE))}
         empty={
           data ? (
             search.q || search.reason ? (
@@ -189,13 +177,7 @@ export function Suppressions({ search, onSearchChange }: SuppressionsProps) {
         }
         footer={
           data && total > 0 ? (
-            <LoadMore
-              shown={rows.length}
-              total={total}
-              step={PAGE}
-              loading={isFetchingNextPage || (loaded < wanted && hasNextPage)}
-              onLoadMore={() => go({ page: wanted + 1 })}
-            />
+            <LoadMore {...more} onLoadMore={() => go({ page: wanted + 1 })} />
           ) : undefined
         }
       />

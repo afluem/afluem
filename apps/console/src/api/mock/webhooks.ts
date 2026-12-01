@@ -13,7 +13,7 @@ import { QUEUE_LIFETIME, R, REPLIES, SOURCES } from "./catalog.ts";
 import { DELIVERED, type Log, NONE, RETURNED } from "./engine.ts";
 import { findMessage, words } from "./messages.ts";
 import { noise } from "./random.ts";
-import { iso } from "./stats.ts";
+import { iso, isoMs, pageOf } from "./wire.ts";
 
 const DAY = 86_400;
 const TRIES = [0, 120, 1800, 21_600, DAY];
@@ -58,8 +58,6 @@ const LETTER: Partial<Record<WebhookEventType, string>> = {
   "message.deferred": "F",
   "message.returned": "R",
 };
-
-const isoMs = (seconds: number) => new Date(Math.round(seconds * 1000)).toISOString();
 
 interface Event {
   i: number;
@@ -269,15 +267,7 @@ export function listWebhookDeliveries(
   const rows = hookEvents(log, hook)
     .map((e) => ({ e, p: plan(log, hook, e, deliveryId(log, hook, e)) }))
     .filter(({ p }) => wanted.length === 0 || wanted.includes(p.status));
-  const offset = Number(query.cursor?.replace(/^o/, "") ?? 0) || 0;
-  const limit = query.limit ?? 25;
-  const has_more = offset + limit < rows.length;
-  return {
-    data: rows.slice(offset, offset + limit).map(({ e, p }) => toDelivery(log, hook, e, p)),
-    total: rows.length,
-    has_more,
-    ...(has_more ? { next_cursor: `o${offset + limit}` } : {}),
-  };
+  return pageOf(rows, query, ({ e, p }) => toDelivery(log, hook, e, p));
 }
 
 const REASON: Record<number, string> = { 200: "OK", 404: "Not Found", 503: "Service Unavailable" };

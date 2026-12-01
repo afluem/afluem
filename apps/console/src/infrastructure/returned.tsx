@@ -10,7 +10,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { CircleCheck } from "lucide-react";
 import type { MetricName, ReplyStats } from "../api/index.ts";
-import { metricsQuery, replyQuery } from "../queries.ts";
+import { replyQuery } from "../queries.ts";
 import { REPLY_CATEGORY_LABEL } from "./copy.ts";
 import {
   change,
@@ -28,7 +28,9 @@ import {
   MetricChart,
   MetricPage,
   type MetricPageProps,
+  SENT_COLUMN,
   trendCell,
+  useMetricReport,
 } from "./metric-page.tsx";
 import { replyCode } from "./overview-model.ts";
 import { placeholder } from "./placeholder.tsx";
@@ -87,17 +89,7 @@ export function Returned({ search, onSearchChange }: MetricPageProps) {
   const compare = search.compare !== "off";
   const live = isLive(search);
   const filters = filtersOf(search);
-  const report = useQuery(
-    metricsQuery(
-      {
-        ...rangeQuery(search),
-        ...filters,
-        metrics: METRICS,
-        compare: compare ? "previous_period" : "none",
-      },
-      live,
-    ),
-  );
+  const report = useMetricReport(search, METRICS);
   const causes = useQuery(
     replyQuery(
       { ...rangeQuery(search), ...filters, class: "returned", samples: 1, limit: 10 },
@@ -188,13 +180,7 @@ export function Returned({ search, onSearchChange }: MetricPageProps) {
         dimensions={["provider", "source", "sending_domain", "ip_pool"]}
         metrics={["returned_rate", "sent", "returned"]}
         columns={[
-          {
-            id: "sent",
-            header: "Sent",
-            width: 90,
-            align: "end",
-            cell: (r) => formatCount(value(r.values, "sent")),
-          },
+          SENT_COLUMN,
           {
             id: "returned",
             header: "Returned",

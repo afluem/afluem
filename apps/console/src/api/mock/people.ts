@@ -1,7 +1,9 @@
 import type { ContactSource, ContactTopicLeft, Suppression, SuppressionReason } from "../types.ts";
+import { ME, REVIEWER } from "./catalog.ts";
 import { sentNewsletters } from "./newsletters.ts";
 import { noise } from "./random.ts";
 import { suppressedOn, TOPICS } from "./topics.ts";
+import { isoOf } from "./wire.ts";
 
 export interface Person {
   id: string;
@@ -16,16 +18,13 @@ export interface Person {
   outcomes?: Record<string, "returned" | "complained" | "unsubscribed">;
 }
 
-export const PEOPLE = {
+const PEOPLE = {
   subscribed: 20_512,
   unsubscribed: 1_184,
   hard_bounce: 268,
   complaint: 26,
   manual: 6,
 };
-
-export const PEOPLE_TOTAL =
-  PEOPLE.subscribed + PEOPLE.unsubscribed + PEOPLE.hard_bounce + PEOPLE.complaint + PEOPLE.manual;
 
 const FIRST = [
   "Aiko",
@@ -156,7 +155,7 @@ const LAST = [
 const DOMAINS = ["example.com", "example.net", "example.org"];
 
 /** The time zones of the contacts and the share of each; the rest have none. */
-export const ZONES: [string, number][] = [
+const ZONES: [string, number][] = [
   ["America/Los_Angeles", 9],
   ["America/Chicago", 6],
   ["America/New_York", 13],
@@ -189,11 +188,10 @@ const SOURCES: ContactSource[] = [
   { type: "import", name: "customers-2026-06.csv" },
   { type: "import", name: "webinar-sept.csv" },
   { type: "api", name: "prod-auth" },
-  { type: "console", name: "Ana Souza" },
+  { type: "console", name: ME },
 ];
 
 const DAY = 86_400_000;
-const isoOf = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 const pick = <T>(list: readonly T[], r: number) =>
   list[Math.floor(r * list.length) % list.length] as T;
 
@@ -210,9 +208,6 @@ const record = (
   occurred_at: at,
   created_at: at,
 });
-
-const ME = "Ana Souza";
-const REVIEWER = "Tiago Ferraz";
 
 const WRITTEN: Person[] = [
   {

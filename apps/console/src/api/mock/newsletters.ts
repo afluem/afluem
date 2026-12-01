@@ -24,16 +24,14 @@ import type {
   Topic,
   TopicList,
 } from "../types.ts";
+import { AGENT, ME, REVIEWER } from "./catalog.ts";
 import { PROVIDERS, SEGMENT, type SentNewsletter } from "./deliveries.ts";
 import type { Log } from "./engine.ts";
 import { findTemplate } from "./newsletter-templates.ts";
 import { apportion } from "./random.ts";
 import { audience, listRecipients, type Tally, tally } from "./recipients.ts";
 import { isTopic, subscribersOf, TOPICS } from "./topics.ts";
-
-export const AGENT = "agent";
-export const ME = "Ana Souza";
-export const REVIEWER = "Tiago Ferraz";
+import { isoOf } from "./wire.ts";
 
 type Computed =
   | "recipients"
@@ -66,7 +64,6 @@ interface MockNewsletter extends Omit<NewsletterDetail, Computed> {
 
 const DAY = 86_400_000;
 const count = new Intl.NumberFormat("en-US");
-const isoOf = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 
 const HOUR = 3_600_000;
 
@@ -400,8 +397,6 @@ function find(id: string) {
   return n;
 }
 
-const isoOf2 = (ms: number) => isoOf(Math.floor(ms / 1000) * 1000);
-
 const DEFAULT_PROPENSITY: Propensity = {
   delivered: 0.996,
   opened: 0.47,
@@ -456,7 +451,7 @@ function computed(log: Log, n: MockNewsletter): Pick<NewsletterDetail, Computed>
       without_time_zone: t.zoneless,
       ...rates,
       ...(n.local_time && t.counts.all > 0
-        ? { first_send_at: isoOf2(t.first), last_send_at: isoOf2(t.last) }
+        ? { first_send_at: isoOf(t.first), last_send_at: isoOf(t.last) }
         : {}),
     };
   }
@@ -474,9 +469,7 @@ function computed(log: Log, n: MockNewsletter): Pick<NewsletterDetail, Computed>
     gets: a.gets,
     time_zones: a.zones,
     without_time_zone: a.zoneless,
-    ...(sends
-      ? { first_send_at: isoOf2(sends.first.at), last_send_at: isoOf2(sends.last.at) }
-      : {}),
+    ...(sends ? { first_send_at: isoOf(sends.first.at), last_send_at: isoOf(sends.last.at) } : {}),
   };
 }
 
@@ -860,7 +853,7 @@ export function approveNewsletter(log: Log, id: string, approval: NewsletterAppr
       if (sends && !(sends.first.at > t)) {
         throw new ApiError(
           400,
-          `The first local send, ${isoOf2(sends.first.at).slice(0, 16).replace("T", " ")} UTC in ${sends.first.zone}, has passed.`,
+          `The first local send, ${isoOf(sends.first.at).slice(0, 16).replace("T", " ")} UTC in ${sends.first.zone}, has passed.`,
         );
       }
     } else if (!(Date.parse(approval.send_at) > t)) {
@@ -986,7 +979,7 @@ export function getNewsletterReport(log: Log, id: string): NewsletterReport {
       unsubscribed_rate: mean((r) => r.unsubscribed_rate),
     },
     opens_by_hour: opened.map((count, h) => ({
-      start: isoOf2(t.first + h * HOUR),
+      start: isoOf(t.first + h * HOUR),
       opened: count,
       clicked: clicked[h] ?? 0,
     })),

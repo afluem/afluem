@@ -16,13 +16,13 @@ import {
 } from "@afluem/react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CloudOff, Pause, Play, RefreshCw, Webhook as WebhookIcon } from "lucide-react";
-import { useEffect } from "react";
 import { ApiError, api, type WebhookDelivery } from "../api/index.ts";
-import { webhookDeliveriesQuery, webhookQuery } from "../queries.ts";
+import { useWantedPages, webhookDeliveriesQuery, webhookQuery } from "../queries.ts";
+import { useTitle } from "../title.ts";
 import { failure } from "./copy.ts";
 import { stamp } from "./messages-model.ts";
 import { formatCount, formatPercent } from "./metric-model.ts";
-import { placeholder } from "./placeholder.tsx";
+import { dash, placeholder } from "./placeholder.tsx";
 import {
   changeDeliveriesSearch,
   DELIVERY_STATUS,
@@ -34,9 +34,6 @@ import {
   retryWindow,
   WEBHOOKS_PATH,
 } from "./webhooks-model.ts";
-
-const PAGE = 25;
-const dash = <span className="af-muted">-</span>;
 
 const COLUMNS: Column<WebhookDelivery>[] = [
   {
@@ -120,17 +117,10 @@ export function WebhookPage({ id, search, onSearchChange }: WebhookPageProps) {
   const go = (changes: Partial<DeliveriesSearch>) =>
     onSearchChange(changeDeliveriesSearch(search, changes));
   const list = useInfiniteQuery(webhookDeliveriesQuery(id, { status: search.status }));
-  const { data, hasNextPage, isFetchingNextPage, isPlaceholderData, fetchNextPage } = list;
-  const loaded = data?.pages.length ?? 0;
+  const { data, isPlaceholderData } = list;
+  const { rows, total, more } = useWantedPages(list, wanted);
 
-  useEffect(() => {
-    if (data && !isPlaceholderData && loaded < wanted && hasNextPage && !isFetchingNextPage)
-      void fetchNextPage();
-  }, [data, isPlaceholderData, loaded, wanted, hasNextPage, isFetchingNextPage, fetchNextPage]);
-
-  useEffect(() => {
-    document.title = `${w?.url ?? "Webhook"} - afluem`;
-  }, [w?.url]);
+  useTitle(`${w?.url ?? "Webhook"}`);
 
   if (hook.isError && !w) {
     const notFound = hook.error instanceof ApiError && hook.error.status === 404;
@@ -150,10 +140,6 @@ export function WebhookPage({ id, search, onSearchChange }: WebhookPageProps) {
       </>
     );
   }
-
-  const cols = COLUMNS;
-  const rows = data?.pages.flatMap((p) => p.data).slice(0, wanted * PAGE) ?? [];
-  const total = data?.pages[0]?.total ?? 0;
 
   return (
     <>
@@ -205,13 +191,13 @@ export function WebhookPage({ id, search, onSearchChange }: WebhookPageProps) {
           </Toolbar>
           <DataTable
             label="Deliveries"
-            columns={cols}
+            columns={COLUMNS}
             rows={rows}
             rowKey={(d) => d.id}
             rowHref={(d) => deliveryPath(id, d.id)}
             rowNavigation
             pending={isPlaceholderData}
-            {...(data ? {} : placeholder(cols, 10))}
+            {...(data ? {} : placeholder(COLUMNS, 10))}
             empty={
               data ? (
                 <EmptyState
@@ -226,13 +212,7 @@ export function WebhookPage({ id, search, onSearchChange }: WebhookPageProps) {
             }
             footer={
               data && total > 0 ? (
-                <LoadMore
-                  shown={rows.length}
-                  total={total}
-                  step={PAGE}
-                  loading={isFetchingNextPage || (loaded < wanted && hasNextPage)}
-                  onLoadMore={() => go({ page: wanted + 1 })}
-                />
+                <LoadMore {...more} onLoadMore={() => go({ page: wanted + 1 })} />
               ) : undefined
             }
           />

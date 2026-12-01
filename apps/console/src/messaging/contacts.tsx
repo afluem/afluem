@@ -23,13 +23,14 @@ import {
 } from "@afluem/react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ban, CloudOff, Plus, Search, Upload } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { api, type Contact, type ContactTopicLeft } from "../api/index.ts";
 import { failure } from "../infrastructure/copy.ts";
 import { formatCount } from "../infrastructure/metric-model.ts";
-import { placeholder } from "../infrastructure/placeholder.tsx";
+import { dash, placeholder } from "../infrastructure/placeholder.tsx";
 import { REASON_WORD, REASONS } from "../infrastructure/suppressions-model.ts";
-import { contactsQuery, topicsQuery } from "../queries.ts";
+import { contactsQuery, PAGE_SIZE, topicsQuery, useWantedPages } from "../queries.ts";
+import { useTitle } from "../title.ts";
 import {
   CONTACT_IMPORT_PATH,
   CONTACT_STATUSES,
@@ -43,15 +44,12 @@ import {
   STATUS_TAB,
 } from "./contacts-model.ts";
 
-const PAGE = 25;
-
 const tabLabel = (word: string, count?: number) => (
   <>
     {word}
     {count ? <span className="af-count">{formatCount(count)}</span> : null}
   </>
 );
-const dash = <span className="af-muted">-</span>;
 
 export function ContactStatusWord({ c }: { c: Pick<Contact, "status" | "suppression_reason"> }) {
   const s = contactStatus(c);
@@ -236,22 +234,13 @@ export function Contacts({ search, onSearchChange, onNavigate }: ContactsProps) 
       reason: search.reason,
     }),
   );
-  const { data, hasNextPage, isFetchingNextPage, isPlaceholderData, fetchNextPage } = list;
-  const loaded = data?.pages.length ?? 0;
+  const { data, isPlaceholderData } = list;
+  const { rows, total, more } = useWantedPages(list, wanted);
 
-  useEffect(() => {
-    if (data && !isPlaceholderData && loaded < wanted && hasNextPage && !isFetchingNextPage)
-      void fetchNextPage();
-  }, [data, isPlaceholderData, loaded, wanted, hasNextPage, isFetchingNextPage, fetchNextPage]);
+  useTitle("Contacts");
 
-  useEffect(() => {
-    document.title = "Contacts - afluem";
-  }, []);
-
-  const rows = data?.pages.flatMap((p) => p.data).slice(0, wanted * PAGE) ?? [];
   const first = data?.pages[0];
   const counts = first?.counts;
-  const total = first?.total ?? 0;
   const base = { q: search.q, topic: search.topic };
   const header = (
     <PageHeader
@@ -367,17 +356,11 @@ export function Contacts({ search, onSearchChange, onNavigate }: ContactsProps) 
         rowHref={(c) => contactPath(c.id)}
         rowNavigation
         pending={isPlaceholderData}
-        {...(data ? {} : placeholder(COLUMNS, PAGE))}
+        {...(data ? {} : placeholder(COLUMNS, PAGE_SIZE))}
         empty={empty}
         footer={
           data && total > 0 ? (
-            <LoadMore
-              shown={rows.length}
-              total={total}
-              step={PAGE}
-              loading={isFetchingNextPage || (loaded < wanted && hasNextPage)}
-              onLoadMore={() => go({ page: wanted + 1 })}
-            />
+            <LoadMore {...more} onLoadMore={() => go({ page: wanted + 1 })} />
           ) : undefined
         }
       />

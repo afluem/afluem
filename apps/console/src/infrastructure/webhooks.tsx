@@ -1,16 +1,14 @@
 import { type Column, DataTable, EmptyState, PageHeader, Status } from "@afluem/react";
 import { useQuery } from "@tanstack/react-query";
 import { CloudOff } from "lucide-react";
-import { useEffect } from "react";
 import type { Webhook } from "../api/index.ts";
 import { webhooksQuery } from "../queries.ts";
+import { useTitle } from "../title.ts";
 import { failure } from "./copy.ts";
 import { stamp } from "./messages-model.ts";
 import { formatCount, formatPercent } from "./metric-model.ts";
-import { placeholder } from "./placeholder.tsx";
+import { dash, placeholder } from "./placeholder.tsx";
 import { webhookPath } from "./webhooks-model.ts";
-
-const dash = <span className="af-muted">-</span>;
 
 const COLUMNS: Column<Webhook>[] = [
   {
@@ -63,9 +61,7 @@ export function Webhooks() {
   const hooks = useQuery(webhooksQuery());
   const data = hooks.data?.data;
 
-  useEffect(() => {
-    document.title = "Webhooks - afluem";
-  }, []);
+  useTitle("Webhooks");
 
   return (
     <>

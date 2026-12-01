@@ -4,6 +4,7 @@ import {
   QueryClient,
   queryOptions,
 } from "@tanstack/react-query";
+import { useEffect } from "react";
 import {
   ApiError,
   api,
@@ -37,6 +38,50 @@ export function createQueryClient() {
 
 const key = (...parts: unknown[]) => [...parts, { scenario: currentScenario() ?? null }];
 
+export const PAGE_SIZE = 25;
+
+const pages = <P extends { has_more: boolean; next_cursor?: string }>(
+  queryKey: unknown[],
+  fetch: (cursor: string | undefined) => Promise<P>,
+) =>
+  infiniteQueryOptions({
+    queryKey,
+    queryFn: ({ pageParam }) => fetch(pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => (last.has_more ? last.next_cursor : undefined),
+    placeholderData: keepPreviousData,
+  });
+
+export function useWantedPages<T>(
+  list: {
+    data?: { pages: { data: T[]; total: number }[] };
+    hasNextPage: boolean;
+    isFetchingNextPage: boolean;
+    isPlaceholderData: boolean;
+    fetchNextPage: () => Promise<unknown>;
+  },
+  wanted: number,
+) {
+  const { data, hasNextPage, isFetchingNextPage, isPlaceholderData, fetchNextPage } = list;
+  const loaded = data?.pages.length ?? 0;
+  useEffect(() => {
+    if (data && !isPlaceholderData && loaded < wanted && hasNextPage && !isFetchingNextPage)
+      void fetchNextPage();
+  }, [data, isPlaceholderData, loaded, wanted, hasNextPage, isFetchingNextPage, fetchNextPage]);
+  const rows = data?.pages.flatMap((p) => p.data).slice(0, wanted * PAGE_SIZE) ?? [];
+  const total = data?.pages[0]?.total ?? 0;
+  return {
+    rows,
+    total,
+    more: {
+      shown: rows.length,
+      total,
+      step: PAGE_SIZE,
+      loading: isFetchingNextPage || (loaded < wanted && hasNextPage),
+    },
+  };
+}
+
 export const instanceQuery = () =>
   queryOptions({
     queryKey: key("instance"),
@@ -69,14 +114,10 @@ export const findingsQuery = () =>
   queryOptions({ queryKey: key("findings"), queryFn: () => api.listFindings() });
 
 /** The pages of one list of messages; the page in the URL decides how many are fetched. */
-export const messagesQuery = (filter: Omit<ListMessagesQuery, "cursor" | "limit">, limit = 25) =>
-  infiniteQueryOptions({
-    queryKey: key("messages", filter, limit),
-    queryFn: ({ pageParam }) => api.listMessages({ ...filter, limit, cursor: pageParam }),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => (last.has_more ? last.next_cursor : undefined),
-    placeholderData: keepPreviousData,
-  });
+export const messagesQuery = (filter: Omit<ListMessagesQuery, "cursor" | "limit">) =>
+  pages(key("messages", filter), (cursor) =>
+    api.listMessages({ ...filter, limit: PAGE_SIZE, cursor }),
+  );
 
 const LIVE = 30_000;
 const PROVISIONING = 2_000;
@@ -130,13 +171,9 @@ export const ipPoolsQuery = () =>
 
 /** The pages of the suppression list; the page in the URL decides how many are fetched. */
 export const suppressionsQuery = (query: Omit<ListSuppressionsQuery, "cursor" | "limit">) =>
-  infiniteQueryOptions({
-    queryKey: key("suppressions", query),
-    queryFn: ({ pageParam }) => api.listSuppressions({ ...query, limit: 25, cursor: pageParam }),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => (last.has_more ? last.next_cursor : undefined),
-    placeholderData: keepPreviousData,
-  });
+  pages(key("suppressions", query), (cursor) =>
+    api.listSuppressions({ ...query, limit: PAGE_SIZE, cursor }),
+  );
 
 export const webhooksQuery = () =>
   queryOptions({
@@ -157,14 +194,9 @@ export const webhookDeliveriesQuery = (
   id: string,
   query: Omit<ListWebhookDeliveriesQuery, "cursor" | "limit">,
 ) =>
-  infiniteQueryOptions({
-    queryKey: key("webhooks", id, "deliveries", query),
-    queryFn: ({ pageParam }) =>
-      api.listWebhookDeliveries(id, { ...query, limit: 25, cursor: pageParam }),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => (last.has_more ? last.next_cursor : undefined),
-    placeholderData: keepPreviousData,
-  });
+  pages(key("webhooks", id, "deliveries", query), (cursor) =>
+    api.listWebhookDeliveries(id, { ...query, limit: PAGE_SIZE, cursor }),
+  );
 
 export const webhookDeliveryQuery = (id: string, deliveryId: string) =>
   queryOptions({
@@ -230,14 +262,9 @@ export const newsletterRecipientsQuery = (
   id: string,
   query: Omit<ListNewsletterRecipientsQuery, "cursor" | "limit">,
 ) =>
-  infiniteQueryOptions({
-    queryKey: key("newsletters", "recipients", id, query),
-    queryFn: ({ pageParam }) =>
-      api.listNewsletterRecipients(id, { ...query, limit: 25, cursor: pageParam }),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => (last.has_more ? last.next_cursor : undefined),
-    placeholderData: keepPreviousData,
-  });
+  pages(key("newsletters", "recipients", id, query), (cursor) =>
+    api.listNewsletterRecipients(id, { ...query, limit: PAGE_SIZE, cursor }),
+  );
 
 export const templatesQuery = () =>
   queryOptions({
@@ -252,13 +279,9 @@ export const brandQuery = () =>
   queryOptions({ queryKey: key("settings", "brand"), queryFn: () => api.getBrand() });
 
 export const contactsQuery = (query: Omit<ListContactsQuery, "cursor" | "limit">) =>
-  infiniteQueryOptions({
-    queryKey: key("contacts", "list", query),
-    queryFn: ({ pageParam }) => api.listContacts({ ...query, limit: 25, cursor: pageParam }),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => (last.has_more ? last.next_cursor : undefined),
-    placeholderData: keepPreviousData,
-  });
+  pages(key("contacts", "list", query), (cursor) =>
+    api.listContacts({ ...query, limit: PAGE_SIZE, cursor }),
+  );
 
 export const contactQuery = (id: string) =>
   queryOptions({ queryKey: key("contacts", "one", id), queryFn: () => api.getContact(id) });
@@ -296,11 +319,6 @@ export const journeyEnrollmentsQuery = (
   id: string,
   query: Omit<ListJourneyEnrollmentsQuery, "cursor" | "limit">,
 ) =>
-  infiniteQueryOptions({
-    queryKey: key("journeys", "enrollments", id, query),
-    queryFn: ({ pageParam }) =>
-      api.listJourneyEnrollments(id, { ...query, limit: 25, cursor: pageParam }),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => (last.has_more ? last.next_cursor : undefined),
-    placeholderData: keepPreviousData,
-  });
+  pages(key("journeys", "enrollments", id, query), (cursor) =>
+    api.listJourneyEnrollments(id, { ...query, limit: PAGE_SIZE, cursor }),
+  );

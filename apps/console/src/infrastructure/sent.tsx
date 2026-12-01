@@ -19,9 +19,7 @@ import {
   filtersOf,
   formatCount,
   formatPercent,
-  isLive,
   type MetricSearch,
-  rangeQuery,
   value,
 } from "./metric-model.ts";
 import {
@@ -29,8 +27,10 @@ import {
   deltaCell,
   MetricPage,
   type MetricPageProps,
+  SENT_COLUMN,
   series,
   trendCell,
+  useMetricReport,
 } from "./metric-page.tsx";
 import { bucketTitle } from "./overview-model.ts";
 
@@ -162,18 +162,7 @@ function BulkVolume({ search }: { search: MetricSearch }) {
 }
 
 export function Sent({ search, onSearchChange }: MetricPageProps) {
-  const compare = search.compare !== "off";
-  const report = useQuery(
-    metricsQuery(
-      {
-        ...rangeQuery(search),
-        ...filtersOf(search),
-        metrics: METRICS,
-        compare: compare ? "previous_period" : "none",
-      },
-      isLive(search),
-    ),
-  );
+  const report = useMetricReport(search, METRICS);
   const t = report.data?.totals;
   const p = report.data?.previous;
   const d = change(value(t, "sent"), value(p, "sent"), "%");
@@ -220,13 +209,7 @@ export function Sent({ search, onSearchChange }: MetricPageProps) {
         dimensions={["source", "sending_domain", "provider", "ip_pool"]}
         metrics={["sent", "delivered_rate"]}
         columns={[
-          {
-            id: "sent",
-            header: "Sent",
-            width: 90,
-            align: "end",
-            cell: (r) => formatCount(value(r.values, "sent")),
-          },
+          SENT_COLUMN,
           {
             id: "share",
             header: "Share",

@@ -19,6 +19,7 @@ import type {
   ListContactsQuery,
   Suppression,
 } from "../types.ts";
+import { ME } from "./catalog.ts";
 import { deliveryOf, sendTimeOf } from "./deliveries.ts";
 import type { Log } from "./engine.ts";
 import { journeyEmailsOf } from "./journeys.ts";
@@ -26,10 +27,9 @@ import { sentNewsletters } from "./newsletters.ts";
 import { type Person, people } from "./people.ts";
 import { activeRecords } from "./suppressions.ts";
 import { changeSubscribers, isTopic, resetSubscribers } from "./topics.ts";
+import { isoOf, pageOf, personSearch } from "./wire.ts";
 
-const ME = "Ana Souza";
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
-const isoOf = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 
 const added: Person[] = [];
 const changed = new Map<string, Person>();
@@ -126,14 +126,14 @@ function toDetail(log: Log, p: Person): ContactDetail {
 export function listContacts(log: Log, query: ListContactsQuery, empty = false): ContactList {
   const counts = { all: 0, subscribed: 0, unsubscribed: 0, suppressed: 0 };
   if (empty) return { data: [], total: 0, has_more: false, counts };
-  const q = (query.q ?? "").trim().toLowerCase();
+  const search = personSearch(query.q);
   const statuses = query.status ?? [];
   const reasons = query.reason ?? [];
   const suppressed = suppressedAddresses(log);
   const matched: { person: Person; record?: Suppression }[] = [];
   for (const person of everyone()) {
     if (query.topic && !person.topics.includes(query.topic)) continue;
-    if (q && !person.email.includes(q) && !person.name?.toLowerCase().includes(q)) continue;
+    if (!search(person)) continue;
     const record = suppressed.get(person.email);
     const status = statusOf(person, record);
     counts.all += 1;
@@ -142,16 +142,7 @@ export function listContacts(log: Log, query: ListContactsQuery, empty = false):
     if (reasons.length > 0 && !(record && reasons.includes(record.reason))) continue;
     matched.push({ person, ...(record ? { record } : {}) });
   }
-  const offset = Number(query.cursor?.replace(/^o/, "") ?? 0) || 0;
-  const limit = query.limit ?? 25;
-  const has_more = offset + limit < matched.length;
-  return {
-    data: matched.slice(offset, offset + limit).map((m) => toContact(log, m.person, m.record)),
-    total: matched.length,
-    has_more,
-    ...(has_more ? { next_cursor: `o${offset + limit}` } : {}),
-    counts,
-  };
+  return { ...pageOf(matched, query, (m) => toContact(log, m.person, m.record)), counts };
 }
 
 export function getContact(log: Log, id: string): ContactDetail {
@@ -238,7 +229,7 @@ export function updateContact(log: Log, id: string, update: ContactUpdate): Cont
   return toDetail(log, p);
 }
 
-export function parseCsv(text: string): string[][] {
+function parseCsv(text: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = "";

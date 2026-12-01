@@ -14,7 +14,6 @@ import {
 } from "@afluem/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CloudOff, RefreshCw } from "lucide-react";
-import { useEffect } from "react";
 import {
   ApiError,
   api,
@@ -23,6 +22,7 @@ import {
   type WebhookDeliveryDetail,
 } from "../api/index.ts";
 import { webhookDeliveryQuery, webhookQuery } from "../queries.ts";
+import { useTitle } from "../title.ts";
 import { failure } from "./copy.ts";
 import { MESSAGES_PATH, stamp } from "./messages-model.ts";
 import { DELIVERY_STATUS, duration, hostOf, webhookPath } from "./webhooks-model.ts";
@@ -107,9 +107,7 @@ export function WebhookDeliveryPage({ id, deliveryId }: WebhookDeliveryPageProps
   const off = hook.data?.status === "disabled";
   const d = delivery.data;
 
-  useEffect(() => {
-    document.title = `${d?.event_type ?? "Delivery"} - afluem`;
-  }, [d?.event_type]);
+  useTitle(`${d?.event_type ?? "Delivery"}`);
 
   if (delivery.isError && !d) {
     const notFound = delivery.error instanceof ApiError && delivery.error.status === 404;

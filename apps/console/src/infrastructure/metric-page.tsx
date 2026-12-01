@@ -21,10 +21,11 @@ import {
 } from "@afluem/react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, CircleCheck, CircleX, Clock, CloudOff, Inbox, Send } from "lucide-react";
-import { type ReactNode, useEffect } from "react";
+import type { ReactNode } from "react";
 import type { MetricName, MetricRow, MetricsReport } from "../api/index.ts";
 import { metricsQuery } from "../queries.ts";
 import { stringifySearch } from "../search.ts";
+import { useTitle } from "../title.ts";
 import { failure } from "./copy.ts";
 import {
   axisEvery,
@@ -229,9 +230,7 @@ export function MetricPage({
     ),
   );
 
-  useEffect(() => {
-    document.title = `${title} - afluem`;
-  }, [title]);
+  useTitle(`${title}`);
 
   const range =
     search.start && search.end
@@ -458,12 +457,34 @@ export function MetricChart({
   );
 }
 
-export interface BreakdownColumn {
+interface BreakdownColumn {
   id: string;
   header: string;
   width?: number;
   align?: "end";
   cell: (row: MetricRow, total: MetricsReport) => ReactNode;
+}
+
+export const SENT_COLUMN: BreakdownColumn = {
+  id: "sent",
+  header: "Sent",
+  width: 90,
+  align: "end",
+  cell: (r) => formatCount(value(r.values, "sent")),
+};
+
+export function useMetricReport(search: MetricSearch, metrics: MetricName[]) {
+  return useQuery(
+    metricsQuery(
+      {
+        ...rangeQuery(search),
+        ...filtersOf(search),
+        metrics,
+        compare: search.compare !== "off" ? "previous_period" : "none",
+      },
+      isLive(search),
+    ),
+  );
 }
 
 /** The breakdown of a page by one dimension: each row filters the page, the rest is in Other. */

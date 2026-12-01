@@ -1,6 +1,6 @@
 import type { StatusKind } from "@afluem/react";
 import type { WebhookDeliveryStatus } from "../api/index.ts";
-import { many, stringifySearch } from "../search.ts";
+import { many } from "../search.ts";
 
 export const WEBHOOKS_PATH = "/infrastructure/webhooks";
 
@@ -42,9 +42,6 @@ export function changeDeliveriesSearch(
   if (!next.status?.length) delete next.status;
   return next;
 }
-
-export const webhookHref = (id: string, search: DeliveriesSearch = {}) =>
-  `${webhookPath(id)}${stringifySearch({ ...search })}`;
 
 export const hostOf = (url: string) => {
   try {

@@ -13,10 +13,10 @@ import {
 } from "@afluem/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, CircleCheck, CircleX, CloudOff, RefreshCw, Send } from "lucide-react";
-import { useEffect } from "react";
 import { ApiError, api, type DomainDetail } from "../api/index.ts";
 import { domainQuery, domainsQuery, metricsQuery } from "../queries.ts";
 import { stringifySearch } from "../search.ts";
+import { useTitle } from "../title.ts";
 import { failure } from "./copy.ts";
 import { RECORD_LABEL, RECORD_WORD } from "./domains-model.ts";
 import { MESSAGES_PATH } from "./messages-model.ts";
@@ -65,9 +65,7 @@ export function DomainPage({ id }: { id: string }) {
     },
   });
 
-  useEffect(() => {
-    document.title = `${d?.name ?? "Domain"} - afluem`;
-  }, [d?.name]);
+  useTitle(`${d?.name ?? "Domain"}`);
 
   if (domain.isError && !d) {
     const missing = domain.error instanceof ApiError && domain.error.status === 404;

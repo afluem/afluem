@@ -1,26 +1,15 @@
-import { type Column, DataTable, EmptyState, PageHeader, PageIcon, Status } from "@afluem/react";
+import { type Column, DataTable, EmptyState, PageHeader, PageIcon } from "@afluem/react";
 import { useQuery } from "@tanstack/react-query";
 import { CloudOff } from "lucide-react";
-import { useEffect } from "react";
-import type { Newsletter, NewsletterTemplate, Topic } from "../api/index.ts";
+import type { NewsletterTemplate, Topic } from "../api/index.ts";
 import { failure } from "../infrastructure/copy.ts";
 import { formatCount } from "../infrastructure/metric-model.ts";
 import { placeholder } from "../infrastructure/placeholder.tsx";
 import { newslettersQuery, templatesQuery, topicsQuery } from "../queries.ts";
+import { useTitle } from "../title.ts";
 import { contactsHref } from "./contacts-model.ts";
-import {
-  authorLine,
-  blockSummary,
-  NEWSLETTER_STATUS,
-  newsletterPath,
-  when,
-} from "./messaging-model.ts";
-
-function useTitle(title: string) {
-  useEffect(() => {
-    document.title = `${title} - afluem`;
-  }, [title]);
-}
+import { blockSummary, newsletterPath, when } from "./messaging-model.ts";
+import { NEWSLETTER_COLUMNS } from "./newsletters.tsx";
 
 function Empty({
   title,
@@ -42,24 +31,7 @@ function Empty({
 
 export const Home = () => <Empty title="Home" icon="house" empty="No activity yet." />;
 
-const REVIEW_COLUMNS: Column<Newsletter>[] = [
-  { id: "name", header: "Newsletter", cell: (n) => n.name, detail: authorLine },
-  {
-    id: "status",
-    header: "Status",
-    width: 150,
-    cell: (n) => (
-      <Status status={NEWSLETTER_STATUS[n.status].kind}>{NEWSLETTER_STATUS[n.status].word}</Status>
-    ),
-  },
-  {
-    id: "to",
-    header: "To",
-    width: 210,
-    cell: (n) => n.topic,
-    detail: (n) => <span className="af-mono">{`${formatCount(n.recipients)} people`}</span>,
-  },
-];
+const REVIEW_COLUMNS = NEWSLETTER_COLUMNS.slice(0, 3);
 
 export function Review() {
   useTitle("Review");

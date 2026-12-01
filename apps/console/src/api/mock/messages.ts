@@ -3,7 +3,8 @@ import { NAMES, PROVIDERS, R, RECIPIENT_DOMAINS, REPLIES, SOURCES } from "./cata
 import { DEFERRED, DELIVERED, type Log, NONE, RETURNED, select } from "./engine.ts";
 import { pausedAt, retriedAt } from "./queue-control.ts";
 import { noise } from "./random.ts";
-import { iso, resolveRange } from "./stats.ts";
+import { resolveRange } from "./stats.ts";
+import { iso, pageOf } from "./wire.ts";
 
 const STATUS: MessageStatus[] = ["delivered", "deferred", "returned"];
 
@@ -19,7 +20,7 @@ function seed(log: Log, i: number) {
     noise(cellOf(log, i) * 977 + (log.cellIndex[i] ?? 0) * 6151 + salt * 31_337);
 }
 
-export interface SuppressingEvent {
+interface SuppressingEvent {
   reason: "hard_bounce" | "soft_bounce" | "complaint" | "unsubscribe";
   at: number;
 }
@@ -135,17 +136,11 @@ export function matchList(log: Log, query: ListMessagesQuery) {
 
 export function listMessages(log: Log, query: ListMessagesQuery): MessageList {
   const { range, matched } = matchList(log, query);
-  const offset = Number(query.cursor?.replace(/^o/, "") ?? 0) || 0;
-  const limit = query.limit ?? 25;
-  const has_more = offset + limit < matched.length;
   return {
     window: range.window ?? "24h",
     from: iso(range.from),
     to: iso(range.to),
-    data: matched.slice(offset, offset + limit).map((i) => toMessage(log, i)),
-    total: matched.length,
-    has_more,
-    ...(has_more ? { next_cursor: `o${offset + limit}` } : {}),
+    ...pageOf(matched, query, (i) => toMessage(log, i)),
   };
 }
 

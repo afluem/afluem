@@ -27,6 +27,7 @@ import {
 import { failure } from "../infrastructure/copy.ts";
 import { suppressionPath } from "../infrastructure/suppressions-model.ts";
 import { contactQuery, topicsQuery } from "../queries.ts";
+import { useTitle } from "../title.ts";
 import { ContactStatusWord, TopicChoices } from "./contacts.tsx";
 import { day, OUTCOME, sourceLine } from "./contacts-model.ts";
 import { journeyPath } from "./journeys-model.ts";
@@ -143,9 +144,7 @@ export function ContactPage({ id }: { id: string }) {
   const link = useLink();
   const c = detail.data;
 
-  useEffect(() => {
-    document.title = `${c?.name ?? c?.email ?? "Contact"} - Contacts - afluem`;
-  }, [c?.name, c?.email]);
+  useTitle(`${c?.name ?? c?.email ?? "Contact"} - Contacts`);
 
   if (detail.isError && !c) {
     const notFound = detail.error instanceof ApiError && detail.error.status === 404;

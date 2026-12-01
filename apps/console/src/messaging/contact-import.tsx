@@ -24,7 +24,7 @@ import {
 } from "@afluem/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, CloudOff } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useState } from "react";
 import {
   ApiError,
   api,
@@ -36,6 +36,7 @@ import {
 import { failure } from "../infrastructure/copy.ts";
 import { formatCount } from "../infrastructure/metric-model.ts";
 import { contactImportQuery, topicsQuery } from "../queries.ts";
+import { useTitle } from "../title.ts";
 import { TopicChoices } from "./contacts.tsx";
 import {
   CONTACT_FIELDS,
@@ -64,7 +65,7 @@ const rowsLine = (rows: ContactImportRow[], total: number) => {
   return total > shown.length ? [...shown, `${formatCount(total - shown.length)} more`] : shown;
 };
 
-export function readout(imp: ContactImport): ReadoutItem[] {
+function readout(imp: ContactImport): ReadoutItem[] {
   const f = imp.findings;
   const mapped = imp.columns.filter((c) => c.field !== "ignore");
   const items: ReadoutItem[] = [
@@ -404,9 +405,7 @@ export function ContactImportPage({ id }: { id: string }) {
   const imp = useQuery(contactImportQuery(id));
   const data = imp.data;
 
-  useEffect(() => {
-    document.title = `${data?.file_name ?? "Import"} - Contacts - afluem`;
-  }, [data?.file_name]);
+  useTitle(`${data?.file_name ?? "Import"} - Contacts`);
 
   if (imp.isError && !data) {
     const notFound = imp.error instanceof ApiError && imp.error.status === 404;
@@ -442,9 +441,7 @@ export function ContactImportStart({ onNavigate }: { onNavigate: (href: string) 
     },
   });
 
-  useEffect(() => {
-    document.title = "Import contacts - Contacts - afluem";
-  }, []);
+  useTitle("Import contacts - Contacts");
 
   return (
     <>

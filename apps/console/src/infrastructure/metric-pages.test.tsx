@@ -1,24 +1,14 @@
-import { QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { createQueryClient } from "../queries.ts";
+import { expect, test, vi } from "vitest";
+import { fixClock, wrap } from "../testing.tsx";
 import { Deferred } from "./deferred.tsx";
 import { Delivered } from "./delivered.tsx";
 import type { MetricSearch } from "./metric-model.ts";
 import { Returned } from "./returned.tsx";
 import { Sent } from "./sent.tsx";
 
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date("2026-11-30T14:37:12Z"));
-});
-
-afterEach(() => {
-  cleanup();
-  vi.useRealTimers();
-  window.history.replaceState(null, "", "/");
-});
+fixClock();
 
 type Page = (props: {
   search: MetricSearch;
@@ -26,13 +16,8 @@ type Page = (props: {
 }) => ReactNode;
 
 function renderPage(Page: Page, search: MetricSearch = { window: "24h" }, scenario?: string) {
-  window.history.replaceState(null, "", scenario ? `/?scenario=${scenario}` : "/");
   const onSearchChange = vi.fn();
-  render(
-    <QueryClientProvider client={createQueryClient()}>
-      <Page search={search} onSearchChange={onSearchChange} />
-    </QueryClientProvider>,
-  );
+  wrap(<Page search={search} onSearchChange={onSearchChange} />, scenario);
   return { onSearchChange };
 }
 

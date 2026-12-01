@@ -1,29 +1,14 @@
-import { QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { createQueryClient } from "../queries.ts";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
+import { fixClock, wrap } from "../testing.tsx";
 import { Messages } from "./messages.tsx";
 import type { MessagesSearch } from "./messages-model.ts";
 
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date("2026-11-30T14:37:12Z"));
-});
-
-afterEach(() => {
-  cleanup();
-  vi.useRealTimers();
-  window.history.replaceState(null, "", "/");
-});
+fixClock();
 
 function renderMessages(search: MessagesSearch, scenario?: string) {
-  window.history.replaceState(null, "", scenario ? `/?scenario=${scenario}` : "/");
   const onSearchChange = vi.fn();
-  render(
-    <QueryClientProvider client={createQueryClient()}>
-      <Messages search={search} onSearchChange={onSearchChange} />
-    </QueryClientProvider>,
-  );
+  wrap(<Messages search={search} onSearchChange={onSearchChange} />, scenario);
   return { onSearchChange };
 }
 

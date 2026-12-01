@@ -11,12 +11,12 @@ import {
 } from "@afluem/react";
 import { useQuery } from "@tanstack/react-query";
 import { CloudOff } from "lucide-react";
-import { useEffect } from "react";
 import type { IpAddress, IpPool } from "../api/index.ts";
 import { ipPoolsQuery } from "../queries.ts";
+import { useTitle } from "../title.ts";
 import { failure } from "./copy.ts";
 import { formatCount, formatPercent } from "./metric-model.ts";
-import { placeholder } from "./placeholder.tsx";
+import { dash, placeholder } from "./placeholder.tsx";
 import { AddIp } from "./setup-actions.tsx";
 
 export const IPS_PATH = "/infrastructure/ips";
@@ -24,8 +24,6 @@ export const IPS_PATH = "/infrastructure/ips";
 export const ipPath = (address: string) => `${IPS_PATH}/${address}`;
 
 type Row = IpAddress & { pool: string };
-
-const dash = <span className="af-muted">-</span>;
 
 export function ipState(ip: IpAddress): { kind: StatusKind; word: string } {
   if (ip.state === "provisioning") return { kind: "info", word: "Provisioning" };
@@ -115,9 +113,7 @@ export function Ips({ onAdded }: { onAdded?: (address: string) => void } = {}) {
     pool.ips.map((ip) => ({ ...ip, pool: pool.name })),
   );
 
-  useEffect(() => {
-    document.title = "IPs and pools - afluem";
-  }, []);
+  useTitle("IPs and pools");
 
   return (
     <>

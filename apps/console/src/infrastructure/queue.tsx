@@ -26,17 +26,15 @@ import {
   Play,
   RefreshCw,
 } from "lucide-react";
-import { useEffect } from "react";
 import { api, type Message, type ReplyStats } from "../api/index.ts";
 import { findingsQuery, messagesQuery, queueQuery, queueRepliesQuery } from "../queries.ts";
+import { useTitle } from "../title.ts";
 import { failure, namedByPeople, SOURCE_TYPE_LABEL } from "./copy.ts";
 import { listHref, type MessagesSearch, messageHref, stamp } from "./messages-model.ts";
 import { formatCount } from "./metric-model.ts";
 import { formatAge, replyCause, replyCode } from "./overview-model.ts";
-import { placeholder } from "./placeholder.tsx";
+import { dash, placeholder } from "./placeholder.tsx";
 import { QUEUES_PATH } from "./queues.tsx";
-
-const dash = <span className="af-muted">-</span>;
 
 const REPLY_COLUMNS: Column<ReplyStats>[] = [
   { id: "code", header: "Reply", width: 120, mono: true, cell: replyCode },
@@ -157,9 +155,7 @@ export function QueuePage({ provider }: { provider: string }) {
     onError: fail(paused ? "The queue was not resumed." : "The queue was not paused."),
   });
 
-  useEffect(() => {
-    document.title = `${label} - Queues - afluem`;
-  }, [label]);
+  useTitle(`${label} - Queues`);
 
   if ((queue.isError && !q) || (q && !row)) {
     const notFound = Boolean(q && !row);

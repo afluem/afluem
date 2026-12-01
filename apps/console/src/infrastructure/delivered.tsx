@@ -1,16 +1,11 @@
 import { Card, Delta, MetricHero, ShareBar } from "@afluem/react";
-import { useQuery } from "@tanstack/react-query";
 import type { MetricName } from "../api/index.ts";
-import { metricsQuery } from "../queries.ts";
 import {
   change,
-  filtersOf,
   formatCount,
   formatPercent,
   formatSeconds,
-  isLive,
   previousLabel,
-  rangeQuery,
   value,
 } from "./metric-model.ts";
 import {
@@ -19,7 +14,9 @@ import {
   MetricChart,
   MetricPage,
   type MetricPageProps,
+  SENT_COLUMN,
   trendCell,
+  useMetricReport,
 } from "./metric-page.tsx";
 
 const METRICS: MetricName[] = [
@@ -87,17 +84,7 @@ function Distribution({
 
 export function Delivered({ search, onSearchChange }: MetricPageProps) {
   const compare = search.compare !== "off";
-  const report = useQuery(
-    metricsQuery(
-      {
-        ...rangeQuery(search),
-        ...filtersOf(search),
-        metrics: METRICS,
-        compare: compare ? "previous_period" : "none",
-      },
-      isLive(search),
-    ),
-  );
+  const report = useMetricReport(search, METRICS);
   const t = report.data?.totals;
   const p = report.data?.previous;
   const d = change(value(t, "delivered_rate"), value(p, "delivered_rate"), "pt");
@@ -181,13 +168,7 @@ export function Delivered({ search, onSearchChange }: MetricPageProps) {
         dimensions={["provider", "sending_domain", "source", "ip_pool"]}
         metrics={["delivered_rate", "sent", "latency_p95"]}
         columns={[
-          {
-            id: "sent",
-            header: "Sent",
-            width: 90,
-            align: "end",
-            cell: (r) => formatCount(value(r.values, "sent")),
-          },
+          SENT_COLUMN,
           {
             id: "share",
             header: "Share",

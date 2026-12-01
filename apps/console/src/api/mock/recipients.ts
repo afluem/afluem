@@ -1,4 +1,3 @@
-import { ApiError } from "../errors.ts";
 import type {
   ContactOutcome,
   ListNewsletterRecipientsQuery,
@@ -17,8 +16,7 @@ import {
 import type { Log } from "./engine.ts";
 import type { Person } from "./people.ts";
 import { suppressionsVersion } from "./suppressions.ts";
-
-const isoOf = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
+import { checkLimit, isoOf, pageOf, personSearch } from "./wire.ts";
 
 export interface RecipientRow {
   person: Person;
@@ -172,7 +170,7 @@ function toRecipient(n: SentNewsletter, { person, d }: RecipientRow): Newsletter
     ...(person.name ? { name: person.name } : {}),
     provider: { id: d.provider.id, label: d.provider.label },
     outcome: d.outcome,
-    at: isoOf(Math.floor(d.at / 1000) * 1000),
+    at: isoOf(d.at),
     message_id: messageIdOf(n.id, person.id),
   };
 }
@@ -182,21 +180,10 @@ export function listRecipients(
   n: SentNewsletter,
   query: ListNewsletterRecipientsQuery,
 ): NewsletterRecipientList {
-  const q = (query.q ?? "").trim().toLowerCase();
-  const limit = query.limit ?? 25;
-  if (limit < 1 || limit > 100) throw new ApiError(400, "limit must be between 1 and 100");
-  const searched = tally(log, n).rows.filter(
-    (r) => !q || r.person.email.includes(q) || r.person.name?.toLowerCase().includes(q),
-  );
+  checkLimit(query.limit);
+  const search = personSearch(query.q);
+  const searched = tally(log, n).rows.filter((r) => search(r.person));
   const outcome = query.outcome;
   const matched = outcome ? searched.filter((r) => reached(r.d.outcome, outcome)) : searched;
-  const offset = Number(query.cursor?.replace(/^o/, "") ?? 0) || 0;
-  const has_more = offset + limit < matched.length;
-  return {
-    data: matched.slice(offset, offset + limit).map((r) => toRecipient(n, r)),
-    total: matched.length,
-    has_more,
-    ...(has_more ? { next_cursor: `o${offset + limit}` } : {}),
-    counts: countsOf(searched),
-  };
+  return { ...pageOf(matched, query, (r) => toRecipient(n, r)), counts: countsOf(searched) };
 }

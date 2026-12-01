@@ -28,23 +28,19 @@ import type {
   NewsletterBlock,
   Suppression,
 } from "../types.ts";
+import { AGENT, ME, REVIEWER } from "./catalog.ts";
 import { contactsVersion, everyone, suppressedAddresses } from "./contacts.ts";
-import { hashText, type NewsletterProvider, openDelay, providerOf } from "./deliveries.ts";
+import { type NewsletterProvider, openDelay, providerOf } from "./deliveries.ts";
 import { listDomains } from "./domains.ts";
 import type { Log } from "./engine.ts";
 import type { Person } from "./people.ts";
-import { noise } from "./random.ts";
+import { hashText, noise } from "./random.ts";
 import { suppressionsVersion } from "./suppressions.ts";
 import { isTopic } from "./topics.ts";
-
-export const AGENT = "agent";
-export const ME = "Ana Souza";
-export const REVIEWER = "Tiago Ferraz";
+import { checkLimit, isoOf, pageOf, personSearch } from "./wire.ts";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-const isoOf = (ms: number) =>
-  new Date(Math.floor(ms / 1000) * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
 
 /** The custom events the API receives: the share of contacts that send each, and over when. */
 const EVENTS: Record<string, { share: number; from: number; to: number }> = {
@@ -1420,21 +1416,18 @@ export function listJourneyEnrollments(
   query: ListJourneyEnrollmentsQuery,
 ): JourneyEnrollmentList {
   const j = find(id);
-  const limit = query.limit ?? 25;
-  if (limit < 1 || limit > 100) throw new ApiError(400, "limit must be between 1 and 100");
-  const q = (query.q ?? "").trim().toLowerCase();
+  checkLimit(query.limit);
+  const search = personSearch(query.q);
   const rows = j.activations.length ? tally(log, j) : [];
-  const searched = rows.filter(
-    (w) => !q || w.person.email.includes(q) || w.person.name?.toLowerCase().includes(q),
-  );
+  const searched = rows.filter((w) => search(w.person));
   const atStep = query.step ? searched.filter((w) => w.step_id === query.step) : searched;
   const counts = { all: atStep.length, in_progress: 0, completed: 0, exited: 0 };
   for (const w of atStep) counts[w.state] += 1;
   const matched = query.state ? atStep.filter((w) => w.state === query.state) : atStep;
-  const offset = Number(query.cursor?.replace(/^o/, "") ?? 0) || 0;
-  const has_more = offset + limit < matched.length;
   return {
-    data: matched.slice(offset, offset + limit).map(
+    ...pageOf(
+      matched,
+      query,
       (w): JourneyEnrollment => ({
         contact_id: w.person.id,
         email: w.person.email,
@@ -1447,9 +1440,6 @@ export function listJourneyEnrollments(
         version: w.version,
       }),
     ),
-    total: matched.length,
-    has_more,
-    ...(has_more ? { next_cursor: `o${offset + limit}` } : {}),
     counts,
   };
 }
@@ -1467,7 +1457,7 @@ export interface JourneyMail {
 const num = (id: string) => id.replace(/\D/g, "");
 
 /** The message id of a journey email, as Messages lists it. */
-export const journeyMessageId = (journeyId: string, stepId: string, contactId: string) =>
+const journeyMessageId = (journeyId: string, stepId: string, contactId: string) =>
   `msg_JN${num(journeyId)}S${num(stepId)}X${Number(num(contactId)).toString(36).toUpperCase()}`;
 
 /** Every email a journey sent, the newest first. */
@@ -1493,7 +1483,7 @@ export function journeyMails(log: Log, id: string): JourneyMail[] {
 
 export const journeyIds = () => JOURNEYS.filter((j) => j.activations.length > 0).map((j) => j.id);
 
-export function journeyName(id: string) {
+function journeyName(id: string) {
   return JOURNEYS.find((j) => j.id === id)?.name;
 }
 
@@ -1537,7 +1527,7 @@ const TEMPLATES: Record<NonNullable<JourneyRequest["template"]>, string> = {
   blank: "New journey",
 };
 
-export function templateForJourneyPrompt(prompt: string): NonNullable<JourneyRequest["template"]> {
+function templateForJourneyPrompt(prompt: string): NonNullable<JourneyRequest["template"]> {
   const p = prompt.toLowerCase();
   if (/win back|winback|cancel|churn|lapsed|come back/.test(p)) return "win_back";
   if (/webinar|event|meetup|attended/.test(p)) return "event_follow_up";

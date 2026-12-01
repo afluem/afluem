@@ -1,4 +1,4 @@
-export interface MockTopic {
+interface MockTopic {
   id: string;
   name: string;
   subscribers: number;

@@ -1,9 +1,7 @@
-import { ToastProvider } from "@afluem/react";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
 import { resetJourneys } from "../api/mock/journeys.ts";
-import { createQueryClient } from "../queries.ts";
+import { fixClock, wrap } from "../testing.tsx";
 import { NewJourney } from "./journey-new.tsx";
 import { Journeys } from "./journeys.tsx";
 import {
@@ -13,23 +11,7 @@ import {
   parseJourneysSearch,
 } from "./journeys-model.ts";
 
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date("2026-11-30T14:37:12Z"));
-  resetJourneys();
-});
-
-afterEach(() => {
-  cleanup();
-  vi.useRealTimers();
-});
-
-const wrap = (node: React.ReactNode) =>
-  render(
-    <QueryClientProvider client={createQueryClient()}>
-      <ToastProvider>{node}</ToastProvider>
-    </QueryClientProvider>,
-  );
+fixClock(resetJourneys);
 
 test("the status and the search of the list live in the URL", async () => {
   const onSearchChange = vi.fn();

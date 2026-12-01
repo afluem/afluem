@@ -5,8 +5,6 @@ import { parseWindow } from "../windows.ts";
 
 export const MESSAGES_PATH = "/infrastructure/messages";
 
-export const PAGE_SIZE = 25;
-
 /** What the Messages URL holds; defaults stay out of it. */
 export interface MessagesSearch {
   window: StatsWindow;

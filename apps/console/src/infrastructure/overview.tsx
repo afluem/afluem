@@ -16,7 +16,7 @@ import {
 } from "@afluem/react";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { CircleCheck, CircleX, Clock, CloudOff, Inbox, RefreshCw, Send } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useState } from "react";
 import {
   type DeliveryStats,
   type Finding,
@@ -33,16 +33,16 @@ import {
   sourceStatsQuery,
 } from "../queries.ts";
 import { stringifySearch } from "../search.ts";
+import { useTitle } from "../title.ts";
 import { BUCKET_LABEL, failure, namedByPeople, SOURCE_TYPE_LABEL, WINDOW_LABEL } from "./copy.ts";
 import { domainPath } from "./domains-model.ts";
 import { ipPath } from "./ips.tsx";
 import { MESSAGES_PATH } from "./messages-model.ts";
-import { metricPath } from "./metric-model.ts";
+import { formatCount, metricPath } from "./metric-model.ts";
 import {
   AXIS_EVERY,
   bucketLabel,
   bucketTitle,
-  formatCount,
   formatRate,
   type MetricModel,
   metrics,
@@ -192,9 +192,7 @@ export function Overview({ window, onWindowChange }: OverviewProps) {
   const failed = all.find((q) => q.isError && q.data === undefined)?.error;
   const refreshing = all.some((q) => q.isFetching) && all.every((q) => q.data !== undefined);
 
-  useEffect(() => {
-    document.title = "Overview - afluem";
-  }, []);
+  useTitle("Overview");
 
   const refresh = () => {
     for (const query of [

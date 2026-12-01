@@ -1,29 +1,12 @@
-import { ToastProvider } from "@afluem/react";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { createQueryClient } from "../queries.ts";
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { expect, test } from "vitest";
+import { fixClock, wrap } from "../testing.tsx";
 import { IpPage } from "./ip.tsx";
 import { Ips } from "./ips.tsx";
 import { SuppressionPage } from "./suppression.tsx";
 import { Suppressions } from "./suppressions.tsx";
 
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date("2026-11-30T14:37:12Z"));
-});
-
-afterEach(() => {
-  cleanup();
-  vi.useRealTimers();
-});
-
-const wrap = (node: React.ReactNode) =>
-  render(
-    <QueryClientProvider client={createQueryClient()}>
-      <ToastProvider>{node}</ToastProvider>
-    </QueryClientProvider>,
-  );
+fixClock();
 
 test("IPs and pools shows the warm-up and an address without PTR", async () => {
   wrap(<Ips />);

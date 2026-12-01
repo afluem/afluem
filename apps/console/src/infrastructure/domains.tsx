@@ -1,9 +1,9 @@
 import { type Column, DataTable, EmptyState, PageHeader, Status } from "@afluem/react";
 import { useQuery } from "@tanstack/react-query";
 import { Clock, CloudOff, Globe } from "lucide-react";
-import { useEffect } from "react";
 import type { Domain, RecordKind } from "../api/index.ts";
 import { domainsQuery, metricsQuery } from "../queries.ts";
+import { useTitle } from "../title.ts";
 import { failure } from "./copy.ts";
 import { DOMAIN_STATUS, domainPath, RECORD_LABEL, RECORD_WORD } from "./domains-model.ts";
 import { formatCount } from "./metric-model.ts";
@@ -76,9 +76,7 @@ export function Domains({ onAdded }: { onAdded?: (id: string) => void } = {}) {
     volume.data?.rows.find((r) => r.key?.id === name)?.values.sent ?? undefined;
   const cols = columns((name) => (volume.data ? (sent(name) ?? 0) : undefined));
 
-  useEffect(() => {
-    document.title = "Domains - afluem";
-  }, []);
+  useTitle("Domains");
 
   const data = domains.data?.data;
   return (

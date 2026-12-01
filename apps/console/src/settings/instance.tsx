@@ -10,13 +10,13 @@ import {
 } from "@afluem/react";
 import { useQuery } from "@tanstack/react-query";
 import { CloudOff } from "lucide-react";
-import { useEffect } from "react";
 import type { ListenerSettings } from "../api/index.ts";
 import { failure } from "../infrastructure/copy.ts";
 import { stamp } from "../infrastructure/messages-model.ts";
 import { formatPercent } from "../infrastructure/metric-model.ts";
 import { placeholder } from "../infrastructure/placeholder.tsx";
 import { instanceSettingsQuery } from "../queries.ts";
+import { useTitle } from "../title.ts";
 import { day, duration, megabytes } from "./settings-model.ts";
 
 const LISTENER: Record<ListenerSettings["name"], string> = {
@@ -73,9 +73,7 @@ export function InstanceSettingsPage() {
   const settings = useQuery(instanceSettingsQuery());
   const s = settings.data;
 
-  useEffect(() => {
-    document.title = "Instance - afluem";
-  }, []);
+  useTitle("Instance");
 
   if (settings.isError && !s) {
     return (

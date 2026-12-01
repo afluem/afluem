@@ -2,11 +2,9 @@ import { renderNewsletter } from "@afluem/email";
 import {
   Alert,
   AuthorShare,
-  Avatar,
   Button,
   type Check,
   Checkbox,
-  Checklist,
   CodeBlock,
   Device,
   Dialog,
@@ -27,7 +25,7 @@ import {
 } from "@afluem/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, CloudOff, Copy, Send } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import {
   ApiError,
   api,
@@ -41,6 +39,7 @@ import { MESSAGES_PATH } from "../infrastructure/messages-model.ts";
 import { formatCount } from "../infrastructure/metric-model.ts";
 import { brandQuery, newsletterChecksQuery, newsletterQuery, templatesQuery } from "../queries.ts";
 import { stringifySearch } from "../search.ts";
+import { useTitle } from "../title.ts";
 import { contactsHref } from "./contacts-model.ts";
 import { EmailEditor, EmailFrame, INK, SURFACE, useRenderedEmail } from "./email-body.tsx";
 import {
@@ -61,14 +60,9 @@ import {
 } from "./messaging-model.ts";
 import { Recipients } from "./newsletter-recipients.tsx";
 import { Report } from "./newsletter-report.tsx";
+import { ChecksColumn, ReviewRows } from "./review.tsx";
 
 type When = "now" | "schedule";
-
-const REVIEW_STATE = {
-  waiting: { kind: "info", word: "Waiting" },
-  approved: { kind: "ok", word: "Approved" },
-  changes_requested: { kind: "warn", word: "Changes requested" },
-} as const;
 
 const fixed = (s: NewsletterStatus) => s === "scheduled" || s === "sent";
 
@@ -365,63 +359,14 @@ function Checks({
   const review = n.review;
   return (
     <div className="af-split">
-      {checks.isError && !c ? (
-        <EmptyState
-          icon={<CloudOff size={16} aria-hidden />}
-          title="The checks did not run."
-          description={failure(checks.error)}
-        />
-      ) : (
-        <Checklist
-          label="Checks"
-          aria-busy={!c || checks.isFetching}
-          groups={groups}
-          meta={c ? `Version ${c.version}, checked ${when(c.checked_at)} UTC` : "-"}
-          action={
-            <Button size="sm" loading={checks.isFetching} onClick={() => void checks.refetch()}>
-              Run again
-            </Button>
-          }
-        />
-      )}
+      <ChecksColumn checks={checks} groups={groups} />
       <Panel label="Approval and sending">
         <PanelSection title="Approval">
-          {review ? (
-            <>
-              <PanelRow
-                label={
-                  <span className="af-author">
-                    <Avatar kind="person" name={review.reviewer} />
-                    <b>{review.reviewer}</b> reviewer
-                  </span>
-                }
-              >
-                <Status status={REVIEW_STATE[review.state].kind}>
-                  {REVIEW_STATE[review.state].word}
-                </Status>
-              </PanelRow>
-              <PanelRow
-                label={
-                  <span className="af-author">
-                    <Avatar kind="person" name={review.requested_by} />
-                    <b>{review.requested_by}</b> {`requested, ${hhmm(review.requested_at)}`}
-                  </span>
-                }
-              />
-            </>
-          ) : (
-            <PanelRow label="Review">Not requested</PanelRow>
-          )}
-          {n.drafted_from ? (
-            <PanelRow
-              label={
-                <span className="af-author">
-                  <Avatar kind="agent" />
-                  {`Agent drafted it from ${n.drafted_from}`}
-                </span>
-              }
-            />
-          ) : null}
+          <ReviewRows
+            review={review}
+            asked="requested"
+            agent={n.drafted_from && `Agent drafted it from ${n.drafted_from}`}
+          />
         </PanelSection>
         {scheduled && n.send_at ? (
           <PanelSection title="When">
@@ -619,9 +564,7 @@ export function NewsletterPage({
       }),
   });
 
-  useEffect(() => {
-    document.title = `${n?.name ?? "Newsletter"} - afluem`;
-  }, [n?.name]);
+  useTitle(`${n?.name ?? "Newsletter"}`);
 
   if (newsletter.isError && !n) {
     const missing = newsletter.error instanceof ApiError && newsletter.error.status === 404;

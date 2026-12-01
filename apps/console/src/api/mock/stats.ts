@@ -25,13 +25,12 @@ import {
   select,
 } from "./engine.ts";
 import { pausedAt } from "./queue-control.ts";
+import { iso } from "./wire.ts";
 
 const HOUR = 3600;
 const SPANS: Record<StatsWindow, number> = { "1h": HOUR, "24h": 24 * HOUR, "7d": 7 * 24 * HOUR };
 const OVERVIEW_BUCKETS: Record<StatsWindow, number> = { "1h": 300, "24h": HOUR, "7d": 6 * HOUR };
 
-export const iso = (seconds: number) =>
-  new Date(seconds * 1000).toISOString().replace(".000Z", "Z");
 const seconds = (text: string) => Math.floor(Date.parse(text) / 1000);
 
 export interface Range {
@@ -57,7 +56,7 @@ export function resolveRange(
   return { from: to - SPANS[window], to, window };
 }
 
-export function resolutionFor(span: number) {
+function resolutionFor(span: number) {
   if (span <= 2 * HOUR) return 300;
   if (span <= 36 * HOUR) return HOUR;
   return 6 * HOUR;
@@ -120,7 +119,7 @@ export function sourceStats(log: Log, window: StatsWindow, limit = 10): SourceSt
   return { window, from: iso(from), to: iso(to), data: data.slice(0, limit) };
 }
 
-export interface ReplyQuery extends Filters {
+interface ReplyQuery extends Filters {
   window?: StatsWindow;
   start?: string;
   end?: string;
@@ -223,7 +222,7 @@ function percentile(values: number[], p: number) {
 }
 
 /** Every metric of the contract for a set of messages. */
-export function measure(log: Log, indexes: number[], names: MetricName[]): MetricValues {
+function measure(log: Log, indexes: number[], names: MetricName[]): MetricValues {
   const c = {
     sent: indexes.length,
     delivered: 0,
@@ -315,7 +314,7 @@ function keyOf(log: Log, i: number, dimension: MetricDimension) {
   return { id: source?.pool ?? "", label: source?.pool ?? "" };
 }
 
-export interface MetricsQuery extends Filters {
+interface MetricsQuery extends Filters {
   window?: StatsWindow;
   start?: string;
   end?: string;

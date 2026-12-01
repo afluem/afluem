@@ -2,7 +2,7 @@ import { Attention, Button, Card, Delta, EmptyState, MetricHero, ReplySample } f
 import { useQuery } from "@tanstack/react-query";
 import { CircleCheck } from "lucide-react";
 import type { MetricName } from "../api/index.ts";
-import { findingsQuery, metricsQuery, queueQuery, replyQuery } from "../queries.ts";
+import { findingsQuery, queueQuery, replyQuery } from "../queries.ts";
 import { REPLY_CATEGORY_LABEL } from "./copy.ts";
 import {
   change,
@@ -20,7 +20,9 @@ import {
   MetricChart,
   MetricPage,
   type MetricPageProps,
+  SENT_COLUMN,
   trendCell,
+  useMetricReport,
 } from "./metric-page.tsx";
 import { formatAge, replyCode } from "./overview-model.ts";
 import { QUEUES_PATH } from "./queues.tsx";
@@ -35,25 +37,13 @@ const METRICS: MetricName[] = [
   "attempts_6_plus",
 ];
 
-const QUEUES_HREF = QUEUES_PATH;
-
 const lastAt = (iso?: string) => (iso ? iso.slice(11, 16) : "-");
 
 export function Deferred({ search, onSearchChange }: MetricPageProps) {
   const compare = search.compare !== "off";
   const live = isLive(search);
   const filters = filtersOf(search);
-  const report = useQuery(
-    metricsQuery(
-      {
-        ...rangeQuery(search),
-        ...filters,
-        metrics: METRICS,
-        compare: compare ? "previous_period" : "none",
-      },
-      live,
-    ),
-  );
+  const report = useMetricReport(search, METRICS);
   const queue = useQuery(queueQuery(filters));
   const replies = useQuery(
     replyQuery(
@@ -84,7 +74,7 @@ export function Deferred({ search, onSearchChange }: MetricPageProps) {
             title: f.title,
             detail: f.detail,
             action: (
-              <Button size="sm" render={<a href={QUEUES_HREF} />}>
+              <Button size="sm" render={<a href={QUEUES_PATH} />}>
                 Queues
               </Button>
             ),
@@ -122,7 +112,7 @@ export function Deferred({ search, onSearchChange }: MetricPageProps) {
           },
           {
             label: "In queue now, all ranges",
-            value: <a href={QUEUES_HREF}>{formatCount(queue.data?.total)}</a>,
+            value: <a href={QUEUES_PATH}>{formatCount(queue.data?.total)}</a>,
           },
           {
             label: "Oldest in queue",
@@ -176,13 +166,7 @@ export function Deferred({ search, onSearchChange }: MetricPageProps) {
         dimensions={["provider", "source", "sending_domain", "ip_pool"]}
         metrics={["deferral_attempts", "sent", "deferred", "deferred_rate"]}
         columns={[
-          {
-            id: "sent",
-            header: "Sent",
-            width: 90,
-            align: "end",
-            cell: (r) => formatCount(value(r.values, "sent")),
-          },
+          SENT_COLUMN,
           {
             id: "attempts",
             header: "Deferred attempts",

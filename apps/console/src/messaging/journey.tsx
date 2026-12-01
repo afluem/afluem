@@ -8,7 +8,6 @@ import {
   Card,
   type Check,
   Checkbox,
-  Checklist,
   type Column,
   DataTable,
   Dialog,
@@ -66,8 +65,11 @@ import {
   journeyEnrollmentsQuery,
   journeyQuery,
   journeyReportQuery,
+  PAGE_SIZE,
+  useWantedPages,
 } from "../queries.ts";
 import { stringifySearch } from "../search.ts";
+import { useTitle } from "../title.ts";
 import { contactPath } from "./contacts-model.ts";
 import { EmailEditor } from "./email-body.tsx";
 import { JourneyStatusWord } from "./journeys.tsx";
@@ -83,6 +85,7 @@ import {
   nextOf,
   pending,
   STEP_KIND,
+  started,
   stepLabel,
   stepTitle,
   TRIGGER_KIND,
@@ -99,17 +102,9 @@ import {
   toImprove,
   when,
 } from "./messaging-model.ts";
+import { ChecksColumn, ReviewRows } from "./review.tsx";
 
-const PAGE = 25;
 const ME = "Ana Souza";
-
-const REVIEW_STATE = {
-  waiting: { kind: "info", word: "Waiting" },
-  approved: { kind: "ok", word: "Approved" },
-  changes_requested: { kind: "warn", word: "Changes requested" },
-} as const;
-
-const started = (j: JourneyDetail) => j.status === "live" || j.status === "paused";
 
 const percentOf = (part?: number, whole?: number) =>
   part === undefined || !whole ? "-" : `${rate(part / whole)}%`;
@@ -569,63 +564,14 @@ function ChecksTab({
   const emails = j.steps.filter((s) => s.kind === "email");
   return (
     <div className="af-split">
-      {checks.isError && !c ? (
-        <EmptyState
-          icon={<CloudOff size={16} aria-hidden />}
-          title="The checks did not run."
-          description={failure(checks.error)}
-        />
-      ) : (
-        <Checklist
-          label="Checks"
-          aria-busy={!c || checks.isFetching}
-          groups={groups}
-          meta={c ? `Version ${c.version}, checked ${when(c.checked_at)} UTC` : "-"}
-          action={
-            <Button size="sm" loading={checks.isFetching} onClick={() => void checks.refetch()}>
-              Run again
-            </Button>
-          }
-        />
-      )}
+      <ChecksColumn checks={checks} groups={groups} />
       <Panel label="Review and turn on">
         <PanelSection title="Review">
-          {review ? (
-            <>
-              <PanelRow
-                label={
-                  <span className="af-author">
-                    <Avatar kind="person" name={review.reviewer} />
-                    <b>{review.reviewer}</b> reviewer
-                  </span>
-                }
-              >
-                <Status status={REVIEW_STATE[review.state].kind}>
-                  {REVIEW_STATE[review.state].word}
-                </Status>
-              </PanelRow>
-              <PanelRow
-                label={
-                  <span className="af-author">
-                    <Avatar kind="person" name={review.requested_by} />
-                    <b>{review.requested_by}</b> {`asked, ${hhmm(review.requested_at)}`}
-                  </span>
-                }
-              />
-            </>
-          ) : (
-            <PanelRow label="Review">Not requested</PanelRow>
-          )}
-          {j.drafted_from ? (
-            <PanelRow
-              label={
-                <span className="af-author">
-                  <Avatar kind="agent" />
-                  {`Agent built it from ${j.drafted_from}`}
-                </span>
-              }
-            />
-          ) : null}
+          <ReviewRows
+            review={review}
+            asked="asked"
+            agent={j.drafted_from && `Agent built it from ${j.drafted_from}`}
+          />
         </PanelSection>
         <PanelSection title="Who enters">
           <PanelRow label="When it turns on">
@@ -868,16 +814,10 @@ function ContactsTab({
   const list = useInfiniteQuery(
     journeyEnrollmentsQuery(j.id, { q: search.q, state: search.state, step: search.step }),
   );
-  const { data, hasNextPage, isFetchingNextPage, isPlaceholderData, fetchNextPage } = list;
-  const loaded = data?.pages.length ?? 0;
-  useEffect(() => {
-    if (data && !isPlaceholderData && loaded < wanted && hasNextPage && !isFetchingNextPage)
-      void fetchNextPage();
-  }, [data, isPlaceholderData, loaded, wanted, hasNextPage, isFetchingNextPage, fetchNextPage]);
-  const rows = data?.pages.flatMap((p) => p.data).slice(0, wanted * PAGE) ?? [];
+  const { data, isPlaceholderData } = list;
+  const { rows, total, more } = useWantedPages(list, wanted);
   const first = data?.pages[0];
   const counts = first?.counts;
-  const total = first?.total ?? 0;
   const stepOf = (id: string) => j.steps.find((s) => s.id === id);
   const columns: Column<JourneyEnrollment>[] = [
     {
@@ -992,7 +932,7 @@ function ContactsTab({
           ? {}
           : placeholder(
               columns.map(({ detail: _d, ...c }) => c),
-              PAGE,
+              PAGE_SIZE,
             ))}
         empty={
           data ? (
@@ -1006,13 +946,7 @@ function ContactsTab({
         }
         footer={
           data && total > 0 ? (
-            <LoadMore
-              shown={rows.length}
-              total={total}
-              step={PAGE}
-              loading={isFetchingNextPage || (loaded < wanted && hasNextPage)}
-              onLoadMore={() => go({ page: wanted + 1 })}
-            />
+            <LoadMore {...more} onLoadMore={() => go({ page: wanted + 1 })} />
           ) : undefined
         }
       />
@@ -1099,9 +1033,7 @@ export function JourneyPage({
   const [confirming, setConfirming] = useState(false);
   const [includeExisting, setIncludeExisting] = useState(false);
 
-  useEffect(() => {
-    document.title = `${j?.name ?? "Journey"} - afluem`;
-  }, [j?.name]);
+  useTitle(`${j?.name ?? "Journey"}`);
 
   const review = useMutation({
     mutationFn: (status: "draft" | "in_review") => {

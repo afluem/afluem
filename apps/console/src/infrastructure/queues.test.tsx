@@ -1,28 +1,11 @@
-import { QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { createQueryClient } from "../queries.ts";
+import { screen, within } from "@testing-library/react";
+import { expect, test } from "vitest";
+import { fixClock, wrap } from "../testing.tsx";
 import { Queues } from "./queues.tsx";
 
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date("2026-11-30T14:37:12Z"));
-});
+fixClock();
 
-afterEach(() => {
-  cleanup();
-  vi.useRealTimers();
-  window.history.replaceState(null, "", "/");
-});
-
-function renderQueues(scenario?: string) {
-  window.history.replaceState(null, "", scenario ? `/?scenario=${scenario}` : "/");
-  render(
-    <QueryClientProvider client={createQueryClient()}>
-      <Queues />
-    </QueryClientProvider>,
-  );
-}
+const renderQueues = (scenario?: string) => wrap(<Queues />, scenario);
 
 test("shows what waits now by provider and age, and the rate against each limit", async () => {
   renderQueues();

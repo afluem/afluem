@@ -1,7 +1,5 @@
-import { ToastProvider } from "@afluem/react";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
 import { logAt } from "../api/mock/engine.ts";
 import {
   activatedContent,
@@ -10,40 +8,30 @@ import {
   updateJourney,
 } from "../api/mock/journeys.ts";
 import { createQueryClient } from "../queries.ts";
+import { fixClock, providers } from "../testing.tsx";
 import { JourneyPage } from "./journey.tsx";
 import type { JourneyPageSearch, JourneyTab } from "./journeys-model.ts";
 
 const now = () => new Date();
 const journey = (id: string) => getJourney(logAt(now()), id, now());
 
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date("2026-11-30T14:37:12Z"));
-  resetJourneys();
-});
-
-afterEach(() => {
-  cleanup();
-  vi.useRealTimers();
-});
+fixClock(resetJourneys);
 
 function open(id: string, tab: JourneyTab, search: JourneyPageSearch = {}, step?: string) {
   const onNavigate = vi.fn();
   const onSearchChange = vi.fn();
-  const view = (s: JourneyPageSearch) => (
-    <QueryClientProvider client={client}>
-      <ToastProvider>
-        <JourneyPage
-          id={id}
-          tab={tab}
-          step={step}
-          search={s}
-          onSearchChange={onSearchChange}
-          onNavigate={onNavigate}
-        />
-      </ToastProvider>
-    </QueryClientProvider>
-  );
+  const view = (s: JourneyPageSearch) =>
+    providers(
+      <JourneyPage
+        id={id}
+        tab={tab}
+        step={step}
+        search={s}
+        onSearchChange={onSearchChange}
+        onNavigate={onNavigate}
+      />,
+      client,
+    );
   const client = createQueryClient();
   const result = render(view(search));
   return {

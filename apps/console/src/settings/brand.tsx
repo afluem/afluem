@@ -11,11 +11,12 @@ import {
 } from "@afluem/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CloudOff } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { api, type Brand } from "../api/index.ts";
 import { failure } from "../infrastructure/copy.ts";
 import { FONT_LABEL } from "../messaging/messaging-model.ts";
 import { brandQuery } from "../queries.ts";
+import { useTitle } from "../title.ts";
 
 const FONTS = Object.keys(FONT_LABEL) as Brand["font"][];
 
@@ -100,9 +101,7 @@ function BrandForm({ saved }: { saved: Brand }) {
 export function BrandSettingsPage() {
   const brand = useQuery(brandQuery());
 
-  useEffect(() => {
-    document.title = "Brand - afluem";
-  }, []);
+  useTitle("Brand");
 
   return (
     <>

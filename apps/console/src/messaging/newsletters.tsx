@@ -11,12 +11,12 @@ import {
 } from "@afluem/react";
 import { useQuery } from "@tanstack/react-query";
 import { CloudOff, Mail, MessageSquare, Plus } from "lucide-react";
-import { useEffect } from "react";
 import type { Newsletter } from "../api/index.ts";
 import { failure } from "../infrastructure/copy.ts";
 import { formatCount } from "../infrastructure/metric-model.ts";
 import { placeholder } from "../infrastructure/placeholder.tsx";
 import { newslettersQuery } from "../queries.ts";
+import { useTitle } from "../title.ts";
 import {
   authorLine,
   NEWSLETTER_STATUS,
@@ -33,7 +33,7 @@ import { useNewDialog } from "./new.tsx";
 
 const percent = (value?: number) => (value === undefined ? "-" : `${rate(value)}%`);
 
-const COLUMNS: Column<Newsletter>[] = [
+export const NEWSLETTER_COLUMNS: Column<Newsletter>[] = [
   { id: "name", header: "Newsletter", cell: (n) => n.name, detail: authorLine },
   {
     id: "status",
@@ -89,9 +89,7 @@ export function Newsletters({ search }: { search: NewslettersSearch }) {
   const list = useQuery(newslettersQuery(search.status));
   const openNew = useNewDialog();
 
-  useEffect(() => {
-    document.title = "Newsletters - afluem";
-  }, []);
+  useTitle("Newsletters");
 
   const data = list.data;
   const t = data?.totals;
@@ -167,13 +165,13 @@ export function Newsletters({ search }: { search: NewslettersSearch }) {
       ) : (
         <DataTable
           label="Newsletters"
-          columns={COLUMNS}
+          columns={NEWSLETTER_COLUMNS}
           rows={data?.data ?? []}
           rowKey={(n) => n.id}
           rowHref={openPath}
           rowNavigation
           pending={list.isPlaceholderData}
-          {...(data ? {} : placeholder(COLUMNS, 6))}
+          {...(data ? {} : placeholder(NEWSLETTER_COLUMNS, 6))}
           empty={
             data ? (
               <EmptyState

@@ -1,5 +1,5 @@
 import type { SuppressionReason } from "../api/index.ts";
-import { many, stringifySearch } from "../search.ts";
+import { many } from "../search.ts";
 
 export const SUPPRESSIONS_PATH = "/infrastructure/suppressions";
 
@@ -54,6 +54,3 @@ export function changeSuppressionsSearch(
 
 export const topicLabel = (topic: string) =>
   topic === "*" ? "All mail" : topic === "*marketing" ? "Marketing" : topic;
-
-export const suppressionsHref = (search: SuppressionsSearch) =>
-  `${SUPPRESSIONS_PATH}${stringifySearch({ ...search })}`;

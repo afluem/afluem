@@ -3,14 +3,12 @@ import type { MessageDetail, MessageStatus, TestSend, TestSendRequest } from "..
 import { PROVIDERS, QUEUE_LIFETIME, R, REPLIES } from "./catalog.ts";
 import { transcript } from "./message-detail.ts";
 import { noise } from "./random.ts";
-import { iso } from "./stats.ts";
+import { iso, isoMs } from "./wire.ts";
 
 const POOL_IP: Record<string, string> = { transactional: "203.0.113.24", bulk: "203.0.113.26" };
 
 const sent = new Map<string, MessageDetail>();
 let count = 0;
-
-const isoMs = (seconds: number) => new Date(Math.round(seconds * 1000)).toISOString();
 
 /** What the receiver answers: an unknown mailbox returns, Microsoft 365 is still throttling, the rest accept. */
 function replyFor(to: string) {

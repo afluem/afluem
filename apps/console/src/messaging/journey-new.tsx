@@ -11,8 +11,9 @@ import {
   useLink,
 } from "@afluem/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { api, type JourneyRequest } from "../api/index.ts";
+import { useTitle } from "../title.ts";
 import { journeyPath } from "./journeys-model.ts";
 import { JOURNEYS_PATH } from "./messaging-model.ts";
 
@@ -82,9 +83,7 @@ export function NewJourney({ onNavigate }: { onNavigate: (href: string) => void 
     },
   });
 
-  useEffect(() => {
-    document.title = "New journey - afluem";
-  }, []);
+  useTitle("New journey");
 
   return (
     <>

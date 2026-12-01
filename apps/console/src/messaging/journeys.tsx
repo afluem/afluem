@@ -13,12 +13,12 @@ import {
 } from "@afluem/react";
 import { useQuery } from "@tanstack/react-query";
 import { Ban, CloudOff, Pause, Plus, Search } from "lucide-react";
-import { useEffect } from "react";
 import type { Journey } from "../api/index.ts";
 import { failure } from "../infrastructure/copy.ts";
 import { formatCount } from "../infrastructure/metric-model.ts";
-import { placeholder } from "../infrastructure/placeholder.tsx";
+import { dash, placeholder } from "../infrastructure/placeholder.tsx";
 import { journeysQuery } from "../queries.ts";
+import { useTitle } from "../title.ts";
 import {
   authorLine,
   JOURNEY_STATUS,
@@ -28,11 +28,10 @@ import {
   journeysHref,
   NEW_JOURNEY_PATH,
   openJourneyPath,
+  started,
   triggerText,
 } from "./journeys-model.ts";
 import { rate } from "./messaging-model.ts";
-
-const dash = <span className="af-muted">-</span>;
 
 const tabLabel = (word: string, count?: number) => (
   <>
@@ -52,8 +51,6 @@ export function JourneyStatusWord({ j }: { j: Pick<Journey, "status" | "checks_f
     </Status>
   );
 }
-
-const started = (j: Journey) => j.status === "live" || j.status === "paused";
 
 const COLUMNS: Column<Journey>[] = [
   { id: "name", header: "Journey", cell: (j) => j.name, detail: authorLine },
@@ -124,9 +121,7 @@ export function Journeys({ search, onSearchChange }: JourneysProps) {
   const data = list.data;
   const counts = data?.counts;
 
-  useEffect(() => {
-    document.title = "Journeys - afluem";
-  }, []);
+  useTitle("Journeys");
 
   const header = (
     <PageHeader

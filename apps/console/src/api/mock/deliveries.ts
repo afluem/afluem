@@ -1,7 +1,7 @@
 import { localToUtc } from "../../time-zones.ts";
 import type { ContactOutcome, Suppression } from "../types.ts";
 import type { Person } from "./people.ts";
-import { noise } from "./random.ts";
+import { hashText, noise } from "./random.ts";
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -9,12 +9,6 @@ const HOUR = 3_600_000;
 export const SEGMENT = "Active in 90 days";
 
 const ENGAGED = 0.78;
-
-export function hashText(text: string) {
-  let h = 0;
-  for (let k = 0; k < text.length; k += 1) h = (Math.imul(h, 31) + text.charCodeAt(k)) | 0;
-  return h >>> 0;
-}
 
 /**
  * Whether a contact is in "Active in 90 days" at a time: added in the 90 days before it,

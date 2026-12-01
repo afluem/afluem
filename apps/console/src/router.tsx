@@ -105,7 +105,7 @@ import {
 } from "./settings/settings-model.ts";
 import { parseWindow } from "./windows.ts";
 
-export const OVERVIEW_PATH = "/infrastructure/overview";
+const OVERVIEW_PATH = "/infrastructure/overview";
 
 /** The Infrastructure sidebar: what happens now, how delivery behaved, and (later) what is set up. */
 function views(queued?: number, inReview?: number): ShellView[] {
@@ -375,6 +375,13 @@ function Shell() {
   );
 }
 
+const scenarioOf = (search: Record<string, unknown>) =>
+  typeof search.scenario === "string" ? search.scenario : undefined;
+
+const withScenario =
+  <T,>(parse: (search: Record<string, unknown>) => T) =>
+  (search: Record<string, unknown>) => ({ ...parse(search), scenario: scenarioOf(search) });
+
 const root = createRootRoute({ component: Shell });
 
 const home = createRoute({
@@ -414,14 +421,11 @@ const overview = createRoute({
 const messages = createRoute({
   getParentRoute: () => root,
   path: MESSAGES_PATH,
-  validateSearch: (search: Record<string, unknown>) => ({
-    ...parseMessagesSearch(search),
-    scenario: typeof search.scenario === "string" ? search.scenario : undefined,
-  }),
+  validateSearch: withScenario(parseMessagesSearch),
   component: function MessagesRoute() {
     const raw: Record<string, unknown> = messages.useSearch();
     const navigate = messages.useNavigate();
-    const scenario = typeof raw.scenario === "string" ? raw.scenario : undefined;
+    const scenario = scenarioOf(raw);
     return (
       <Messages
         search={parseMessagesSearch(raw)}
@@ -440,14 +444,11 @@ const metricRoutes = (Object.keys(METRIC_COMPONENTS) as MetricPageId[]).map((id)
   const route = createRoute({
     getParentRoute: () => root,
     path: metricPath(id),
-    validateSearch: (search: Record<string, unknown>) => ({
-      ...parseMetricSearch(search),
-      scenario: typeof search.scenario === "string" ? search.scenario : undefined,
-    }),
+    validateSearch: withScenario(parseMetricSearch),
     component: function MetricRoute() {
       const raw: Record<string, unknown> = route.useSearch();
       const navigate = route.useNavigate();
-      const scenario = typeof raw.scenario === "string" ? raw.scenario : undefined;
+      const scenario = scenarioOf(raw);
       const Page = METRIC_COMPONENTS[id];
       return (
         <Page
@@ -472,10 +473,7 @@ const messageRoute = (tab: "timeline" | "headers") => {
   const route = createRoute({
     getParentRoute: () => root,
     path: tab === "headers" ? `${MESSAGES_PATH}/$id/headers` : `${MESSAGES_PATH}/$id`,
-    validateSearch: (search: Record<string, unknown>) => ({
-      ...parseMessagesSearch(search),
-      scenario: typeof search.scenario === "string" ? search.scenario : undefined,
-    }),
+    validateSearch: withScenario(parseMessagesSearch),
     component: function MessageRoute() {
       const raw: Record<string, unknown> = route.useSearch();
       const { id } = route.useParams();
@@ -547,15 +545,12 @@ const webhooks = createRoute({
 const webhook = createRoute({
   getParentRoute: () => root,
   path: `${WEBHOOKS_PATH}/$id`,
-  validateSearch: (search: Record<string, unknown>) => ({
-    ...parseDeliveriesSearch(search),
-    scenario: typeof search.scenario === "string" ? search.scenario : undefined,
-  }),
+  validateSearch: withScenario(parseDeliveriesSearch),
   component: function WebhookRoute() {
     const { id } = webhook.useParams();
     const raw: Record<string, unknown> = webhook.useSearch();
     const navigate = webhook.useNavigate();
-    const scenario = typeof raw.scenario === "string" ? raw.scenario : undefined;
+    const scenario = scenarioOf(raw);
     return (
       <WebhookPage
         id={id}
@@ -607,14 +602,11 @@ const ips = createRoute({
 const suppressions = createRoute({
   getParentRoute: () => root,
   path: SUPPRESSIONS_PATH,
-  validateSearch: (search: Record<string, unknown>) => ({
-    ...parseSuppressionsSearch(search),
-    scenario: typeof search.scenario === "string" ? search.scenario : undefined,
-  }),
+  validateSearch: withScenario(parseSuppressionsSearch),
   component: function SuppressionsRoute() {
     const raw: Record<string, unknown> = suppressions.useSearch();
     const navigate = suppressions.useNavigate();
-    const scenario = typeof raw.scenario === "string" ? raw.scenario : undefined;
+    const scenario = scenarioOf(raw);
     return (
       <Suppressions
         search={parseSuppressionsSearch(raw)}
@@ -638,10 +630,7 @@ const simple = <Path extends string>(path: Path, component: () => ReactNode) =>
 const newsletters = createRoute({
   getParentRoute: () => root,
   path: NEWSLETTERS_PATH,
-  validateSearch: (search: Record<string, unknown>) => ({
-    ...parseNewslettersSearch(search),
-    scenario: typeof search.scenario === "string" ? search.scenario : undefined,
-  }),
+  validateSearch: withScenario(parseNewslettersSearch),
   component: function NewslettersRoute() {
     const raw: Record<string, unknown> = newsletters.useSearch();
     return <Newsletters search={parseNewslettersSearch(raw)} />;
@@ -651,10 +640,7 @@ const newsletters = createRoute({
 const newNewsletter = createRoute({
   getParentRoute: () => root,
   path: NEW_NEWSLETTER_PATH,
-  validateSearch: (search: Record<string, unknown>) => ({
-    ...parseTemplatePickSearch(search),
-    scenario: typeof search.scenario === "string" ? search.scenario : undefined,
-  }),
+  validateSearch: withScenario(parseTemplatePickSearch),
   component: function NewNewsletterRoute() {
     const raw: Record<string, unknown> = newNewsletter.useSearch();
     const navigate = useNavigate();
@@ -671,15 +657,14 @@ const newsletterRoute = (tab: NewsletterTab) => {
   const route = createRoute({
     getParentRoute: () => root,
     path: newsletterPath("$id", tab),
-    validateSearch: (search: Record<string, unknown>) => ({
-      ...(tab === "recipients" ? parseRecipientsSearch(search) : {}),
-      scenario: typeof search.scenario === "string" ? search.scenario : undefined,
-    }),
+    validateSearch: withScenario((search) =>
+      tab === "recipients" ? parseRecipientsSearch(search) : {},
+    ),
     component: function NewsletterRoute() {
       const { id } = route.useParams() as { id: string };
       const raw: Record<string, unknown> = route.useSearch();
       const navigate = useNavigate();
-      const scenario = typeof raw.scenario === "string" ? raw.scenario : undefined;
+      const scenario = scenarioOf(raw);
       return (
         <NewsletterPage
           id={id}
@@ -703,14 +688,11 @@ const newsletterRoute = (tab: NewsletterTab) => {
 const journeys = createRoute({
   getParentRoute: () => root,
   path: JOURNEYS_PATH,
-  validateSearch: (search: Record<string, unknown>) => ({
-    ...parseJourneysSearch(search),
-    scenario: typeof search.scenario === "string" ? search.scenario : undefined,
-  }),
+  validateSearch: withScenario(parseJourneysSearch),
   component: function JourneysRoute() {
     const raw: Record<string, unknown> = journeys.useSearch();
     const navigate = useNavigate();
-    const scenario = typeof raw.scenario === "string" ? raw.scenario : undefined;
+    const scenario = scenarioOf(raw);
     return (
       <Journeys
         search={parseJourneysSearch(raw)}
@@ -735,15 +717,12 @@ const journeyRoute = (tab: JourneyTab, step = false) => {
   const route = createRoute({
     getParentRoute: () => root,
     path: step ? `${JOURNEYS_PATH}/$id/steps/$step` : journeyPath("$id", tab),
-    validateSearch: (search: Record<string, unknown>) => ({
-      ...parseJourneyPageSearch(search),
-      scenario: typeof search.scenario === "string" ? search.scenario : undefined,
-    }),
+    validateSearch: withScenario(parseJourneyPageSearch),
     component: function JourneyRoute() {
       const params = route.useParams() as { id: string; step?: string };
       const raw: Record<string, unknown> = route.useSearch();
       const navigate = useNavigate();
-      const scenario = typeof raw.scenario === "string" ? raw.scenario : undefined;
+      const scenario = scenarioOf(raw);
       return (
         <JourneyPage
           id={params.id}
@@ -768,14 +747,11 @@ const journeyRoute = (tab: JourneyTab, step = false) => {
 const contacts = createRoute({
   getParentRoute: () => root,
   path: CONTACTS_PATH,
-  validateSearch: (search: Record<string, unknown>) => ({
-    ...parseContactsSearch(search),
-    scenario: typeof search.scenario === "string" ? search.scenario : undefined,
-  }),
+  validateSearch: withScenario(parseContactsSearch),
   component: function ContactsRoute() {
     const raw: Record<string, unknown> = contacts.useSearch();
     const navigate = useNavigate();
-    const scenario = typeof raw.scenario === "string" ? raw.scenario : undefined;
+    const scenario = scenarioOf(raw);
     return (
       <Contacts
         search={parseContactsSearch(raw)}

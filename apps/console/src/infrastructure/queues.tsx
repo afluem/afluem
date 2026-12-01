@@ -15,9 +15,9 @@ import {
 } from "@afluem/react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, CircleCheck, Clock, CloudOff, Hourglass, Layers, Send } from "lucide-react";
-import { useEffect } from "react";
 import type { QueueProviderRow } from "../api/index.ts";
 import { findingsQuery, queueQuery } from "../queries.ts";
+import { useTitle } from "../title.ts";
 import { failure } from "./copy.ts";
 import { MESSAGES_PATH } from "./messages-model.ts";
 import { formatCount } from "./metric-model.ts";
@@ -26,7 +26,7 @@ import { placeholder } from "./placeholder.tsx";
 
 export const QUEUES_PATH = "/infrastructure/queues";
 
-export const queuePath = (provider: string) => `${QUEUES_PATH}/${provider}`;
+const queuePath = (provider: string) => `${QUEUES_PATH}/${provider}`;
 
 const LIMIT_COLUMNS: Column<QueueProviderRow>[] = [
   {
@@ -84,9 +84,7 @@ export function Queues() {
   const waiting = (q?.providers ?? []).filter((row) => row.total > 0);
   const limited = (q?.providers ?? []).filter((row) => row.limit_per_minute !== undefined);
 
-  useEffect(() => {
-    document.title = "Queues - afluem";
-  }, []);
+  useTitle("Queues");
 
   const header = (
     <PageHeader

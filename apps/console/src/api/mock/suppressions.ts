@@ -10,7 +10,7 @@ import { REPLIES, SOURCES } from "./catalog.ts";
 import type { Log } from "./engine.ts";
 import { suppressionOf, words } from "./messages.ts";
 import { peopleSuppressions } from "./people.ts";
-import { iso } from "./stats.ts";
+import { iso, pageOf } from "./wire.ts";
 
 const SOFT_DAYS = 7;
 
@@ -136,15 +136,7 @@ export function listSuppressions(log: Log, query: ListSuppressionsQuery): Suppre
   const matched = records(log).filter(
     (r) => (!q || r.recipient.includes(q)) && (reasons.length === 0 || reasons.includes(r.reason)),
   );
-  const offset = Number(query.cursor?.replace(/^o/, "") ?? 0) || 0;
-  const limit = query.limit ?? 25;
-  const has_more = offset + limit < matched.length;
-  return {
-    data: matched.slice(offset, offset + limit),
-    total: matched.length,
-    has_more,
-    ...(has_more ? { next_cursor: `o${offset + limit}` } : {}),
-  };
+  return pageOf(matched, query, (r) => r);
 }
 
 /** Every record of one address, and whether each kind of message to it would go out now. */

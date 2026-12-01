@@ -1,35 +1,17 @@
-import { ShortcutsProvider, ToastProvider } from "@afluem/react";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
 import { logAt } from "../api/mock/engine.ts";
 import { resetJourneys } from "../api/mock/journeys.ts";
 import { getNewsletter, getNewsletterReport, resetNewsletters } from "../api/mock/newsletters.ts";
 import { formatCount } from "../infrastructure/metric-model.ts";
-import { createQueryClient } from "../queries.ts";
+import { fixClock, wrap } from "../testing.tsx";
 import { NewDialog, NewProvider } from "./new.tsx";
 import { Newsletters } from "./newsletters.tsx";
 
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date("2026-11-30T14:37:12Z"));
+fixClock(() => {
   resetJourneys();
   resetNewsletters();
 });
-
-afterEach(() => {
-  cleanup();
-  vi.useRealTimers();
-});
-
-const wrap = (node: React.ReactNode) =>
-  render(
-    <QueryClientProvider client={createQueryClient()}>
-      <ShortcutsProvider defaultEnabled>
-        <ToastProvider>{node}</ToastProvider>
-      </ShortcutsProvider>
-    </QueryClientProvider>,
-  );
 
 test("lists every newsletter with its author, audience and results", async () => {
   wrap(<Newsletters search={{}} />);

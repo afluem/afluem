@@ -68,7 +68,7 @@ export function parseNewslettersSearch(raw: Record<string, unknown>): Newsletter
 export const newslettersHref = (search: NewslettersSearch) =>
   `${NEWSLETTERS_PATH}${stringifySearch({ ...search })}`;
 
-export type TemplateTab = "ready" | "yours";
+type TemplateTab = "ready" | "yours";
 
 export interface TemplatePickSearch {
   tab?: "yours";
@@ -154,9 +154,6 @@ export function changeRecipientsSearch(
   return next;
 }
 
-export const recipientsHref = (id: string, search: RecipientsSearch) =>
-  `${newsletterPath(id, "recipients")}${stringifySearch({ ...search })}`;
-
 export function toImprove<C extends NewsletterCheck = NewsletterCheck>(
   groups: { id: string; title: string; checks: C[] }[],
 ): ImproveGroup<C>[] {
@@ -173,13 +170,13 @@ export function toImprove<C extends NewsletterCheck = NewsletterCheck>(
     : rest;
 }
 
-export interface ImproveGroup<C extends NewsletterCheck = NewsletterCheck> {
+interface ImproveGroup<C extends NewsletterCheck = NewsletterCheck> {
   id: string;
   title: string;
   checks: C[];
 }
 
-export const BLOCK_LABEL: Record<BlockKind, string> = {
+const BLOCK_LABEL: Record<BlockKind, string> = {
   logo: "Logo",
   bar: "Color bar",
   heading: "Heading",
@@ -236,8 +233,8 @@ export const emailBrand = (b: Brand): EmailBrand => ({
   postalAddress: b.postal_address,
 });
 
-export const UNSUBSCRIBE_FIELD = "{unsubscribe_url}";
-export const TOPICS_FIELD = "{topics_url}";
+const UNSUBSCRIBE_FIELD = "{unsubscribe_url}";
+const TOPICS_FIELD = "{topics_url}";
 
 export const emailProps = (
   n: Pick<NewsletterDetail, "subject" | "preview_text" | "blocks" | "topic">,

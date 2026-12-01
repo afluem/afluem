@@ -1,6 +1,10 @@
 import type { ReplyCategory, SourceType } from "../types.ts";
 
-export interface MockSource {
+export const AGENT = "agent";
+export const ME = "Ana Souza";
+export const REVIEWER = "Tiago Ferraz";
+
+interface MockSource {
   type: SourceType;
   id: string;
   name: string;
@@ -84,7 +88,7 @@ export const SOURCES: MockSource[] = [
   },
 ];
 
-export interface MockProvider {
+interface MockProvider {
   id: string;
   label: string;
   weight: number;
@@ -121,7 +125,7 @@ export const M365 = PROVIDERS.findIndex((p) => p.id === "microsoft_365");
 export const GMAIL = PROVIDERS.findIndex((p) => p.id === "gmail");
 export const OTHER = PROVIDERS.findIndex((p) => p.id === "other");
 
-export interface MockReply {
+interface MockReply {
   code: number;
   enhanced: string;
   category?: ReplyCategory;

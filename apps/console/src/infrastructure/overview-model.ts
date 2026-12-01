@@ -6,10 +6,7 @@ import type {
   StatsWindow,
 } from "../api/index.ts";
 import { REPLY_CATEGORY_LABEL } from "./copy.ts";
-
-const counts = new Intl.NumberFormat("en-US");
-
-export const formatCount = (n: number) => counts.format(n);
+import { formatCount } from "./metric-model.ts";
 
 /** A share of sent as a percentage with one decimal, or undefined when nothing was sent. */
 export function rate(part: number, sent: number): number | undefined {

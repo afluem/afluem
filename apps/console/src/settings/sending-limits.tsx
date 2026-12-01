@@ -11,16 +11,14 @@ import {
 } from "@afluem/react";
 import { useQuery } from "@tanstack/react-query";
 import { CloudOff } from "lucide-react";
-import { useEffect } from "react";
 import type { ProviderLimit, SourceLimit } from "../api/index.ts";
 import { failure, namedByPeople, SOURCE_TYPE_LABEL } from "../infrastructure/copy.ts";
 import { stamp } from "../infrastructure/messages-model.ts";
 import { formatCount } from "../infrastructure/metric-model.ts";
 import { replyCode } from "../infrastructure/overview-model.ts";
-import { placeholder } from "../infrastructure/placeholder.tsx";
+import { dash, placeholder } from "../infrastructure/placeholder.tsx";
 import { sendingLimitsQuery } from "../queries.ts";
-
-const dash = <span className="af-muted">-</span>;
+import { useTitle } from "../title.ts";
 
 const PROVIDER_COLUMNS: Column<ProviderLimit>[] = [
   { id: "provider", header: "Provider", width: 160, cell: (p) => p.provider.label },
@@ -115,9 +113,7 @@ export function SendingLimitsPage() {
   const limits = useQuery(sendingLimitsQuery());
   const l = limits.data;
 
-  useEffect(() => {
-    document.title = "Sending limits - afluem";
-  }, []);
+  useTitle("Sending limits");
 
   if (limits.isError && !l) {
     return (

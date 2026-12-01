@@ -156,84 +156,24 @@ func recentRange() string {
 	return "start=" + stamp(now.Add(-2*time.Hour)) + "&end=" + stamp(now)
 }
 
-func TestCheckDomainAnswersNotImplemented(t *testing.T) {
-	rec := httptest.NewRecorder()
-	New().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/domains/dom_01/check", nil))
-	if rec.Code != http.StatusNotImplemented {
-		t.Fatalf("%d %s", rec.Code, rec.Body)
-	}
-}
-
-func TestSendTestNeedsEveryField(t *testing.T) {
-	for body, want := range map[string]int{
-		`{"to":"ops@example.org","from":"postmaster@mail.example.com","ip_pool":"transactional"}`: http.StatusNotImplemented,
-		`{"to":"ops@example.org","from":"postmaster@mail.example.com","ip_pool":""}`:              http.StatusBadRequest,
-	} {
-		rec := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodPost, "/v1/test-sends", strings.NewReader(body))
-		req.Header.Set("Content-Type", "application/json")
-		New().ServeHTTP(rec, req)
-		if rec.Code != want {
-			t.Errorf("%s: %d %s", body, rec.Code, rec.Body)
-		}
-	}
-}
-
-func TestQueueActionsAnswerNotImplemented(t *testing.T) {
-	for _, action := range []string{"retry", "pause", "resume"} {
-		rec := httptest.NewRecorder()
-		New().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/queues/microsoft_365/"+action, nil))
-		if rec.Code != http.StatusNotImplemented {
-			t.Errorf("%s: %d %s", action, rec.Code, rec.Body)
-		}
-	}
-}
-
-func TestWebhookActionsAnswerNotImplemented(t *testing.T) {
-	for _, path := range []string{"/v1/webhooks/wh_01/disable", "/v1/webhooks/wh_01/enable", "/v1/webhooks/wh_01/deliveries/whd_01/redeliver"} {
-		rec := httptest.NewRecorder()
-		New().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, path, nil))
-		if rec.Code != http.StatusNotImplemented {
-			t.Errorf("%s: %d %s", path, rec.Code, rec.Body)
-		}
-	}
-}
-
-func TestSuppressionWritesAnswerNotImplemented(t *testing.T) {
-	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, "/v1/suppressions", strings.NewReader(`{"recipient":"old@example.net","topic":"*"}`))
-	req.Header.Set("Content-Type", "application/json")
-	New().ServeHTTP(rec, req)
-	if rec.Code != http.StatusNotImplemented {
-		t.Errorf("add: %d %s", rec.Code, rec.Body)
-	}
-	rec = httptest.NewRecorder()
-	New().ServeHTTP(rec, httptest.NewRequest(http.MethodDelete, "/v1/suppressions/old@example.net?topic=*", nil))
-	if rec.Code != http.StatusNotImplemented {
-		t.Errorf("remove: %d %s", rec.Code, rec.Body)
-	}
-}
-
-func TestAddDomainAndIpAnswerNotImplemented(t *testing.T) {
-	for path, body := range map[string]string{
-		"/v1/domains":              `{"name":"mail.example.com"}`,
-		"/v1/ip-pools/pool_02/ips": ``,
-	} {
-		rec := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
-		req.Header.Set("Content-Type", "application/json")
-		New().ServeHTTP(rec, req)
-		if rec.Code != http.StatusNotImplemented {
-			t.Errorf("%s: %d %s", path, rec.Code, rec.Body)
-		}
-	}
-}
-
-func TestNewsletterWritesCheckTheirBody(t *testing.T) {
+func TestWritesCheckTheirBody(t *testing.T) {
 	for _, tc := range []struct {
 		method, path, body string
 		want               int
 	}{
+		{http.MethodPost, "/v1/domains/dom_01/check", ``, http.StatusNotImplemented},
+		{http.MethodPost, "/v1/test-sends", `{"to":"ops@example.org","from":"postmaster@mail.example.com","ip_pool":"transactional"}`, http.StatusNotImplemented},
+		{http.MethodPost, "/v1/test-sends", `{"to":"ops@example.org","from":"postmaster@mail.example.com","ip_pool":""}`, http.StatusBadRequest},
+		{http.MethodPost, "/v1/queues/microsoft_365/retry", ``, http.StatusNotImplemented},
+		{http.MethodPost, "/v1/queues/microsoft_365/pause", ``, http.StatusNotImplemented},
+		{http.MethodPost, "/v1/queues/microsoft_365/resume", ``, http.StatusNotImplemented},
+		{http.MethodPost, "/v1/webhooks/wh_01/disable", ``, http.StatusNotImplemented},
+		{http.MethodPost, "/v1/webhooks/wh_01/enable", ``, http.StatusNotImplemented},
+		{http.MethodPost, "/v1/webhooks/wh_01/deliveries/whd_01/redeliver", ``, http.StatusNotImplemented},
+		{http.MethodPost, "/v1/suppressions", `{"recipient":"old@example.net","topic":"*"}`, http.StatusNotImplemented},
+		{http.MethodDelete, "/v1/suppressions/old@example.net?topic=*", ``, http.StatusNotImplemented},
+		{http.MethodPost, "/v1/domains", `{"name":"mail.example.com"}`, http.StatusNotImplemented},
+		{http.MethodPost, "/v1/ip-pools/pool_02/ips", ``, http.StatusNotImplemented},
 		{http.MethodPost, "/v1/newsletters", `{"template":"product-update","topic":"Product updates"}`, http.StatusNotImplemented},
 		{http.MethodPost, "/v1/newsletters", `{"template":"","topic":"Product updates"}`, http.StatusBadRequest},
 		{http.MethodPatch, "/v1/newsletters/nl_01", `{"status":"in_review"}`, http.StatusNotImplemented},

@@ -11,6 +11,8 @@ import type {
 import { stringifySearch } from "../search.ts";
 import { JOURNEYS_PATH } from "./messaging-model.ts";
 
+export const started = (j: Pick<Journey, "status">) => j.status === "live" || j.status === "paused";
+
 export const NEW_JOURNEY_PATH = `${JOURNEYS_PATH}/new`;
 
 export const JOURNEY_TABS = ["journey", "checks", "report", "contacts"] as const;
@@ -103,7 +105,7 @@ const days = (hours: number) =>
     ? `${hours / 24} ${hours === 24 ? "day" : "days"}`
     : `${hours} ${hours === 1 ? "hour" : "hours"}`;
 
-export const waitText = (hours = 0) => days(hours);
+const waitText = (hours = 0) => days(hours);
 
 export function triggerText(t: JourneyTrigger) {
   if (t.kind === "topic_added") return `Gets the topic ${t.topic ?? ""}`.trim();
@@ -157,7 +159,7 @@ export const nextOf = (edges: JourneyEdge[], from: string, path?: "yes" | "no") 
   edges.find((e) => e.from === from && (path === undefined || e.path === path))?.to;
 
 /** The next step id, of the form stp_09, after the ones a journey holds. */
-export function nextStepId(steps: JourneyStep[]) {
+function nextStepId(steps: JourneyStep[]) {
   const top = Math.max(0, ...steps.map((s) => Number(s.id.replace(/\D/g, "")) || 0));
   return `stp_${String(top + 1).padStart(2, "0")}`;
 }

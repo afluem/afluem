@@ -11,12 +11,11 @@ import {
 } from "@afluem/react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Ban, CloudOff, Search } from "lucide-react";
-import { useEffect } from "react";
 import type { NewsletterRecipient } from "../api/index.ts";
 import { failure } from "../infrastructure/copy.ts";
 import { formatCount } from "../infrastructure/metric-model.ts";
 import { placeholder } from "../infrastructure/placeholder.tsx";
-import { newsletterRecipientsQuery } from "../queries.ts";
+import { newsletterRecipientsQuery, PAGE_SIZE, useWantedPages } from "../queries.ts";
 import { contactPath, OUTCOME } from "./contacts-model.ts";
 import {
   changeRecipientsSearch,
@@ -24,8 +23,6 @@ import {
   type RecipientsSearch,
   when,
 } from "./messaging-model.ts";
-
-const PAGE = 25;
 
 const COLUMNS: Column<NewsletterRecipient>[] = [
   { id: "person", header: "Person", cell: (r) => r.name ?? r.email },
@@ -67,13 +64,8 @@ export function Recipients({ id, search, onSearchChange }: RecipientsProps) {
   const list = useInfiniteQuery(
     newsletterRecipientsQuery(id, { q: search.q, outcome: search.outcome }),
   );
-  const { data, hasNextPage, isFetchingNextPage, isPlaceholderData, fetchNextPage } = list;
-  const loaded = data?.pages.length ?? 0;
-
-  useEffect(() => {
-    if (data && !isPlaceholderData && loaded < wanted && hasNextPage && !isFetchingNextPage)
-      void fetchNextPage();
-  }, [data, isPlaceholderData, loaded, wanted, hasNextPage, isFetchingNextPage, fetchNextPage]);
+  const { data, isPlaceholderData } = list;
+  const { rows, total, more } = useWantedPages(list, wanted);
 
   if (list.isError && !data) {
     return (
@@ -85,10 +77,8 @@ export function Recipients({ id, search, onSearchChange }: RecipientsProps) {
     );
   }
 
-  const rows = data?.pages.flatMap((p) => p.data).slice(0, wanted * PAGE) ?? [];
   const first = data?.pages[0];
   const counts = first?.counts;
-  const total = first?.total ?? 0;
   return (
     <>
       <Toolbar>
@@ -125,7 +115,7 @@ export function Recipients({ id, search, onSearchChange }: RecipientsProps) {
         rowHref={(r) => contactPath(r.contact_id)}
         rowNavigation
         pending={isPlaceholderData}
-        {...(data ? {} : placeholder(COLUMNS, PAGE))}
+        {...(data ? {} : placeholder(COLUMNS, PAGE_SIZE))}
         empty={
           data ? (
             <EmptyState
@@ -140,14 +130,7 @@ export function Recipients({ id, search, onSearchChange }: RecipientsProps) {
         }
         footer={
           data && total > 0 ? (
-            <LoadMore
-              shown={rows.length}
-              total={total}
-              step={PAGE}
-              loading={isFetchingNextPage || (loaded < wanted && hasNextPage)}
-              onLoadMore={() => go({ page: wanted + 1 })}
-              keysHint
-            />
+            <LoadMore {...more} onLoadMore={() => go({ page: wanted + 1 })} keysHint />
           ) : undefined
         }
       />

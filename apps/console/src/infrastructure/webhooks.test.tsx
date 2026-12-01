@@ -1,32 +1,13 @@
-import { ToastProvider } from "@afluem/react";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { fireEvent, screen, within } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
 import { logAt } from "../api/mock/engine.ts";
 import { listWebhookDeliveries } from "../api/mock/webhooks.ts";
-import { createQueryClient } from "../queries.ts";
+import { fixClock, NOW, wrap } from "../testing.tsx";
 import { WebhookPage } from "./webhook.tsx";
 import { WebhookDeliveryPage } from "./webhook-delivery.tsx";
 import { Webhooks } from "./webhooks.tsx";
 
-const NOW = new Date("2026-11-30T14:37:12Z");
-
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(NOW);
-});
-
-afterEach(() => {
-  cleanup();
-  vi.useRealTimers();
-});
-
-const wrap = (node: React.ReactNode) =>
-  render(
-    <QueryClientProvider client={createQueryClient()}>
-      <ToastProvider>{node}</ToastProvider>
-    </QueryClientProvider>,
-  );
+fixClock();
 
 test("lists each endpoint, linked to its page", async () => {
   wrap(<Webhooks />);

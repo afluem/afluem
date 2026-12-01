@@ -4,7 +4,7 @@ import { QUEUE_LIFETIME, R, REPLIES, SOURCES } from "./catalog.ts";
 import { DEFERRED, DELIVERED, ipOf, type Log, NONE, RETURNED } from "./engine.ts";
 import { findMessage, matchList, nextAttempt, toMessage, words } from "./messages.ts";
 import { noise } from "./random.ts";
-import { iso } from "./stats.ts";
+import { iso } from "./wire.ts";
 
 const isoMs = (seconds: number) => new Date(seconds * 1000).toISOString();
 
@@ -77,6 +77,38 @@ export function transcript(
   return { lines, duration: lines.reduce((n, l) => n + (l.ms ?? 0), 0) };
 }
 
+export function headersOf(h: {
+  from: string;
+  to: string;
+  subject: string;
+  date: string;
+  messageId: string;
+  domain: string;
+  unsubscribe?: string;
+  source: string;
+}) {
+  return [
+    { name: "From", value: h.from },
+    { name: "To", value: h.to },
+    { name: "Subject", value: h.subject },
+    { name: "Date", value: h.date },
+    { name: "Message-ID", value: h.messageId },
+    { name: "MIME-Version", value: "1.0" },
+    { name: "Content-Type", value: 'multipart/alternative; boundary="afl-boundary"' },
+    {
+      name: "DKIM-Signature",
+      value: `v=1; a=rsa-sha256; c=relaxed/relaxed; d=${h.domain}; s=afl1; h=from:to:subject:date:message-id`,
+    },
+    ...(h.unsubscribe
+      ? [
+          { name: "List-Unsubscribe", value: `<${h.unsubscribe}>` },
+          { name: "List-Unsubscribe-Post", value: "List-Unsubscribe=One-Click" },
+        ]
+      : []),
+    { name: "X-Afluem-Source", value: h.source },
+  ];
+}
+
 const hasList = (query: GetMessageQuery) =>
   Object.values(query).some((v) => v !== undefined && (!Array.isArray(v) || v.length > 0));
 
@@ -140,35 +172,29 @@ export function messageDetail(log: Log, id: string, query: GetMessageQuery): Mes
   });
   const created = log.created[i] ?? 0;
   const retryAt = log.status[i] === DEFERRED ? nextAttempt(log, i) : undefined;
+  const sender = source?.domain ?? "example.com";
+  const messageId = `<${id.toLowerCase()}@${sender}>`;
   const detail: MessageDetail = {
     ...message,
-    message_id: `<${id.toLowerCase()}@${source?.domain ?? "example.com"}>`,
+    message_id: messageId,
     size_bytes: Math.round(8_000 + r(90) * 56_000),
     ip,
-    dkim_domain: source?.domain ?? "example.com",
+    dkim_domain: sender,
     expires_at: iso(created + QUEUE_LIFETIME),
     ...(retryAt !== undefined ? { next_attempt_at: isoMs(retryAt) } : {}),
     ...(finished !== undefined ? { finished_at: isoMs(finished) } : {}),
-    headers: [
-      { name: "From", value: source?.from ?? "" },
-      { name: "To", value: to },
-      { name: "Subject", value: message.subject },
-      { name: "Date", value: date(created) },
-      { name: "Message-ID", value: `<${id.toLowerCase()}@${source?.domain ?? "example.com"}>` },
-      { name: "MIME-Version", value: "1.0" },
-      { name: "Content-Type", value: 'multipart/alternative; boundary="afl-boundary"' },
-      {
-        name: "DKIM-Signature",
-        value: `v=1; a=rsa-sha256; c=relaxed/relaxed; d=${source?.domain ?? "example.com"}; s=afl1; h=from:to:subject:date:message-id`,
-      },
+    headers: headersOf({
+      from: source?.from ?? "",
+      to,
+      subject: message.subject,
+      date: date(created),
+      messageId,
+      domain: sender,
       ...(source?.marketing
-        ? [
-            { name: "List-Unsubscribe", value: `<https://${source.domain}/u/${id.toLowerCase()}>` },
-            { name: "List-Unsubscribe-Post", value: "List-Unsubscribe=One-Click" },
-          ]
-        : []),
-      { name: "X-Afluem-Source", value: `${source?.type ?? ""} ${source?.name ?? ""}` },
-    ],
+        ? { unsubscribe: `https://${source.domain}/u/${id.toLowerCase()}` }
+        : {}),
+      source: `${source?.type ?? ""} ${source?.name ?? ""}`,
+    }),
     sessions,
   };
   if (hasList(query)) {

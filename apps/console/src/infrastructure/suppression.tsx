@@ -11,9 +11,9 @@ import {
 } from "@afluem/react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ArrowRight, CloudOff, Inbox } from "lucide-react";
-import { useEffect } from "react";
 import { ApiError, type Message, type Suppression } from "../api/index.ts";
 import { messagesQuery, suppressionQuery } from "../queries.ts";
+import { useTitle } from "../title.ts";
 import { failure, namedByPeople } from "./copy.ts";
 import {
   listHref,
@@ -23,12 +23,10 @@ import {
   STATUS_WORD,
   stamp,
 } from "./messages-model.ts";
-import { placeholder } from "./placeholder.tsx";
+import { dash, placeholder } from "./placeholder.tsx";
 import { RemoveSuppression } from "./suppression-actions.tsx";
 import { ReasonStatus } from "./suppressions.tsx";
 import { SUPPRESSIONS_PATH, topicLabel } from "./suppressions-model.ts";
-
-const dash = <span className="af-muted">-</span>;
 
 const decision = (value?: "suppressed" | "not_suppressed") =>
   value === undefined ? (
@@ -129,9 +127,7 @@ export function SuppressionPage({ recipient }: { recipient: string }) {
     },
   ];
 
-  useEffect(() => {
-    document.title = `${recipient} - Suppressions - afluem`;
-  }, [recipient]);
+  useTitle(`${recipient} - Suppressions`);
 
   if (detail.isError && !d) {
     const notFound = detail.error instanceof ApiError && detail.error.status === 404;

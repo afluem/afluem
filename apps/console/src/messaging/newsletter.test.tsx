@@ -1,7 +1,6 @@
-import { ToastProvider } from "@afluem/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 import { logAt } from "../api/mock/engine.ts";
 import {
   approvedContent,
@@ -11,6 +10,7 @@ import {
 } from "../api/mock/newsletters.ts";
 import { formatCount } from "../infrastructure/metric-model.ts";
 import { createQueryClient } from "../queries.ts";
+import { fixClock, wrap } from "../testing.tsx";
 import type { NewsletterTab, RecipientsSearch } from "./messaging-model.ts";
 import { NewsletterPage } from "./newsletter.tsx";
 import { Recipients } from "./newsletter-recipients.tsx";
@@ -18,26 +18,11 @@ import { Recipients } from "./newsletter-recipients.tsx";
 const log = () => logAt(new Date());
 const getNewsletter = (id: string) => getMock(log(), id);
 
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(new Date("2026-11-30T14:37:12Z"));
-  resetNewsletters();
-});
-
-afterEach(() => {
-  cleanup();
-  vi.useRealTimers();
-});
+fixClock(resetNewsletters);
 
 function open(id: string, tab: NewsletterTab) {
   const onNavigate = vi.fn();
-  render(
-    <QueryClientProvider client={createQueryClient()}>
-      <ToastProvider>
-        <NewsletterPage id={id} tab={tab} onNavigate={onNavigate} />
-      </ToastProvider>
-    </QueryClientProvider>,
-  );
+  wrap(<NewsletterPage id={id} tab={tab} onNavigate={onNavigate} />);
   return { onNavigate };
 }
 

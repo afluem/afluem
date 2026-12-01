@@ -14,30 +14,30 @@ import {
 } from "@afluem/react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Clock, CloudOff, Inbox, RefreshCw, Search } from "lucide-react";
-import { useEffect } from "react";
 import { MESSAGE_STATUSES, type Message, STATS_WINDOWS, type StatsWindow } from "../api/index.ts";
 import {
   journeyQuery,
   messagesQuery,
   metricsQuery,
   newsletterQuery,
+  PAGE_SIZE,
   sourceStatsQuery,
+  useWantedPages,
 } from "../queries.ts";
+import { useTitle } from "../title.ts";
 import { failure, namedByPeople } from "./copy.ts";
 import {
   changeMessagesSearch,
   fullTime,
+  listQuery,
   type MessagesSearch,
   messageHref,
   messageTime,
-  PAGE_SIZE,
   STATUS_KIND,
   STATUS_WORD,
 } from "./messages-model.ts";
 import { replyCode } from "./overview-model.ts";
-import { placeholder } from "./placeholder.tsx";
-
-const dash = <span className="af-muted">-</span>;
+import { dash, placeholder } from "./placeholder.tsx";
 
 function columns(window: StatsWindow): Column<Message>[] {
   return [
@@ -124,24 +124,7 @@ export function Messages({ search, onSearchChange }: MessagesProps) {
   const go = (changes: Partial<MessagesSearch>) =>
     onSearchChange(changeMessagesSearch(search, changes));
 
-  const list = useInfiniteQuery(
-    messagesQuery(
-      {
-        ...range,
-        q,
-        status,
-        source,
-        provider,
-        sending_domain,
-        ip_pool,
-        ip,
-        newsletter,
-        journey,
-        sort: sort ?? "-created_at",
-      },
-      PAGE_SIZE,
-    ),
-  );
+  const list = useInfiniteQuery(messagesQuery(listQuery(search)));
   const sentBy = useQuery({ ...newsletterQuery(newsletter ?? ""), enabled: Boolean(newsletter) });
   const sentFrom = useQuery({ ...journeyQuery(journey ?? ""), enabled: Boolean(journey) });
   const whole = Boolean(newsletter || journey);
@@ -151,18 +134,10 @@ export function Messages({ search, onSearchChange }: MessagesProps) {
   );
   const providerName = (id: string) =>
     providers.data?.rows.find((r) => r.key?.id === id)?.key?.label ?? id;
-  const { data, hasNextPage, isFetchingNextPage, isPlaceholderData, fetchNextPage } = list;
-  const loaded = data?.pages.length ?? 0;
+  const { data, isPlaceholderData } = list;
+  const { rows, total, more } = useWantedPages(list, wanted);
 
-  useEffect(() => {
-    if (data && !isPlaceholderData && loaded < wanted && hasNextPage && !isFetchingNextPage) {
-      void fetchNextPage();
-    }
-  }, [data, isPlaceholderData, loaded, wanted, hasNextPage, isFetchingNextPage, fetchNextPage]);
-
-  useEffect(() => {
-    document.title = "Messages - afluem";
-  }, []);
+  useTitle("Messages");
 
   const header = <PageHeader crumbs="Infrastructure" title="Messages" />;
 
@@ -185,8 +160,6 @@ export function Messages({ search, onSearchChange }: MessagesProps) {
     );
   }
 
-  const rows = data?.pages.flatMap((page) => page.data).slice(0, wanted * PAGE_SIZE) ?? [];
-  const total = data?.pages[0]?.total ?? 0;
   const sourceName = (id: string) =>
     sources.data?.data.find((s) => s.source.id === id)?.source.name ?? id;
   const filtered = Boolean(
@@ -345,14 +318,7 @@ export function Messages({ search, onSearchChange }: MessagesProps) {
         }
         footer={
           data && total > 0 ? (
-            <LoadMore
-              shown={rows.length}
-              total={total}
-              step={PAGE_SIZE}
-              loading={isFetchingNextPage || (loaded < wanted && hasNextPage)}
-              onLoadMore={() => go({ page: wanted + 1 })}
-              keysHint
-            />
+            <LoadMore {...more} onLoadMore={() => go({ page: wanted + 1 })} keysHint />
           ) : undefined
         }
       />

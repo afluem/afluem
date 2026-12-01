@@ -16,9 +16,9 @@ import {
 } from "@afluem/react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, CircleCheck, CircleX, Clock, CloudOff, Send } from "lucide-react";
-import { useEffect } from "react";
 import { ApiError, type IpDetail } from "../api/index.ts";
 import { findingsQuery, ipQuery } from "../queries.ts";
+import { useTitle } from "../title.ts";
 import { failure } from "./copy.ts";
 import { IPS_PATH, ipState } from "./ips.tsx";
 import { listHref, stamp } from "./messages-model.ts";
@@ -146,9 +146,7 @@ export function IpPage({ address }: { address: string }) {
   const sum = (k: "delivered" | "deferred" | "returned") => rows.reduce((n, r) => n + r[k], 0);
   const state = d ? ipState(d) : undefined;
 
-  useEffect(() => {
-    document.title = `${address} - afluem`;
-  }, [address]);
+  useTitle(`${address}`);
 
   if (ip.isError && !d) {
     const notFound = ip.error instanceof ApiError && ip.error.status === 404;

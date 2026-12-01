@@ -6,6 +6,12 @@ export function noise(seed: number): number {
   return ((t ^ (t >>> 15)) >>> 0) / 4294967296;
 }
 
+export function hashText(text: string) {
+  let h = 0;
+  for (let k = 0; k < text.length; k += 1) h = (Math.imul(h, 31) + text.charCodeAt(k)) | 0;
+  return h >>> 0;
+}
+
 /**
  * Splits total into parts proportional to weights, rounding so the parts add
  * up to total exactly (largest remainder).

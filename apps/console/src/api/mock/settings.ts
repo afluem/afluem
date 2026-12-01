@@ -11,7 +11,7 @@ import {
 } from "./catalog.ts";
 import type { Log } from "./engine.ts";
 import { spfAddresses } from "./ip-pools.ts";
-import { iso } from "./stats.ts";
+import { iso } from "./wire.ts";
 
 const DAY = 86_400;
 const MB = 1_000_000;

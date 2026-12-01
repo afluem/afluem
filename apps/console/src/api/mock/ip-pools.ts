@@ -2,7 +2,8 @@ import { ApiError } from "../errors.ts";
 import type { IpAddress, IpDetail, IpPoolList } from "../types.ts";
 import { IPS, type MockIp, PROVIDERS, SOURCES } from "./catalog.ts";
 import { DEFERRED, deferralAttempts, ipOf, type Log, RETURNED } from "./engine.ts";
-import { iso, resolveRange } from "./stats.ts";
+import { resolveRange } from "./stats.ts";
+import { iso } from "./wire.ts";
 
 const DAY = 86_400;
 
@@ -70,9 +71,6 @@ export function spfAddresses(now: number): string[] {
     .map((ip) => ip.address);
 }
 
-const isoS = (seconds: number) =>
-  new Date(Math.round(seconds) * 1000).toISOString().replace(".000Z", "Z");
-
 /** The provisioning steps of an added address at a moment, or none once its warm-up started. */
 function provisioning(ip: MockIp, now: number): IpAddress["provisioning"] {
   if (ip.addedAt === undefined || now >= ip.addedAt + 15) return undefined;
@@ -84,7 +82,7 @@ function provisioning(ip: MockIp, now: number): IpAddress["provisioning"] {
     return {
       step,
       state: done ? "done" : running ? "running" : "pending",
-      ...(done ? { finished_at: isoS(start + after) } : {}),
+      ...(done ? { finished_at: iso(Math.round(start + after)) } : {}),
     };
   });
 }

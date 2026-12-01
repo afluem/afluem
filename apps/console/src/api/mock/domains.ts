@@ -9,7 +9,7 @@ import type {
   RecordState,
 } from "../types.ts";
 import { noise } from "./random.ts";
-import { iso } from "./stats.ts";
+import { iso } from "./wire.ts";
 
 interface MockDomain {
   id: string;

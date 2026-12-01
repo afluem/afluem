@@ -48,7 +48,7 @@ export function localToUtc(wall: number, zone: string) {
   return wall - offset(first, zone);
 }
 
-export interface LocalSend {
+interface LocalSend {
   at: number;
   zone: string;
 }

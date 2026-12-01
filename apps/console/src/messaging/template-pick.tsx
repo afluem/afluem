@@ -12,10 +12,11 @@ import {
 } from "@afluem/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CloudOff } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { api, type NewsletterTemplate } from "../api/index.ts";
 import { failure } from "../infrastructure/copy.ts";
 import { brandQuery, templatesQuery } from "../queries.ts";
+import { useTitle } from "../title.ts";
 import {
   blockSummary,
   FONT_LABEL,
@@ -59,9 +60,7 @@ export function TemplatePick({
     },
   });
 
-  useEffect(() => {
-    document.title = "Start from a template - afluem";
-  }, []);
+  useTitle("Start from a template");
 
   const b = brand.data;
   return (
