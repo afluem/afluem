@@ -133,7 +133,7 @@ export interface paths {
         };
         /**
          * List messages
-         * @description Messages accepted in the window that match the search and the filters. A message is one recipient: a send to three recipients creates three messages. With newsletter, the list holds every message of that send whatever the window or range, and from and to bound the send. Pass next_cursor back as cursor for the following page.
+         * @description Messages accepted in the window that match the search and the filters. A message is one recipient: a send to three recipients creates three messages. With newsletter, the list holds every message of that send whatever the window or range, and from and to bound the send; with journey, every message of that journey. Pass next_cursor back as cursor for the following page.
          */
         get: operations["listMessages"];
         put?: never;
@@ -789,6 +789,174 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/journeys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List journeys
+         * @description Every journey of the workspace, live and paused first, then by the last change, with the count of each status and, for each journey, how many contacts are in it now and what its emails did.
+         */
+        get: operations["listJourneys"];
+        put?: never;
+        /**
+         * Create a journey draft
+         * @description A draft from a template, or, with a prompt, built by the agent from the request: the trigger, the steps and the content of each email. A template or a prompt is required. Nothing sends until a person turns the journey on.
+         */
+        post: operations["createJourney"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/journeys/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show a journey and its steps
+         * @description The journey as a graph: the trigger, each step with its id, kind and last author, the content of each email, the waits, the conditions and the edges between steps, plus who enters when it is turned on.
+         */
+        get: operations["getJourney"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a journey
+         * @description Changes the fields sent and leaves the rest, on the version the change names; another current version answers 409. Every change makes the next version. A change to a live or paused journey makes a draft of the next version while the turned-on version keeps running; contacts already inside stay on the version they entered. Status in_review asks for a review and draft sends it back with changes requested.
+         */
+        patch: operations["updateJourney"];
+        trace?: never;
+    };
+    "/v1/journeys/{id}/checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check a journey before it is turned on
+         * @description Every check on the current version, by group: the trigger, the paths between steps, the content of each email, the law and deliverability. A check about one step names it. A failed check blocks turning the journey on; a warning does not.
+         */
+        get: operations["getJourneyChecks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/journeys/{id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn a journey on
+         * @description Only a person turns a journey on; a request made with an agent's key answers 403. The request carries the version the person reviewed and the HTML and plain text of every email step, rendered from that version, and that snapshot is what goes out. A journey with a failed check, not in review, without the rendered email of a step, or changed since that version answers 409. On a live or paused journey it turns on the newer version: contacts enter it from now on, and those inside stay on their version.
+         */
+        post: operations["activateJourney"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/journeys/{id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause a live journey
+         * @description No contact enters, and the contacts inside hold at their step until it resumes; no email of the journey is sent meanwhile. A journey that is not live answers 409.
+         */
+        post: operations["pauseJourney"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/journeys/{id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume a paused journey
+         * @description Contacts enter again, and each contact inside goes on from the step it held at; a wait that ended while paused ends at once. A journey that is not paused answers 409.
+         */
+        post: operations["resumeJourney"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/journeys/{id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show what a journey did
+         * @description Since it was first turned on: the contacts that entered, are in it now, completed it at an exit step or left before one; each step with the contacts that reached it, wait there now and left there, what its email did, and how a condition split them; and the contacts that entered each day of the last 14. A journey never turned on answers 409.
+         */
+        get: operations["getJourneyReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/journeys/{id}/enrollments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the contacts in a journey
+         * @description One row per contact that entered, the latest entry first, with its state, the step it is at or left from, and when it goes on, and the count of each state under the same search.
+         */
+        get: operations["listJourneyEnrollments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/topics": {
         parameters: {
             query?: never;
@@ -1000,7 +1168,7 @@ export interface components {
             buckets: components["schemas"]["DeliveryBucket"][];
         };
         /**
-         * @description test is a message sent from the console with Send test; newsletter is one message of a newsletter send, and its source id is the newsletter id.
+         * @description test is a message sent from the console with Send test; newsletter is one message of a newsletter send, and its source id is the newsletter id; journey is one email of a journey step to one contact, and its source id is the journey id.
          * @enum {string}
          */
         SourceType: "api_key" | "smtp_credential" | "journey" | "newsletter" | "test";
@@ -1958,11 +2126,14 @@ export interface components {
             status?: "draft" | "in_review";
         };
         CheckAction: {
-            /** @enum {string} */
-            kind: "add_domain" | "set_fallback";
+            /**
+             * @description add_exit ends a path with an exit step, the value naming the step it follows and the answer.
+             * @enum {string}
+             */
+            kind: "add_domain" | "set_fallback" | "add_exit";
             /** @example Add news.example.net */
             label: string;
-            /** @description The domain to add, or the merge field to set a fallback for. */
+            /** @description The domain to add, the merge field to set a fallback for, or the condition step and answer of a path to end, as stp_04:no. */
             value: string;
         };
         NewsletterCheck: {
@@ -2122,6 +2293,331 @@ export interface components {
         NewsletterTemplateList: {
             data: components["schemas"]["NewsletterTemplate"][];
         };
+        /**
+         * @description draft while it is built; in_review once a review is asked for; live once a person turned it on; paused while a person holds it.
+         * @enum {string}
+         */
+        JourneyStatus: "draft" | "in_review" | "live" | "paused";
+        /**
+         * @description topic_added when a contact gets a topic; signed_up when a contact is added by a form, an import or an API key; event when the API receives a custom event for a contact; date on a day counted from a date field of the contact.
+         * @enum {string}
+         */
+        JourneyTriggerKind: "topic_added" | "signed_up" | "event" | "date";
+        JourneyTrigger: {
+            kind: components["schemas"]["JourneyTriggerKind"];
+            /**
+             * @description With topic_added, the topic.
+             * @example Events
+             */
+            topic?: string;
+            /**
+             * @description With signed_up, the form, file or API key that adds the contact; absent for any.
+             * @example Sign-up form
+             */
+            source?: string;
+            /**
+             * @description With event, the name of the event.
+             * @example subscription.canceled
+             */
+            event?: string;
+            /**
+             * @description With date, the contact field that holds the date.
+             * @example renews_on
+             */
+            attribute?: string;
+            /** @description With date, the days from that date; negative is before it. */
+            offset_days?: number;
+        };
+        /** @enum {string} */
+        JourneyStepKind: "email" | "wait" | "condition" | "exit";
+        /** @description The content of an email step, in the blocks of a newsletter. */
+        JourneyEmail: {
+            subject: string;
+            preview_text: string;
+            /**
+             * Format: email
+             * @example hello@example.com
+             */
+            from: string;
+            from_status?: components["schemas"]["DomainStatus"];
+            blocks: components["schemas"]["NewsletterBlock"][];
+            /** @description The text a merge field takes when a contact has no value for it. */
+            fallbacks: {
+                [key: string]: string;
+            };
+        };
+        /**
+         * @description opened and clicked test an earlier email step of the same contact; attribute tests a contact field; event tests whether the API received an event for the contact since it entered.
+         * @enum {string}
+         */
+        JourneyConditionKind: "opened" | "clicked" | "attribute" | "event";
+        JourneyCondition: {
+            kind: components["schemas"]["JourneyConditionKind"];
+            /** @description With opened or clicked, the email step it tests. */
+            step_id?: string;
+            /** @example plan */
+            attribute?: string;
+            /** @enum {string} */
+            operator?: "equals" | "not_equals" | "is_set" | "is_not_set";
+            /** @example pro */
+            value?: string;
+            /** @example campaign.sent */
+            event?: string;
+        };
+        /** @description One step; the fields of its kind are present and the others absent. */
+        JourneyStep: {
+            /** @example stp_01 */
+            id: string;
+            kind: components["schemas"]["JourneyStepKind"];
+            by: components["schemas"]["Author"];
+            /**
+             * Format: date-time
+             * @description When its last author changed it.
+             */
+            updated_at: string;
+            email?: components["schemas"]["JourneyEmail"];
+            /** @description With wait, how long a contact waits here. */
+            wait_hours?: number;
+            condition?: components["schemas"]["JourneyCondition"];
+            /**
+             * @description With exit, why contacts leave here.
+             * @example Sent a campaign
+             */
+            exit_label?: string;
+        };
+        JourneyEdge: {
+            /** @description A step id, or "trigger" for the first step. */
+            from: string;
+            to: string;
+            /**
+             * @description From a condition, the answer that takes this edge.
+             * @enum {string}
+             */
+            path?: "yes" | "no";
+        };
+        JourneyChange: {
+            by: components["schemas"]["Author"];
+            /** @example Turned it on */
+            title: string;
+            detail?: string;
+            /** Format: date-time */
+            at: string;
+            version: number;
+        };
+        Journey: {
+            /** @example jrn_01 */
+            id: string;
+            /** @example Trial onboarding */
+            name: string;
+            status: components["schemas"]["JourneyStatus"];
+            trigger: components["schemas"]["JourneyTrigger"];
+            /**
+             * @description The topic its emails belong to; their unsubscribe link removes it, and a contact without it does not enter.
+             * @example Tips
+             */
+            topic: string;
+            /**
+             * @description An event that means the journey worked; a contact who sends it converts.
+             * @example campaign.sent
+             */
+            goal?: string;
+            drafted_by: components["schemas"]["Author"];
+            /** @description The person who last changed the agent's draft. */
+            edited_by?: string;
+            /** @description The person who turned the live version on. */
+            activated_by?: string;
+            /** Format: date-time */
+            activated_at?: string;
+            paused_by?: string;
+            /** Format: date-time */
+            paused_at?: string;
+            /** @description The latest version, the one a change or a review is about. */
+            version: number;
+            /** @description The version turned on; contacts enter it. Below version while a newer draft waits. */
+            live_version?: number;
+            /** @description Contacts that entered since it was first turned on. */
+            entered: number;
+            /** @description Contacts in it now. */
+            in_journey: number;
+            /** @description Emails of its steps sent since it was first turned on. */
+            emails_sent: number;
+            /** @description Contacts who clicked an email of it, of those who got one; absent before the first email. */
+            clicked_rate?: number;
+            /** @description With a goal, the contacts who sent it, of those who entered. */
+            converted_rate?: number;
+            /** @description Failed checks on the latest version. */
+            checks_failed: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        JourneyDetail: components["schemas"]["Journey"] & {
+            steps: components["schemas"]["JourneyStep"][];
+            edges: components["schemas"]["JourneyEdge"][];
+            /** @description Contacts that match the trigger now and enter when it is turned on: with topic_added and include_existing, the topic's subscribers less the suppressed; with date, those whose day is today; otherwise none. */
+            enters_now: number;
+            /** @description Contacts that matched the trigger in each of the last 4 weeks, on average. */
+            enters_per_week: number;
+            /**
+             * @description What the agent built it from.
+             * @example your request in the chat
+             */
+            drafted_from?: string;
+            review?: components["schemas"]["NewsletterReview"];
+            /** @description Who did what to it, newest first. */
+            history: components["schemas"]["JourneyChange"][];
+        };
+        JourneyCounts: {
+            all: number;
+            draft: number;
+            in_review: number;
+            live: number;
+            paused: number;
+        };
+        JourneyList: {
+            data: components["schemas"]["Journey"][];
+            counts: components["schemas"]["JourneyCounts"];
+        };
+        /** @description A template, a prompt, or both. */
+        JourneyRequest: {
+            /**
+             * @description The id of a journey template.
+             * @enum {string}
+             */
+            template?: "welcome" | "win_back" | "event_follow_up" | "renewal" | "blank";
+            /** @description What the agent should build; with a template, the agent starts from it. */
+            prompt?: string;
+            name?: string;
+        };
+        JourneyUpdate: {
+            /** @description The version the change is made on; another current version answers 409. */
+            version: number;
+            name?: string;
+            topic?: string;
+            goal?: string;
+            trigger?: components["schemas"]["JourneyTrigger"];
+            steps?: components["schemas"]["JourneyStep"][];
+            edges?: components["schemas"]["JourneyEdge"][];
+            /**
+             * @description in_review asks for a review; draft requests changes.
+             * @enum {string}
+             */
+            status?: "draft" | "in_review";
+        };
+        JourneyCheck: components["schemas"]["NewsletterCheck"] & {
+            /** @description The step the check is about; absent for the whole journey. */
+            step_id?: string;
+        };
+        JourneyCheckGroup: {
+            /** @enum {string} */
+            id: "trigger" | "paths" | "content" | "law" | "deliverability";
+            title: string;
+            checks: components["schemas"]["JourneyCheck"][];
+        };
+        JourneyChecks: {
+            version: number;
+            /** Format: date-time */
+            checked_at: string;
+            groups: components["schemas"]["JourneyCheckGroup"][];
+        };
+        JourneyRenderedEmail: {
+            step_id: string;
+            /** @description The HTML part, rendered from the version by @afluem/email. */
+            html: string;
+            /** @description The plain text part, rendered from the same version. */
+            text: string;
+        };
+        JourneyActivation: {
+            /** @description The version the person reviewed; another current version answers 409. */
+            version: number;
+            /** @description With topic_added, the topic's subscribers enter now as well; absent or false, only contacts that get the topic from now on. */
+            include_existing?: boolean;
+            /** @description Every email step of that version, rendered. */
+            emails: components["schemas"]["JourneyRenderedEmail"][];
+        };
+        JourneyStepReport: {
+            step_id: string;
+            kind: components["schemas"]["JourneyStepKind"];
+            /** @description Contacts that reached the step. */
+            reached: number;
+            /** @description Contacts waiting at the step now. */
+            here_now: number;
+            /** @description Contacts that left the journey at the step before an exit, unsubscribed from the topic or suppressed. */
+            left: number;
+            /** @description With email, the emails sent. */
+            sent?: number;
+            delivered?: number;
+            /** @description Contacts who opened it, those who clicked included. */
+            opened?: number;
+            clicked?: number;
+            /** @description With condition, the contacts that took the yes path. */
+            yes?: number;
+            no?: number;
+        };
+        JourneyReport: {
+            /** @description The live version. */
+            version: number;
+            entered: number;
+            in_progress: number;
+            /** @description Contacts that reached an exit step. */
+            completed: number;
+            /** @description Contacts that left before an exit step, unsubscribed from the topic or suppressed. */
+            exited: number;
+            /** @description With a goal, the contacts that sent its event. */
+            converted?: number;
+            steps: components["schemas"]["JourneyStepReport"][];
+            /** @description The contacts that entered each UTC day of the last 14, the oldest first. */
+            entries_by_day: {
+                /** Format: date */
+                day: string;
+                entered: number;
+            }[];
+        };
+        /**
+         * @description in_progress while the contact is in it; completed once it reached an exit step; exited when it left before one, unsubscribed from the topic or suppressed.
+         * @enum {string}
+         */
+        JourneyEnrollmentState: "in_progress" | "completed" | "exited";
+        JourneyEnrollment: {
+            /** @example con_000006 */
+            contact_id: string;
+            /** Format: email */
+            email: string;
+            name?: string;
+            state: components["schemas"]["JourneyEnrollmentState"];
+            /** @description The step it is at, completed at or left from. */
+            step_id: string;
+            /** Format: date-time */
+            entered_at: string;
+            /**
+             * Format: date-time
+             * @description While in progress and live, when it goes on to the next step.
+             */
+            next_at?: string;
+            /**
+             * Format: date-time
+             * @description When it completed or left.
+             */
+            finished_at?: string;
+            /** @description The version it entered and follows. */
+            version: number;
+        };
+        JourneyEnrollmentCounts: {
+            all: number;
+            in_progress: number;
+            completed: number;
+            exited: number;
+        };
+        JourneyEnrollmentList: {
+            data: components["schemas"]["JourneyEnrollment"][];
+            /** @description Contacts that match every filter, on every page. */
+            total: number;
+            has_more: boolean;
+            /** @description Present when has_more is true. */
+            next_cursor?: string;
+            counts: components["schemas"]["JourneyEnrollmentCounts"];
+        };
         Topic: {
             id: string;
             /** @example Product updates */
@@ -2217,22 +2713,29 @@ export interface components {
         };
         ContactReceived: {
             /**
-             * @description A newsletter to a topic, or one message from a journey or an API key.
+             * @description A newsletter to a topic, one email of a journey, or one message from an API key.
              * @enum {string}
              */
-            kind: "newsletter" | "message";
+            kind: "newsletter" | "journey" | "message";
             /**
-             * @description The newsletter id, or the message id.
+             * @description The newsletter id, or the message id of a journey email or a message.
              * @example nl_04
              */
             id: string;
             /**
-             * @description The name of the newsletter, or the subject of the message.
+             * @description The name of the newsletter, or the subject of the email or the message.
              * @example October product update
              */
             name: string;
-            /** @description The topic of a newsletter. */
+            /** @description The topic of a newsletter or a journey. */
             topic?: string;
+            /** @description The journey of a journey email. */
+            journey?: {
+                /** @example jrn_01 */
+                id: string;
+                /** @example Trial onboarding */
+                name: string;
+            };
             /** Format: date-time */
             sent_at: string;
             outcome: components["schemas"]["ContactOutcome"];
@@ -2391,6 +2894,7 @@ export interface components {
     parameters: {
         NewsletterId: string;
         ContactId: string;
+        JourneyId: string;
         ContactImportId: string;
         /** @description The start of a fixed range, inclusive. Use with end, instead of window. */
         Start: string;
@@ -2406,6 +2910,8 @@ export interface components {
         IpFilter: string[];
         /** @description Keep the messages of one newsletter, by newsletter id. The window and the range do not apply: the list holds the whole send. */
         NewsletterFilter: string;
+        /** @description Keep the messages of one journey, by journey id, from its first email. The window and the range do not apply. */
+        JourneyFilter: string;
         /** @description Keep messages sent through any of these IP pools. */
         IpPoolFilter: string[];
         /** @description How far back to count from now. Buckets are 5 minutes for 1h, 1 hour for 24h and 6 hours for 7d. */
@@ -2595,6 +3101,8 @@ export interface operations {
                 ip?: components["parameters"]["IpFilter"];
                 /** @description Keep the messages of one newsletter, by newsletter id. The window and the range do not apply: the list holds the whole send. */
                 newsletter?: components["parameters"]["NewsletterFilter"];
+                /** @description Keep the messages of one journey, by journey id, from its first email. The window and the range do not apply. */
+                journey?: components["parameters"]["JourneyFilter"];
                 /** @description The start of a fixed range, inclusive. Use with end, instead of window. */
                 start?: components["parameters"]["Start"];
                 /** @description The end of a fixed range, exclusive. */
@@ -2645,6 +3153,8 @@ export interface operations {
                 ip_pool?: components["parameters"]["IpPoolFilter"];
                 /** @description Keep the messages of one newsletter, by newsletter id. The window and the range do not apply: the list holds the whole send. */
                 newsletter?: components["parameters"]["NewsletterFilter"];
+                /** @description Keep the messages of one journey, by journey id, from its first email. The window and the range do not apply. */
+                journey?: components["parameters"]["JourneyFilter"];
                 sort?: "created_at" | "-created_at";
             };
             header?: never;
@@ -3548,6 +4058,258 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NewsletterTemplateList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listJourneys: {
+        parameters: {
+            query?: {
+                /** @description Keep journeys in this status. */
+                status?: components["schemas"]["JourneyStatus"];
+                /** @description Part of the name. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The journeys. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JourneyList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createJourney: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JourneyRequest"];
+            };
+        };
+        responses: {
+            /** @description The draft. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JourneyDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getJourney: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["JourneyId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The journey. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JourneyDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateJourney: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["JourneyId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JourneyUpdate"];
+            };
+        };
+        responses: {
+            /** @description The journey after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JourneyDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getJourneyChecks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["JourneyId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The checks. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JourneyChecks"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    activateJourney: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["JourneyId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JourneyActivation"];
+            };
+        };
+        responses: {
+            /** @description The journey, live. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JourneyDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    pauseJourney: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["JourneyId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The journey, paused. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JourneyDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    resumeJourney: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["JourneyId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The journey, live. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JourneyDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getJourneyReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["JourneyId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JourneyReport"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listJourneyEnrollments: {
+        parameters: {
+            query?: {
+                /** @description Keep the contacts in this state. */
+                state?: components["schemas"]["JourneyEnrollmentState"];
+                /** @description Keep the contacts at this step, by step id. */
+                step?: string;
+                /** @description Part of the name or the address. */
+                q?: string;
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["JourneyId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of contacts and the counts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JourneyEnrollmentList"];
                 };
             };
             default: components["responses"]["Problem"];

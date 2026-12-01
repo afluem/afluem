@@ -87,6 +87,22 @@ test("a newsletter's messages are its whole send, behind a chip that gives the r
   expect(onSearchChange).toHaveBeenCalledWith({ window: "1h" });
 });
 
+test("a journey's messages are all its emails, behind a Journey chip", async () => {
+  const { onSearchChange } = renderMessages({ window: "1h", journey: "jrn_01" });
+  const remove = screen.getByRole("button", { name: "Remove Journey filter" });
+  await waitFor(() =>
+    expect(remove.parentElement?.textContent).toBe("Journey is Trial onboarding"),
+  );
+  expect(await screen.findByText(/^25 of 1,/)).toBeTruthy();
+  expect(screen.queryByRole("group", { name: "Range" })).toBeNull();
+  const link = bodyRows()[0]?.querySelector("a.af-rowlink");
+  expect(link?.getAttribute("href")).toMatch(
+    /^\/infrastructure\/messages\/msg_JN01S\d+X[0-9A-Z]+\?window=1h&journey=jrn_01$/,
+  );
+  fireEvent.click(remove);
+  expect(onSearchChange).toHaveBeenCalledWith({ window: "1h" });
+});
+
 test("a search that matches nothing offers to clear the filters", async () => {
   const { onSearchChange } = renderMessages({ window: "24h", q: "zzzz", source: ["key_01"] });
   expect(await screen.findByText('No message matches "zzzz".')).toBeTruthy();

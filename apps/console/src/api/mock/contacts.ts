@@ -21,6 +21,7 @@ import type {
 } from "../types.ts";
 import { deliveryOf, sendTimeOf } from "./deliveries.ts";
 import type { Log } from "./engine.ts";
+import { journeyEmailsOf } from "./journeys.ts";
 import { sentNewsletters } from "./newsletters.ts";
 import { type Person, people } from "./people.ts";
 import { activeRecords } from "./suppressions.ts";
@@ -90,7 +91,9 @@ function received(log: Log, p: Person, record?: Suppression): ContactReceived[] 
       outcome,
     });
   }
-  return out.reverse();
+  const journeys = journeyEmailsOf(log, p);
+  if (journeys.length === 0) return out.reverse();
+  return [...out, ...journeys].sort((a, b) => b.sent_at.localeCompare(a.sent_at));
 }
 
 function toContact(log: Log, p: Person, record?: Suppression): Contact {

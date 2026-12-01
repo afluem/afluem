@@ -161,7 +161,7 @@ export function messageDetail(log: Log, id: string, query: GetMessageQuery): Mes
         name: "DKIM-Signature",
         value: `v=1; a=rsa-sha256; c=relaxed/relaxed; d=${source?.domain ?? "example.com"}; s=afl1; h=from:to:subject:date:message-id`,
       },
-      ...(source?.type === "journey"
+      ...(source?.marketing
         ? [
             { name: "List-Unsubscribe", value: `<https://${source.domain}/u/${id.toLowerCase()}>` },
             { name: "List-Unsubscribe-Post", value: "List-Unsubscribe=One-Click" },

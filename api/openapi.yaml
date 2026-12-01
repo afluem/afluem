@@ -163,7 +163,7 @@ paths:
         filters. A message is one recipient: a send to three recipients
         creates three messages. With newsletter, the list holds every
         message of that send whatever the window or range, and from and to
-        bound the send. Pass next_cursor back as cursor for the following
+        bound the send; with journey, every message of that journey. Pass next_cursor back as cursor for the following
         page.
       tags: [Messages]
       x-stability-level: alpha
@@ -192,6 +192,7 @@ paths:
         - $ref: "#/components/parameters/IpPoolFilter"
         - $ref: "#/components/parameters/IpFilter"
         - $ref: "#/components/parameters/NewsletterFilter"
+        - $ref: "#/components/parameters/JourneyFilter"
         - $ref: "#/components/parameters/Start"
         - $ref: "#/components/parameters/End"
         - name: sort
@@ -261,6 +262,7 @@ paths:
         - $ref: "#/components/parameters/SendingDomainFilter"
         - $ref: "#/components/parameters/IpPoolFilter"
         - $ref: "#/components/parameters/NewsletterFilter"
+        - $ref: "#/components/parameters/JourneyFilter"
         - name: sort
           in: query
           schema:
@@ -1211,6 +1213,283 @@ paths:
                 $ref: "#/components/schemas/NewsletterTemplateList"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/journeys:
+    get:
+      operationId: listJourneys
+      summary: List journeys
+      description: >-
+        Every journey of the workspace, live and paused first, then by the
+        last change, with the count of each status and, for each journey,
+        how many contacts are in it now and what its emails did.
+      tags: [Messaging]
+      x-stability-level: alpha
+      parameters:
+        - name: status
+          in: query
+          description: Keep journeys in this status.
+          schema:
+            $ref: "#/components/schemas/JourneyStatus"
+        - name: q
+          in: query
+          description: Part of the name.
+          schema:
+            type: string
+            maxLength: 200
+      responses:
+        "200":
+          description: The journeys.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JourneyList"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createJourney
+      summary: Create a journey draft
+      description: >-
+        A draft from a template, or, with a prompt, built by the agent from
+        the request: the trigger, the steps and the content of each email.
+        A template or a prompt is required. Nothing sends until a person
+        turns the journey on.
+      tags: [Messaging]
+      x-stability-level: alpha
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JourneyRequest"
+      responses:
+        "201":
+          description: The draft.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JourneyDetail"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/journeys/{id}:
+    get:
+      operationId: getJourney
+      summary: Show a journey and its steps
+      description: >-
+        The journey as a graph: the trigger, each step with its id, kind
+        and last author, the content of each email, the waits, the
+        conditions and the edges between steps, plus who enters when it is
+        turned on.
+      tags: [Messaging]
+      x-stability-level: alpha
+      parameters:
+        - $ref: "#/components/parameters/JourneyId"
+      responses:
+        "200":
+          description: The journey.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JourneyDetail"
+        default:
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: updateJourney
+      summary: Change a journey
+      description: >-
+        Changes the fields sent and leaves the rest, on the version the
+        change names; another current version answers 409. Every change
+        makes the next version. A change to a live or paused journey makes
+        a draft of the next version while the turned-on version keeps
+        running; contacts already inside stay on the version they entered.
+        Status in_review asks for a review and draft sends it back with
+        changes requested.
+      tags: [Messaging]
+      x-stability-level: alpha
+      parameters:
+        - $ref: "#/components/parameters/JourneyId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JourneyUpdate"
+      responses:
+        "200":
+          description: The journey after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JourneyDetail"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/journeys/{id}/checks:
+    get:
+      operationId: getJourneyChecks
+      summary: Check a journey before it is turned on
+      description: >-
+        Every check on the current version, by group: the trigger, the
+        paths between steps, the content of each email, the law and
+        deliverability. A check about one step names it. A failed check
+        blocks turning the journey on; a warning does not.
+      tags: [Messaging]
+      x-stability-level: alpha
+      parameters:
+        - $ref: "#/components/parameters/JourneyId"
+      responses:
+        "200":
+          description: The checks.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JourneyChecks"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/journeys/{id}/activate:
+    post:
+      operationId: activateJourney
+      summary: Turn a journey on
+      description: >-
+        Only a person turns a journey on; a request made with an agent's
+        key answers 403. The request carries the version the person
+        reviewed and the HTML and plain text of every email step,
+        rendered from that version, and that snapshot is what goes out. A
+        journey with a failed check, not in review, without the rendered
+        email of a step, or changed since that version answers 409. On a
+        live or paused journey it turns on the newer version: contacts
+        enter it from now on, and those inside stay on their version.
+      tags: [Messaging]
+      x-stability-level: alpha
+      parameters:
+        - $ref: "#/components/parameters/JourneyId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JourneyActivation"
+      responses:
+        "200":
+          description: The journey, live.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JourneyDetail"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/journeys/{id}/pause:
+    post:
+      operationId: pauseJourney
+      summary: Pause a live journey
+      description: >-
+        No contact enters, and the contacts inside hold at their step
+        until it resumes; no email of the journey is sent meanwhile. A
+        journey that is not live answers 409.
+      tags: [Messaging]
+      x-stability-level: alpha
+      parameters:
+        - $ref: "#/components/parameters/JourneyId"
+      responses:
+        "200":
+          description: The journey, paused.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JourneyDetail"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/journeys/{id}/resume:
+    post:
+      operationId: resumeJourney
+      summary: Resume a paused journey
+      description: >-
+        Contacts enter again, and each contact inside goes on from the
+        step it held at; a wait that ended while paused ends at once. A
+        journey that is not paused answers 409.
+      tags: [Messaging]
+      x-stability-level: alpha
+      parameters:
+        - $ref: "#/components/parameters/JourneyId"
+      responses:
+        "200":
+          description: The journey, live.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JourneyDetail"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/journeys/{id}/report:
+    get:
+      operationId: getJourneyReport
+      summary: Show what a journey did
+      description: >-
+        Since it was first turned on: the contacts that entered, are in it
+        now, completed it at an exit step or left before one; each step
+        with the contacts that reached it, wait there now and left there,
+        what its email did, and how a condition split them; and the
+        contacts that entered each day of the last 14. A journey never
+        turned on answers 409.
+      tags: [Messaging]
+      x-stability-level: alpha
+      parameters:
+        - $ref: "#/components/parameters/JourneyId"
+      responses:
+        "200":
+          description: The report.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JourneyReport"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/journeys/{id}/enrollments:
+    get:
+      operationId: listJourneyEnrollments
+      summary: List the contacts in a journey
+      description: >-
+        One row per contact that entered, the latest entry first, with its
+        state, the step it is at or left from, and when it goes on, and
+        the count of each state under the same search.
+      tags: [Messaging]
+      x-stability-level: alpha
+      parameters:
+        - $ref: "#/components/parameters/JourneyId"
+        - name: state
+          in: query
+          description: Keep the contacts in this state.
+          schema:
+            $ref: "#/components/schemas/JourneyEnrollmentState"
+        - name: step
+          in: query
+          description: Keep the contacts at this step, by step id.
+          schema:
+            type: string
+            maxLength: 100
+        - name: q
+          in: query
+          description: Part of the name or the address.
+          schema:
+            type: string
+            maxLength: 200
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+        - name: cursor
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: One page of contacts and the counts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JourneyEnrollmentList"
+        default:
+          $ref: "#/components/responses/Problem"
   /v1/topics:
     get:
       operationId: listTopics
@@ -1491,6 +1770,12 @@ components:
       required: true
       schema:
         type: string
+    JourneyId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
     ContactImportId:
       name: id
       in: path
@@ -1561,6 +1846,15 @@ components:
       description: >-
         Keep the messages of one newsletter, by newsletter id. The window
         and the range do not apply: the list holds the whole send.
+      schema:
+        type: string
+        maxLength: 100
+    JourneyFilter:
+      name: journey
+      in: query
+      description: >-
+        Keep the messages of one journey, by journey id, from its first
+        email. The window and the range do not apply.
       schema:
         type: string
         maxLength: 100
@@ -1694,7 +1988,8 @@ components:
       description: >-
         test is a message sent from the console with Send test; newsletter
         is one message of a newsletter send, and its source id is the
-        newsletter id.
+        newsletter id; journey is one email of a journey step to one
+        contact, and its source id is the journey id.
       enum: [api_key, smtp_credential, journey, newsletter, test]
     Source:
       type: object
@@ -3314,13 +3609,14 @@ components:
       properties:
         kind:
           type: string
-          enum: [add_domain, set_fallback]
+          description: add_exit ends a path with an exit step, the value naming the step it follows and the answer.
+          enum: [add_domain, set_fallback, add_exit]
         label:
           type: string
           examples: [Add news.example.net]
         value:
           type: string
-          description: The domain to add, or the merge field to set a fallback for.
+          description: The domain to add, the merge field to set a fallback for, or the condition step and answer of a path to end, as stp_04:no.
     NewsletterCheck:
       type: object
       required: [id, status, title]
@@ -3607,6 +3903,546 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/NewsletterTemplate"
+    JourneyStatus:
+      type: string
+      description: >-
+        draft while it is built; in_review once a review is asked for;
+        live once a person turned it on; paused while a person holds it.
+      enum: [draft, in_review, live, paused]
+    JourneyTriggerKind:
+      type: string
+      description: >-
+        topic_added when a contact gets a topic; signed_up when a contact
+        is added by a form, an import or an API key; event when the API
+        receives a custom event for a contact; date on a day counted from
+        a date field of the contact.
+      enum: [topic_added, signed_up, event, date]
+    JourneyTrigger:
+      type: object
+      required: [kind]
+      properties:
+        kind:
+          $ref: "#/components/schemas/JourneyTriggerKind"
+        topic:
+          type: string
+          description: With topic_added, the topic.
+          examples: [Events]
+        source:
+          type: string
+          description: With signed_up, the form, file or API key that adds the contact; absent for any.
+          examples: [Sign-up form]
+        event:
+          type: string
+          description: With event, the name of the event.
+          maxLength: 100
+          examples: [subscription.canceled]
+        attribute:
+          type: string
+          description: With date, the contact field that holds the date.
+          maxLength: 100
+          examples: [renews_on]
+        offset_days:
+          type: integer
+          description: With date, the days from that date; negative is before it.
+          minimum: -365
+          maximum: 365
+    JourneyStepKind:
+      type: string
+      enum: [email, wait, condition, exit]
+    JourneyEmail:
+      type: object
+      description: The content of an email step, in the blocks of a newsletter.
+      required: [subject, preview_text, from, blocks, fallbacks]
+      properties:
+        subject:
+          type: string
+          maxLength: 200
+        preview_text:
+          type: string
+          maxLength: 200
+        from:
+          type: string
+          format: email
+          examples: [hello@example.com]
+        from_status:
+          $ref: "#/components/schemas/DomainStatus"
+        blocks:
+          type: array
+          items:
+            $ref: "#/components/schemas/NewsletterBlock"
+        fallbacks:
+          type: object
+          description: The text a merge field takes when a contact has no value for it.
+          additionalProperties:
+            type: string
+    JourneyConditionKind:
+      type: string
+      description: >-
+        opened and clicked test an earlier email step of the same contact;
+        attribute tests a contact field; event tests whether the API
+        received an event for the contact since it entered.
+      enum: [opened, clicked, attribute, event]
+    JourneyCondition:
+      type: object
+      required: [kind]
+      properties:
+        kind:
+          $ref: "#/components/schemas/JourneyConditionKind"
+        step_id:
+          type: string
+          description: With opened or clicked, the email step it tests.
+        attribute:
+          type: string
+          maxLength: 100
+          examples: [plan]
+        operator:
+          type: string
+          enum: [equals, not_equals, is_set, is_not_set]
+        value:
+          type: string
+          maxLength: 200
+          examples: [pro]
+        event:
+          type: string
+          maxLength: 100
+          examples: [campaign.sent]
+    JourneyStep:
+      type: object
+      description: One step; the fields of its kind are present and the others absent.
+      required: [id, kind, by, updated_at]
+      properties:
+        id:
+          type: string
+          examples: [stp_01]
+        kind:
+          $ref: "#/components/schemas/JourneyStepKind"
+        by:
+          $ref: "#/components/schemas/Author"
+        updated_at:
+          type: string
+          format: date-time
+          description: When its last author changed it.
+        email:
+          $ref: "#/components/schemas/JourneyEmail"
+        wait_hours:
+          type: integer
+          description: With wait, how long a contact waits here.
+          minimum: 1
+          maximum: 8760
+        condition:
+          $ref: "#/components/schemas/JourneyCondition"
+        exit_label:
+          type: string
+          description: With exit, why contacts leave here.
+          maxLength: 100
+          examples: [Sent a campaign]
+    JourneyEdge:
+      type: object
+      required: [from, to]
+      properties:
+        from:
+          type: string
+          description: A step id, or "trigger" for the first step.
+        to:
+          type: string
+        path:
+          type: string
+          description: From a condition, the answer that takes this edge.
+          enum: ["yes", "no"]
+    JourneyChange:
+      type: object
+      required: [by, title, at, version]
+      properties:
+        by:
+          $ref: "#/components/schemas/Author"
+        title:
+          type: string
+          examples: [Turned it on]
+        detail:
+          type: string
+        at:
+          type: string
+          format: date-time
+        version:
+          type: integer
+    Journey:
+      type: object
+      required: [id, name, status, trigger, topic, drafted_by, version, entered, in_journey, emails_sent, checks_failed, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          examples: [jrn_01]
+        name:
+          type: string
+          maxLength: 200
+          examples: [Trial onboarding]
+        status:
+          $ref: "#/components/schemas/JourneyStatus"
+        trigger:
+          $ref: "#/components/schemas/JourneyTrigger"
+        topic:
+          type: string
+          description: The topic its emails belong to; their unsubscribe link removes it, and a contact without it does not enter.
+          examples: [Tips]
+        goal:
+          type: string
+          description: An event that means the journey worked; a contact who sends it converts.
+          examples: [campaign.sent]
+        drafted_by:
+          $ref: "#/components/schemas/Author"
+        edited_by:
+          type: string
+          description: The person who last changed the agent's draft.
+        activated_by:
+          type: string
+          description: The person who turned the live version on.
+        activated_at:
+          type: string
+          format: date-time
+        paused_by:
+          type: string
+        paused_at:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          description: The latest version, the one a change or a review is about.
+        live_version:
+          type: integer
+          description: The version turned on; contacts enter it. Below version while a newer draft waits.
+        entered:
+          type: integer
+          description: Contacts that entered since it was first turned on.
+        in_journey:
+          type: integer
+          description: Contacts in it now.
+        emails_sent:
+          type: integer
+          description: Emails of its steps sent since it was first turned on.
+        clicked_rate:
+          type: number
+          description: Contacts who clicked an email of it, of those who got one; absent before the first email.
+        converted_rate:
+          type: number
+          description: With a goal, the contacts who sent it, of those who entered.
+        checks_failed:
+          type: integer
+          description: Failed checks on the latest version.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    JourneyDetail:
+      allOf:
+        - $ref: "#/components/schemas/Journey"
+        - type: object
+          required: [steps, edges, enters_now, enters_per_week, history]
+          properties:
+            steps:
+              type: array
+              items:
+                $ref: "#/components/schemas/JourneyStep"
+            edges:
+              type: array
+              items:
+                $ref: "#/components/schemas/JourneyEdge"
+            enters_now:
+              type: integer
+              description: >-
+                Contacts that match the trigger now and enter when it is
+                turned on: with topic_added and include_existing, the
+                topic's subscribers less the suppressed; with date, those
+                whose day is today; otherwise none.
+            enters_per_week:
+              type: integer
+              description: Contacts that matched the trigger in each of the last 4 weeks, on average.
+            drafted_from:
+              type: string
+              description: What the agent built it from.
+              examples: [your request in the chat]
+            review:
+              $ref: "#/components/schemas/NewsletterReview"
+            history:
+              type: array
+              description: Who did what to it, newest first.
+              items:
+                $ref: "#/components/schemas/JourneyChange"
+    JourneyCounts:
+      type: object
+      required: [all, draft, in_review, live, paused]
+      properties:
+        all:
+          type: integer
+        draft:
+          type: integer
+        in_review:
+          type: integer
+        live:
+          type: integer
+        paused:
+          type: integer
+    JourneyList:
+      type: object
+      required: [data, counts]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Journey"
+        counts:
+          $ref: "#/components/schemas/JourneyCounts"
+    JourneyRequest:
+      type: object
+      description: A template, a prompt, or both.
+      properties:
+        template:
+          type: string
+          description: The id of a journey template.
+          enum: [welcome, win_back, event_follow_up, renewal, blank]
+        prompt:
+          type: string
+          description: What the agent should build; with a template, the agent starts from it.
+          maxLength: 2000
+        name:
+          type: string
+          maxLength: 200
+    JourneyUpdate:
+      type: object
+      required: [version]
+      properties:
+        version:
+          type: integer
+          minimum: 1
+          description: The version the change is made on; another current version answers 409.
+        name:
+          type: string
+          maxLength: 200
+        topic:
+          type: string
+        goal:
+          type: string
+          maxLength: 100
+        trigger:
+          $ref: "#/components/schemas/JourneyTrigger"
+        steps:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/JourneyStep"
+        edges:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/JourneyEdge"
+        status:
+          type: string
+          description: in_review asks for a review; draft requests changes.
+          enum: [draft, in_review]
+    JourneyCheck:
+      allOf:
+        - $ref: "#/components/schemas/NewsletterCheck"
+        - type: object
+          properties:
+            step_id:
+              type: string
+              description: The step the check is about; absent for the whole journey.
+    JourneyCheckGroup:
+      type: object
+      required: [id, title, checks]
+      properties:
+        id:
+          type: string
+          enum: [trigger, paths, content, law, deliverability]
+        title:
+          type: string
+        checks:
+          type: array
+          items:
+            $ref: "#/components/schemas/JourneyCheck"
+    JourneyChecks:
+      type: object
+      required: [version, checked_at, groups]
+      properties:
+        version:
+          type: integer
+        checked_at:
+          type: string
+          format: date-time
+        groups:
+          type: array
+          items:
+            $ref: "#/components/schemas/JourneyCheckGroup"
+    JourneyRenderedEmail:
+      type: object
+      required: [step_id, html, text]
+      properties:
+        step_id:
+          type: string
+        html:
+          type: string
+          maxLength: 104448
+          description: The HTML part, rendered from the version by @afluem/email.
+        text:
+          type: string
+          maxLength: 104448
+          description: The plain text part, rendered from the same version.
+    JourneyActivation:
+      type: object
+      required: [version, emails]
+      properties:
+        version:
+          type: integer
+          minimum: 1
+          description: The version the person reviewed; another current version answers 409.
+        include_existing:
+          type: boolean
+          description: With topic_added, the topic's subscribers enter now as well; absent or false, only contacts that get the topic from now on.
+        emails:
+          type: array
+          description: Every email step of that version, rendered.
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/JourneyRenderedEmail"
+    JourneyStepReport:
+      type: object
+      required: [step_id, kind, reached, here_now, left]
+      properties:
+        step_id:
+          type: string
+        kind:
+          $ref: "#/components/schemas/JourneyStepKind"
+        reached:
+          type: integer
+          description: Contacts that reached the step.
+        here_now:
+          type: integer
+          description: Contacts waiting at the step now.
+        left:
+          type: integer
+          description: Contacts that left the journey at the step before an exit, unsubscribed from the topic or suppressed.
+        sent:
+          type: integer
+          description: With email, the emails sent.
+        delivered:
+          type: integer
+        opened:
+          type: integer
+          description: Contacts who opened it, those who clicked included.
+        clicked:
+          type: integer
+        "yes":
+          type: integer
+          description: With condition, the contacts that took the yes path.
+        "no":
+          type: integer
+    JourneyReport:
+      type: object
+      required: [version, entered, in_progress, completed, exited, steps, entries_by_day]
+      properties:
+        version:
+          type: integer
+          description: The live version.
+        entered:
+          type: integer
+        in_progress:
+          type: integer
+        completed:
+          type: integer
+          description: Contacts that reached an exit step.
+        exited:
+          type: integer
+          description: Contacts that left before an exit step, unsubscribed from the topic or suppressed.
+        converted:
+          type: integer
+          description: With a goal, the contacts that sent its event.
+        steps:
+          type: array
+          items:
+            $ref: "#/components/schemas/JourneyStepReport"
+        entries_by_day:
+          type: array
+          description: The contacts that entered each UTC day of the last 14, the oldest first.
+          items:
+            type: object
+            required: [day, entered]
+            properties:
+              day:
+                type: string
+                format: date
+              entered:
+                type: integer
+    JourneyEnrollmentState:
+      type: string
+      description: >-
+        in_progress while the contact is in it; completed once it reached
+        an exit step; exited when it left before one, unsubscribed from the
+        topic or suppressed.
+      enum: [in_progress, completed, exited]
+    JourneyEnrollment:
+      type: object
+      required: [contact_id, email, state, step_id, entered_at, version]
+      properties:
+        contact_id:
+          type: string
+          examples: [con_000006]
+        email:
+          type: string
+          format: email
+        name:
+          type: string
+        state:
+          $ref: "#/components/schemas/JourneyEnrollmentState"
+        step_id:
+          type: string
+          description: The step it is at, completed at or left from.
+        entered_at:
+          type: string
+          format: date-time
+        next_at:
+          type: string
+          format: date-time
+          description: While in progress and live, when it goes on to the next step.
+        finished_at:
+          type: string
+          format: date-time
+          description: When it completed or left.
+        version:
+          type: integer
+          description: The version it entered and follows.
+    JourneyEnrollmentCounts:
+      type: object
+      required: [all, in_progress, completed, exited]
+      properties:
+        all:
+          type: integer
+        in_progress:
+          type: integer
+        completed:
+          type: integer
+        exited:
+          type: integer
+    JourneyEnrollmentList:
+      type: object
+      required: [data, total, has_more, counts]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/JourneyEnrollment"
+        total:
+          type: integer
+          minimum: 0
+          description: Contacts that match every filter, on every page.
+        has_more:
+          type: boolean
+        next_cursor:
+          type: string
+          description: Present when has_more is true.
+        counts:
+          $ref: "#/components/schemas/JourneyEnrollmentCounts"
     Topic:
       type: object
       required: [id, name, subscribers, newsletters_sent]
@@ -3752,19 +4588,30 @@ components:
       properties:
         kind:
           type: string
-          description: A newsletter to a topic, or one message from a journey or an API key.
-          enum: [newsletter, message]
+          description: A newsletter to a topic, one email of a journey, or one message from an API key.
+          enum: [newsletter, journey, message]
         id:
           type: string
-          description: The newsletter id, or the message id.
+          description: The newsletter id, or the message id of a journey email or a message.
           examples: [nl_04]
         name:
           type: string
-          description: The name of the newsletter, or the subject of the message.
+          description: The name of the newsletter, or the subject of the email or the message.
           examples: [October product update]
         topic:
           type: string
-          description: The topic of a newsletter.
+          description: The topic of a newsletter or a journey.
+        journey:
+          type: object
+          description: The journey of a journey email.
+          required: [id, name]
+          properties:
+            id:
+              type: string
+              examples: [jrn_01]
+            name:
+              type: string
+              examples: [Trial onboarding]
         sent_at:
           type: string
           format: date-time

@@ -153,6 +153,9 @@ func (Server) ListMessages(_ context.Context, req ListMessagesRequestObject) (Li
 	if err := checkNewsletterFilter(p.Newsletter); err != nil {
 		return nil, err
 	}
+	if err := checkJourneyFilter(p.Journey); err != nil {
+		return nil, err
+	}
 	if err := checkRange(p.Window, p.Start, p.End); err != nil {
 		return nil, err
 	}
@@ -178,6 +181,9 @@ func (Server) GetMessage(_ context.Context, req GetMessageRequestObject) (GetMes
 	if err := checkNewsletterFilter(p.Newsletter); err != nil {
 		return nil, err
 	}
+	if err := checkJourneyFilter(p.Journey); err != nil {
+		return nil, err
+	}
 	if err := checkRange(p.Window, p.Start, p.End); err != nil {
 		return nil, err
 	}
@@ -197,6 +203,13 @@ func (Server) GetMessage(_ context.Context, req GetMessageRequestObject) (GetMes
 func checkNewsletterFilter(newsletter *NewsletterFilter) error {
 	if newsletter != nil && (*newsletter == "" || len([]rune(*newsletter)) > 100) {
 		return badRequest("newsletter must be a newsletter id of 1 to 100 characters")
+	}
+	return nil
+}
+
+func checkJourneyFilter(journey *JourneyFilter) error {
+	if journey != nil && (*journey == "" || len([]rune(*journey)) > 100) {
+		return badRequest("journey must be a journey id of 1 to 100 characters")
 	}
 	return nil
 }
@@ -435,6 +448,97 @@ func (Server) ListNewsletterRecipients(_ context.Context, req ListNewsletterReci
 
 // ListNewsletterTemplates is not implemented yet.
 func (Server) ListNewsletterTemplates(context.Context, ListNewsletterTemplatesRequestObject) (ListNewsletterTemplatesResponseObject, error) {
+	return nil, errNotImplemented
+}
+
+// ListJourneys is not implemented yet.
+func (Server) ListJourneys(_ context.Context, req ListJourneysRequestObject) (ListJourneysResponseObject, error) {
+	p := req.Params
+	if p.Status != nil && !p.Status.Valid() {
+		return nil, badRequest("status must be draft, in_review, live or paused")
+	}
+	if p.Q != nil && len([]rune(*p.Q)) > 200 {
+		return nil, badRequest("q must be at most 200 characters")
+	}
+	return nil, errNotImplemented
+}
+
+// CreateJourney is not implemented yet.
+func (Server) CreateJourney(_ context.Context, req CreateJourneyRequestObject) (CreateJourneyResponseObject, error) {
+	b := req.Body
+	if b == nil || (b.Template == nil && (b.Prompt == nil || *b.Prompt == "")) {
+		return nil, badRequest("template or prompt is required")
+	}
+	if b.Template != nil && !b.Template.Valid() {
+		return nil, badRequest("template must be welcome, win_back, event_follow_up, renewal or blank")
+	}
+	return nil, errNotImplemented
+}
+
+// GetJourney is not implemented yet.
+func (Server) GetJourney(context.Context, GetJourneyRequestObject) (GetJourneyResponseObject, error) {
+	return nil, errNotImplemented
+}
+
+// UpdateJourney is not implemented yet.
+func (Server) UpdateJourney(_ context.Context, req UpdateJourneyRequestObject) (UpdateJourneyResponseObject, error) {
+	if req.Body == nil || req.Body.Version < 1 {
+		return nil, badRequest("version is required")
+	}
+	if req.Body.Status != nil && !req.Body.Status.Valid() {
+		return nil, badRequest("status must be draft or in_review")
+	}
+	return nil, errNotImplemented
+}
+
+// GetJourneyChecks is not implemented yet.
+func (Server) GetJourneyChecks(context.Context, GetJourneyChecksRequestObject) (GetJourneyChecksResponseObject, error) {
+	return nil, errNotImplemented
+}
+
+// ActivateJourney is not implemented yet.
+func (Server) ActivateJourney(_ context.Context, req ActivateJourneyRequestObject) (ActivateJourneyResponseObject, error) {
+	if req.Body == nil || req.Body.Version < 1 {
+		return nil, badRequest("version is required")
+	}
+	if len(req.Body.Emails) == 0 {
+		return nil, badRequest("emails must hold every email step, rendered")
+	}
+	for _, e := range req.Body.Emails {
+		if e.StepId == "" || e.Html == "" || e.Text == "" {
+			return nil, badRequest("each email needs step_id, html and text")
+		}
+	}
+	return nil, errNotImplemented
+}
+
+// PauseJourney is not implemented yet.
+func (Server) PauseJourney(context.Context, PauseJourneyRequestObject) (PauseJourneyResponseObject, error) {
+	return nil, errNotImplemented
+}
+
+// ResumeJourney is not implemented yet.
+func (Server) ResumeJourney(context.Context, ResumeJourneyRequestObject) (ResumeJourneyResponseObject, error) {
+	return nil, errNotImplemented
+}
+
+// GetJourneyReport is not implemented yet.
+func (Server) GetJourneyReport(context.Context, GetJourneyReportRequestObject) (GetJourneyReportResponseObject, error) {
+	return nil, errNotImplemented
+}
+
+// ListJourneyEnrollments is not implemented yet.
+func (Server) ListJourneyEnrollments(_ context.Context, req ListJourneyEnrollmentsRequestObject) (ListJourneyEnrollmentsResponseObject, error) {
+	p := req.Params
+	if p.Limit != nil && (*p.Limit < 1 || *p.Limit > 100) {
+		return nil, badRequest("limit must be between 1 and 100")
+	}
+	if p.Q != nil && len([]rune(*p.Q)) > 200 {
+		return nil, badRequest("q must be at most 200 characters")
+	}
+	if p.State != nil && !p.State.Valid() {
+		return nil, badRequest("state must be in_progress, completed or exited")
+	}
 	return nil, errNotImplemented
 }
 

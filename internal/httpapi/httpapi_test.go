@@ -78,6 +78,15 @@ func TestAlphaOperationsAnswerNotImplemented(t *testing.T) {
 		"/v1/contacts?q=lena&topic=Product+updates&status=suppressed&reason=hard_bounce&reason=complaint&limit=25&cursor=abc",
 		"/v1/contacts/con_000001",
 		"/v1/contact-imports/imp_01",
+		"/v1/journeys",
+		"/v1/journeys?status=live&q=trial",
+		"/v1/journeys/jrn_01",
+		"/v1/journeys/jrn_02/checks",
+		"/v1/journeys/jrn_01/report",
+		"/v1/journeys/jrn_01/enrollments",
+		"/v1/journeys/jrn_01/enrollments?state=in_progress&step=stp_03&q=lena&limit=25&cursor=abc",
+		"/v1/messages?journey=jrn_01&status=delivered",
+		"/v1/messages/msg_JN01X6?journey=jrn_01",
 		"/v1/settings/brand",
 	} {
 		rec := httptest.NewRecorder()
@@ -125,6 +134,12 @@ func TestStatsRejectParamsOutsideTheContract(t *testing.T) {
 		"/v1/contacts?reason=spam",
 		"/v1/contacts?limit=0",
 		"/v1/contacts?limit=101",
+		"/v1/journeys?status=ended",
+		"/v1/journeys?q=" + strings.Repeat("a", 201),
+		"/v1/journeys/jrn_01/enrollments?state=waiting",
+		"/v1/journeys/jrn_01/enrollments?limit=0",
+		"/v1/messages?journey=",
+		"/v1/messages/msg_JN01X6?journey=" + strings.Repeat("j", 101),
 	} {
 		rec := httptest.NewRecorder()
 		New().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
@@ -242,6 +257,20 @@ func TestNewsletterWritesCheckTheirBody(t *testing.T) {
 		{http.MethodPost, "/v1/contact-imports/imp_01/confirm", `{"columns":[{"name":"email","field":"email"},{"name":"plan","field":"custom"}],"topics":["Tips"]}`, http.StatusNotImplemented},
 		{http.MethodPost, "/v1/contact-imports/imp_01/confirm", `{"columns":[{"name":"plan","field":"custom"}],"topics":[]}`, http.StatusBadRequest},
 		{http.MethodPost, "/v1/contact-imports/imp_01/confirm", `{"columns":[{"name":"email","field":"phone"}],"topics":[]}`, http.StatusBadRequest},
+		{http.MethodPost, "/v1/journeys", `{"template":"win_back"}`, http.StatusNotImplemented},
+		{http.MethodPost, "/v1/journeys", `{"prompt":"Win back the trials that canceled"}`, http.StatusNotImplemented},
+		{http.MethodPost, "/v1/journeys", `{"name":"Win back"}`, http.StatusBadRequest},
+		{http.MethodPost, "/v1/journeys", `{"template":"loop"}`, http.StatusBadRequest},
+		{http.MethodPatch, "/v1/journeys/jrn_02", `{"version":3,"status":"in_review"}`, http.StatusNotImplemented},
+		{http.MethodPatch, "/v1/journeys/jrn_02", `{"version":3,"steps":[{"id":"stp_02","kind":"wait","by":"Ana Souza","updated_at":"2026-11-30T14:37:12Z","wait_hours":48}]}`, http.StatusNotImplemented},
+		{http.MethodPatch, "/v1/journeys/jrn_02", `{"name":"Win back"}`, http.StatusBadRequest},
+		{http.MethodPatch, "/v1/journeys/jrn_02", `{"version":3,"status":"live"}`, http.StatusBadRequest},
+		{http.MethodPost, "/v1/journeys/jrn_02/activate", `{"version":3,"emails":[{"step_id":"stp_01","html":"<p>Hi</p>","text":"Hi"}]}`, http.StatusNotImplemented},
+		{http.MethodPost, "/v1/journeys/jrn_02/activate", `{"version":3,"include_existing":true,"emails":[{"step_id":"stp_01","html":"<p>Hi</p>","text":"Hi"}]}`, http.StatusNotImplemented},
+		{http.MethodPost, "/v1/journeys/jrn_02/activate", `{"version":3,"emails":[]}`, http.StatusBadRequest},
+		{http.MethodPost, "/v1/journeys/jrn_02/activate", `{"version":3,"emails":[{"step_id":"stp_01","html":"","text":"Hi"}]}`, http.StatusBadRequest},
+		{http.MethodPost, "/v1/journeys/jrn_01/pause", ``, http.StatusNotImplemented},
+		{http.MethodPost, "/v1/journeys/jrn_04/resume", ``, http.StatusNotImplemented},
 	} {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))

@@ -170,8 +170,8 @@ tools without shell activation; call tools directly only inside
   newsletters in review), Send (Newsletters, Journeys, Templates) and
   Audience (Contacts, Topics). `C` on its pages and New on Newsletters
   open New (`messaging/new.tsx`): the kind (Newsletter, Journey,
-  Template) or a request to the agent, which drafts a newsletter and
-  opens it. Newsletters (`messaging/newsletters.tsx`, from
+  Template) or a request to the agent, which drafts a newsletter, or
+  builds a journey when the kind is Journey, and opens it. Newsletters (`messaging/newsletters.tsx`, from
   `/v1/newsletters`) shows the 30-day totals and a tab per status, kept
   in the URL as `status`; a row opens the newsletter, a sent one its
   report; its To column is who gets it (the newsletter's Gets it before
@@ -216,7 +216,51 @@ tools without shell activation; call tools directly only inside
   (opened holds the clicks, delivered everyone not returned), and a row
   opens the contact. Review, Templates and Topics list
   from the same operations, and a topic opens Contacts filtered by it;
-  Home and Journeys are empty pages. Contacts
+  Home is an empty page. Journeys (`messaging/journeys.tsx`, from
+  `/v1/journeys`) lists each journey with a tab per status (Draft, In
+  review, Live, Paused) and a search, both in the URL
+  (`journeys-model.ts`): who built and turned it on, the trigger and
+  topic, the contacts in it now, the emails sent and the conversion to
+  its goal or, without one, the click rate; a draft opens on its canvas,
+  one in review on its checks, a live or paused one on its report. New
+  journey (`/messaging/journeys/new`, `messaging/journey-new.tsx`) starts
+  from a template or from a request to the agent (`POST /v1/journeys`
+  with `template` or `prompt`). A journey (`messaging/journey.tsx`,
+  `/messaging/journeys/<id>` and `/checks`, `/report`, `/contacts`) is a
+  graph of steps (email, wait, condition with a Yes and a No path, exit)
+  drawn with `Journey`, `JourneyNode`, `JourneyBranch` and `JourneyExit`,
+  each node with its last author and, once live, its counts; selecting a
+  node keeps it in the URL (`step`) and shows its settings in the panel
+  (a wait is saved with Save wait), and an email step opens in the block
+  editor of newsletters at `/messaging/journeys/<id>/steps/<step>`. Every
+  change names the version it was made on (`PATCH`, 409 on another);
+  a change to a live journey drafts the next version while the live one
+  runs, and contacts inside stay on the version they entered. Checks
+  (`/v1/journeys/{id}/checks`) put what to improve first, by trigger,
+  paths (a path without an exit, a loop, two emails without a wait),
+  content, law and deliverability, with Add an exit and Set fallback;
+  a failed check disables Turn on with its reason. Turn on
+  (`/v1/journeys/{id}/activate`) is a person's act after a dialog that
+  says how many enter now and a week from then on, and sends the
+  version with the HTML and plain text of every email step rendered by
+  `@afluem/email`. Pause and Resume hold and release the contacts inside.
+  Report (`/v1/journeys/{id}/report`) counts entered, in progress,
+  completed and left early, the entries of each of the last 14 days,
+  where contacts are and, per step, reached, here now, opened, clicked
+  and left here; Contacts (`/v1/journeys/{id}/enrollments`) lists each
+  contact with its state and step, with `q`, `state`, `step` and `page`
+  in the URL. In the mock (`mock/journeys.ts`) Trial onboarding is live,
+  Win back in review (built by the agent, its No path without an exit),
+  Event follow-up a draft and Renewal reminders paused; a contact enters
+  from the contacts of `mock/people.ts` (an event drawn per contact, or
+  the day before its renewal) only while it holds the journey's topic
+  and is not suppressed, and leaves when it unsubscribes from it or is
+  suppressed, so its emails are the messages of source type `journey`
+  in Messages (`mock/journey-messages.ts`, ids `msg_JN<n>S<step>X<contact>`,
+  behind a Journey chip with `journey` on `listMessages` and
+  `getMessage`), the Overview's sources and each contact's received
+  list. The mock keeps the journeys it creates and changes until the
+  page reloads. Contacts
   (`messaging/contacts.tsx`, from `/v1/contacts`) lists the people of the
   workspace, newest first, with a tab per status (Subscribed,
   Unsubscribed, Suppressed) that counts under the search and the topic;

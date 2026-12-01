@@ -19,7 +19,7 @@ let cache: { key: string; records: Suppression[] } | undefined;
 /**
  * The records the log would have written: a hard bounce for each address that does
  * not exist, a soft bounce for a full mailbox (for 7 days), and the unsubscribes and
- * complaints of journey mail. The newest record of an address wins.
+ * complaints of marketing mail. The newest record of an address wins.
  */
 function logRecords(log: Log): Suppression[] {
   const key = `${log.now}|${log.size}`;

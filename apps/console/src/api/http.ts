@@ -122,6 +122,26 @@ export function createHttpApi(baseUrl = window.location.origin): Api {
       unwrap(
         await client.POST("/v1/contact-imports/{id}/confirm", { params: { path: { id } }, body }),
       ),
+    listJourneys: async (query) => unwrap(await client.GET("/v1/journeys", { params: { query } })),
+    createJourney: async (body) => unwrap(await client.POST("/v1/journeys", { body })),
+    getJourney: async (id) =>
+      unwrap(await client.GET("/v1/journeys/{id}", { params: { path: { id } } })),
+    updateJourney: async (id, body) =>
+      unwrap(await client.PATCH("/v1/journeys/{id}", { params: { path: { id } }, body })),
+    getJourneyChecks: async (id) =>
+      unwrap(await client.GET("/v1/journeys/{id}/checks", { params: { path: { id } } })),
+    activateJourney: async (id, body) =>
+      unwrap(await client.POST("/v1/journeys/{id}/activate", { params: { path: { id } }, body })),
+    pauseJourney: async (id) =>
+      unwrap(await client.POST("/v1/journeys/{id}/pause", { params: { path: { id } } })),
+    resumeJourney: async (id) =>
+      unwrap(await client.POST("/v1/journeys/{id}/resume", { params: { path: { id } } })),
+    getJourneyReport: async (id) =>
+      unwrap(await client.GET("/v1/journeys/{id}/report", { params: { path: { id } } })),
+    listJourneyEnrollments: async (id, query) =>
+      unwrap(
+        await client.GET("/v1/journeys/{id}/enrollments", { params: { path: { id }, query } }),
+      ),
     getBrand: async () => unwrap(await client.GET("/v1/settings/brand")),
     putBrand: async (body) => unwrap(await client.PUT("/v1/settings/brand", { body })),
   };

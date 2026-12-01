@@ -16,6 +16,20 @@ import { logAt } from "./engine.ts";
 import { findings } from "./findings.ts";
 import { instance } from "./instance.ts";
 import { addIp, ipDetail, ipPools } from "./ip-pools.ts";
+import { isJourneyMessage, journeyMessageDetail, listJourneyMessages } from "./journey-messages.ts";
+import {
+  activateJourney,
+  createJourney,
+  getJourney,
+  getJourneyChecks,
+  getJourneyReport,
+  journeySources,
+  listJourneyEnrollments,
+  listJourneys,
+  pauseJourney,
+  resumeJourney,
+  updateJourney,
+} from "./journeys.ts";
 import { messageDetail } from "./message-detail.ts";
 import { listMessages } from "./messages.ts";
 import {
@@ -108,6 +122,9 @@ export const mockApi: Api = {
       const data = [
         ...stats.data,
         ...newsletterSourceStats(l, Date.parse(stats.from) / 1000, Date.parse(stats.to) / 1000),
+        ...(currentScenario() === "empty"
+          ? []
+          : journeySources(l, Date.parse(stats.from) / 1000, Date.parse(stats.to) / 1000)),
       ]
         .sort((a, b) => b.sent - a.sent)
         .slice(0, limit ?? 10);
@@ -127,12 +144,14 @@ export const mockApi: Api = {
   listMessages: (query) =>
     answer(() => {
       if (query.newsletter) return listNewsletterMessages(log(), query);
+      if (query.journey) return listJourneyMessages(log(), query);
       checkRange(query);
       return listMessages(log(), query);
     }),
   getMessage: (id, query) =>
     answer(() => {
       if (isNewsletterMessage(id)) return newsletterMessageDetail(log(), id, query);
+      if (isJourneyMessage(id)) return journeyMessageDetail(log(), id, query);
       checkRange(query);
       return testMessage(id) ?? messageDetail(log(), id, query);
     }),
@@ -199,6 +218,21 @@ export const mockApi: Api = {
   getContactImport: (id) => answer(() => getContactImport(id)),
   confirmContactImport: (id, confirmation) =>
     answer(() => confirmContactImport(log(), id, confirmation, mockNow())),
+  listJourneys: (query) =>
+    answer(() => listJourneys(log(), query, mockNow(), currentScenario() === "empty")),
+  createJourney: async (request) => {
+    if (request.prompt) await new Promise((resolve) => setTimeout(resolve, 900));
+    return answer(() => createJourney(log(), request, mockNow()));
+  },
+  getJourney: (id) => answer(() => getJourney(log(), id, mockNow())),
+  updateJourney: (id, update) => answer(() => updateJourney(log(), id, update, mockNow())),
+  getJourneyChecks: (id) => answer(() => getJourneyChecks(log(), id, mockNow())),
+  activateJourney: (id, activation) =>
+    answer(() => activateJourney(log(), id, activation, mockNow())),
+  pauseJourney: (id) => answer(() => pauseJourney(log(), id, mockNow())),
+  resumeJourney: (id) => answer(() => resumeJourney(log(), id, mockNow())),
+  getJourneyReport: (id) => answer(() => getJourneyReport(log(), id)),
+  listJourneyEnrollments: (id, query) => answer(() => listJourneyEnrollments(log(), id, query)),
   getBrand: () => answer(() => getBrand()),
   putBrand: (brand) => answer(() => putBrand(brand)),
   listFindings: () =>

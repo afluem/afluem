@@ -29,10 +29,16 @@ import { suppressionPath } from "../infrastructure/suppressions-model.ts";
 import { contactQuery, topicsQuery } from "../queries.ts";
 import { ContactStatusWord, TopicChoices } from "./contacts.tsx";
 import { day, OUTCOME, sourceLine } from "./contacts-model.ts";
+import { journeyPath } from "./journeys-model.ts";
 import { CONTACTS_PATH, newsletterPath, when } from "./messaging-model.ts";
 
 const RECEIVED_COLUMNS: Column<ContactReceived>[] = [
-  { id: "name", header: "Newsletter", cell: (r) => r.name },
+  {
+    id: "name",
+    header: "Email",
+    cell: (r) => r.name,
+    detail: (r) => (r.journey ? `Journey, ${r.journey.name}` : "Newsletter"),
+  },
   { id: "topic", header: "Topic", width: 170, cell: (r) => r.topic ?? "-" },
   {
     id: "sent",
@@ -190,7 +196,9 @@ export function ContactPage({ id }: { id: string }) {
               columns={RECEIVED_COLUMNS}
               rows={c?.received ?? []}
               rowKey={(r) => `${r.kind}|${r.id}`}
-              rowHref={(r) => newsletterPath(r.id, "report")}
+              rowHref={(r) =>
+                r.journey ? journeyPath(r.journey.id, "report") : newsletterPath(r.id, "report")
+              }
               empty={
                 c ? (
                   <EmptyState icon={<Mail size={16} aria-hidden />} title="Nothing sent yet." />

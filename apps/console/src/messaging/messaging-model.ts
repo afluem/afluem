@@ -6,7 +6,6 @@ import type {
   ContactOutcome,
   Newsletter,
   NewsletterCheck,
-  NewsletterCheckGroup,
   NewsletterDetail,
   NewsletterStatus,
 } from "../api/index.ts";
@@ -158,7 +157,9 @@ export function changeRecipientsSearch(
 export const recipientsHref = (id: string, search: RecipientsSearch) =>
   `${newsletterPath(id, "recipients")}${stringifySearch({ ...search })}`;
 
-export function toImprove(groups: NewsletterCheckGroup[]): ImproveGroup[] {
+export function toImprove<C extends NewsletterCheck = NewsletterCheck>(
+  groups: { id: string; title: string; checks: C[] }[],
+): ImproveGroup<C>[] {
   const all = groups.flatMap((g) => g.checks);
   const problems = [
     ...all.filter((c) => c.status === "fail"),
@@ -172,10 +173,10 @@ export function toImprove(groups: NewsletterCheckGroup[]): ImproveGroup[] {
     : rest;
 }
 
-export interface ImproveGroup {
+export interface ImproveGroup<C extends NewsletterCheck = NewsletterCheck> {
   id: string;
   title: string;
-  checks: NewsletterCheck[];
+  checks: C[];
 }
 
 export const BLOCK_LABEL: Record<BlockKind, string> = {

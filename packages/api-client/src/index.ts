@@ -117,6 +117,37 @@ export type ListNewsletterRecipientsQuery = NonNullable<
 >;
 export type NewsletterTemplate = Schemas["NewsletterTemplate"];
 export type NewsletterTemplateList = Schemas["NewsletterTemplateList"];
+export type JourneyStatus = Schemas["JourneyStatus"];
+export type JourneyTriggerKind = Schemas["JourneyTriggerKind"];
+export type JourneyTrigger = Schemas["JourneyTrigger"];
+export type JourneyStepKind = Schemas["JourneyStepKind"];
+export type JourneyEmail = Schemas["JourneyEmail"];
+export type JourneyConditionKind = Schemas["JourneyConditionKind"];
+export type JourneyCondition = Schemas["JourneyCondition"];
+export type JourneyStep = Schemas["JourneyStep"];
+export type JourneyEdge = Schemas["JourneyEdge"];
+export type JourneyChange = Schemas["JourneyChange"];
+export type Journey = Schemas["Journey"];
+export type JourneyDetail = Schemas["JourneyDetail"];
+export type JourneyCounts = Schemas["JourneyCounts"];
+export type JourneyList = Schemas["JourneyList"];
+export type JourneyRequest = Schemas["JourneyRequest"];
+export type JourneyUpdate = Schemas["JourneyUpdate"];
+export type JourneyCheck = Schemas["JourneyCheck"];
+export type JourneyCheckGroup = Schemas["JourneyCheckGroup"];
+export type JourneyChecks = Schemas["JourneyChecks"];
+export type JourneyRenderedEmail = Schemas["JourneyRenderedEmail"];
+export type JourneyActivation = Schemas["JourneyActivation"];
+export type JourneyStepReport = Schemas["JourneyStepReport"];
+export type JourneyReport = Schemas["JourneyReport"];
+export type JourneyEnrollmentState = Schemas["JourneyEnrollmentState"];
+export type JourneyEnrollment = Schemas["JourneyEnrollment"];
+export type JourneyEnrollmentCounts = Schemas["JourneyEnrollmentCounts"];
+export type JourneyEnrollmentList = Schemas["JourneyEnrollmentList"];
+export type ListJourneysQuery = NonNullable<paths["/v1/journeys"]["get"]["parameters"]["query"]>;
+export type ListJourneyEnrollmentsQuery = NonNullable<
+  paths["/v1/journeys/{id}/enrollments"]["get"]["parameters"]["query"]
+>;
 export type Topic = Schemas["Topic"];
 export type TopicList = Schemas["TopicList"];
 export type Brand = Schemas["Brand"];

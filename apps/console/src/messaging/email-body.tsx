@@ -27,7 +27,12 @@ function FooterRow({ brand, topic }: { brand?: Brand; topic: string }) {
   );
 }
 
-export function EmailEditor({ n, brand }: { n: NewsletterDetail; brand?: Brand }) {
+export type EditableEmail = Pick<
+  NewsletterDetail,
+  "subject" | "preview_text" | "from" | "blocks" | "topic" | "drafted_by" | "edited_by"
+>;
+
+export function EmailEditor({ n, brand }: { n: EditableEmail; brand?: Brand }) {
   const email = brand ? emailBrand(brand) : undefined;
   return (
     <TemplateEditor

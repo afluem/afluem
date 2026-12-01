@@ -42,8 +42,6 @@ function Empty({
 
 export const Home = () => <Empty title="Home" icon="house" empty="No activity yet." />;
 
-export const Journeys = () => <Empty title="Journeys" icon="loop" empty="No journeys yet." />;
-
 const REVIEW_COLUMNS: Column<Newsletter>[] = [
   { id: "name", header: "Newsletter", cell: (n) => n.name, detail: authorLine },
   {

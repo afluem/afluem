@@ -10,6 +10,7 @@ export interface MockSource {
   subjects: string[];
   weight: number;
   returnFactor: number;
+  marketing?: boolean;
 }
 
 export const SOURCES: MockSource[] = [
@@ -36,26 +37,28 @@ export const SOURCES: MockSource[] = [
     returnFactor: 3,
   },
   {
-    type: "journey",
-    id: "jrn_01",
-    name: "Welcome series",
+    type: "api_key",
+    id: "key_04",
+    name: "prod-lifecycle",
     from: "hello@example.com",
     domain: "example.com",
     pool: "bulk",
     subjects: ["Welcome to Acme, {name}", "Three things to set up first", "Your first week"],
     weight: 9,
     returnFactor: 2.2,
+    marketing: true,
   },
   {
-    type: "journey",
-    id: "jrn_02",
-    name: "Renewal reminders",
+    type: "api_key",
+    id: "key_05",
+    name: "prod-renewals",
     from: "hello@example.com",
     domain: "example.com",
     pool: "bulk",
     subjects: ["Your renewal is in 7 days", "Your plan renews tomorrow"],
     weight: 8,
     returnFactor: 0.8,
+    marketing: true,
   },
   {
     type: "api_key",

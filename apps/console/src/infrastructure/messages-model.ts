@@ -18,6 +18,7 @@ export interface MessagesSearch {
   ip_pool?: string[];
   ip?: string[];
   newsletter?: string;
+  journey?: string;
   start?: string;
   end?: string;
   sort?: "created_at";
@@ -40,6 +41,8 @@ export function parseMessagesSearch(raw: Record<string, unknown>): MessagesSearc
   }
   const newsletter = typeof raw.newsletter === "string" ? raw.newsletter.trim() : "";
   if (newsletter) search.newsletter = newsletter.slice(0, 100);
+  const journey = typeof raw.journey === "string" ? raw.journey.trim() : "";
+  if (journey && !newsletter) search.journey = journey.slice(0, 100);
   const stamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?Z$/;
   if (
     typeof raw.start === "string" &&
@@ -111,6 +114,7 @@ export function listQuery(search: MessagesSearch) {
     ip_pool,
     ip,
     newsletter,
+    journey,
     sort,
   } = search;
   return {
@@ -123,6 +127,7 @@ export function listQuery(search: MessagesSearch) {
     ip_pool,
     ip,
     newsletter,
+    journey,
     sort: sort ?? ("-created_at" as const),
   };
 }

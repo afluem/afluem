@@ -10,6 +10,8 @@ import {
   currentScenario,
   type GetMessageQuery,
   type ListContactsQuery,
+  type ListJourneyEnrollmentsQuery,
+  type ListJourneysQuery,
   type ListMessagesQuery,
   type ListNewsletterRecipientsQuery,
   type ListReplyStatsQuery,
@@ -265,4 +267,40 @@ export const contactImportQuery = (id: string) =>
   queryOptions({
     queryKey: key("contact-imports", id),
     queryFn: () => api.getContactImport(id),
+  });
+
+export const journeysQuery = (query: ListJourneysQuery = {}) =>
+  queryOptions({
+    queryKey: key("journeys", "list", query),
+    queryFn: () => api.listJourneys(query),
+    placeholderData: keepPreviousData,
+  });
+
+export const journeyQuery = (id: string) =>
+  queryOptions({ queryKey: key("journeys", "one", id), queryFn: () => api.getJourney(id) });
+
+export const journeyChecksQuery = (id: string) =>
+  queryOptions({
+    queryKey: key("journeys", "checks", id),
+    queryFn: () => api.getJourneyChecks(id),
+  });
+
+export const journeyReportQuery = (id: string) =>
+  queryOptions({
+    queryKey: key("journeys", "report", id),
+    queryFn: () => api.getJourneyReport(id),
+  });
+
+/** The pages of the contacts in a journey; the page in the URL decides how many are fetched. */
+export const journeyEnrollmentsQuery = (
+  id: string,
+  query: Omit<ListJourneyEnrollmentsQuery, "cursor" | "limit">,
+) =>
+  infiniteQueryOptions({
+    queryKey: key("journeys", "enrollments", id, query),
+    queryFn: ({ pageParam }) =>
+      api.listJourneyEnrollments(id, { ...query, limit: 25, cursor: pageParam }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => (last.has_more ? last.next_cursor : undefined),
+    placeholderData: keepPreviousData,
   });

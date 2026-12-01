@@ -84,6 +84,7 @@ func (e BrandFont) Valid() bool {
 // Defines values for CheckActionKind.
 const (
 	CheckActionKindAddDomain   CheckActionKind = "add_domain"
+	CheckActionKindAddExit     CheckActionKind = "add_exit"
 	CheckActionKindSetFallback CheckActionKind = "set_fallback"
 )
 
@@ -91,6 +92,8 @@ const (
 func (e CheckActionKind) Valid() bool {
 	switch e {
 	case CheckActionKindAddDomain:
+		return true
+	case CheckActionKindAddExit:
 		return true
 	case CheckActionKindSetFallback:
 		return true
@@ -221,6 +224,7 @@ func (e ContactOutcome) Valid() bool {
 
 // Defines values for ContactReceivedKind.
 const (
+	ContactReceivedKindJourney    ContactReceivedKind = "journey"
 	ContactReceivedKindMessage    ContactReceivedKind = "message"
 	ContactReceivedKindNewsletter ContactReceivedKind = "newsletter"
 )
@@ -228,6 +232,8 @@ const (
 // Valid indicates whether the value is a known member of the ContactReceivedKind enum.
 func (e ContactReceivedKind) Valid() bool {
 	switch e {
+	case ContactReceivedKindJourney:
+		return true
 	case ContactReceivedKindMessage:
 		return true
 	case ContactReceivedKindNewsletter:
@@ -573,6 +579,237 @@ func (e IpDetailState) Valid() bool {
 	case IpDetailStateProvisioning:
 		return true
 	case IpDetailStateWarming:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for JourneyCheckGroupId.
+const (
+	JourneyCheckGroupIdContent        JourneyCheckGroupId = "content"
+	JourneyCheckGroupIdDeliverability JourneyCheckGroupId = "deliverability"
+	JourneyCheckGroupIdLaw            JourneyCheckGroupId = "law"
+	JourneyCheckGroupIdPaths          JourneyCheckGroupId = "paths"
+	JourneyCheckGroupIdTrigger        JourneyCheckGroupId = "trigger"
+)
+
+// Valid indicates whether the value is a known member of the JourneyCheckGroupId enum.
+func (e JourneyCheckGroupId) Valid() bool {
+	switch e {
+	case JourneyCheckGroupIdContent:
+		return true
+	case JourneyCheckGroupIdDeliverability:
+		return true
+	case JourneyCheckGroupIdLaw:
+		return true
+	case JourneyCheckGroupIdPaths:
+		return true
+	case JourneyCheckGroupIdTrigger:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for JourneyConditionOperator.
+const (
+	JourneyConditionOperatorEquals    JourneyConditionOperator = "equals"
+	JourneyConditionOperatorIsNotSet  JourneyConditionOperator = "is_not_set"
+	JourneyConditionOperatorIsSet     JourneyConditionOperator = "is_set"
+	JourneyConditionOperatorNotEquals JourneyConditionOperator = "not_equals"
+)
+
+// Valid indicates whether the value is a known member of the JourneyConditionOperator enum.
+func (e JourneyConditionOperator) Valid() bool {
+	switch e {
+	case JourneyConditionOperatorEquals:
+		return true
+	case JourneyConditionOperatorIsNotSet:
+		return true
+	case JourneyConditionOperatorIsSet:
+		return true
+	case JourneyConditionOperatorNotEquals:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for JourneyConditionKind.
+const (
+	JourneyConditionKindAttribute JourneyConditionKind = "attribute"
+	JourneyConditionKindClicked   JourneyConditionKind = "clicked"
+	JourneyConditionKindEvent     JourneyConditionKind = "event"
+	JourneyConditionKindOpened    JourneyConditionKind = "opened"
+)
+
+// Valid indicates whether the value is a known member of the JourneyConditionKind enum.
+func (e JourneyConditionKind) Valid() bool {
+	switch e {
+	case JourneyConditionKindAttribute:
+		return true
+	case JourneyConditionKindClicked:
+		return true
+	case JourneyConditionKindEvent:
+		return true
+	case JourneyConditionKindOpened:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for JourneyEdgePath.
+const (
+	JourneyEdgePathNo  JourneyEdgePath = "no"
+	JourneyEdgePathYes JourneyEdgePath = "yes"
+)
+
+// Valid indicates whether the value is a known member of the JourneyEdgePath enum.
+func (e JourneyEdgePath) Valid() bool {
+	switch e {
+	case JourneyEdgePathNo:
+		return true
+	case JourneyEdgePathYes:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for JourneyEnrollmentState.
+const (
+	JourneyEnrollmentStateCompleted  JourneyEnrollmentState = "completed"
+	JourneyEnrollmentStateExited     JourneyEnrollmentState = "exited"
+	JourneyEnrollmentStateInProgress JourneyEnrollmentState = "in_progress"
+)
+
+// Valid indicates whether the value is a known member of the JourneyEnrollmentState enum.
+func (e JourneyEnrollmentState) Valid() bool {
+	switch e {
+	case JourneyEnrollmentStateCompleted:
+		return true
+	case JourneyEnrollmentStateExited:
+		return true
+	case JourneyEnrollmentStateInProgress:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for JourneyRequestTemplate.
+const (
+	JourneyRequestTemplateBlank         JourneyRequestTemplate = "blank"
+	JourneyRequestTemplateEventFollowUp JourneyRequestTemplate = "event_follow_up"
+	JourneyRequestTemplateRenewal       JourneyRequestTemplate = "renewal"
+	JourneyRequestTemplateWelcome       JourneyRequestTemplate = "welcome"
+	JourneyRequestTemplateWinBack       JourneyRequestTemplate = "win_back"
+)
+
+// Valid indicates whether the value is a known member of the JourneyRequestTemplate enum.
+func (e JourneyRequestTemplate) Valid() bool {
+	switch e {
+	case JourneyRequestTemplateBlank:
+		return true
+	case JourneyRequestTemplateEventFollowUp:
+		return true
+	case JourneyRequestTemplateRenewal:
+		return true
+	case JourneyRequestTemplateWelcome:
+		return true
+	case JourneyRequestTemplateWinBack:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for JourneyStatus.
+const (
+	JourneyStatusDraft    JourneyStatus = "draft"
+	JourneyStatusInReview JourneyStatus = "in_review"
+	JourneyStatusLive     JourneyStatus = "live"
+	JourneyStatusPaused   JourneyStatus = "paused"
+)
+
+// Valid indicates whether the value is a known member of the JourneyStatus enum.
+func (e JourneyStatus) Valid() bool {
+	switch e {
+	case JourneyStatusDraft:
+		return true
+	case JourneyStatusInReview:
+		return true
+	case JourneyStatusLive:
+		return true
+	case JourneyStatusPaused:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for JourneyStepKind.
+const (
+	JourneyStepKindCondition JourneyStepKind = "condition"
+	JourneyStepKindEmail     JourneyStepKind = "email"
+	JourneyStepKindExit      JourneyStepKind = "exit"
+	JourneyStepKindWait      JourneyStepKind = "wait"
+)
+
+// Valid indicates whether the value is a known member of the JourneyStepKind enum.
+func (e JourneyStepKind) Valid() bool {
+	switch e {
+	case JourneyStepKindCondition:
+		return true
+	case JourneyStepKindEmail:
+		return true
+	case JourneyStepKindExit:
+		return true
+	case JourneyStepKindWait:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for JourneyTriggerKind.
+const (
+	JourneyTriggerKindDate       JourneyTriggerKind = "date"
+	JourneyTriggerKindEvent      JourneyTriggerKind = "event"
+	JourneyTriggerKindSignedUp   JourneyTriggerKind = "signed_up"
+	JourneyTriggerKindTopicAdded JourneyTriggerKind = "topic_added"
+)
+
+// Valid indicates whether the value is a known member of the JourneyTriggerKind enum.
+func (e JourneyTriggerKind) Valid() bool {
+	switch e {
+	case JourneyTriggerKindDate:
+		return true
+	case JourneyTriggerKindEvent:
+		return true
+	case JourneyTriggerKindSignedUp:
+		return true
+	case JourneyTriggerKindTopicAdded:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for JourneyUpdateStatus.
+const (
+	JourneyUpdateStatusDraft    JourneyUpdateStatus = "draft"
+	JourneyUpdateStatusInReview JourneyUpdateStatus = "in_review"
+)
+
+// Valid indicates whether the value is a known member of the JourneyUpdateStatus enum.
+func (e JourneyUpdateStatus) Valid() bool {
+	switch e {
+	case JourneyUpdateStatusDraft:
+		return true
+	case JourneyUpdateStatusInReview:
 		return true
 	default:
 		return false
@@ -1391,16 +1628,17 @@ type BrandFont string
 
 // CheckAction defines model for CheckAction.
 type CheckAction struct {
+	// Kind add_exit ends a path with an exit step, the value naming the step it follows and the answer.
 	Kind CheckActionKind `json:"kind"`
 
 	// Label Examples: Add news.example.net
 	Label string `json:"label"`
 
-	// Value The domain to add, or the merge field to set a fallback for.
+	// Value The domain to add, the merge field to set a fallback for, or the condition step and answer of a path to end, as stp_04:no.
 	Value string `json:"value"`
 }
 
-// CheckActionKind defines model for CheckAction.Kind.
+// CheckActionKind add_exit ends a path with an exit step, the value naming the step it follows and the answer.
 type CheckActionKind string
 
 // CheckStatus ok, or warn and fail past the thresholds set for this instance.
@@ -1638,15 +1876,24 @@ type ContactOutcome string
 
 // ContactReceived defines model for ContactReceived.
 type ContactReceived struct {
-	// Id The newsletter id, or the message id.
+	// Id The newsletter id, or the message id of a journey email or a message.
 	//
 	// Examples: nl_04
 	Id string `json:"id"`
 
-	// Kind A newsletter to a topic, or one message from a journey or an API key.
+	// Journey The journey of a journey email.
+	Journey *struct {
+		// Id Examples: jrn_01
+		Id string `json:"id"`
+
+		// Name Examples: Trial onboarding
+		Name string `json:"name"`
+	} `json:"journey,omitempty"`
+
+	// Kind A newsletter to a topic, one email of a journey, or one message from an API key.
 	Kind ContactReceivedKind `json:"kind"`
 
-	// Name The name of the newsletter, or the subject of the message.
+	// Name The name of the newsletter, or the subject of the email or the message.
 	//
 	// Examples: October product update
 	Name string `json:"name"`
@@ -1655,11 +1902,11 @@ type ContactReceived struct {
 	Outcome ContactOutcome `json:"outcome"`
 	SentAt  time.Time      `json:"sent_at"`
 
-	// Topic The topic of a newsletter.
+	// Topic The topic of a newsletter or a journey.
 	Topic *string `json:"topic,omitempty"`
 }
 
-// ContactReceivedKind A newsletter to a topic, or one message from a journey or an API key.
+// ContactReceivedKind A newsletter to a topic, one email of a journey, or one message from an API key.
 type ContactReceivedKind string
 
 // ContactRequest defines model for ContactRequest.
@@ -2126,6 +2373,488 @@ type IpPool struct {
 type IpPoolList struct {
 	Data []IpPool `json:"data"`
 }
+
+// Journey defines model for Journey.
+type Journey struct {
+	ActivatedAt *time.Time `json:"activated_at,omitempty"`
+
+	// ActivatedBy The person who turned the live version on.
+	ActivatedBy *string `json:"activated_by,omitempty"`
+
+	// ChecksFailed Failed checks on the latest version.
+	ChecksFailed int `json:"checks_failed"`
+
+	// ClickedRate Contacts who clicked an email of it, of those who got one; absent before the first email.
+	ClickedRate *float32 `json:"clicked_rate,omitempty"`
+
+	// ConvertedRate With a goal, the contacts who sent it, of those who entered.
+	ConvertedRate *float32  `json:"converted_rate,omitempty"`
+	CreatedAt     time.Time `json:"created_at"`
+
+	// DraftedBy Who wrote it, "agent" or the name of a person.
+	//
+	// Examples: agent, Ana Souza
+	DraftedBy Author `json:"drafted_by"`
+
+	// EditedBy The person who last changed the agent's draft.
+	EditedBy *string `json:"edited_by,omitempty"`
+
+	// EmailsSent Emails of its steps sent since it was first turned on.
+	EmailsSent int `json:"emails_sent"`
+
+	// Entered Contacts that entered since it was first turned on.
+	Entered int `json:"entered"`
+
+	// Goal An event that means the journey worked; a contact who sends it converts.
+	//
+	// Examples: campaign.sent
+	Goal *string `json:"goal,omitempty"`
+
+	// Id Examples: jrn_01
+	Id string `json:"id"`
+
+	// InJourney Contacts in it now.
+	InJourney int `json:"in_journey"`
+
+	// LiveVersion The version turned on; contacts enter it. Below version while a newer draft waits.
+	LiveVersion *int `json:"live_version,omitempty"`
+
+	// Name Examples: Trial onboarding
+	Name     string     `json:"name"`
+	PausedAt *time.Time `json:"paused_at,omitempty"`
+	PausedBy *string    `json:"paused_by,omitempty"`
+
+	// Status draft while it is built; in_review once a review is asked for; live once a person turned it on; paused while a person holds it.
+	Status JourneyStatus `json:"status"`
+
+	// Topic The topic its emails belong to; their unsubscribe link removes it, and a contact without it does not enter.
+	//
+	// Examples: Tips
+	Topic     string         `json:"topic"`
+	Trigger   JourneyTrigger `json:"trigger"`
+	UpdatedAt time.Time      `json:"updated_at"`
+
+	// Version The latest version, the one a change or a review is about.
+	Version int `json:"version"`
+}
+
+// JourneyActivation defines model for JourneyActivation.
+type JourneyActivation struct {
+	// Emails Every email step of that version, rendered.
+	Emails []JourneyRenderedEmail `json:"emails"`
+
+	// IncludeExisting With topic_added, the topic's subscribers enter now as well; absent or false, only contacts that get the topic from now on.
+	IncludeExisting *bool `json:"include_existing,omitempty"`
+
+	// Version The version the person reviewed; another current version answers 409.
+	Version int `json:"version"`
+}
+
+// JourneyChange defines model for JourneyChange.
+type JourneyChange struct {
+	At time.Time `json:"at"`
+
+	// By Who wrote it, "agent" or the name of a person.
+	//
+	// Examples: agent, Ana Souza
+	By     Author  `json:"by"`
+	Detail *string `json:"detail,omitempty"`
+
+	// Title Examples: Turned it on
+	Title   string `json:"title"`
+	Version int    `json:"version"`
+}
+
+// JourneyCheck defines model for JourneyCheck.
+type JourneyCheck struct {
+	Action *CheckAction `json:"action,omitempty"`
+	Detail *string      `json:"detail,omitempty"`
+	Id     string       `json:"id"`
+
+	// Status ok, or warn and fail past the thresholds set for this instance.
+	Status CheckStatus `json:"status"`
+
+	// StepId The step the check is about; absent for the whole journey.
+	StepId *string `json:"step_id,omitempty"`
+	Title  string  `json:"title"`
+
+	// Value What was measured.
+	Value *string `json:"value,omitempty"`
+}
+
+// JourneyCheckGroup defines model for JourneyCheckGroup.
+type JourneyCheckGroup struct {
+	Checks []JourneyCheck      `json:"checks"`
+	Id     JourneyCheckGroupId `json:"id"`
+	Title  string              `json:"title"`
+}
+
+// JourneyCheckGroupId defines model for JourneyCheckGroup.Id.
+type JourneyCheckGroupId string
+
+// JourneyChecks defines model for JourneyChecks.
+type JourneyChecks struct {
+	CheckedAt time.Time           `json:"checked_at"`
+	Groups    []JourneyCheckGroup `json:"groups"`
+	Version   int                 `json:"version"`
+}
+
+// JourneyCondition defines model for JourneyCondition.
+type JourneyCondition struct {
+	// Attribute Examples: plan
+	Attribute *string `json:"attribute,omitempty"`
+
+	// Event Examples: campaign.sent
+	Event *string `json:"event,omitempty"`
+
+	// Kind opened and clicked test an earlier email step of the same contact; attribute tests a contact field; event tests whether the API received an event for the contact since it entered.
+	Kind     JourneyConditionKind      `json:"kind"`
+	Operator *JourneyConditionOperator `json:"operator,omitempty"`
+
+	// StepId With opened or clicked, the email step it tests.
+	StepId *string `json:"step_id,omitempty"`
+
+	// Value Examples: pro
+	Value *string `json:"value,omitempty"`
+}
+
+// JourneyConditionOperator defines model for JourneyCondition.Operator.
+type JourneyConditionOperator string
+
+// JourneyConditionKind opened and clicked test an earlier email step of the same contact; attribute tests a contact field; event tests whether the API received an event for the contact since it entered.
+type JourneyConditionKind string
+
+// JourneyCounts defines model for JourneyCounts.
+type JourneyCounts struct {
+	All      int `json:"all"`
+	Draft    int `json:"draft"`
+	InReview int `json:"in_review"`
+	Live     int `json:"live"`
+	Paused   int `json:"paused"`
+}
+
+// JourneyDetail defines model for JourneyDetail.
+type JourneyDetail struct {
+	ActivatedAt *time.Time `json:"activated_at,omitempty"`
+
+	// ActivatedBy The person who turned the live version on.
+	ActivatedBy *string `json:"activated_by,omitempty"`
+
+	// ChecksFailed Failed checks on the latest version.
+	ChecksFailed int `json:"checks_failed"`
+
+	// ClickedRate Contacts who clicked an email of it, of those who got one; absent before the first email.
+	ClickedRate *float32 `json:"clicked_rate,omitempty"`
+
+	// ConvertedRate With a goal, the contacts who sent it, of those who entered.
+	ConvertedRate *float32  `json:"converted_rate,omitempty"`
+	CreatedAt     time.Time `json:"created_at"`
+
+	// DraftedBy Who wrote it, "agent" or the name of a person.
+	//
+	// Examples: agent, Ana Souza
+	DraftedBy Author `json:"drafted_by"`
+
+	// DraftedFrom What the agent built it from.
+	//
+	// Examples: your request in the chat
+	DraftedFrom *string       `json:"drafted_from,omitempty"`
+	Edges       []JourneyEdge `json:"edges"`
+
+	// EditedBy The person who last changed the agent's draft.
+	EditedBy *string `json:"edited_by,omitempty"`
+
+	// EmailsSent Emails of its steps sent since it was first turned on.
+	EmailsSent int `json:"emails_sent"`
+
+	// Entered Contacts that entered since it was first turned on.
+	Entered int `json:"entered"`
+
+	// EntersNow Contacts that match the trigger now and enter when it is turned on: with topic_added and include_existing, the topic's subscribers less the suppressed; with date, those whose day is today; otherwise none.
+	EntersNow int `json:"enters_now"`
+
+	// EntersPerWeek Contacts that matched the trigger in each of the last 4 weeks, on average.
+	EntersPerWeek int `json:"enters_per_week"`
+
+	// Goal An event that means the journey worked; a contact who sends it converts.
+	//
+	// Examples: campaign.sent
+	Goal *string `json:"goal,omitempty"`
+
+	// History Who did what to it, newest first.
+	History []JourneyChange `json:"history"`
+
+	// Id Examples: jrn_01
+	Id string `json:"id"`
+
+	// InJourney Contacts in it now.
+	InJourney int `json:"in_journey"`
+
+	// LiveVersion The version turned on; contacts enter it. Below version while a newer draft waits.
+	LiveVersion *int `json:"live_version,omitempty"`
+
+	// Name Examples: Trial onboarding
+	Name     string            `json:"name"`
+	PausedAt *time.Time        `json:"paused_at,omitempty"`
+	PausedBy *string           `json:"paused_by,omitempty"`
+	Review   *NewsletterReview `json:"review,omitempty"`
+
+	// Status draft while it is built; in_review once a review is asked for; live once a person turned it on; paused while a person holds it.
+	Status JourneyStatus `json:"status"`
+	Steps  []JourneyStep `json:"steps"`
+
+	// Topic The topic its emails belong to; their unsubscribe link removes it, and a contact without it does not enter.
+	//
+	// Examples: Tips
+	Topic     string         `json:"topic"`
+	Trigger   JourneyTrigger `json:"trigger"`
+	UpdatedAt time.Time      `json:"updated_at"`
+
+	// Version The latest version, the one a change or a review is about.
+	Version int `json:"version"`
+}
+
+// JourneyEdge defines model for JourneyEdge.
+type JourneyEdge struct {
+	// From A step id, or "trigger" for the first step.
+	From string `json:"from"`
+
+	// Path From a condition, the answer that takes this edge.
+	Path *JourneyEdgePath `json:"path,omitempty"`
+	To   string           `json:"to"`
+}
+
+// JourneyEdgePath From a condition, the answer that takes this edge.
+type JourneyEdgePath string
+
+// JourneyEmail The content of an email step, in the blocks of a newsletter.
+type JourneyEmail struct {
+	Blocks []NewsletterBlock `json:"blocks"`
+
+	// Fallbacks The text a merge field takes when a contact has no value for it.
+	Fallbacks map[string]string `json:"fallbacks"`
+
+	// From Examples: hello@example.com
+	From openapi_types.Email `json:"from"`
+
+	// FromStatus verified when every record matches; attention when a record that costs deliverability is missing; failing when a record that stops mail or bounces is wrong; pending before the first check.
+	FromStatus  *DomainStatus `json:"from_status,omitempty"`
+	PreviewText string        `json:"preview_text"`
+	Subject     string        `json:"subject"`
+}
+
+// JourneyEnrollment defines model for JourneyEnrollment.
+type JourneyEnrollment struct {
+	// ContactId Examples: con_000006
+	ContactId string              `json:"contact_id"`
+	Email     openapi_types.Email `json:"email"`
+	EnteredAt time.Time           `json:"entered_at"`
+
+	// FinishedAt When it completed or left.
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
+	Name       *string    `json:"name,omitempty"`
+
+	// NextAt While in progress and live, when it goes on to the next step.
+	NextAt *time.Time `json:"next_at,omitempty"`
+
+	// State in_progress while the contact is in it; completed once it reached an exit step; exited when it left before one, unsubscribed from the topic or suppressed.
+	State JourneyEnrollmentState `json:"state"`
+
+	// StepId The step it is at, completed at or left from.
+	StepId string `json:"step_id"`
+
+	// Version The version it entered and follows.
+	Version int `json:"version"`
+}
+
+// JourneyEnrollmentCounts defines model for JourneyEnrollmentCounts.
+type JourneyEnrollmentCounts struct {
+	All        int `json:"all"`
+	Completed  int `json:"completed"`
+	Exited     int `json:"exited"`
+	InProgress int `json:"in_progress"`
+}
+
+// JourneyEnrollmentList defines model for JourneyEnrollmentList.
+type JourneyEnrollmentList struct {
+	Counts  JourneyEnrollmentCounts `json:"counts"`
+	Data    []JourneyEnrollment     `json:"data"`
+	HasMore bool                    `json:"has_more"`
+
+	// NextCursor Present when has_more is true.
+	NextCursor *string `json:"next_cursor,omitempty"`
+
+	// Total Contacts that match every filter, on every page.
+	Total int `json:"total"`
+}
+
+// JourneyEnrollmentState in_progress while the contact is in it; completed once it reached an exit step; exited when it left before one, unsubscribed from the topic or suppressed.
+type JourneyEnrollmentState string
+
+// JourneyList defines model for JourneyList.
+type JourneyList struct {
+	Counts JourneyCounts `json:"counts"`
+	Data   []Journey     `json:"data"`
+}
+
+// JourneyRenderedEmail defines model for JourneyRenderedEmail.
+type JourneyRenderedEmail struct {
+	// Html The HTML part, rendered from the version by @afluem/email.
+	Html   string `json:"html"`
+	StepId string `json:"step_id"`
+
+	// Text The plain text part, rendered from the same version.
+	Text string `json:"text"`
+}
+
+// JourneyReport defines model for JourneyReport.
+type JourneyReport struct {
+	// Completed Contacts that reached an exit step.
+	Completed int `json:"completed"`
+
+	// Converted With a goal, the contacts that sent its event.
+	Converted *int `json:"converted,omitempty"`
+	Entered   int  `json:"entered"`
+
+	// EntriesByDay The contacts that entered each UTC day of the last 14, the oldest first.
+	EntriesByDay []struct {
+		Day     openapi_types.Date `json:"day"`
+		Entered int                `json:"entered"`
+	} `json:"entries_by_day"`
+
+	// Exited Contacts that left before an exit step, unsubscribed from the topic or suppressed.
+	Exited     int                 `json:"exited"`
+	InProgress int                 `json:"in_progress"`
+	Steps      []JourneyStepReport `json:"steps"`
+
+	// Version The live version.
+	Version int `json:"version"`
+}
+
+// JourneyRequest A template, a prompt, or both.
+type JourneyRequest struct {
+	Name *string `json:"name,omitempty"`
+
+	// Prompt What the agent should build; with a template, the agent starts from it.
+	Prompt *string `json:"prompt,omitempty"`
+
+	// Template The id of a journey template.
+	Template *JourneyRequestTemplate `json:"template,omitempty"`
+}
+
+// JourneyRequestTemplate The id of a journey template.
+type JourneyRequestTemplate string
+
+// JourneyStatus draft while it is built; in_review once a review is asked for; live once a person turned it on; paused while a person holds it.
+type JourneyStatus string
+
+// JourneyStep One step; the fields of its kind are present and the others absent.
+type JourneyStep struct {
+	// By Who wrote it, "agent" or the name of a person.
+	//
+	// Examples: agent, Ana Souza
+	By        Author            `json:"by"`
+	Condition *JourneyCondition `json:"condition,omitempty"`
+
+	// Email The content of an email step, in the blocks of a newsletter.
+	Email *JourneyEmail `json:"email,omitempty"`
+
+	// ExitLabel With exit, why contacts leave here.
+	//
+	// Examples: Sent a campaign
+	ExitLabel *string `json:"exit_label,omitempty"`
+
+	// Id Examples: stp_01
+	Id   string          `json:"id"`
+	Kind JourneyStepKind `json:"kind"`
+
+	// UpdatedAt When its last author changed it.
+	UpdatedAt time.Time `json:"updated_at"`
+
+	// WaitHours With wait, how long a contact waits here.
+	WaitHours *int `json:"wait_hours,omitempty"`
+}
+
+// JourneyStepKind defines model for JourneyStepKind.
+type JourneyStepKind string
+
+// JourneyStepReport defines model for JourneyStepReport.
+type JourneyStepReport struct {
+	Clicked   *int `json:"clicked,omitempty"`
+	Delivered *int `json:"delivered,omitempty"`
+
+	// HereNow Contacts waiting at the step now.
+	HereNow int             `json:"here_now"`
+	Kind    JourneyStepKind `json:"kind"`
+
+	// Left Contacts that left the journey at the step before an exit, unsubscribed from the topic or suppressed.
+	Left int  `json:"left"`
+	No   *int `json:"no,omitempty"`
+
+	// Opened Contacts who opened it, those who clicked included.
+	Opened *int `json:"opened,omitempty"`
+
+	// Reached Contacts that reached the step.
+	Reached int `json:"reached"`
+
+	// Sent With email, the emails sent.
+	Sent   *int   `json:"sent,omitempty"`
+	StepId string `json:"step_id"`
+
+	// Yes With condition, the contacts that took the yes path.
+	Yes *int `json:"yes,omitempty"`
+}
+
+// JourneyTrigger defines model for JourneyTrigger.
+type JourneyTrigger struct {
+	// Attribute With date, the contact field that holds the date.
+	//
+	// Examples: renews_on
+	Attribute *string `json:"attribute,omitempty"`
+
+	// Event With event, the name of the event.
+	//
+	// Examples: subscription.canceled
+	Event *string `json:"event,omitempty"`
+
+	// Kind topic_added when a contact gets a topic; signed_up when a contact is added by a form, an import or an API key; event when the API receives a custom event for a contact; date on a day counted from a date field of the contact.
+	Kind JourneyTriggerKind `json:"kind"`
+
+	// OffsetDays With date, the days from that date; negative is before it.
+	OffsetDays *int `json:"offset_days,omitempty"`
+
+	// Source With signed_up, the form, file or API key that adds the contact; absent for any.
+	//
+	// Examples: Sign-up form
+	Source *string `json:"source,omitempty"`
+
+	// Topic With topic_added, the topic.
+	//
+	// Examples: Events
+	Topic *string `json:"topic,omitempty"`
+}
+
+// JourneyTriggerKind topic_added when a contact gets a topic; signed_up when a contact is added by a form, an import or an API key; event when the API receives a custom event for a contact; date on a day counted from a date field of the contact.
+type JourneyTriggerKind string
+
+// JourneyUpdate defines model for JourneyUpdate.
+type JourneyUpdate struct {
+	Edges *[]JourneyEdge `json:"edges,omitempty"`
+	Goal  *string        `json:"goal,omitempty"`
+	Name  *string        `json:"name,omitempty"`
+
+	// Status in_review asks for a review; draft requests changes.
+	Status  *JourneyUpdateStatus `json:"status,omitempty"`
+	Steps   *[]JourneyStep       `json:"steps,omitempty"`
+	Topic   *string              `json:"topic,omitempty"`
+	Trigger *JourneyTrigger      `json:"trigger,omitempty"`
+
+	// Version The version the change is made on; another current version answers 409.
+	Version int `json:"version"`
+}
+
+// JourneyUpdateStatus in_review asks for a review; draft requests changes.
+type JourneyUpdateStatus string
 
 // Listener defines model for Listener.
 type Listener struct {
@@ -3057,7 +3786,7 @@ type Source struct {
 	// Name The name of the API key, the username of the SMTP credential, or the name of the journey or the newsletter.
 	Name string `json:"name"`
 
-	// Type test is a message sent from the console with Send test; newsletter is one message of a newsletter send, and its source id is the newsletter id.
+	// Type test is a message sent from the console with Send test; newsletter is one message of a newsletter send, and its source id is the newsletter id; journey is one email of a journey step to one contact, and its source id is the journey id.
 	Type SourceType `json:"type"`
 }
 
@@ -3097,7 +3826,7 @@ type SourceStatsList struct {
 	Window StatsWindow `json:"window"`
 }
 
-// SourceType test is a message sent from the console with Send test; newsletter is one message of a newsletter send, and its source id is the newsletter id.
+// SourceType test is a message sent from the console with Send test; newsletter is one message of a newsletter send, and its source id is the newsletter id; journey is one email of a journey step to one contact, and its source id is the journey id.
 type SourceType string
 
 // StatsWindow defines model for StatsWindow.
@@ -3376,6 +4105,12 @@ type IpFilter = []string
 // IpPoolFilter defines model for IpPoolFilter.
 type IpPoolFilter = []string
 
+// JourneyFilter defines model for JourneyFilter.
+type JourneyFilter = string
+
+// JourneyId defines model for JourneyId.
+type JourneyId = string
+
 // Limit defines model for Limit.
 type Limit = int
 
@@ -3423,6 +4158,29 @@ type AddDomainJSONBody struct {
 	Name string `json:"name"`
 }
 
+// ListJourneysParams defines parameters for ListJourneys.
+type ListJourneysParams struct {
+	// Status Keep journeys in this status.
+	Status *JourneyStatus `form:"status,omitempty" json:"status,omitempty"`
+
+	// Q Part of the name.
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+}
+
+// ListJourneyEnrollmentsParams defines parameters for ListJourneyEnrollments.
+type ListJourneyEnrollmentsParams struct {
+	// State Keep the contacts in this state.
+	State *JourneyEnrollmentState `form:"state,omitempty" json:"state,omitempty"`
+
+	// Step Keep the contacts at this step, by step id.
+	Step *string `form:"step,omitempty" json:"step,omitempty"`
+
+	// Q Part of the name or the address.
+	Q      *string `form:"q,omitempty" json:"q,omitempty"`
+	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // ListMessagesParams defines parameters for ListMessages.
 type ListMessagesParams struct {
 	// Window How far back to count from now. Buckets are 5 minutes for 1h, 1 hour for 24h and 6 hours for 7d.
@@ -3451,6 +4209,9 @@ type ListMessagesParams struct {
 
 	// Newsletter Keep the messages of one newsletter, by newsletter id. The window and the range do not apply: the list holds the whole send.
 	Newsletter *NewsletterFilter `form:"newsletter,omitempty" json:"newsletter,omitempty"`
+
+	// Journey Keep the messages of one journey, by journey id, from its first email. The window and the range do not apply.
+	Journey *JourneyFilter `form:"journey,omitempty" json:"journey,omitempty"`
 
 	// Start The start of a fixed range, inclusive. Use with end, instead of window.
 	Start *Start `form:"start,omitempty" json:"start,omitempty"`
@@ -3497,8 +4258,11 @@ type GetMessageParams struct {
 	IpPool *IpPoolFilter `form:"ip_pool,omitempty" json:"ip_pool,omitempty"`
 
 	// Newsletter Keep the messages of one newsletter, by newsletter id. The window and the range do not apply: the list holds the whole send.
-	Newsletter *NewsletterFilter     `form:"newsletter,omitempty" json:"newsletter,omitempty"`
-	Sort       *GetMessageParamsSort `form:"sort,omitempty" json:"sort,omitempty"`
+	Newsletter *NewsletterFilter `form:"newsletter,omitempty" json:"newsletter,omitempty"`
+
+	// Journey Keep the messages of one journey, by journey id, from its first email. The window and the range do not apply.
+	Journey *JourneyFilter        `form:"journey,omitempty" json:"journey,omitempty"`
+	Sort    *GetMessageParamsSort `form:"sort,omitempty" json:"sort,omitempty"`
 }
 
 // GetMessageParamsSort defines parameters for GetMessage.
@@ -3663,6 +4427,15 @@ type UpdateContactJSONRequestBody = ContactUpdate
 // AddDomainJSONRequestBody defines body for AddDomain for application/json ContentType.
 type AddDomainJSONRequestBody AddDomainJSONBody
 
+// CreateJourneyJSONRequestBody defines body for CreateJourney for application/json ContentType.
+type CreateJourneyJSONRequestBody = JourneyRequest
+
+// UpdateJourneyJSONRequestBody defines body for UpdateJourney for application/json ContentType.
+type UpdateJourneyJSONRequestBody = JourneyUpdate
+
+// ActivateJourneyJSONRequestBody defines body for ActivateJourney for application/json ContentType.
+type ActivateJourneyJSONRequestBody = JourneyActivation
+
 // CreateNewsletterJSONRequestBody defines body for CreateNewsletter for application/json ContentType.
 type CreateNewsletterJSONRequestBody = NewsletterRequest
 
@@ -3737,6 +4510,36 @@ type ServerInterface interface {
 	// GetIp Show one sending address
 	// (GET /v1/ips/{address})
 	GetIp(w http.ResponseWriter, r *http.Request, address string)
+	// ListJourneys List journeys
+	// (GET /v1/journeys)
+	ListJourneys(w http.ResponseWriter, r *http.Request, params ListJourneysParams)
+	// CreateJourney Create a journey draft
+	// (POST /v1/journeys)
+	CreateJourney(w http.ResponseWriter, r *http.Request)
+	// GetJourney Show a journey and its steps
+	// (GET /v1/journeys/{id})
+	GetJourney(w http.ResponseWriter, r *http.Request, id JourneyId)
+	// UpdateJourney Change a journey
+	// (PATCH /v1/journeys/{id})
+	UpdateJourney(w http.ResponseWriter, r *http.Request, id JourneyId)
+	// ActivateJourney Turn a journey on
+	// (POST /v1/journeys/{id}/activate)
+	ActivateJourney(w http.ResponseWriter, r *http.Request, id JourneyId)
+	// GetJourneyChecks Check a journey before it is turned on
+	// (GET /v1/journeys/{id}/checks)
+	GetJourneyChecks(w http.ResponseWriter, r *http.Request, id JourneyId)
+	// ListJourneyEnrollments List the contacts in a journey
+	// (GET /v1/journeys/{id}/enrollments)
+	ListJourneyEnrollments(w http.ResponseWriter, r *http.Request, id JourneyId, params ListJourneyEnrollmentsParams)
+	// PauseJourney Pause a live journey
+	// (POST /v1/journeys/{id}/pause)
+	PauseJourney(w http.ResponseWriter, r *http.Request, id JourneyId)
+	// GetJourneyReport Show what a journey did
+	// (GET /v1/journeys/{id}/report)
+	GetJourneyReport(w http.ResponseWriter, r *http.Request, id JourneyId)
+	// ResumeJourney Resume a paused journey
+	// (POST /v1/journeys/{id}/resume)
+	ResumeJourney(w http.ResponseWriter, r *http.Request, id JourneyId)
 	// ListMessages List messages
 	// (GET /v1/messages)
 	ListMessages(w http.ResponseWriter, r *http.Request, params ListMessagesParams)
@@ -4277,6 +5080,342 @@ func (siw *ServerInterfaceWrapper) GetIp(w http.ResponseWriter, r *http.Request)
 	handler.ServeHTTP(w, r)
 }
 
+// ListJourneys operation middleware
+func (siw *ServerInterfaceWrapper) ListJourneys(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListJourneysParams
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListJourneys(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateJourney operation middleware
+func (siw *ServerInterfaceWrapper) CreateJourney(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateJourney(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetJourney operation middleware
+func (siw *ServerInterfaceWrapper) GetJourney(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id JourneyId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetJourney(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateJourney operation middleware
+func (siw *ServerInterfaceWrapper) UpdateJourney(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id JourneyId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateJourney(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ActivateJourney operation middleware
+func (siw *ServerInterfaceWrapper) ActivateJourney(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id JourneyId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ActivateJourney(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetJourneyChecks operation middleware
+func (siw *ServerInterfaceWrapper) GetJourneyChecks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id JourneyId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetJourneyChecks(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListJourneyEnrollments operation middleware
+func (siw *ServerInterfaceWrapper) ListJourneyEnrollments(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id JourneyId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListJourneyEnrollmentsParams
+
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "step" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "step", r.URL.Query(), &params.Step, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "step"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "step", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListJourneyEnrollments(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PauseJourney operation middleware
+func (siw *ServerInterfaceWrapper) PauseJourney(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id JourneyId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PauseJourney(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetJourneyReport operation middleware
+func (siw *ServerInterfaceWrapper) GetJourneyReport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id JourneyId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetJourneyReport(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ResumeJourney operation middleware
+func (siw *ServerInterfaceWrapper) ResumeJourney(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id JourneyId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResumeJourney(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListMessages operation middleware
 func (siw *ServerInterfaceWrapper) ListMessages(w http.ResponseWriter, r *http.Request) {
 
@@ -4399,6 +5538,19 @@ func (siw *ServerInterfaceWrapper) ListMessages(w http.ResponseWriter, r *http.R
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "newsletter"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "newsletter", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "journey" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "journey", r.URL.Query(), &params.Journey, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "journey"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "journey", Err: err})
 		}
 		return
 	}
@@ -4623,6 +5775,19 @@ func (siw *ServerInterfaceWrapper) GetMessage(w http.ResponseWriter, r *http.Req
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "newsletter"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "newsletter", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "journey" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "journey", r.URL.Query(), &params.Journey, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "journey"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "journey", Err: err})
 		}
 		return
 	}
@@ -6136,6 +7301,16 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/newsletters/{id}/report", wrapper.GetNewsletterReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/newsletters/{id}/recipients", wrapper.ListNewsletterRecipients)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/newsletter-templates", wrapper.ListNewsletterTemplates)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/journeys", wrapper.ListJourneys)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/journeys", wrapper.CreateJourney)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/journeys/{id}", wrapper.GetJourney)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/journeys/{id}", wrapper.UpdateJourney)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/journeys/{id}/checks", wrapper.GetJourneyChecks)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/journeys/{id}/activate", wrapper.ActivateJourney)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/journeys/{id}/pause", wrapper.PauseJourney)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/journeys/{id}/resume", wrapper.ResumeJourney)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/journeys/{id}/report", wrapper.GetJourneyReport)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/journeys/{id}/enrollments", wrapper.ListJourneyEnrollments)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/topics", wrapper.ListTopics)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/contacts", wrapper.ListContacts)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/contacts", wrapper.CreateContact)
@@ -6801,6 +7976,399 @@ type GetIpdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetIpdefaultApplicationProblemPlusJSONResponse) VisitGetIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListJourneysRequestObject struct {
+	Params ListJourneysParams
+}
+
+type ListJourneysResponseObject interface {
+	VisitListJourneysResponse(w http.ResponseWriter) error
+}
+
+type ListJourneys200JSONResponse JourneyList
+
+func (response ListJourneys200JSONResponse) VisitListJourneysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListJourneysdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListJourneysdefaultApplicationProblemPlusJSONResponse) VisitListJourneysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateJourneyRequestObject struct {
+	Body *CreateJourneyJSONRequestBody
+}
+
+type CreateJourneyResponseObject interface {
+	VisitCreateJourneyResponse(w http.ResponseWriter) error
+}
+
+type CreateJourney201JSONResponse JourneyDetail
+
+func (response CreateJourney201JSONResponse) VisitCreateJourneyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateJourneydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateJourneydefaultApplicationProblemPlusJSONResponse) VisitCreateJourneyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetJourneyRequestObject struct {
+	Id JourneyId `json:"id"`
+}
+
+type GetJourneyResponseObject interface {
+	VisitGetJourneyResponse(w http.ResponseWriter) error
+}
+
+type GetJourney200JSONResponse JourneyDetail
+
+func (response GetJourney200JSONResponse) VisitGetJourneyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetJourneydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetJourneydefaultApplicationProblemPlusJSONResponse) VisitGetJourneyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateJourneyRequestObject struct {
+	Id   JourneyId `json:"id"`
+	Body *UpdateJourneyJSONRequestBody
+}
+
+type UpdateJourneyResponseObject interface {
+	VisitUpdateJourneyResponse(w http.ResponseWriter) error
+}
+
+type UpdateJourney200JSONResponse JourneyDetail
+
+func (response UpdateJourney200JSONResponse) VisitUpdateJourneyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateJourneydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateJourneydefaultApplicationProblemPlusJSONResponse) VisitUpdateJourneyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ActivateJourneyRequestObject struct {
+	Id   JourneyId `json:"id"`
+	Body *ActivateJourneyJSONRequestBody
+}
+
+type ActivateJourneyResponseObject interface {
+	VisitActivateJourneyResponse(w http.ResponseWriter) error
+}
+
+type ActivateJourney200JSONResponse JourneyDetail
+
+func (response ActivateJourney200JSONResponse) VisitActivateJourneyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ActivateJourneydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ActivateJourneydefaultApplicationProblemPlusJSONResponse) VisitActivateJourneyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetJourneyChecksRequestObject struct {
+	Id JourneyId `json:"id"`
+}
+
+type GetJourneyChecksResponseObject interface {
+	VisitGetJourneyChecksResponse(w http.ResponseWriter) error
+}
+
+type GetJourneyChecks200JSONResponse JourneyChecks
+
+func (response GetJourneyChecks200JSONResponse) VisitGetJourneyChecksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetJourneyChecksdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetJourneyChecksdefaultApplicationProblemPlusJSONResponse) VisitGetJourneyChecksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListJourneyEnrollmentsRequestObject struct {
+	Id     JourneyId `json:"id"`
+	Params ListJourneyEnrollmentsParams
+}
+
+type ListJourneyEnrollmentsResponseObject interface {
+	VisitListJourneyEnrollmentsResponse(w http.ResponseWriter) error
+}
+
+type ListJourneyEnrollments200JSONResponse JourneyEnrollmentList
+
+func (response ListJourneyEnrollments200JSONResponse) VisitListJourneyEnrollmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListJourneyEnrollmentsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListJourneyEnrollmentsdefaultApplicationProblemPlusJSONResponse) VisitListJourneyEnrollmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseJourneyRequestObject struct {
+	Id JourneyId `json:"id"`
+}
+
+type PauseJourneyResponseObject interface {
+	VisitPauseJourneyResponse(w http.ResponseWriter) error
+}
+
+type PauseJourney200JSONResponse JourneyDetail
+
+func (response PauseJourney200JSONResponse) VisitPauseJourneyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseJourneydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response PauseJourneydefaultApplicationProblemPlusJSONResponse) VisitPauseJourneyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetJourneyReportRequestObject struct {
+	Id JourneyId `json:"id"`
+}
+
+type GetJourneyReportResponseObject interface {
+	VisitGetJourneyReportResponse(w http.ResponseWriter) error
+}
+
+type GetJourneyReport200JSONResponse JourneyReport
+
+func (response GetJourneyReport200JSONResponse) VisitGetJourneyReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetJourneyReportdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetJourneyReportdefaultApplicationProblemPlusJSONResponse) VisitGetJourneyReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeJourneyRequestObject struct {
+	Id JourneyId `json:"id"`
+}
+
+type ResumeJourneyResponseObject interface {
+	VisitResumeJourneyResponse(w http.ResponseWriter) error
+}
+
+type ResumeJourney200JSONResponse JourneyDetail
+
+func (response ResumeJourney200JSONResponse) VisitResumeJourneyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeJourneydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ResumeJourneydefaultApplicationProblemPlusJSONResponse) VisitResumeJourneyResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -8305,6 +9873,36 @@ type StrictServerInterface interface {
 	// GetIp Show one sending address
 	// (GET /v1/ips/{address})
 	GetIp(ctx context.Context, request GetIpRequestObject) (GetIpResponseObject, error)
+	// ListJourneys List journeys
+	// (GET /v1/journeys)
+	ListJourneys(ctx context.Context, request ListJourneysRequestObject) (ListJourneysResponseObject, error)
+	// CreateJourney Create a journey draft
+	// (POST /v1/journeys)
+	CreateJourney(ctx context.Context, request CreateJourneyRequestObject) (CreateJourneyResponseObject, error)
+	// GetJourney Show a journey and its steps
+	// (GET /v1/journeys/{id})
+	GetJourney(ctx context.Context, request GetJourneyRequestObject) (GetJourneyResponseObject, error)
+	// UpdateJourney Change a journey
+	// (PATCH /v1/journeys/{id})
+	UpdateJourney(ctx context.Context, request UpdateJourneyRequestObject) (UpdateJourneyResponseObject, error)
+	// ActivateJourney Turn a journey on
+	// (POST /v1/journeys/{id}/activate)
+	ActivateJourney(ctx context.Context, request ActivateJourneyRequestObject) (ActivateJourneyResponseObject, error)
+	// GetJourneyChecks Check a journey before it is turned on
+	// (GET /v1/journeys/{id}/checks)
+	GetJourneyChecks(ctx context.Context, request GetJourneyChecksRequestObject) (GetJourneyChecksResponseObject, error)
+	// ListJourneyEnrollments List the contacts in a journey
+	// (GET /v1/journeys/{id}/enrollments)
+	ListJourneyEnrollments(ctx context.Context, request ListJourneyEnrollmentsRequestObject) (ListJourneyEnrollmentsResponseObject, error)
+	// PauseJourney Pause a live journey
+	// (POST /v1/journeys/{id}/pause)
+	PauseJourney(ctx context.Context, request PauseJourneyRequestObject) (PauseJourneyResponseObject, error)
+	// GetJourneyReport Show what a journey did
+	// (GET /v1/journeys/{id}/report)
+	GetJourneyReport(ctx context.Context, request GetJourneyReportRequestObject) (GetJourneyReportResponseObject, error)
+	// ResumeJourney Resume a paused journey
+	// (POST /v1/journeys/{id}/resume)
+	ResumeJourney(ctx context.Context, request ResumeJourneyRequestObject) (ResumeJourneyResponseObject, error)
 	// ListMessages List messages
 	// (GET /v1/messages)
 	ListMessages(ctx context.Context, request ListMessagesRequestObject) (ListMessagesResponseObject, error)
@@ -8911,6 +10509,286 @@ func (sh *strictHandler) GetIp(w http.ResponseWriter, r *http.Request, address s
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetIpResponseObject); ok {
 		if err := validResponse.VisitGetIpResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListJourneys operation middleware
+func (sh *strictHandler) ListJourneys(w http.ResponseWriter, r *http.Request, params ListJourneysParams) {
+	var request ListJourneysRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListJourneys(ctx, request.(ListJourneysRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListJourneys")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListJourneysResponseObject); ok {
+		if err := validResponse.VisitListJourneysResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateJourney operation middleware
+func (sh *strictHandler) CreateJourney(w http.ResponseWriter, r *http.Request) {
+	var request CreateJourneyRequestObject
+
+	var body CreateJourneyJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateJourney(ctx, request.(CreateJourneyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateJourney")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateJourneyResponseObject); ok {
+		if err := validResponse.VisitCreateJourneyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetJourney operation middleware
+func (sh *strictHandler) GetJourney(w http.ResponseWriter, r *http.Request, id JourneyId) {
+	var request GetJourneyRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetJourney(ctx, request.(GetJourneyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetJourney")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetJourneyResponseObject); ok {
+		if err := validResponse.VisitGetJourneyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateJourney operation middleware
+func (sh *strictHandler) UpdateJourney(w http.ResponseWriter, r *http.Request, id JourneyId) {
+	var request UpdateJourneyRequestObject
+
+	request.Id = id
+
+	var body UpdateJourneyJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateJourney(ctx, request.(UpdateJourneyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateJourney")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateJourneyResponseObject); ok {
+		if err := validResponse.VisitUpdateJourneyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ActivateJourney operation middleware
+func (sh *strictHandler) ActivateJourney(w http.ResponseWriter, r *http.Request, id JourneyId) {
+	var request ActivateJourneyRequestObject
+
+	request.Id = id
+
+	var body ActivateJourneyJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ActivateJourney(ctx, request.(ActivateJourneyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ActivateJourney")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ActivateJourneyResponseObject); ok {
+		if err := validResponse.VisitActivateJourneyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetJourneyChecks operation middleware
+func (sh *strictHandler) GetJourneyChecks(w http.ResponseWriter, r *http.Request, id JourneyId) {
+	var request GetJourneyChecksRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetJourneyChecks(ctx, request.(GetJourneyChecksRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetJourneyChecks")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetJourneyChecksResponseObject); ok {
+		if err := validResponse.VisitGetJourneyChecksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListJourneyEnrollments operation middleware
+func (sh *strictHandler) ListJourneyEnrollments(w http.ResponseWriter, r *http.Request, id JourneyId, params ListJourneyEnrollmentsParams) {
+	var request ListJourneyEnrollmentsRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListJourneyEnrollments(ctx, request.(ListJourneyEnrollmentsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListJourneyEnrollments")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListJourneyEnrollmentsResponseObject); ok {
+		if err := validResponse.VisitListJourneyEnrollmentsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PauseJourney operation middleware
+func (sh *strictHandler) PauseJourney(w http.ResponseWriter, r *http.Request, id JourneyId) {
+	var request PauseJourneyRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PauseJourney(ctx, request.(PauseJourneyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PauseJourney")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PauseJourneyResponseObject); ok {
+		if err := validResponse.VisitPauseJourneyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetJourneyReport operation middleware
+func (sh *strictHandler) GetJourneyReport(w http.ResponseWriter, r *http.Request, id JourneyId) {
+	var request GetJourneyReportRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetJourneyReport(ctx, request.(GetJourneyReportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetJourneyReport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetJourneyReportResponseObject); ok {
+		if err := validResponse.VisitGetJourneyReportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ResumeJourney operation middleware
+func (sh *strictHandler) ResumeJourney(w http.ResponseWriter, r *http.Request, id JourneyId) {
+	var request ResumeJourneyRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ResumeJourney(ctx, request.(ResumeJourneyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ResumeJourney")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ResumeJourneyResponseObject); ok {
+		if err := validResponse.VisitResumeJourneyResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

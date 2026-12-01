@@ -88,7 +88,7 @@ const SHAPE = [
 const TAIL = 0.16;
 const SHAPE_TOTAL = SHAPE.reduce((a, b) => a + b, 0);
 
-function openDelay(r1: number, r2: number) {
+export function openDelay(r1: number, r2: number) {
   if (r1 >= 1 - TAIL) return DAY + Math.floor(r2 * 5 * DAY);
   let at = (r1 / (1 - TAIL)) * SHAPE_TOTAL;
   for (let h = 0; h < SHAPE.length; h += 1) {

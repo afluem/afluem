@@ -3,6 +3,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { logAt } from "../api/mock/engine.ts";
+import { resetJourneys } from "../api/mock/journeys.ts";
 import { getNewsletter, getNewsletterReport, resetNewsletters } from "../api/mock/newsletters.ts";
 import { formatCount } from "../infrastructure/metric-model.ts";
 import { createQueryClient } from "../queries.ts";
@@ -12,6 +13,7 @@ import { Newsletters } from "./newsletters.tsx";
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-11-30T14:37:12Z"));
+  resetJourneys();
   resetNewsletters();
 });
 
@@ -101,13 +103,26 @@ test("C opens New, and a newsletter goes on to the templates", async () => {
   expect(onNavigate).toHaveBeenCalledWith("/messaging/newsletters/new");
 });
 
-test("a journey or a template opens its page", async () => {
+test("a journey opens the new journey page", async () => {
   const onNavigate = vi.fn();
   wrap(<NewDialog open onOpenChange={() => {}} onNavigate={onNavigate} />);
   const dialog = await screen.findByRole("dialog", { name: "New" });
   fireEvent.click(within(dialog).getByRole("radio", { name: /Journey/ }));
   fireEvent.click(within(dialog).getByRole("button", { name: "Continue" }));
-  expect(onNavigate).toHaveBeenCalledWith("/messaging/journeys");
+  expect(onNavigate).toHaveBeenCalledWith("/messaging/journeys/new");
+});
+
+test("asking the agent for a journey builds a draft and opens it", async () => {
+  const onNavigate = vi.fn();
+  wrap(<NewDialog open onOpenChange={() => {}} onNavigate={onNavigate} />);
+  const dialog = await screen.findByRole("dialog", { name: "New" });
+  fireEvent.click(within(dialog).getByRole("radio", { name: /Journey/ }));
+  const field = within(dialog).getByRole("textbox", { name: "Ask the agent to draft it" });
+  fireEvent.change(field, { target: { value: "Win back the trials that canceled" } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  await waitFor(() => expect(onNavigate).toHaveBeenCalledWith("/messaging/journeys/jrn_05"), {
+    timeout: 3000,
+  });
 });
 
 test("asking the agent drafts a newsletter and opens its editor", async () => {

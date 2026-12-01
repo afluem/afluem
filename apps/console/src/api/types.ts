@@ -17,7 +17,17 @@ import type {
   IpAddress,
   IpDetail,
   IpPoolList,
+  JourneyActivation,
+  JourneyChecks,
+  JourneyDetail,
+  JourneyEnrollmentList,
+  JourneyList,
+  JourneyReport,
+  JourneyRequest,
+  JourneyUpdate,
   ListContactsQuery,
+  ListJourneyEnrollmentsQuery,
+  ListJourneysQuery,
   ListMessagesQuery,
   ListNewsletterRecipientsQuery,
   ListReplyStatsQuery,
@@ -107,10 +117,39 @@ export type {
   IpDetail,
   IpPool,
   IpPoolList,
+  Journey,
+  JourneyActivation,
+  JourneyChange,
+  JourneyCheck,
+  JourneyCheckGroup,
+  JourneyChecks,
+  JourneyCondition,
+  JourneyConditionKind,
+  JourneyCounts,
+  JourneyDetail,
+  JourneyEdge,
+  JourneyEmail,
+  JourneyEnrollment,
+  JourneyEnrollmentCounts,
+  JourneyEnrollmentList,
+  JourneyEnrollmentState,
+  JourneyList,
+  JourneyRenderedEmail,
+  JourneyReport,
+  JourneyRequest,
+  JourneyStatus,
+  JourneyStep,
+  JourneyStepKind,
+  JourneyStepReport,
+  JourneyTrigger,
+  JourneyTriggerKind,
+  JourneyUpdate,
   ListContactsQuery,
   Listener,
   ListenerSettings,
   ListenerState,
+  ListJourneyEnrollmentsQuery,
+  ListJourneysQuery,
   ListMessagesQuery,
   ListNewsletterRecipientsQuery,
   ListReplyStatsQuery,
@@ -255,6 +294,19 @@ export interface Api {
   createContactImport(request: ContactImportRequest): Promise<ContactImport>;
   getContactImport(id: string): Promise<ContactImport>;
   confirmContactImport(id: string, confirmation: ContactImportConfirmation): Promise<ContactImport>;
+  listJourneys(query: ListJourneysQuery): Promise<JourneyList>;
+  createJourney(request: JourneyRequest): Promise<JourneyDetail>;
+  getJourney(id: string): Promise<JourneyDetail>;
+  updateJourney(id: string, update: JourneyUpdate): Promise<JourneyDetail>;
+  getJourneyChecks(id: string): Promise<JourneyChecks>;
+  activateJourney(id: string, activation: JourneyActivation): Promise<JourneyDetail>;
+  pauseJourney(id: string): Promise<JourneyDetail>;
+  resumeJourney(id: string): Promise<JourneyDetail>;
+  getJourneyReport(id: string): Promise<JourneyReport>;
+  listJourneyEnrollments(
+    id: string,
+    query: ListJourneyEnrollmentsQuery,
+  ): Promise<JourneyEnrollmentList>;
   getBrand(): Promise<Brand>;
   putBrand(brand: Brand): Promise<Brand>;
 }

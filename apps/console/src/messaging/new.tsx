@@ -12,8 +12,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from "react";
 import { api } from "../api/index.ts";
 import { templatesQuery } from "../queries.ts";
+import { journeyPath, NEW_JOURNEY_PATH } from "./journeys-model.ts";
 import {
-  JOURNEYS_PATH,
   NEW_NEWSLETTER_PATH,
   newsletterPath,
   TEMPLATES_PATH,
@@ -35,7 +35,7 @@ const KINDS = [
 
 const PAGE: Record<Kind, string> = {
   newsletter: NEW_NEWSLETTER_PATH,
-  journey: JOURNEYS_PATH,
+  journey: NEW_JOURNEY_PATH,
   template: TEMPLATES_PATH,
 };
 
@@ -73,6 +73,20 @@ export function NewDialog({
       onNavigate(newsletterPath(n.id));
     },
   });
+  const build = useMutation({
+    mutationFn: (text: string) => api.createJourney({ prompt: text }),
+    onSuccess: async (j) => {
+      close();
+      await queryClient.invalidateQueries({ queryKey: ["journeys"] });
+      onNavigate(journeyPath(j.id));
+    },
+  });
+  const failed = draft.isError ? draft.error : build.isError ? build.error : undefined;
+  const send = (text: string) => {
+    if (kind === "newsletter") draft.mutate(text);
+    else if (kind === "journey") build.mutate(text);
+    else go();
+  };
   const go = () => {
     close();
     onNavigate(PAGE[kind]);
@@ -82,15 +96,18 @@ export function NewDialog({
       open={open}
       onOpenChange={(next) => {
         onOpenChange(next);
-        if (!next) draft.reset();
+        if (!next) {
+          draft.reset();
+          build.reset();
+        }
       }}
     >
       <Dialog.Popup wide>
         <Dialog.Body className="af-form">
           <Dialog.Title>New</Dialog.Title>
-          {draft.isError ? (
+          {failed ? (
             <Alert tone="fail" title="The draft was not made.">
-              {draft.error.message}
+              {failed.message}
             </Alert>
           ) : null}
           <RadioGroup label="Kind" value={kind} onValueChange={setKind} options={KINDS} />
@@ -101,10 +118,14 @@ export function NewDialog({
             </span>
             <Composer
               label="Ask the agent to draft it"
-              placeholder="Write the November product update from the changelog since Nov 3"
+              placeholder={
+                kind === "journey"
+                  ? "Win back the trials that canceled, with an offer if they open the first email"
+                  : "Write the November product update from the changelog since Nov 3"
+              }
               value={prompt}
               onValueChange={setPrompt}
-              onSend={(text) => (kind === "newsletter" ? draft.mutate(text) : go())}
+              onSend={send}
               tools={
                 kind === "newsletter" && prompt.trim() && guessName ? (
                   <Tag>{`Template: ${guessName}`}</Tag>
@@ -115,7 +136,7 @@ export function NewDialog({
         </Dialog.Body>
         <Dialog.Footer>
           <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
-          <Button variant="primary" onClick={go} loading={draft.isPending}>
+          <Button variant="primary" onClick={go} loading={draft.isPending || build.isPending}>
             {kind === "newsletter" ? "Choose a template" : "Continue"}
           </Button>
         </Dialog.Footer>

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { logAt } from "../api/mock/engine.ts";
 import { getNewsletter, resetNewsletters } from "../api/mock/newsletters.ts";
 import { createQueryClient } from "../queries.ts";
-import { Journeys, Review, Templates, Topics } from "./pages.tsx";
+import { Review, Templates, Topics } from "./pages.tsx";
 import { TemplatePick } from "./template-pick.tsx";
 
 beforeEach(() => {
@@ -54,11 +54,6 @@ test("Templates lists the ready ones and the workspace's own", async () => {
   const row = (await within(table).findByText("Product update")).closest("tr");
   expect(row?.textContent).toContain("Logo, Heading, Text, Item x 3, Button");
   expect(within(table).getAllByText("Yours")).toHaveLength(3);
-});
-
-test("Journeys has none yet", () => {
-  wrap(<Journeys />);
-  expect(screen.getByText("No journeys yet.")).toBeTruthy();
 });
 
 test("the template pick shows each template's blocks and brand, and Use makes the draft", async () => {

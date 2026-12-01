@@ -26,7 +26,7 @@ export interface SuppressingEvent {
 
 /**
  * The suppression a message causes, if any: a returned message to a mailbox that does not
- * exist or is full, or a journey message whose recipient unsubscribed or complained.
+ * exist or is full, or a marketing message whose recipient unsubscribed or complained.
  */
 export function suppressionOf(log: Log, i: number): SuppressingEvent | undefined {
   const created = log.created[i] ?? 0;
@@ -35,8 +35,7 @@ export function suppressionOf(log: Log, i: number): SuppressingEvent | undefined
     if (log.last[i] === R.mailboxFull5) return { reason: "soft_bounce", at: created };
     return undefined;
   }
-  if (log.status[i] !== DELIVERED || SOURCES[log.source[i] ?? 0]?.type !== "journey")
-    return undefined;
+  if (log.status[i] !== DELIVERED || !SOURCES[log.source[i] ?? 0]?.marketing) return undefined;
   const roll = noise(created * 3 + (log.cellIndex[i] ?? 0));
   if (roll > 0.004) return undefined;
   return {

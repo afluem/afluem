@@ -59,6 +59,17 @@ import {
   contactPath,
   parseContactsSearch,
 } from "./messaging/contacts-model.ts";
+import { JourneyPage } from "./messaging/journey.tsx";
+import { NewJourney } from "./messaging/journey-new.tsx";
+import { Journeys } from "./messaging/journeys.tsx";
+import {
+  JOURNEY_TABS,
+  type JourneyTab,
+  journeyPath,
+  NEW_JOURNEY_PATH,
+  parseJourneyPageSearch,
+  parseJourneysSearch,
+} from "./messaging/journeys-model.ts";
 import {
   CONTACTS_PATH,
   HOME_PATH,
@@ -79,7 +90,7 @@ import {
 import { NewProvider } from "./messaging/new.tsx";
 import { NewsletterPage } from "./messaging/newsletter.tsx";
 import { Newsletters } from "./messaging/newsletters.tsx";
-import { Home, Journeys, Review, Templates, Topics } from "./messaging/pages.tsx";
+import { Home, Review, Templates, Topics } from "./messaging/pages.tsx";
 import { TemplatePick } from "./messaging/template-pick.tsx";
 import { newslettersQuery, queueQuery } from "./queries.ts";
 import { parseSearch, stringifySearch } from "./search.ts";
@@ -232,6 +243,7 @@ const PAGES = views().flatMap((view) =>
 /** The sidebar page of a path: a metric tab is Metrics. */
 export function pageOf(path: string) {
   if (path.startsWith(`${NEWSLETTERS_PATH}/`)) return "newsletters";
+  if (path.startsWith(`${JOURNEYS_PATH}/`)) return "journeys";
   if (path.startsWith(`${CONTACTS_PATH}/`)) return "contacts";
   if (path === METRICS_PATH || path.startsWith(`${METRICS_PATH}/`)) return "metrics";
   if (path.startsWith(`${MESSAGES_PATH}/`)) return "messages";
@@ -688,6 +700,71 @@ const newsletterRoute = (tab: NewsletterTab) => {
   return route;
 };
 
+const journeys = createRoute({
+  getParentRoute: () => root,
+  path: JOURNEYS_PATH,
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...parseJourneysSearch(search),
+    scenario: typeof search.scenario === "string" ? search.scenario : undefined,
+  }),
+  component: function JourneysRoute() {
+    const raw: Record<string, unknown> = journeys.useSearch();
+    const navigate = useNavigate();
+    const scenario = typeof raw.scenario === "string" ? raw.scenario : undefined;
+    return (
+      <Journeys
+        search={parseJourneysSearch(raw)}
+        onSearchChange={(next) =>
+          navigate({ to: JOURNEYS_PATH, search: { ...next, scenario }, replace: true })
+        }
+      />
+    );
+  },
+});
+
+const newJourney = createRoute({
+  getParentRoute: () => root,
+  path: NEW_JOURNEY_PATH,
+  component: function NewJourneyRoute() {
+    const navigate = useNavigate();
+    return <NewJourney onNavigate={(href) => navigate(splitHref(href))} />;
+  },
+});
+
+const journeyRoute = (tab: JourneyTab, step = false) => {
+  const route = createRoute({
+    getParentRoute: () => root,
+    path: step ? `${JOURNEYS_PATH}/$id/steps/$step` : journeyPath("$id", tab),
+    validateSearch: (search: Record<string, unknown>) => ({
+      ...parseJourneyPageSearch(search),
+      scenario: typeof search.scenario === "string" ? search.scenario : undefined,
+    }),
+    component: function JourneyRoute() {
+      const params = route.useParams() as { id: string; step?: string };
+      const raw: Record<string, unknown> = route.useSearch();
+      const navigate = useNavigate();
+      const scenario = typeof raw.scenario === "string" ? raw.scenario : undefined;
+      return (
+        <JourneyPage
+          id={params.id}
+          tab={tab}
+          step={params.step}
+          search={parseJourneyPageSearch(raw)}
+          onSearchChange={(next) =>
+            navigate({
+              to: journeyPath(params.id, tab),
+              search: { ...next, scenario },
+              replace: true,
+            })
+          }
+          onNavigate={(href) => navigate(splitHref(href))}
+        />
+      );
+    },
+  });
+  return route;
+};
+
 const contacts = createRoute({
   getParentRoute: () => root,
   path: CONTACTS_PATH,
@@ -776,7 +853,10 @@ export const router = createRouter({
     messaging,
     simple(HOME_PATH, Home),
     simple(REVIEW_PATH, Review),
-    simple(JOURNEYS_PATH, Journeys),
+    journeys,
+    newJourney,
+    ...JOURNEY_TABS.map((tab) => journeyRoute(tab)),
+    journeyRoute("journey", true),
     simple(TEMPLATES_PATH, Templates),
     contacts,
     contactImportStart,
