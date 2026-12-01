@@ -368,6 +368,14 @@ action, on the Overview and under `C`.
 
 ### Messaging view
 
+Messaging is off while the instance's own sending is built: `MESSAGING`
+in `src/features.ts` is `false`, so `views()` drops the view (the command
+menu with it), the settings drop Workspace > Brand, `/messaging`, its
+paths and `/settings/brand` open the Overview, and the message page names
+a newsletter or journey source without a link. The pages, the mock, the
+tests and the alpha operations stay; `pageOf` still knows the pages
+(`ALL_PAGES`). Setting the flag to `true` brings everything back.
+
 The sidebar (`views()` in `src/router.tsx`, paths under `/messaging`) is
 three groups: Now (Home, an empty page; Review, with the count of
 newsletters in review), Send (Newsletters, Journeys, Templates) and

@@ -22,6 +22,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, Clock, CloudOff } from "lucide-react";
 import { useState } from "react";
 import { ApiError, type MessageDetail, type Session } from "../api/index.ts";
+import { MESSAGING } from "../features.ts";
 import { journeyPath } from "../messaging/journeys-model.ts";
 import { newsletterPath } from "../messaging/messaging-model.ts";
 import { messageQuery } from "../queries.ts";
@@ -57,9 +58,9 @@ const sessionTone = (s: Session): TimelineItem["status"] => {
 
 function SourceName({ m }: { m: MessageDetail }) {
   if (!m.source) return <SourceText m={m} />;
-  if (m.source.type === "newsletter")
+  if (MESSAGING && m.source.type === "newsletter")
     return <a href={newsletterPath(m.source.id, "report")}>{m.source.name}</a>;
-  if (m.source.type === "journey")
+  if (MESSAGING && m.source.type === "journey")
     return <a href={journeyPath(m.source.id, "report")}>{m.source.name}</a>;
   return (
     <span className={namedByPeople(m.source.type) ? undefined : "af-mono"}>{m.source.name}</span>

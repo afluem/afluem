@@ -38,6 +38,11 @@ test("Messaging pages open their view, and a newsletter marks Newsletters", () =
   expect(pageOf("/messaging/topics")).toBe("topics");
 });
 
+test("while Messaging is off, the settings offer no Brand", () => {
+  expect(settingsPageOf("/settings/brand")).toBe("");
+  expect(settingsPageOf("/settings/instance")).toBe("instance");
+});
+
 test("Connect a provider and a connection mark Providers in the settings nav", () => {
   expect(settingsPageOf("/settings/providers")).toBe("providers");
   expect(settingsPageOf("/settings/providers/connect")).toBe("providers");

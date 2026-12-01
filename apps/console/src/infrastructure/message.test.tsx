@@ -58,11 +58,11 @@ test("a message outside the log says so and leads back to the list", async () =>
   );
 });
 
-test("a newsletter's message names the newsletter and links to its report", async () => {
+test("a newsletter's message names the newsletter, without a link while Messaging is off", async () => {
   const sent = listNewsletterMessages(logAt(NOW), { newsletter: "nl_04", limit: 1 });
   renderMessage(sent.data[0]?.id ?? "", { window: "24h", newsletter: "nl_04" });
   expect(await screen.findByText("Accepted from Newsletter")).toBeTruthy();
-  const links = screen.getAllByRole("link", { name: "October product update" });
-  expect(links.map((l) => l.getAttribute("href"))).toContain("/messaging/newsletters/nl_04/report");
+  expect(screen.getAllByText("October product update").length).toBeGreaterThan(0);
+  expect(screen.queryByRole("link", { name: "October product update" })).toBeNull();
   expect(screen.getByText(`1 of ${sent.total.toLocaleString("en-US")}+`)).toBeTruthy();
 });

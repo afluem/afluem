@@ -20,6 +20,7 @@ import {
   useRouterState,
 } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { MESSAGING } from "./features.ts";
 import { Deferred } from "./infrastructure/deferred.tsx";
 import { Delivered } from "./infrastructure/delivered.tsx";
 import { DomainPage } from "./infrastructure/domain.tsx";
@@ -119,6 +120,10 @@ const OVERVIEW_PATH = "/infrastructure/overview";
 
 /** The Infrastructure sidebar: what happens now, how delivery behaved, and (later) what is set up. */
 function views(queued?: number, inReview?: number): ShellView[] {
+  return allViews(queued, inReview).filter((v) => MESSAGING || v.id !== "messaging");
+}
+
+function allViews(queued?: number, inReview?: number): ShellView[] {
   return [
     {
       id: "messaging",
@@ -246,9 +251,14 @@ function views(queued?: number, inReview?: number): ShellView[] {
   ];
 }
 
-const PAGES = views().flatMap((view) =>
-  view.pages.filter((page): page is ShellPage => page !== "separator" && !("group" in page)),
-);
+const pagesOf = (list: ShellView[]) =>
+  list.flatMap((view) =>
+    view.pages.filter((page): page is ShellPage => page !== "separator" && !("group" in page)),
+  );
+
+/** The pages the menus offer; ALL_PAGES also holds the ones a feature flag hides, so a path still names its page. */
+const PAGES = pagesOf(views());
+const ALL_PAGES = pagesOf(allViews());
 
 /** The sidebar page of a path: a metric tab is Metrics. */
 export function pageOf(path: string) {
@@ -262,7 +272,7 @@ export function pageOf(path: string) {
   if (path.startsWith(`${QUEUES_PATH}/`)) return "queues";
   if (path.startsWith(`${IPS_PATH}/`)) return "ips";
   if (path.startsWith(`${SUPPRESSIONS_PATH}/`)) return "suppressions";
-  return PAGES.find((page) => page.href === path)?.id ?? "";
+  return ALL_PAGES.find((page) => page.href === path)?.id ?? "";
 }
 
 export const viewOf = (path: string) =>
@@ -281,18 +291,20 @@ export function splitHref(href: string) {
   };
 }
 
+const WORKSPACE_SETTINGS: SettingsGroup = {
+  label: "Workspace",
+  pages: [
+    {
+      id: "brand",
+      label: "Brand",
+      href: BRAND_SETTINGS_PATH,
+      icon: <PageIcon name="signature" />,
+    },
+  ],
+};
+
 const SETTINGS: SettingsGroup[] = [
-  {
-    label: "Workspace",
-    pages: [
-      {
-        id: "brand",
-        label: "Brand",
-        href: BRAND_SETTINGS_PATH,
-        icon: <PageIcon name="signature" />,
-      },
-    ],
-  },
+  ...(MESSAGING ? [WORKSPACE_SETTINGS] : []),
   {
     label: "Infrastructure",
     pages: [
@@ -861,6 +873,66 @@ const queues = createRoute({
   component: Queues,
 });
 
+/** The Messaging pages and the brand, which only they use. */
+function messagingRoutes() {
+  return [
+    messaging,
+    simple(HOME_PATH, Home),
+    simple(REVIEW_PATH, Review),
+    journeys,
+    newJourney,
+    ...JOURNEY_TABS.map((tab) => journeyRoute(tab)),
+    journeyRoute("journey", true),
+    simple(TEMPLATES_PATH, Templates),
+    contacts,
+    contactImportStart,
+    contactImport,
+    contact,
+    simple(TOPICS_PATH, Topics),
+    newsletters,
+    newNewsletter,
+    ...NEWSLETTER_TABS.map(newsletterRoute),
+    brandSettings,
+  ];
+}
+
+/** While Messaging is off, its paths and the brand open the Overview. */
+const messagingOff = [
+  createRoute({
+    getParentRoute: () => root,
+    path: MESSAGING_PATH,
+    beforeLoad: () => {
+      throw redirect({
+        to: OVERVIEW_PATH,
+        search: { window: parseWindow(undefined) },
+        replace: true,
+      });
+    },
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: `${MESSAGING_PATH}/$`,
+    beforeLoad: () => {
+      throw redirect({
+        to: OVERVIEW_PATH,
+        search: { window: parseWindow(undefined) },
+        replace: true,
+      });
+    },
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: BRAND_SETTINGS_PATH,
+    beforeLoad: () => {
+      throw redirect({
+        to: OVERVIEW_PATH,
+        search: { window: parseWindow(undefined) },
+        replace: true,
+      });
+    },
+  }),
+];
+
 export const router = createRouter({
   routeTree: root.addChildren([
     home,
@@ -884,23 +956,7 @@ export const router = createRouter({
     webhookDelivery,
     suppressions,
     ...metricRoutes,
-    messaging,
-    simple(HOME_PATH, Home),
-    simple(REVIEW_PATH, Review),
-    journeys,
-    newJourney,
-    ...JOURNEY_TABS.map((tab) => journeyRoute(tab)),
-    journeyRoute("journey", true),
-    simple(TEMPLATES_PATH, Templates),
-    contacts,
-    contactImportStart,
-    contactImport,
-    contact,
-    simple(TOPICS_PATH, Topics),
-    newsletters,
-    newNewsletter,
-    ...NEWSLETTER_TABS.map(newsletterRoute),
-    brandSettings,
+    ...(MESSAGING ? messagingRoutes() : messagingOff),
     providersSettings,
     connectProvider,
     providerSettings,
