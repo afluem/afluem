@@ -11,6 +11,16 @@ function renderOverview(scenario?: string) {
   return { onWindowChange };
 }
 
+test("a finding about a provider connection opens the connection", async () => {
+  renderOverview();
+  const title = await screen.findByText(
+    "Amazon SES 123456789012 eu-west-1 is in the Amazon SES sandbox",
+  );
+  const row = title.closest("li") ?? title.parentElement?.parentElement ?? document.body;
+  const open = within(row as HTMLElement).getByRole("link", { name: "Open" });
+  expect(open.getAttribute("href")).toBe("/settings/providers/prv_01");
+});
+
 test("shows the counts, sources, findings and replies of the window", async () => {
   renderOverview();
   expect(screen.getByRole("heading", { level: 1, name: "Overview" })).toBeTruthy();

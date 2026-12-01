@@ -43,7 +43,7 @@ import {
   sourceStatsQuery,
 } from "../queries.ts";
 import { stringifySearch } from "../search.ts";
-import { CONNECT_PROVIDER_PATH } from "../settings/providers-model.ts";
+import { CONNECT_PROVIDER_PATH, providerPath } from "../settings/providers-model.ts";
 import { useTitle } from "../title.ts";
 import { BUCKET_LABEL, failure, namedByPeople, SOURCE_TYPE_LABEL, WINDOW_LABEL } from "./copy.ts";
 import { domainPath } from "./domains-model.ts";
@@ -104,11 +104,13 @@ function findingAction(f: Finding) {
           ? QUEUES_PATH
           : f.subject.type === "webhook"
             ? webhookPath(f.subject.id)
-            : undefined;
+            : f.subject.type === "connection"
+              ? providerPath(f.subject.id)
+              : undefined;
   if (!href) return undefined;
   return (
     <Button size="sm" render={<a href={href} />}>
-      {f.subject.type === "provider" ? "Queues" : "Fix"}
+      {f.subject.type === "provider" ? "Queues" : f.subject.type === "connection" ? "Open" : "Fix"}
     </Button>
   );
 }

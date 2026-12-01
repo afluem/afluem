@@ -153,6 +153,41 @@ func (q *Queries) DisconnectProviderSetup(ctx context.Context, id pgtype.UUID) (
 	return result.RowsAffected(), nil
 }
 
+const failingChecksSince = `-- name: FailingChecksSince :many
+SELECT r.connection_id, min(r.ran_at)::timestamptz AS since
+FROM provider_check_runs r
+WHERE r.connection_id = ANY($1::uuid[]) AND NOT r.passed
+    AND r.ran_at > COALESCE((
+        SELECT max(p.ran_at) FROM provider_check_runs p WHERE p.connection_id = r.connection_id AND p.passed
+    ), '-infinity'::timestamptz)
+GROUP BY r.connection_id
+`
+
+type FailingChecksSinceRow struct {
+	ConnectionID pgtype.UUID
+	Since        pgtype.Timestamptz
+}
+
+func (q *Queries) FailingChecksSince(ctx context.Context, ids []pgtype.UUID) ([]FailingChecksSinceRow, error) {
+	rows, err := q.db.Query(ctx, failingChecksSince, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FailingChecksSinceRow
+	for rows.Next() {
+		var i FailingChecksSinceRow
+		if err := rows.Scan(&i.ConnectionID, &i.Since); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getProviderSetup = `-- name: GetProviderSetup :one
 SELECT id, provider, mode, external_id, credentials, role_arn, account_id, regions, verified_at, event_route, queue_url, configuration_sets, event_destinations, messages_in_queue, queue_polled_at, next_check_at, created_by, created_at, disconnected_at FROM provider_setups
 WHERE id = $1 AND disconnected_at IS NULL

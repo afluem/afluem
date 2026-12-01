@@ -243,10 +243,6 @@ func (Server) AddIp(context.Context, AddIpRequestObject) (AddIpResponseObject, e
 	return nil, errNotImplemented
 }
 
-func (Server) ListFindings(context.Context, ListFindingsRequestObject) (ListFindingsResponseObject, error) {
-	return nil, errNotImplemented
-}
-
 func (Server) ListNewsletters(_ context.Context, req ListNewslettersRequestObject) (ListNewslettersResponseObject, error) {
 	return nil, notImplemented(checkEnum(req.Params.Status, "status must be draft, in_review, scheduled or sent"))
 }

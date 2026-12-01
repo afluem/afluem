@@ -113,7 +113,7 @@ export interface paths {
         };
         /**
          * List what needs an operator
-         * @description Problems the instance found in its own configuration and in DNS: records that do not match, reverse DNS, queues and listeners. A finding disappears when the next check passes. Failing findings come first, then warnings, the oldest first within each.
+         * @description Problems the instance found in its own configuration and in DNS: records that do not match, reverse DNS, queues and listeners. A finding disappears when the next check passes. Failing findings come first, then warnings, the oldest first within each. Today the instance finds: connection_access_failed, account_sending_disabled, account_enforcement, account_rate_near_review (80% of the 5% bounce and 0.1% complaint levels at which Amazon SES reviews an account), account_sandbox, send_paused, and mailbox_deferring (a tenth of the last hour's mail to a mailbox provider deferred, from 100 messages). For account health, since is when the latest check saw it.
          */
         get: operations["listFindings"];
         put?: never;
@@ -1369,8 +1369,8 @@ export interface components {
             data: components["schemas"]["ReplyStats"][];
         };
         FindingSubject: {
-            /** @enum {string} */
-            type: "domain" | "ip" | "pool" | "listener" | "queue" | "provider" | "webhook";
+            /** @description provider is a mailbox provider, such as gmail; connection is a provider connection of the instance. New types may appear, so a client shows a subject of a type it does not know by its name. */
+            type: string;
             id: string;
             /** @description How the subject is written in the console, such as example.com or 203.0.113.25. */
             name: string;

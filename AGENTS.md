@@ -102,7 +102,12 @@ tools without shell activation; call tools directly only inside
   `delivery_events` for the rows shown), `getStatsQueue` in `queue.go` (the
   deferred messages and the unsent outbox by recipient domain and age
   bucket, mapped to mailbox providers in Go; the rate from the rollups of
-  the last 10 minutes; `Deps.GiveUpAfter` is the outbox lifetime) and the Suppressions operations in
+  the last 10 minutes; `Deps.GiveUpAfter` is the outbox lifetime),
+  `listFindings` in `findings.go` (computed on read from the connected
+  setups, their failing check runs and region health, the paused send
+  connections and the last hour of rollups; thresholds are constants
+  there; the operation stays alpha until the extensible subject type
+  reaches origin/main, so the console still reads it from the mock) and the Suppressions operations in
   `suppressions.go`
   (over `internal/suppressions`; `page` and `nextCursor` read and write
   the offset cursor of a paged list); `New` takes its `Deps` (the pool,
@@ -259,7 +264,8 @@ action, on the Overview and under `C`.
   connection it holds only "No provider connected yet." and Connect a
   provider. Each metric opens its tab of Metrics. A finding about a
   domain links to it, one about an IP to that address, one about a
-  webhook to that endpoint; it warns about an endpoint only while failed
+  webhook to that endpoint, one about a provider connection (subject
+  type `connection`) to its settings page with Open; it warns about an endpoint only while failed
   tries keep it off.
 - Metrics (`/infrastructure/metrics/sent`, `delivered`, `deferred`,
   `returned`), built on `MetricPage` and `Breakdown` in `metric-page.tsx`:

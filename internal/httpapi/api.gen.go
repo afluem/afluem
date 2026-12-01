@@ -351,39 +351,6 @@ func (e FindingSeverity) Valid() bool {
 	}
 }
 
-// Defines values for FindingSubjectType.
-const (
-	FindingSubjectTypeDomain   FindingSubjectType = "domain"
-	FindingSubjectTypeIp       FindingSubjectType = "ip"
-	FindingSubjectTypeListener FindingSubjectType = "listener"
-	FindingSubjectTypePool     FindingSubjectType = "pool"
-	FindingSubjectTypeProvider FindingSubjectType = "provider"
-	FindingSubjectTypeQueue    FindingSubjectType = "queue"
-	FindingSubjectTypeWebhook  FindingSubjectType = "webhook"
-)
-
-// Valid indicates whether the value is a known member of the FindingSubjectType enum.
-func (e FindingSubjectType) Valid() bool {
-	switch e {
-	case FindingSubjectTypeDomain:
-		return true
-	case FindingSubjectTypeIp:
-		return true
-	case FindingSubjectTypeListener:
-		return true
-	case FindingSubjectTypePool:
-		return true
-	case FindingSubjectTypeProvider:
-		return true
-	case FindingSubjectTypeQueue:
-		return true
-	case FindingSubjectTypeWebhook:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for HealthStatus.
 const (
 	HealthStatusOk HealthStatus = "ok"
@@ -2424,12 +2391,11 @@ type FindingSubject struct {
 	Id string `json:"id"`
 
 	// Name How the subject is written in the console, such as example.com or 203.0.113.25.
-	Name string             `json:"name"`
-	Type FindingSubjectType `json:"type"`
-}
+	Name string `json:"name"`
 
-// FindingSubjectType defines model for FindingSubject.Type.
-type FindingSubjectType string
+	// Type provider is a mailbox provider, such as gmail; connection is a provider connection of the instance. New types may appear, so a client shows a subject of a type it does not know by its name.
+	Type string `json:"type"`
+}
 
 // Health defines model for Health.
 type Health struct {

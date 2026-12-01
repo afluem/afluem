@@ -144,3 +144,12 @@ SELECT
     count(*) FILTER (WHERE state IN ('bounced', 'rejected')) AS returned
 FROM messages
 WHERE connection_id = $1;
+
+-- name: FailingChecksSince :many
+SELECT r.connection_id, min(r.ran_at)::timestamptz AS since
+FROM provider_check_runs r
+WHERE r.connection_id = ANY(sqlc.arg(ids)::uuid[]) AND NOT r.passed
+    AND r.ran_at > COALESCE((
+        SELECT max(p.ran_at) FROM provider_check_runs p WHERE p.connection_id = r.connection_id AND p.passed
+    ), '-infinity'::timestamptz)
+GROUP BY r.connection_id;

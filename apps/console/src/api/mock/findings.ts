@@ -1,6 +1,7 @@
 import type { Finding } from "../types.ts";
 import { INCIDENT_SECONDS, M365, PROVIDERS } from "./catalog.ts";
 import { type Log, NONE } from "./engine.ts";
+import { SEEDED_ACCOUNT } from "./providers.ts";
 import { getWebhook } from "./webhooks.ts";
 
 const DAY = 24 * 3600 * 1000;
@@ -25,7 +26,7 @@ function providerFinding(log: Log): Finding | null {
   return {
     id: "fnd_provider_m365",
     severity: "warn",
-    code: "provider_deferring",
+    code: "mailbox_deferring",
     title: `Microsoft 365 is deferring 1 in ${Math.round(sent / deferred)} attempts`,
     detail: `421 4.7.28 since ${hhmm}. ${(recent / 10).toFixed(1)} per minute against a limit of ${limit} for this provider.`,
     subject: { type: "provider", id: "microsoft_365", name: "Microsoft 365" },
@@ -84,6 +85,16 @@ export function findings(now: Date, log: Log): Finding[] {
       detail: "Without DMARC, large receivers apply their own policy.",
       subject: { type: "domain", id: "dom_02", name: "example.org" },
       since: ago(2 * DAY),
+    },
+    {
+      id: "fnd_account_sandbox_prv_01_eu-west-1",
+      severity: "warn",
+      code: "account_sandbox",
+      title: `Amazon SES ${SEEDED_ACCOUNT} eu-west-1 is in the Amazon SES sandbox`,
+      detail:
+        "In the sandbox, Amazon SES delivers only to verified addresses and limits the daily volume.",
+      subject: { type: "connection", id: "prv_01", name: `Amazon SES ${SEEDED_ACCOUNT}` },
+      since: ago(DAY + 21 * 60 * 1000),
     },
     ...webhookFindings(log),
   ];
