@@ -19,6 +19,10 @@ export const SERVED = [
   "putProviderEventStream",
   "checkProviderConnection",
   "disconnectProviderConnection",
+  "listSuppressions",
+  "addSuppression",
+  "getSuppression",
+  "removeSuppression",
 ] as const satisfies readonly (keyof Api)[];
 
 export type ApiSource = "server" | "mock";

@@ -52,7 +52,7 @@ func (s Store) Find(ctx context.Context, recipient string, tenants []string) ([]
 	}
 	out := make([]suppression.Record, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, record(r))
+		out = append(out, RecordOf(r))
 	}
 	return out, nil
 }
@@ -70,7 +70,7 @@ func (s Store) Get(ctx context.Context, key suppression.Key) (suppression.Record
 	if err != nil {
 		return suppression.Record{}, fmt.Errorf("suppressions: get: %w", err)
 	}
-	return record(r), nil
+	return RecordOf(r), nil
 }
 
 // Put stores r if the stored version equals version, 0 meaning absent.
@@ -126,7 +126,8 @@ func back(t pgtype.Timestamptz) time.Time {
 	return t.Time.UTC()
 }
 
-func record(r store.SuppressionRecord) suppression.Record {
+// RecordOf converts a stored row.
+func RecordOf(r store.SuppressionRecord) suppression.Record {
 	return suppression.Record{
 		Tenant:     r.Tenant,
 		Recipient:  r.Recipient,

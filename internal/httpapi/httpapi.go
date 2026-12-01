@@ -231,10 +231,6 @@ func (Server) ListIpPools(context.Context, ListIpPoolsRequestObject) (ListIpPool
 	return nil, errNotImplemented
 }
 
-func (Server) ListSuppressions(_ context.Context, req ListSuppressionsRequestObject) (ListSuppressionsResponseObject, error) {
-	return nil, notImplemented(checkLimit(req.Params.Limit), checkEnums(req.Params.Reason, msgReason))
-}
-
 func (Server) ListWebhooks(context.Context, ListWebhooksRequestObject) (ListWebhooksResponseObject, error) {
 	return nil, errNotImplemented
 }
@@ -271,10 +267,6 @@ func (Server) GetIp(context.Context, GetIpRequestObject) (GetIpResponseObject, e
 	return nil, errNotImplemented
 }
 
-func (Server) GetSuppression(context.Context, GetSuppressionRequestObject) (GetSuppressionResponseObject, error) {
-	return nil, errNotImplemented
-}
-
 func (Server) RetryQueue(context.Context, RetryQueueRequestObject) (RetryQueueResponseObject, error) {
 	return nil, errNotImplemented
 }
@@ -296,15 +288,6 @@ func (Server) EnableWebhook(context.Context, EnableWebhookRequestObject) (Enable
 }
 
 func (Server) RedeliverWebhook(context.Context, RedeliverWebhookRequestObject) (RedeliverWebhookResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (Server) AddSuppression(_ context.Context, req AddSuppressionRequestObject) (AddSuppressionResponseObject, error) {
-	b := req.Body
-	return nil, notImplemented(check(b != nil && b.Recipient != "" && b.Topic != "", "recipient and topic are required"))
-}
-
-func (Server) RemoveSuppression(context.Context, RemoveSuppressionRequestObject) (RemoveSuppressionResponseObject, error) {
 	return nil, errNotImplemented
 }
 

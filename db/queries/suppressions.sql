@@ -24,3 +24,21 @@ WHERE tenant = $1 AND recipient = $2 AND topic = $3 AND reason = $4 AND version 
 
 -- name: DeleteSuppressionRecords :execrows
 DELETE FROM suppression_records WHERE tenant = $1 AND recipient = $2;
+
+-- name: ListActiveSuppressionRecords :many
+SELECT * FROM suppression_records
+WHERE tenant = ANY(sqlc.arg(tenants)::text[])
+    AND revoked_at IS NULL
+    AND (expires_at IS NULL OR expires_at > now())
+    AND strpos(lower(recipient), lower(sqlc.arg(q)::text)) > 0
+    AND (cardinality(sqlc.arg(reasons)::text[]) = 0 OR reason = ANY(sqlc.arg(reasons)::text[]))
+ORDER BY created_at DESC, recipient, topic, reason
+LIMIT sqlc.arg(row_limit) OFFSET sqlc.arg(row_offset);
+
+-- name: CountActiveSuppressionRecords :one
+SELECT count(*) FROM suppression_records
+WHERE tenant = ANY(sqlc.arg(tenants)::text[])
+    AND revoked_at IS NULL
+    AND (expires_at IS NULL OR expires_at > now())
+    AND strpos(lower(recipient), lower(sqlc.arg(q)::text)) > 0
+    AND (cardinality(sqlc.arg(reasons)::text[]) = 0 OR reason = ANY(sqlc.arg(reasons)::text[]));

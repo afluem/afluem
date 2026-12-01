@@ -351,7 +351,6 @@ paths:
         first. A record is a recipient, a topic and a reason; a send is
         suppressed when any active record applies to it.
       tags: [Suppressions]
-      x-stability-level: alpha
       parameters:
         - name: q
           in: query
@@ -385,7 +384,6 @@ paths:
         Adds a manual record for the address and topic. An active record
         for the same address and topic answers 409.
       tags: [Suppressions]
-      x-stability-level: alpha
       requestBody:
         required: true
         content:
@@ -596,7 +594,6 @@ paths:
         Every active record of the address and whether a transactional or
         a marketing message to it would be sent now.
       tags: [Suppressions]
-      x-stability-level: alpha
       parameters:
         - name: recipient
           in: path
@@ -615,10 +612,14 @@ paths:
           $ref: "#/components/responses/Problem"
     delete:
       operationId: removeSuppression
-      summary: Remove one record of an address
-      description: Mail the record stopped is sent again, unless another record applies.
+      summary: Remove the records of an address on a topic
+      description: >-
+        Revokes every active record of the address on the topic, whatever
+        its reason, and keeps it as evidence, so a replayed bounce or
+        complaint older than the removal does not suppress the address
+        again. Mail the records stopped is sent again, unless another
+        record applies. No active record answers 404.
       tags: [Suppressions]
-      x-stability-level: alpha
       parameters:
         - name: recipient
           in: path

@@ -438,8 +438,8 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Remove one record of an address
-         * @description Mail the record stopped is sent again, unless another record applies.
+         * Remove the records of an address on a topic
+         * @description Revokes every active record of the address on the topic, whatever its reason, and keeps it as evidence, so a replayed bounce or complaint older than the removal does not suppress the address again. Mail the records stopped is sent again, unless another record applies. No active record answers 404.
          */
         delete: operations["removeSuppression"];
         options?: never;

@@ -3,7 +3,6 @@ package httpapi
 import (
 	"context"
 	"crypto/rand"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -135,21 +134,9 @@ func externalID() (string, error) {
 // ListProviderConnections lists one row per region of each connected
 // connection, from the database and the cached account health.
 func (s Server) ListProviderConnections(ctx context.Context, req ListProviderConnectionsRequestObject) (ListProviderConnectionsResponseObject, error) {
-	if err := checkLimit(req.Params.Limit); err != nil {
+	offset, limit, err := page(req.Params.Limit, req.Params.Cursor)
+	if err != nil {
 		return nil, err
-	}
-	offset := 0
-	if c := req.Params.Cursor; c != nil && *c != "" {
-		b, err := base64.RawURLEncoding.DecodeString(*c)
-		n, convErr := strconv.Atoi(string(b))
-		if err != nil || convErr != nil || n < 0 {
-			return nil, badRequest("cursor is not a next_cursor of this list")
-		}
-		offset = n
-	}
-	limit := 25
-	if req.Params.Limit != nil {
-		limit = *req.Params.Limit
 	}
 	q := store.New(s.pool)
 	setups, err := q.ListConnectedProviderSetups(ctx)
@@ -169,9 +156,7 @@ func (s Server) ListProviderConnections(ctx context.Context, req ListProviderCon
 		end := min(offset+limit, len(rows))
 		out.Data = rows[offset:end]
 		if end < len(rows) {
-			out.HasMore = true
-			next := base64.RawURLEncoding.EncodeToString([]byte(strconv.Itoa(end)))
-			out.NextCursor = &next
+			out.HasMore, out.NextCursor = true, nextCursor(end)
 		}
 	}
 	return out, nil

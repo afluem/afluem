@@ -78,8 +78,10 @@ tools without shell activation; call tools directly only inside
   of each `AFLUEM_*` variable.
 - `internal/httpapi`: the API. `api.gen.go` is generated; `httpapi.go`
   implements `StrictServerInterface`, with the Providers operations in
-  `providers.go`; `New` takes its `Deps` (the pool, the `connection.AWS`
-  and the principal).
+  `providers.go` and the Suppressions operations in `suppressions.go`
+  (over `internal/suppressions`; `page` and `nextCursor` read and write
+  the offset cursor of a paged list); `New` takes its `Deps` (the pool,
+  the `connection.AWS` and the principal).
 - `internal/database`, `db/migrations`, `db/queries`, `internal/store`:
   the pool, goose migrations (embedded), sqlc queries and their generated
   code.
@@ -287,8 +289,10 @@ action, on the Overview and under `C`.
   message would go out now, each record with the message that made it,
   and the mail it got. Add address (`POST /v1/suppressions`) adds a manual
   record for all mail or marketing; Remove
-  (`DELETE /v1/suppressions/{recipient}?topic=`) takes one record away
-  after a dialog that names the mail sent again.
+  (`DELETE /v1/suppressions/{recipient}?topic=`) revokes the active
+  records of the address on that topic, kept as evidence, after a dialog
+  that names the mail sent again. The server answers these four
+  operations; it does not yet link a record to its message.
 - Webhooks (`webhooks.tsx`, `webhook.tsx`, `webhook-delivery.tsx`, from
   `/v1/webhooks`): an endpoint shows its deliveries of the last 24 hours,
   filterable by status, and its settings; a delivery shows each try, the

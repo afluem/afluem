@@ -11,6 +11,28 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countActiveSuppressionRecords = `-- name: CountActiveSuppressionRecords :one
+SELECT count(*) FROM suppression_records
+WHERE tenant = ANY($1::text[])
+    AND revoked_at IS NULL
+    AND (expires_at IS NULL OR expires_at > now())
+    AND strpos(lower(recipient), lower($2::text)) > 0
+    AND (cardinality($3::text[]) = 0 OR reason = ANY($3::text[]))
+`
+
+type CountActiveSuppressionRecordsParams struct {
+	Tenants []string
+	Q       string
+	Reasons []string
+}
+
+func (q *Queries) CountActiveSuppressionRecords(ctx context.Context, arg CountActiveSuppressionRecordsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countActiveSuppressionRecords, arg.Tenants, arg.Q, arg.Reasons)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteSuppressionRecords = `-- name: DeleteSuppressionRecords :execrows
 DELETE FROM suppression_records WHERE tenant = $1 AND recipient = $2
 `
@@ -142,6 +164,63 @@ func (q *Queries) InsertSuppressionRecord(ctx context.Context, arg InsertSuppres
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const listActiveSuppressionRecords = `-- name: ListActiveSuppressionRecords :many
+SELECT tenant, recipient, topic, reason, occurred_at, expires_at, revoked_at, source, created_at, updated_at, version FROM suppression_records
+WHERE tenant = ANY($1::text[])
+    AND revoked_at IS NULL
+    AND (expires_at IS NULL OR expires_at > now())
+    AND strpos(lower(recipient), lower($2::text)) > 0
+    AND (cardinality($3::text[]) = 0 OR reason = ANY($3::text[]))
+ORDER BY created_at DESC, recipient, topic, reason
+LIMIT $5 OFFSET $4
+`
+
+type ListActiveSuppressionRecordsParams struct {
+	Tenants   []string
+	Q         string
+	Reasons   []string
+	RowOffset int32
+	RowLimit  int32
+}
+
+func (q *Queries) ListActiveSuppressionRecords(ctx context.Context, arg ListActiveSuppressionRecordsParams) ([]SuppressionRecord, error) {
+	rows, err := q.db.Query(ctx, listActiveSuppressionRecords,
+		arg.Tenants,
+		arg.Q,
+		arg.Reasons,
+		arg.RowOffset,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SuppressionRecord
+	for rows.Next() {
+		var i SuppressionRecord
+		if err := rows.Scan(
+			&i.Tenant,
+			&i.Recipient,
+			&i.Topic,
+			&i.Reason,
+			&i.OccurredAt,
+			&i.ExpiresAt,
+			&i.RevokedAt,
+			&i.Source,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Version,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updateSuppressionRecord = `-- name: UpdateSuppressionRecord :execrows

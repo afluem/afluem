@@ -5388,7 +5388,7 @@ type ServerInterface interface {
 	// AddSuppression Stop mail to an address by hand
 	// (POST /v1/suppressions)
 	AddSuppression(w http.ResponseWriter, r *http.Request)
-	// RemoveSuppression Remove one record of an address
+	// RemoveSuppression Remove the records of an address on a topic
 	// (DELETE /v1/suppressions/{recipient})
 	RemoveSuppression(w http.ResponseWriter, r *http.Request, recipient string, params RemoveSuppressionParams)
 	// GetSuppression Show the records that stop mail to one address
@@ -11390,7 +11390,7 @@ type StrictServerInterface interface {
 	// AddSuppression Stop mail to an address by hand
 	// (POST /v1/suppressions)
 	AddSuppression(ctx context.Context, request AddSuppressionRequestObject) (AddSuppressionResponseObject, error)
-	// RemoveSuppression Remove one record of an address
+	// RemoveSuppression Remove the records of an address on a topic
 	// (DELETE /v1/suppressions/{recipient})
 	RemoveSuppression(ctx context.Context, request RemoveSuppressionRequestObject) (RemoveSuppressionResponseObject, error)
 	// GetSuppression Show the records that stop mail to one address
