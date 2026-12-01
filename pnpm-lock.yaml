@@ -188,14 +188,14 @@ importers:
         specifier: workspace:*
         version: link:../../packages/api-client
       '@afluem/react':
-        specifier: 0.8.0
-        version: 0.8.0(@afluem/ui@0.8.0)(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: 0.9.0
+        version: 0.9.0(@afluem/ui@0.9.0)(@date-fns/tz@1.5.0)(@types/react@19.3.0)(date-fns@4.4.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@afluem/tokens':
-        specifier: 0.8.0
-        version: 0.8.0
+        specifier: 0.9.0
+        version: 0.9.0
       '@afluem/ui':
-        specifier: 0.8.0
-        version: 0.8.0
+        specifier: 0.9.0
+        version: 0.9.0
       '@tanstack/react-query':
         specifier: 5.107.1
         version: 5.107.1(@types/react@19.3.0)(react@19.3.1)
@@ -252,8 +252,8 @@ importers:
   docs:
     devDependencies:
       '@afluem/brand':
-        specifier: 0.8.0
-        version: 0.8.0
+        specifier: 0.9.0
+        version: 0.9.0
       mint:
         specifier: 4.3.34
         version: 4.3.34
@@ -273,21 +273,21 @@ importers:
 
 packages:
 
-  '@afluem/brand@0.8.0':
-    resolution: {integrity: sha512-vJMaMxJeeLTph/swP9/MkLebU0TZtS35PORS9gYY9qOb/iAkWgGycDfWzFCAJF4rDGWaipbPCOhSGkTQtk3muA==}
+  '@afluem/brand@0.9.0':
+    resolution: {integrity: sha512-ol1yMJlV1C5JckDknJpZHueSoV6rkuN1UgkpAxu+rHVlc5RQ5H56gJTYUAgE1fqNchxBG5IsF0B02IyaKOY57A==}
 
-  '@afluem/react@0.8.0':
-    resolution: {integrity: sha512-DRgfLcRS9P5I+MgFcBIGzM6Rx3cCUq/HjZtf5VW1bf3Ys6Ht22ehI6OL/9/oI3ITqoiISVPOHFfJ2mycrXO6AA==}
+  '@afluem/react@0.9.0':
+    resolution: {integrity: sha512-+UhP+3mpw3L1bU0SSp7iv+q3kgguoHq9mxO0cQfTTXksSShFumkU236GqVJM4wYJQeS+TlR4ElsP7ukBRtrnVA==}
     peerDependencies:
-      '@afluem/ui': ^0.8.0
+      '@afluem/ui': ^0.9.0
       react: ^19
       react-dom: ^19
 
-  '@afluem/tokens@0.8.0':
-    resolution: {integrity: sha512-ywr2HOKUko0BNmZwtTR+Ox7bLFoMCH1gbY/DYqt9XOkmYr38Ef94E9THshfVpNfwz26piuF1WBrx+i4MI55H3w==}
+  '@afluem/tokens@0.9.0':
+    resolution: {integrity: sha512-HVXqxxVNKxOICFdHyU7R4b8roF8Xn1/qzY9jM0fFO/8g5qIDJcaPRLbMIrPpMmYkMBrV9go3d5Y16VAK9BIV2A==}
 
-  '@afluem/ui@0.8.0':
-    resolution: {integrity: sha512-GZMLPjoeh0bmoTYSbzSXAjNABMAUjAGZvvcGSdGwaINARhlexrbg6pwxJuK/63AtwgOzCVv2aCqEvMwpdlEPdg==}
+  '@afluem/ui@0.9.0':
+    resolution: {integrity: sha512-R9Pr8UWjqFu8c0jxlvSyVutLgNwitjaEXTm2rgX+2V/1eSxuuRqzapes7lhY0jAclM0LFkt39iD7/mvl+t5JCw==}
 
   '@babel/code-frame@7.29.7':
     resolution: {integrity: sha512-Aup7aUOfpbAUg2ROOJN6Iw5f9DMBlzu0mIkm/malLQFN/YQgO48wCj0Kxa3sEHJvPVFg7siR+qRInwXd2qhQKw==}
@@ -399,6 +399,9 @@ packages:
     engines: {node: '>=14.21.3'}
     cpu: [x64]
     os: [win32]
+
+  '@date-fns/tz@1.5.0':
+    resolution: {integrity: sha512-lwYN/vDPeNRULcepoE/LO2Pgx+7/RV+S9ARfbc9lr2DtGkOD7pAiruHvbR1RX3Qyf6ja47EWJDMsNK5vK08DJg==}
 
   '@emnapi/core@2.0.0-beta.2':
     resolution: {integrity: sha512-MzCVoWtcg4Pm2B3je5mMvYMvj3MmBKw+fU7vbsJc9/iT8ip6/eYIHo/Dsm/mr+wsHB6SEyJDuxB09Yy6r/8+4A==}
@@ -1156,6 +1159,9 @@ packages:
     resolution: {integrity: sha512-JQUCCK+/CAGbGGx618PlFZMXH81Jtj7t73CHv9dd/zVWvxgGT2zLFRjnKb+Ng46GIwcy+f7f88qd4duqllK+WQ==}
     engines: {node: ^22.14.0 || >=24.0.0}
 
+  date-fns@4.4.0:
+    resolution: {integrity: sha512-+1UMbeh68lH1SegH83CGWwpb6OHHbpSgr3+s5Eww5M4CAgswBpoWS0AjTOfEJ33HiYKz1hdj/KTFprzXHmq/6w==}
+
   debug@4.4.3:
     resolution: {integrity: sha512-RGwwWnwQvkVfavKVt22FGLw+xYSdzARwm0ru6DhTVA3umU5hZc28V3kO4stgYryrTlLpuvgI9GiijltAjNbcqA==}
     engines: {node: '>=6.0'}
@@ -1517,6 +1523,16 @@ packages:
     resolution: {integrity: sha512-y3bGgqKj3QBdxLbLkomlohkvsA8gdAiUQlSBJnBhfn+BPxg4bc62d8TcBW15wavDfgexCgccckhcZvywyQYPOw==}
     hasBin: true
 
+  react-day-picker@10.0.2:
+    resolution: {integrity: sha512-QetiKtZWE9Uaw/pM/SYNv6WPYOTRnSJ2puL0GgwkmUFMIwiY0dtjH1W4B7DOVXVNQM0ZOClGpH/heOfBSzWeiA==}
+    engines: {node: '>=18'}
+    peerDependencies:
+      '@types/react': '>=16.8.0'
+      react: '>=16.8.0'
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+
   react-dom@19.3.1:
     resolution: {integrity: sha512-Y0bARz53lhEC1NMCASs0/j+faB/zqt3R8hpvg1e8+61ZVJ4UL0UdC4cBbXfZMcIuhrfgeILTLe+ZeBCavQPtKQ==}
     peerDependencies:
@@ -1804,24 +1820,25 @@ packages:
 
 snapshots:
 
-  '@afluem/brand@0.8.0': {}
+  '@afluem/brand@0.9.0': {}
 
-  '@afluem/react@0.8.0(@afluem/ui@0.8.0)(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@afluem/react@0.9.0(@afluem/ui@0.9.0)(@date-fns/tz@1.5.0)(@types/react@19.3.0)(date-fns@4.4.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@afluem/ui': 0.8.0
-      '@base-ui/react': 1.9.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@afluem/ui': 0.9.0
+      '@base-ui/react': 1.9.0(@date-fns/tz@1.5.0)(@types/react@19.3.0)(date-fns@4.4.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
+      react-day-picker: 10.0.2(@types/react@19.3.0)(react@19.3.1)
       react-dom: 19.3.1(react@19.3.1)
     transitivePeerDependencies:
       - '@date-fns/tz'
       - '@types/react'
       - date-fns
 
-  '@afluem/tokens@0.8.0': {}
+  '@afluem/tokens@0.9.0': {}
 
-  '@afluem/ui@0.8.0':
+  '@afluem/ui@0.9.0':
     dependencies:
-      '@afluem/tokens': 0.8.0
+      '@afluem/tokens': 0.9.0
       '@fontsource-variable/bricolage-grotesque': 5.3.0
       '@fontsource/ibm-plex-mono': 5.3.0
       '@fontsource/ibm-plex-sans': 5.3.0
@@ -1838,7 +1855,7 @@ snapshots:
 
   '@babel/runtime@8.1.2': {}
 
-  '@base-ui/react@1.9.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@base-ui/react@1.9.0(@date-fns/tz@1.5.0)(@types/react@19.3.0)(date-fns@4.4.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@babel/runtime': 8.1.2
       '@base-ui/utils': 0.5.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1848,7 +1865,9 @@ snapshots:
       react-dom: 19.3.1(react@19.3.1)
       use-sync-external-store: 1.7.0(react@19.3.1)
     optionalDependencies:
+      '@date-fns/tz': 1.5.0
       '@types/react': 19.3.0
+      date-fns: 4.4.0
 
   '@base-ui/utils@0.5.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
@@ -1903,6 +1922,8 @@ snapshots:
 
   '@biomejs/cli-win32-x64@2.6.8':
     optional: true
+
+  '@date-fns/tz@1.5.0': {}
 
   '@emnapi/core@2.0.0-beta.2':
     dependencies:
@@ -2475,6 +2496,8 @@ snapshots:
     transitivePeerDependencies:
       - '@noble/hashes'
 
+  date-fns@4.4.0: {}
+
   debug@4.4.3(supports-color@10.2.2):
     dependencies:
       ms: 2.1.3
@@ -2836,6 +2859,14 @@ snapshots:
       minimist: 1.2.8
       strip-json-comments: 2.0.1
     optional: true
+
+  react-day-picker@10.0.2(@types/react@19.3.0)(react@19.3.1):
+    dependencies:
+      '@date-fns/tz': 1.5.0
+      date-fns: 4.4.0
+      react: 19.3.1
+    optionalDependencies:
+      '@types/react': 19.3.0
 
   react-dom@19.3.1(react@19.3.1):
     dependencies:

@@ -32,6 +32,7 @@ import {
   series,
   trendCell,
 } from "./metric-page.tsx";
+import { bucketTitle } from "./overview-model.ts";
 
 const METRICS: MetricName[] = [
   "sent",
@@ -75,6 +76,7 @@ function Volume({ report }: { report?: MetricsReport }) {
         series={OUTCOMES}
         data={report.rows.map((r, i) => ({
           label: s.buckets[i] ?? "",
+          title: r.start ? bucketTitle(r.start) : undefined,
           values: [
             value(r.values, "delivered") ?? 0,
             value(r.values, "deferred") ?? 0,

@@ -22,12 +22,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, CircleCheck, CircleX, Clock, CloudOff, Inbox, Send } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
-import {
-  type MetricName,
-  type MetricRow,
-  type MetricsReport,
-  STATS_WINDOWS,
-} from "../api/index.ts";
+import type { MetricName, MetricRow, MetricsReport } from "../api/index.ts";
 import { metricsQuery } from "../queries.ts";
 import { stringifySearch } from "../search.ts";
 import { failure } from "./copy.ts";
@@ -49,7 +44,9 @@ import {
   type MetricSearch,
   messagesHref,
   metricPath,
+  pickable,
   rangeLabel,
+  rangePresets,
   rangeQuery,
   toFormTime,
   value,
@@ -261,8 +258,10 @@ export function MetricPage({
               />
             ) : null}
             <RangePicker
-              presets={STATS_WINDOWS.map((w) => ({ value: w, label: w }))}
+              presets={rangePresets(Date.now())}
               value={live ? search.window : "custom"}
+              min={pickable(Date.now()).min}
+              max={pickable(Date.now()).max}
               onValueChange={(window) => onSearchChange(changeMetricSearch(search, { window }))}
               range={range}
               onRangeChange={(next) =>

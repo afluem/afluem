@@ -99,7 +99,8 @@ tools without shell activation; call tools directly only inside
   (`/infrastructure/metrics/sent`, `delivered`, `deferred`, `returned`, in
   `src/infrastructure`), built on `MetricPage` and `Breakdown` in
   `metric-page.tsx`: the metrics as tabs with their sparklines, the range (a
-  window, or start and end), the filters (provider, sending domain, source,
+  window, or whole UTC days picked on the calendar of `RangePicker`, within
+  the last 7 days the API takes), the filters (provider, sending domain, source,
   IP pool), the comparison and the breakdown tab live in the URL
   (`metric-model.ts`) with the names the API takes, and Messages opens
   with the same range and filters. A breakdown row adds its value as a
@@ -169,7 +170,8 @@ tools without shell activation; call tools directly only inside
   backoff, and per source, each with its use now). Both only read; a form
   that saves waits for the backend.
 - Send test is the primary action of Infrastructure, on the Overview and
-  under `C` (`infrastructure/send-test.tsx`): To, From (postmaster at
+  under `C` (`infrastructure/send-test.tsx`): To (an `EmailInput` that
+  offers the instance's domains after "@"), From (postmaster at
   the hostname and at each domain that is not pending) and IP pool; while
   it sends, the stages of the session; then the stamp, the message it
   made, how long it took and the session receipt.

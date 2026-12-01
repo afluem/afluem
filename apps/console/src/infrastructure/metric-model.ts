@@ -4,6 +4,7 @@ import type {
   StatsMetricsQuery,
   StatsWindow,
 } from "../api/index.ts";
+import { STATS_WINDOWS } from "../api/index.ts";
 import { many, stringifySearch } from "../search.ts";
 import { parseWindow } from "../windows.ts";
 import { MESSAGES_PATH } from "./messages-model.ts";
@@ -164,3 +165,32 @@ export const rangeLabel = (search: MetricSearch) => {
 
 export const previousLabel = (search: MetricSearch) =>
   search.start && search.end ? "Previous period" : `Previous ${search.window}`;
+
+const DAY = 86_400_000;
+const day = (time: number) => new Date(time).toISOString().slice(0, 10);
+const minute = (time: number) => new Date(time).toISOString().slice(0, 16).replace("T", " ");
+
+export const WINDOW_NAME: Record<StatsWindow, string> = {
+  "1h": "Last hour",
+  "24h": "Last 24 hours",
+  "7d": "Last 7 days",
+};
+
+const WINDOW_MS: Record<StatsWindow, number> = { "1h": 3_600_000, "24h": DAY, "7d": 7 * DAY };
+
+/** The windows as the range picker lists them, each with the days it covers for its calendar. */
+export const rangePresets = (now: number) =>
+  STATS_WINDOWS.map((w) => ({
+    value: w,
+    label: WINDOW_NAME[w],
+    range: { from: minute(now - WINDOW_MS[w]), to: minute(now) },
+  }));
+
+/**
+ * The days a fixed range can cover: the server takes at most 7 days within the last 7, so the
+ * first is the first whole day after 7 days ago and the last is today, in UTC.
+ */
+export function pickable(now: number) {
+  const first = Math.ceil((now - 7 * DAY) / DAY) * DAY;
+  return { min: day(first), max: day(now) };
+}

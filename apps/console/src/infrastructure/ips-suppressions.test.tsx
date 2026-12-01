@@ -80,11 +80,11 @@ test("Add address adds a manual record and Remove takes it away after confirming
   wrap(<Suppressions search={{}} onSearchChange={() => {}} />);
   fireEvent.click(await screen.findByRole("button", { name: "Add address" }));
   const dialog = await screen.findByRole("dialog", { name: "Add address" });
-  fireEvent.change(within(dialog).getByRole("textbox", { name: "Address" }), {
+  fireEvent.change(within(dialog).getByRole("combobox", { name: "Address" }), {
     target: { value: "noor.tests@example.org" },
   });
   fireEvent.submit(
-    within(dialog).getByRole("textbox", { name: "Address" }).closest("form") as HTMLFormElement,
+    within(dialog).getByRole("combobox", { name: "Address" }).closest("form") as HTMLFormElement,
   );
   expect(await screen.findByText("Added noor.tests@example.org")).toBeTruthy();
   cleanup();

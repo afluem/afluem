@@ -34,7 +34,7 @@ test("shows the counts, sources, findings and replies of the window", async () =
   expect(screen.getByText("Accepted")).toBeTruthy();
   const sources = screen.getByRole("table", { name: "Sources" });
   expect(within(sources).getAllByRole("row").length).toBeGreaterThan(1);
-  expect(screen.getByRole("img", { name: /Messages per hour, last 24 hours/ })).toBeTruthy();
+  expect(screen.getByRole("figure", { name: /Messages per hour, last 24 hours/ })).toBeTruthy();
 });
 
 test("asks for another window from the range control", async () => {

@@ -2,8 +2,8 @@ import {
   Alert,
   Button,
   Dialog,
+  EmailInput,
   Field,
-  Input,
   InTransit,
   KeyValue,
   Receipt,
@@ -179,13 +179,12 @@ export function SendTestDialog({
                     </Alert>
                   ) : null}
                   <Field label="To">
-                    <Input
+                    <EmailInput
                       ref={first}
-                      type="email"
                       required
-                      className="af-mono"
                       value={to}
-                      onChange={(event) => setTo(event.currentTarget.value)}
+                      onValueChange={setTo}
+                      domains={(domains.data?.data ?? []).map((d) => d.name)}
                     />
                   </Field>
                   <Field label="From">

@@ -30,7 +30,7 @@ const wrap = () =>
 test("C opens Send test, it sends and shows the receiver's answer, Send another keeps the address", async () => {
   wrap();
   fireEvent.keyDown(document.body, { key: "c" });
-  const to = await screen.findByRole("textbox", { name: "To" });
+  const to = await screen.findByRole("combobox", { name: "To" });
   await waitFor(() => expect(screen.getAllByRole("option").length).toBeGreaterThan(2));
   fireEvent.change(to, { target: { value: "nobody@example.net" } });
   fireEvent.submit(to.closest("form") as HTMLFormElement);
@@ -43,7 +43,7 @@ test("C opens Send test, it sends and shows the receiver's answer, Send another 
   expect(result.textContent).toContain("Returned");
   expect(result.textContent).toContain("msg_TEST");
   fireEvent.click(screen.getByRole("button", { name: "Send another" }));
-  expect(((await screen.findByRole("textbox", { name: "To" })) as HTMLInputElement).value).toBe(
+  expect(((await screen.findByRole("combobox", { name: "To" })) as HTMLInputElement).value).toBe(
     "nobody@example.net",
   );
 });

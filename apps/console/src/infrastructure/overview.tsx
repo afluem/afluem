@@ -41,6 +41,7 @@ import { metricPath } from "./metric-model.ts";
 import {
   AXIS_EVERY,
   bucketLabel,
+  bucketTitle,
   formatCount,
   formatRate,
   type MetricModel,
@@ -166,6 +167,7 @@ const REPLY_COLUMNS: Column<ReplyStats>[] = [
 function chartData(window: StatsWindow, stats: DeliveryStats) {
   return stats.buckets.map((b) => ({
     label: bucketLabel(b.start, window),
+    title: bucketTitle(b.start),
     values: [b.delivered, b.deferred, b.returned],
   }));
 }

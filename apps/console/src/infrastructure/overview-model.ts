@@ -112,6 +112,13 @@ export function bucketLabel(start: string, window: StatsWindow) {
   return time;
 }
 
+/** The head of a bucket's tooltip, in UTC: "Nov 30, 14:00". */
+export function bucketTitle(start: string) {
+  const date = new Date(start);
+  const day = date.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  return `${day}, ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}`;
+}
+
 /** Bars between axis labels, so the axis shows four to six of them. */
 export const AXIS_EVERY: Record<StatsWindow, number> = { "1h": 2, "24h": 4, "7d": 4 };
 

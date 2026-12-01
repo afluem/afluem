@@ -50,7 +50,8 @@ test("Delivered shows its rate, the four metrics as tabs and the providers that 
 
 test("a preset range and a breakdown tab go to the URL", async () => {
   const { onSearchChange } = renderPage(Delivered, { window: "24h", provider: ["gmail"] });
-  fireEvent.click(screen.getByRole("button", { name: "7d" }));
+  fireEvent.click(screen.getByRole("button", { name: "Range: Last 24 hours" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Last 7 days" }));
   expect(onSearchChange).toHaveBeenCalledWith({ window: "7d", provider: ["gmail"] });
   const by = screen.getByRole("group", { name: "Break down by" });
   fireEvent.click(within(by).getByRole("button", { name: "Source" }));
@@ -113,4 +114,18 @@ test("a range the server refuses names its reason", async () => {
 test("names what did not load", async () => {
   renderPage(Sent, { window: "24h" }, "error");
   expect(await screen.findByText("Sent did not load.")).toBeTruthy();
+});
+
+test("a range of days picked on the calendar goes to the URL as whole UTC days", async () => {
+  const { onSearchChange } = renderPage(Delivered, { window: "24h" });
+  fireEvent.click(screen.getByRole("button", { name: "Range: Last 24 hours" }));
+  fireEvent.click(await screen.findByRole("button", { name: /November 25, 2026/ }));
+  fireEvent.click(screen.getByRole("button", { name: /November 28, 2026/ }));
+  expect(onSearchChange).toHaveBeenCalledWith(
+    expect.objectContaining({ start: "2026-11-25T00:00:00Z", end: "2026-11-29T00:00:00Z" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Range: Last 24 hours" }));
+  expect(
+    (await screen.findByRole("button", { name: /November 22, 2026/ })).hasAttribute("disabled"),
+  ).toBe(true);
 });

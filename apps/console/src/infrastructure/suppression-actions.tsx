@@ -1,4 +1,4 @@
-import { Alert, Button, Dialog, Field, Input, Select, useToast } from "@afluem/react";
+import { Alert, Button, Dialog, EmailInput, Field, Input, Select, useToast } from "@afluem/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useRef, useState } from "react";
@@ -55,14 +55,7 @@ export function AddSuppression() {
               </Alert>
             ) : null}
             <Field label="Address">
-              <Input
-                ref={first}
-                type="email"
-                required
-                className="af-mono"
-                value={recipient}
-                onChange={(event) => setRecipient(event.currentTarget.value)}
-              />
+              <EmailInput ref={first} required value={recipient} onValueChange={setRecipient} />
             </Field>
             <Field label="Topic">
               <Select value={topic} onChange={(event) => setTopic(event.currentTarget.value)}>
