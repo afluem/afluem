@@ -43,7 +43,6 @@ func TestAlphaOperationsAnswerNotImplemented(t *testing.T) {
 		"/v1/stats/delivery?window=7d",
 		"/v1/stats/sources?limit=5",
 		"/v1/findings",
-		"/v1/stats/queue?provider=microsoft_365",
 		"/v1/domains",
 		"/v1/domains/dom_01",
 		"/v1/ip-pools",

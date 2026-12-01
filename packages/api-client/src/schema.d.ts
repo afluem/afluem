@@ -613,7 +613,7 @@ export interface paths {
         };
         /**
          * Show the messages waiting in the queue now
-         * @description The deferred messages at this moment, by mailbox provider and by how long they have waited, with the sending rate of the last 10 minutes against the limit set for each provider.
+         * @description The deferred messages at this moment, by mailbox provider and by how long they have waited, with the sending rate of the last 10 minutes against the limit set for each provider. The queue holds the messages a provider deferred, which the provider retries, and the outbox the instance has not sent yet; expiring_24h counts only the outbox, whose lifetime is AFLUEM_SEND_GIVE_UP_AFTER.
          */
         get: operations["getStatsQueue"];
         put?: never;

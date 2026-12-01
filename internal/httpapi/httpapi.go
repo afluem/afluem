@@ -27,6 +27,9 @@ type Deps struct {
 	Principal *connection.Principal
 	// Log receives the errors behind 500 answers; nil discards them.
 	Log *slog.Logger
+	// GiveUpAfter is how long the instance retries a message it sends
+	// before it fails; zero means 72 hours.
+	GiveUpAfter time.Duration
 }
 
 // Server implements the generated StrictServerInterface.
@@ -35,6 +38,7 @@ type Server struct {
 	aws       connection.AWS
 	principal *connection.Principal
 	checker   *connection.Checker
+	giveUp    time.Duration
 }
 
 var _ StrictServerInterface = Server{}
@@ -153,10 +157,6 @@ func (Server) GetDeliveryStats(_ context.Context, req GetDeliveryStatsRequestObj
 
 func (Server) ListSourceStats(_ context.Context, req ListSourceStatsRequestObject) (ListSourceStatsResponseObject, error) {
 	return nil, notImplemented(checkWindow(req.Params.Window), checkLimit(req.Params.Limit))
-}
-
-func (Server) GetStatsQueue(context.Context, GetStatsQueueRequestObject) (GetStatsQueueResponseObject, error) {
-	return nil, errNotImplemented
 }
 
 func (Server) ListDomains(context.Context, ListDomainsRequestObject) (ListDomainsResponseObject, error) {
@@ -436,7 +436,11 @@ func New(d Deps) http.Handler {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	srv := Server{pool: d.Pool, aws: d.AWS, principal: d.Principal,
+	giveUp := d.GiveUpAfter
+	if giveUp == 0 {
+		giveUp = 72 * time.Hour
+	}
+	srv := Server{pool: d.Pool, aws: d.AWS, principal: d.Principal, giveUp: giveUp,
 		checker: &connection.Checker{Pool: d.Pool, AWS: d.AWS, Principal: d.Principal, Log: log}}
 	api := HandlerWithOptions(NewStrictHandlerWithOptions(srv, nil, StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {

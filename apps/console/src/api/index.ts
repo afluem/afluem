@@ -27,6 +27,7 @@ export const SERVED = [
   "getMessage",
   "getStatsMetrics",
   "listReplyStats",
+  "getStatsQueue",
 ] as const satisfies readonly (keyof Api)[];
 
 export type ApiSource = "server" | "mock";

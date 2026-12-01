@@ -99,7 +99,10 @@ tools without shell activation; call tools directly only inside
   turns the sums into rates, latency bins and interpolated percentiles),
   `listReplyStats` in `replies.go` (`reply_rollups` by code, enhanced
   code, category and mailbox provider; samples read from
-  `delivery_events` for the rows shown) and the Suppressions operations in
+  `delivery_events` for the rows shown), `getStatsQueue` in `queue.go` (the
+  deferred messages and the unsent outbox by recipient domain and age
+  bucket, mapped to mailbox providers in Go; the rate from the rollups of
+  the last 10 minutes; `Deps.GiveUpAfter` is the outbox lifetime) and the Suppressions operations in
   `suppressions.go`
   (over `internal/suppressions`; `page` and `nextCursor` read and write
   the offset cursor of a paged list); `New` takes its `Deps` (the pool,

@@ -71,7 +71,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	if cfg.Has(config.ModeAPI) {
 		servers = append(servers, &http.Server{
 			Addr: cfg.HTTPAddr,
-			Handler: otelhttp.NewHandler(publicHandler(cfg, httpapi.Deps{Pool: pool, AWS: awsClients, Principal: principal, Log: log}), "afluem",
+			Handler: otelhttp.NewHandler(publicHandler(cfg, httpapi.Deps{Pool: pool, AWS: awsClients, Principal: principal, Log: log, GiveUpAfter: cfg.SendGiveUpAfter}), "afluem",
 				otelhttp.WithSpanNameFormatter(func(_ string, r *http.Request) string { return r.Method })),
 			ReadHeaderTimeout: 10 * time.Second,
 			ReadTimeout:       30 * time.Second,
