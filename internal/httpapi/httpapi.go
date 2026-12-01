@@ -155,17 +155,6 @@ func (Server) ListSourceStats(_ context.Context, req ListSourceStatsRequestObjec
 	return nil, notImplemented(checkWindow(req.Params.Window), checkLimit(req.Params.Limit))
 }
 
-func (Server) ListReplyStats(_ context.Context, req ListReplyStatsRequestObject) (ListReplyStatsResponseObject, error) {
-	p := req.Params
-	return nil, notImplemented(
-		checkWindow(p.Window),
-		checkLimit(p.Limit),
-		checkRange(p.Window, p.Start, p.End),
-		checkEnum(p.Class, "class must be deferred or returned"),
-		check(p.Samples == nil || (*p.Samples >= 0 && *p.Samples <= 5), "samples must be between 0 and 5"),
-	)
-}
-
 func (Server) GetStatsQueue(context.Context, GetStatsQueueRequestObject) (GetStatsQueueResponseObject, error) {
 	return nil, errNotImplemented
 }

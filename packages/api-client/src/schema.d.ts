@@ -93,7 +93,7 @@ export interface paths {
         };
         /**
          * Count delivery attempts by reply over a window
-         * @description The replies receiving servers gave to delivery attempts in the window, grouped by reply code and enhanced status code, the most frequent first. A message deferred twice and then delivered counts three attempts.
+         * @description The replies receiving servers gave to delivery attempts in the window, grouped by reply code and enhanced status code, the most frequent first. A message deferred twice and then delivered counts three attempts. The window is whole 5-minute buckets, and replies come from the provider's events; an SMTP relay's own replies are not a receiving server's and do not count.
          */
         get: operations["listReplyStats"];
         put?: never;

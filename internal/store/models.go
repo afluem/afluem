@@ -189,6 +189,18 @@ type ProviderSetup struct {
 	DisconnectedAt    pgtype.Timestamptz
 }
 
+type ReplyRollup struct {
+	Bucket        pgtype.Timestamptz
+	Mailbox       string
+	SendingDomain string
+	Code          int32
+	Enhanced      string
+	Category      string
+	Attempts      int64
+	DeferredFirst int64
+	LastSeenAt    pgtype.Timestamptz
+}
+
 type Send struct {
 	ID           pgtype.UUID
 	Key          string

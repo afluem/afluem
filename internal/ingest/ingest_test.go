@@ -288,6 +288,49 @@ func TestIngest(t *testing.T) {
 		}
 	})
 
+	t.Run("reply rollups count each reply and a bounce deferred first for the same cause", func(t *testing.T) {
+		in, _ := newIngester(t, pool)
+		conn := connection(t, q)
+		mk := func(key, pm string, typ delivery.Type, when string, code int, enhanced string, cat bounce.Category) delivery.Event {
+			e := event(conn, "rr-"+key, typ, when)
+			e.ProviderMessageID, e.Recipient, e.Identity = pm, "rr-"+pm+"@gmail.com", "replies.example"
+			e.Reply = delivery.Reply{Code: code, Enhanced: enhanced, Text: "reply"}
+			e.Classification = delivery.Classification{Failure: bounce.FailureTemporary, Category: cat, Code: enhanced, RulesVersion: bounce.RulesVersion}
+			return e
+		}
+		for _, e := range []delivery.Event{
+			mk("d1", "m1", delivery.TypeDeferred, "2026-11-26T10:00:00Z", 452, "4.2.2", bounce.CategoryMailboxFull),
+			mk("b1", "m1", delivery.TypeBounced, "2026-11-26T10:20:00Z", 552, "5.2.2", bounce.CategoryMailboxFull),
+			mk("d2", "m2", delivery.TypeDeferred, "2026-11-26T10:00:00Z", 421, "4.7.0", bounce.CategoryRateLimited),
+			mk("b2", "m2", delivery.TypeBounced, "2026-11-26T10:20:00Z", 552, "5.2.2", bounce.CategoryMailboxFull),
+		} {
+			for range 2 {
+				if err := in.Store(t.Context(), e); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		rows, err := pool.Query(t.Context(), `SELECT code, sum(attempts), sum(deferred_first) FROM reply_rollups WHERE sending_domain = 'replies.example' GROUP BY code ORDER BY code`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[int32][2]int64{}
+		for rows.Next() {
+			var code int32
+			var n, first int64
+			if err := rows.Scan(&code, &n, &first); err != nil {
+				t.Fatal(err)
+			}
+			got[code] = [2]int64{n, first}
+		}
+		want := map[int32][2]int64{421: {1, 0}, 452: {1, 0}, 552: {2, 1}}
+		for c, w := range want {
+			if got[c] != w {
+				t.Errorf("%d: %v, want %v (all %v)", c, got[c], w, got)
+			}
+		}
+	})
+
 	t.Run("suppression", func(t *testing.T) {
 		in, _ := newIngester(t, pool)
 		conn := connection(t, q)

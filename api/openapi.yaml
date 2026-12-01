@@ -99,9 +99,10 @@ paths:
         The replies receiving servers gave to delivery attempts in the
         window, grouped by reply code and enhanced status code, the most
         frequent first. A message deferred twice and then delivered counts
-        three attempts.
+        three attempts. The window is whole 5-minute buckets, and replies
+        come from the provider's events; an SMTP relay's own replies are not
+        a receiving server's and do not count.
       tags: [Stats]
-      x-stability-level: alpha
       parameters:
         - $ref: "#/components/parameters/Window"
         - $ref: "#/components/parameters/Start"

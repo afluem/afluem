@@ -86,7 +86,8 @@ both rows disconnected and calls nothing in AWS.
    library. A replayed event older than a removal does not suppress the
    address again. The same transaction adds the event to the counters of
    its 5-minute bucket, mailbox provider and sending domain, which the
-   delivery metrics read. The SES suppression list stays as it is.
+   delivery metrics read, and its reply, when it has one, to the reply
+   counters the Overview's replies read. The SES suppression list stays as it is.
 5. The source deletes the message from the queue only after every event
    in it is stored. It is the only change Afluem makes in AWS.
 

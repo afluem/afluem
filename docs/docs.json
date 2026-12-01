@@ -57,7 +57,8 @@
             "group": "Stats",
             "openapi": "api-reference/openapi.yaml",
             "pages": [
-              "GET /v1/stats/metrics"
+              "GET /v1/stats/metrics",
+              "GET /v1/stats/replies"
             ]
           },
           {

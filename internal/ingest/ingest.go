@@ -161,8 +161,22 @@ func (in *Ingester) Store(ctx context.Context, e delivery.Event) error {
 			counts.SuppressionsAdded = 1
 		}
 	}
-	if err := rollups.Add(ctx, q, rollups.KeyOf(e.At, e.Recipient, e.Identity, e.Mail.From), counts); err != nil {
+	key := rollups.KeyOf(e.At, e.Recipient, e.Identity, e.Mail.From)
+	if err := rollups.Add(ctx, q, key, counts); err != nil {
 		return fmt.Errorf("ingest: %w", err)
+	}
+	if e.Reply.Code >= 200 && e.Reply.Code <= 599 {
+		r := rollups.Reply{Code: e.Reply.Code, Enhanced: e.Reply.Enhanced, Category: e.Classification.Category, At: e.At}
+		if (e.Type == delivery.TypeBounced || e.Type == delivery.TypeRejected) && r.Category != "" {
+			if r.DeferredFirst, err = q.DeferredWithCategory(ctx, store.DeferredWithCategoryParams{
+				ConnectionID: conn, ProviderMessageID: e.ProviderMessageID, Recipient: e.Recipient, Category: string(r.Category), Before: at,
+			}); err != nil {
+				return fmt.Errorf("ingest: earlier deferral: %w", err)
+			}
+		}
+		if err := rollups.AddReply(ctx, q, key, r); err != nil {
+			return fmt.Errorf("ingest: %w", err)
+		}
 	}
 
 	if err := tx.Commit(ctx); err != nil {

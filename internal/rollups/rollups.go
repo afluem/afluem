@@ -157,3 +157,32 @@ func Row(r store.DeliveryRollup) (Key, Counts) {
 	}
 	return k, c
 }
+
+// Reply is one reply a receiving server gave to a delivery attempt.
+type Reply struct {
+	Code     int
+	Enhanced string
+	Category bounce.Category
+	At       time.Time
+	// DeferredFirst is set on a returned message that an earlier
+	// deferral with the same category preceded.
+	DeferredFirst bool
+}
+
+// AddReply counts r in the reply row of k with q, which should be the
+// transaction that stored the event r came from.
+func AddReply(ctx context.Context, q *store.Queries, k Key, r Reply) error {
+	var first int64
+	if r.DeferredFirst {
+		first = 1
+	}
+	err := q.AddReplyRollup(ctx, store.AddReplyRollupParams{
+		Bucket: pgtype.Timestamptz{Time: k.Bucket, Valid: true}, Mailbox: k.Mailbox, SendingDomain: k.SendingDomain,
+		Code: int32(r.Code), Enhanced: r.Enhanced, Category: string(r.Category), //nolint:gosec // G115: reply codes are 200 to 599
+		DeferredFirst: first, At: pgtype.Timestamptz{Time: r.At, Valid: true},
+	})
+	if err != nil {
+		return fmt.Errorf("rollups: add reply: %w", err)
+	}
+	return nil
+}

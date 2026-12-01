@@ -70,6 +70,9 @@ tools without shell activation; call tools directly only inside
   latency bin, deferred, returned with its cause, complained); ingest adds
   them in the event's transaction after the event's dedup, and the
   dispatcher adds sent for the SMTP relay, which sends no events back.
+  `reply_rollups` counts each reply with a code per bucket, key, code,
+  enhanced code and category; on a bounce, ingest checks for an earlier
+  deferral of the message with the same category (`deferred_first`).
   `delivery.MailboxOf` and `delivery.SendingDomain` are the one rule for
   both keys.
 - `internal/suppressions`: the suppression records of the instance
@@ -93,7 +96,10 @@ tools without shell activation; call tools directly only inside
   `getStatsMetrics` in `metrics.go` (two static queries over
   `delivery_rollups`, `RollupGroups` by slot, mailbox provider and
   sending domain, and `RollupBucketSent` for the peak; `internal/stats`
-  turns the sums into rates, latency bins and interpolated percentiles) and the Suppressions operations in
+  turns the sums into rates, latency bins and interpolated percentiles),
+  `listReplyStats` in `replies.go` (`reply_rollups` by code, enhanced
+  code, category and mailbox provider; samples read from
+  `delivery_events` for the rows shown) and the Suppressions operations in
   `suppressions.go`
   (over `internal/suppressions`; `page` and `nextCursor` read and write
   the offset cursor of a paged list); `New` takes its `Deps` (the pool,
