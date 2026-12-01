@@ -11,5 +11,5 @@ export default defineConfig({
     proxy: { "/v1": api, "/config.js": api },
   },
   build: { outDir: "dist", emptyOutDir: true },
-  test: { environment: "jsdom" },
+  test: { environment: "jsdom", setupFiles: ["src/test-setup.ts"] },
 });
