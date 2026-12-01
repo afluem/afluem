@@ -1,5 +1,12 @@
 import type {
   Brand,
+  ContactDetail,
+  ContactImport,
+  ContactImportConfirmation,
+  ContactImportRequest,
+  ContactList,
+  ContactRequest,
+  ContactUpdate,
   DeliveryStats,
   DomainDetail,
   DomainList,
@@ -10,6 +17,7 @@ import type {
   IpAddress,
   IpDetail,
   IpPoolList,
+  ListContactsQuery,
   ListMessagesQuery,
   ListReplyStatsQuery,
   ListSuppressionsQuery,
@@ -57,6 +65,27 @@ export type {
   Brand,
   CheckAction,
   CheckStatus,
+  Contact,
+  ContactCounts,
+  ContactDetail,
+  ContactField,
+  ContactImport,
+  ContactImportColumn,
+  ContactImportConfirmation,
+  ContactImportFindings,
+  ContactImportMapping,
+  ContactImportRequest,
+  ContactImportResult,
+  ContactImportRow,
+  ContactImportSkip,
+  ContactList,
+  ContactOutcome,
+  ContactReceived,
+  ContactRequest,
+  ContactSource,
+  ContactStatus,
+  ContactTopicLeft,
+  ContactUpdate,
   DeliveryBucket,
   DeliveryStats,
   DimensionValue,
@@ -76,6 +105,7 @@ export type {
   IpDetail,
   IpPool,
   IpPoolList,
+  ListContactsQuery,
   Listener,
   ListenerSettings,
   ListenerState,
@@ -208,6 +238,13 @@ export interface Api {
   getNewsletterReport(id: string): Promise<NewsletterReport>;
   listNewsletterTemplates(): Promise<NewsletterTemplateList>;
   listTopics(): Promise<TopicList>;
+  listContacts(query: ListContactsQuery): Promise<ContactList>;
+  createContact(request: ContactRequest): Promise<ContactDetail>;
+  getContact(id: string): Promise<ContactDetail>;
+  updateContact(id: string, update: ContactUpdate): Promise<ContactDetail>;
+  createContactImport(request: ContactImportRequest): Promise<ContactImport>;
+  getContactImport(id: string): Promise<ContactImport>;
+  confirmContactImport(id: string, confirmation: ContactImportConfirmation): Promise<ContactImport>;
   getBrand(): Promise<Brand>;
   putBrand(brand: Brand): Promise<Brand>;
 }

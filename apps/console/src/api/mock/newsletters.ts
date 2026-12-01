@@ -22,17 +22,11 @@ import type {
 } from "../types.ts";
 import { findTemplate } from "./newsletter-templates.ts";
 import { apportion } from "./random.ts";
+import { isTopic, subscribersOf, suppressedOn, TOPICS } from "./topics.ts";
 
 export const AGENT = "agent";
 export const ME = "Ana Souza";
 export const REVIEWER = "Tiago Ferraz";
-
-const TOPICS = [
-  { id: "top_01", name: "Product updates", subscribers: 15_541 },
-  { id: "top_02", name: "Offers", subscribers: 12_880 },
-  { id: "top_03", name: "Tips", subscribers: 9_212 },
-  { id: "top_04", name: "Events", subscribers: 4_120 },
-];
 
 interface MockNewsletter extends NewsletterDetail {
   unsubscribed_rate?: number;
@@ -46,10 +40,10 @@ const count = new Intl.NumberFormat("en-US");
 const isoOf = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 
 const audience = (topic: string) => {
-  const subscribers = TOPICS.find((t) => t.name === topic)?.subscribers ?? 0;
+  const subscribers = subscribersOf(topic);
   return {
     recipients: subscribers,
-    suppressed: Math.round(subscribers * 0.0138),
+    suppressed: suppressedOn(TOPICS.find((t) => t.name === topic)?.subscribers ?? 0),
     gets: Math.round(subscribers * 0.785),
   };
 };
@@ -913,7 +907,7 @@ const shortDate = (now: Date) =>
 
 export function createNewsletter(request: NewsletterRequest, now: Date): NewsletterDetail {
   const template = findTemplate(request.template);
-  if (!TOPICS.some((t) => t.name === request.topic)) {
+  if (!isTopic(request.topic)) {
     throw new ApiError(400, `No topic ${request.topic}.`);
   }
   const prompt = request.prompt?.trim();
@@ -950,6 +944,21 @@ export function createNewsletter(request: NewsletterRequest, now: Date): Newslet
   return detail(n);
 }
 
+export function sentNewsletters() {
+  return NEWSLETTERS.filter((n) => n.status === "sent" && n.send_at)
+    .map((n) => ({
+      id: n.id,
+      name: n.name,
+      topic: n.topic,
+      send_at: n.send_at ?? n.created_at,
+      delivered_rate: n.delivered_rate ?? 1,
+      opened_rate: n.opened_rate ?? 0,
+      clicked_rate: n.clicked_rate ?? 0,
+      unsubscribed_rate: n.unsubscribed_rate ?? 0,
+    }))
+    .sort((a, b) => a.send_at.localeCompare(b.send_at));
+}
+
 export function listTopics(empty = false): TopicList {
   if (empty) return { data: [] };
   const data: Topic[] = TOPICS.map((t) => {
@@ -958,7 +967,7 @@ export function listTopics(empty = false): TopicList {
     return {
       id: t.id,
       name: t.name,
-      subscribers: t.subscribers,
+      subscribers: subscribersOf(t.name),
       newsletters_sent: sent.length,
       ...(last !== undefined ? { last_sent_at: isoOf(last) } : {}),
     };

@@ -39,6 +39,9 @@ test("Topics lists each topic with its subscribers and newsletters sent", async 
   const row = (await within(table).findByText("Product updates")).closest("tr");
   expect(row?.textContent).toContain("15,541");
   expect(row?.textContent).toContain("11-03 09:00");
+  expect(within(table).getByRole("link", { name: "Product updates" }).getAttribute("href")).toBe(
+    "/messaging/contacts?topic=Product+updates",
+  );
   expect(within(table).getByText("Offers").closest("tr")?.textContent).toContain("12,880");
   expect(within(table).getByText("Tips").closest("tr")?.textContent).toContain("9,212");
   expect(within(table).getByText("Events").closest("tr")?.textContent).toContain("4,120");

@@ -409,6 +409,83 @@ func (Server) ListTopics(context.Context, ListTopicsRequestObject) (ListTopicsRe
 	return nil, errNotImplemented
 }
 
+// ListContacts is not implemented yet.
+func (Server) ListContacts(_ context.Context, req ListContactsRequestObject) (ListContactsResponseObject, error) {
+	p := req.Params
+	if p.Limit != nil && (*p.Limit < 1 || *p.Limit > 100) {
+		return nil, badRequest("limit must be between 1 and 100")
+	}
+	if p.Status != nil {
+		for _, s := range *p.Status {
+			if !s.Valid() {
+				return nil, badRequest("status must be subscribed, unsubscribed or suppressed")
+			}
+		}
+	}
+	if p.Reason != nil {
+		for _, r := range *p.Reason {
+			if !r.Valid() {
+				return nil, badRequest("reason must be hard_bounce, soft_bounce, complaint, unsubscribe or manual")
+			}
+		}
+	}
+	return nil, errNotImplemented
+}
+
+// CreateContact is not implemented yet.
+func (Server) CreateContact(_ context.Context, req CreateContactRequestObject) (CreateContactResponseObject, error) {
+	if req.Body == nil || req.Body.Email == "" {
+		return nil, badRequest("email is required")
+	}
+	return nil, errNotImplemented
+}
+
+// GetContact is not implemented yet.
+func (Server) GetContact(context.Context, GetContactRequestObject) (GetContactResponseObject, error) {
+	return nil, errNotImplemented
+}
+
+// UpdateContact is not implemented yet.
+func (Server) UpdateContact(_ context.Context, req UpdateContactRequestObject) (UpdateContactResponseObject, error) {
+	if req.Body == nil || (req.Body.Name == nil && req.Body.Topics == nil) {
+		return nil, badRequest("name or topics is required")
+	}
+	return nil, errNotImplemented
+}
+
+// CreateContactImport is not implemented yet.
+func (Server) CreateContactImport(_ context.Context, req CreateContactImportRequestObject) (CreateContactImportResponseObject, error) {
+	if req.Body == nil || req.Body.FileName == "" || req.Body.Csv == "" {
+		return nil, badRequest("file_name and csv are required")
+	}
+	return nil, errNotImplemented
+}
+
+// GetContactImport is not implemented yet.
+func (Server) GetContactImport(context.Context, GetContactImportRequestObject) (GetContactImportResponseObject, error) {
+	return nil, errNotImplemented
+}
+
+// ConfirmContactImport is not implemented yet.
+func (Server) ConfirmContactImport(_ context.Context, req ConfirmContactImportRequestObject) (ConfirmContactImportResponseObject, error) {
+	if req.Body == nil {
+		return nil, badRequest("a body is required")
+	}
+	emails := 0
+	for _, c := range req.Body.Columns {
+		if !c.Field.Valid() {
+			return nil, badRequest("field must be email, name, first_name, last_name, custom or ignore")
+		}
+		if c.Field == ContactFieldEmail {
+			emails++
+		}
+	}
+	if emails != 1 {
+		return nil, badRequest("exactly one column must map to email")
+	}
+	return nil, errNotImplemented
+}
+
 // GetBrand is not implemented yet.
 func (Server) GetBrand(context.Context, GetBrandRequestObject) (GetBrandResponseObject, error) {
 	return nil, errNotImplemented

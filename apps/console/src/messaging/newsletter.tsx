@@ -21,6 +21,7 @@ import {
   Segmented,
   Status,
   Tabs,
+  useLink,
   useToast,
 } from "@afluem/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -38,6 +39,7 @@ import { DOMAIN_STATUS, domainPath } from "../infrastructure/domains-model.ts";
 import { MESSAGES_PATH } from "../infrastructure/messages-model.ts";
 import { formatCount } from "../infrastructure/metric-model.ts";
 import { brandQuery, newsletterChecksQuery, newsletterQuery, templatesQuery } from "../queries.ts";
+import { contactsHref } from "./contacts-model.ts";
 import { EmailEditor, EmailFrame, INK, SURFACE, useRenderedEmail } from "./email-body.tsx";
 import {
   authorParts,
@@ -188,16 +190,22 @@ function ChangeTemplate({ n }: { n: NewsletterDetail }) {
 
 function Content({ n }: { n: NewsletterDetail }) {
   const brand = useQuery(brandQuery());
+  const link = useLink();
   const from = n.from_status ? DOMAIN_STATUS[n.from_status] : undefined;
   return (
     <div className="af-split">
       <EmailEditor n={n} brand={brand.data} />
       <Panel label="Newsletter settings">
         <PanelSection title="To">
-          <PanelRow label="Topic">{n.topic}</PanelRow>
+          <PanelRow label="Topic">
+            {link({ href: contactsHref({ topic: n.topic }), children: n.topic })}
+          </PanelRow>
           <PanelRow label="Segment">{n.segment}</PanelRow>
           <PanelRow label="Suppressed, left out">
-            <span className="af-mono">{formatCount(n.suppressed)}</span>
+            {link({
+              href: contactsHref({ topic: n.topic, status: "suppressed" }),
+              children: <span className="af-mono">{formatCount(n.suppressed)}</span>,
+            })}
           </PanelRow>
           <PanelRow label="Gets it">
             <b className="af-mono">{formatCount(n.gets)}</b>

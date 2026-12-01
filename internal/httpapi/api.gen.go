@@ -120,6 +120,168 @@ func (e CheckStatus) Valid() bool {
 	}
 }
 
+// Defines values for ContactField.
+const (
+	ContactFieldCustom    ContactField = "custom"
+	ContactFieldEmail     ContactField = "email"
+	ContactFieldFirstName ContactField = "first_name"
+	ContactFieldIgnore    ContactField = "ignore"
+	ContactFieldLastName  ContactField = "last_name"
+	ContactFieldName      ContactField = "name"
+)
+
+// Valid indicates whether the value is a known member of the ContactField enum.
+func (e ContactField) Valid() bool {
+	switch e {
+	case ContactFieldCustom:
+		return true
+	case ContactFieldEmail:
+		return true
+	case ContactFieldFirstName:
+		return true
+	case ContactFieldIgnore:
+		return true
+	case ContactFieldLastName:
+		return true
+	case ContactFieldName:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ContactImportStatus.
+const (
+	ContactImportStatusDone     ContactImportStatus = "done"
+	ContactImportStatusProposed ContactImportStatus = "proposed"
+)
+
+// Valid indicates whether the value is a known member of the ContactImportStatus enum.
+func (e ContactImportStatus) Valid() bool {
+	switch e {
+	case ContactImportStatusDone:
+		return true
+	case ContactImportStatusProposed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ContactImportSkipReason.
+const (
+	ContactImportSkipReasonDuplicate      ContactImportSkipReason = "duplicate"
+	ContactImportSkipReasonEmptyAddress   ContactImportSkipReason = "empty_address"
+	ContactImportSkipReasonInvalidAddress ContactImportSkipReason = "invalid_address"
+)
+
+// Valid indicates whether the value is a known member of the ContactImportSkipReason enum.
+func (e ContactImportSkipReason) Valid() bool {
+	switch e {
+	case ContactImportSkipReasonDuplicate:
+		return true
+	case ContactImportSkipReasonEmptyAddress:
+		return true
+	case ContactImportSkipReasonInvalidAddress:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ContactOutcome.
+const (
+	ContactOutcomeClicked      ContactOutcome = "clicked"
+	ContactOutcomeComplained   ContactOutcome = "complained"
+	ContactOutcomeDelivered    ContactOutcome = "delivered"
+	ContactOutcomeOpened       ContactOutcome = "opened"
+	ContactOutcomeReturned     ContactOutcome = "returned"
+	ContactOutcomeUnsubscribed ContactOutcome = "unsubscribed"
+)
+
+// Valid indicates whether the value is a known member of the ContactOutcome enum.
+func (e ContactOutcome) Valid() bool {
+	switch e {
+	case ContactOutcomeClicked:
+		return true
+	case ContactOutcomeComplained:
+		return true
+	case ContactOutcomeDelivered:
+		return true
+	case ContactOutcomeOpened:
+		return true
+	case ContactOutcomeReturned:
+		return true
+	case ContactOutcomeUnsubscribed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ContactReceivedKind.
+const (
+	ContactReceivedKindMessage    ContactReceivedKind = "message"
+	ContactReceivedKindNewsletter ContactReceivedKind = "newsletter"
+)
+
+// Valid indicates whether the value is a known member of the ContactReceivedKind enum.
+func (e ContactReceivedKind) Valid() bool {
+	switch e {
+	case ContactReceivedKindMessage:
+		return true
+	case ContactReceivedKindNewsletter:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ContactSourceType.
+const (
+	ContactSourceTypeApi     ContactSourceType = "api"
+	ContactSourceTypeConsole ContactSourceType = "console"
+	ContactSourceTypeForm    ContactSourceType = "form"
+	ContactSourceTypeImport  ContactSourceType = "import"
+)
+
+// Valid indicates whether the value is a known member of the ContactSourceType enum.
+func (e ContactSourceType) Valid() bool {
+	switch e {
+	case ContactSourceTypeApi:
+		return true
+	case ContactSourceTypeConsole:
+		return true
+	case ContactSourceTypeForm:
+		return true
+	case ContactSourceTypeImport:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ContactStatus.
+const (
+	ContactStatusSubscribed   ContactStatus = "subscribed"
+	ContactStatusSuppressed   ContactStatus = "suppressed"
+	ContactStatusUnsubscribed ContactStatus = "unsubscribed"
+)
+
+// Valid indicates whether the value is a known member of the ContactStatus enum.
+func (e ContactStatus) Valid() bool {
+	switch e {
+	case ContactStatusSubscribed:
+		return true
+	case ContactStatusSuppressed:
+		return true
+	case ContactStatusUnsubscribed:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DnsRecordCheckType.
 const (
 	DnsRecordCheckTypeCNAME DnsRecordCheckType = "CNAME"
@@ -1240,6 +1402,293 @@ type CheckActionKind string
 
 // CheckStatus ok, or warn and fail past the thresholds set for this instance.
 type CheckStatus string
+
+// Contact defines model for Contact.
+type Contact struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// Email Examples: lena@example.org
+	Email openapi_types.Email `json:"email"`
+
+	// Id Examples: con_000001
+	Id string `json:"id"`
+
+	// LastActivity The outcome of the latest newsletter or message sent to the contact.
+	LastActivity   *ContactOutcome `json:"last_activity,omitempty"`
+	LastActivityAt *time.Time      `json:"last_activity_at,omitempty"`
+
+	// Name Examples: Lena Hartmann
+	Name   *string       `json:"name,omitempty"`
+	Source ContactSource `json:"source"`
+
+	// Status subscribed: gets at least one topic. unsubscribed: gets none. suppressed: an active suppression record on "*" stops mail to the address; its reason says whether it bounced, complained or was added by hand.
+	Status ContactStatus `json:"status"`
+
+	// SuppressionReason The reason of the record that suppresses the address; present when status is suppressed.
+	SuppressionReason *SuppressionReason `json:"suppression_reason,omitempty"`
+
+	// Topics The names of the topics the contact gets.
+	//
+	// Examples: ["Product updates","Tips"]
+	Topics []string `json:"topics"`
+}
+
+// ContactCounts Contacts that match the search and the topic, by status.
+type ContactCounts struct {
+	All          int `json:"all"`
+	Subscribed   int `json:"subscribed"`
+	Suppressed   int `json:"suppressed"`
+	Unsubscribed int `json:"unsubscribed"`
+}
+
+// ContactDetail defines model for ContactDetail.
+type ContactDetail struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// Email Examples: lena@example.org
+	Email openapi_types.Email `json:"email"`
+
+	// Id Examples: con_000001
+	Id string `json:"id"`
+
+	// LastActivity The outcome of the latest newsletter or message sent to the contact.
+	LastActivity   *ContactOutcome `json:"last_activity,omitempty"`
+	LastActivityAt *time.Time      `json:"last_activity_at,omitempty"`
+
+	// LeftTopics The topics the contact unsubscribed from, the most recent first.
+	LeftTopics []ContactTopicLeft `json:"left_topics"`
+
+	// Name Examples: Lena Hartmann
+	Name *string `json:"name,omitempty"`
+
+	// Received What was sent to the contact, newest first.
+	Received []ContactReceived `json:"received"`
+	Source   ContactSource     `json:"source"`
+
+	// Status subscribed: gets at least one topic. unsubscribed: gets none. suppressed: an active suppression record on "*" stops mail to the address; its reason says whether it bounced, complained or was added by hand.
+	Status ContactStatus `json:"status"`
+
+	// SuppressionReason The reason of the record that suppresses the address; present when status is suppressed.
+	SuppressionReason *SuppressionReason `json:"suppression_reason,omitempty"`
+
+	// Suppressions The active suppression records of the address, as getSuppression lists them.
+	Suppressions []Suppression `json:"suppressions"`
+
+	// Topics The names of the topics the contact gets.
+	//
+	// Examples: ["Product updates","Tips"]
+	Topics []string `json:"topics"`
+}
+
+// ContactField What a column of the file becomes. custom keeps the column as a field under its own name; ignore leaves it out.
+type ContactField string
+
+// ContactImport defines model for ContactImport.
+type ContactImport struct {
+	// Columns Each column of the file with the field it maps to, proposed by the agent or confirmed by a person.
+	Columns     []ContactImportColumn `json:"columns"`
+	ConfirmedAt *time.Time            `json:"confirmed_at,omitempty"`
+
+	// ConfirmedBy The person who confirmed it.
+	ConfirmedBy *string   `json:"confirmed_by,omitempty"`
+	CreatedAt   time.Time `json:"created_at"`
+
+	// FileName Examples: trial-signups-nov.csv
+	FileName string                `json:"file_name"`
+	Findings ContactImportFindings `json:"findings"`
+
+	// Id Examples: imp_01
+	Id string `json:"id"`
+
+	// ProposedBy Who wrote it, "agent" or the name of a person.
+	//
+	// Examples: agent, Ana Souza
+	ProposedBy Author               `json:"proposed_by"`
+	Result     *ContactImportResult `json:"result,omitempty"`
+
+	// Rows Rows in the file, the header left out.
+	Rows int `json:"rows"`
+
+	// Status proposed until a person confirms it; done once the contacts are imported.
+	Status ContactImportStatus `json:"status"`
+
+	// Topics The topics every imported contact gets; empty until confirmed.
+	Topics []string `json:"topics"`
+}
+
+// ContactImportStatus proposed until a person confirms it; done once the contacts are imported.
+type ContactImportStatus string
+
+// ContactImportColumn defines model for ContactImportColumn.
+type ContactImportColumn struct {
+	// Field What a column of the file becomes. custom keeps the column as a field under its own name; ignore leaves it out.
+	Field ContactField `json:"field"`
+
+	// Name The header of the column, as written in the file.
+	//
+	// Examples: email
+	Name string `json:"name"`
+
+	// Samples The first values of the column.
+	Samples []string `json:"samples"`
+}
+
+// ContactImportConfirmation defines model for ContactImportConfirmation.
+type ContactImportConfirmation struct {
+	// Columns The field of every column; exactly one maps to email.
+	Columns []ContactImportMapping `json:"columns"`
+
+	// Topics The topics every imported contact gets, by name.
+	Topics []string `json:"topics"`
+}
+
+// ContactImportFindings defines model for ContactImportFindings.
+type ContactImportFindings struct {
+	DuplicateRows []ContactImportRow `json:"duplicate_rows"`
+
+	// Duplicates Rows whose address appears again further down; the last row wins.
+	Duplicates int `json:"duplicates"`
+
+	// Existing Addresses of contacts that the import updates.
+	Existing int `json:"existing"`
+
+	// Invalid Rows without a valid address, empty cells included.
+	Invalid     int                `json:"invalid"`
+	InvalidRows []ContactImportRow `json:"invalid_rows"`
+
+	// New Addresses that are not contacts yet.
+	New int `json:"new"`
+
+	// Suppressed Addresses, new or existing, that an active record on "*" suppresses.
+	Suppressed int `json:"suppressed"`
+}
+
+// ContactImportMapping defines model for ContactImportMapping.
+type ContactImportMapping struct {
+	// Field What a column of the file becomes. custom keeps the column as a field under its own name; ignore leaves it out.
+	Field ContactField `json:"field"`
+
+	// Name The header of the column.
+	Name string `json:"name"`
+}
+
+// ContactImportRequest defines model for ContactImportRequest.
+type ContactImportRequest struct {
+	// Csv The file as UTF-8 text, with a header line.
+	Csv      string `json:"csv"`
+	FileName string `json:"file_name"`
+}
+
+// ContactImportResult defines model for ContactImportResult.
+type ContactImportResult struct {
+	Added int `json:"added"`
+
+	// Skipped The rows left out, by reason.
+	Skipped []ContactImportSkip `json:"skipped"`
+	Updated int                 `json:"updated"`
+}
+
+// ContactImportRow defines model for ContactImportRow.
+type ContactImportRow struct {
+	// Row The line in the file; the header is line 1.
+	Row int `json:"row"`
+
+	// Value The address as written, empty for an empty cell.
+	Value string `json:"value"`
+}
+
+// ContactImportSkip defines model for ContactImportSkip.
+type ContactImportSkip struct {
+	Reason ContactImportSkipReason `json:"reason"`
+	Rows   []ContactImportRow      `json:"rows"`
+}
+
+// ContactImportSkipReason defines model for ContactImportSkip.Reason.
+type ContactImportSkipReason string
+
+// ContactList defines model for ContactList.
+type ContactList struct {
+	// Counts Contacts that match the search and the topic, by status.
+	Counts  ContactCounts `json:"counts"`
+	Data    []Contact     `json:"data"`
+	HasMore bool          `json:"has_more"`
+
+	// NextCursor Present when has_more is true.
+	NextCursor *string `json:"next_cursor,omitempty"`
+
+	// Total Contacts that match every filter, on every page.
+	Total int `json:"total"`
+}
+
+// ContactOutcome What happened to one newsletter or message sent to a contact, the furthest it went: delivered, opened, clicked, returned (bounced), complained (reported as spam) or unsubscribed (left the topic from it).
+type ContactOutcome string
+
+// ContactReceived defines model for ContactReceived.
+type ContactReceived struct {
+	// Id The newsletter id, or the message id.
+	//
+	// Examples: nl_04
+	Id string `json:"id"`
+
+	// Kind A newsletter to a topic, or one message from a journey or an API key.
+	Kind ContactReceivedKind `json:"kind"`
+
+	// Name The name of the newsletter, or the subject of the message.
+	//
+	// Examples: October product update
+	Name string `json:"name"`
+
+	// Outcome What happened to one newsletter or message sent to a contact, the furthest it went: delivered, opened, clicked, returned (bounced), complained (reported as spam) or unsubscribed (left the topic from it).
+	Outcome ContactOutcome `json:"outcome"`
+	SentAt  time.Time      `json:"sent_at"`
+
+	// Topic The topic of a newsletter.
+	Topic *string `json:"topic,omitempty"`
+}
+
+// ContactReceivedKind A newsletter to a topic, or one message from a journey or an API key.
+type ContactReceivedKind string
+
+// ContactRequest defines model for ContactRequest.
+type ContactRequest struct {
+	Email  openapi_types.Email `json:"email"`
+	Name   *string             `json:"name,omitempty"`
+	Topics []string            `json:"topics"`
+}
+
+// ContactSource defines model for ContactSource.
+type ContactSource struct {
+	// Name The file of an import, the person who added it, the API key or the form.
+	//
+	// Examples: trial-signups-nov.csv
+	Name string `json:"name"`
+
+	// Type How the contact was added.
+	Type ContactSourceType `json:"type"`
+}
+
+// ContactSourceType How the contact was added.
+type ContactSourceType string
+
+// ContactStatus subscribed: gets at least one topic. unsubscribed: gets none. suppressed: an active suppression record on "*" stops mail to the address; its reason says whether it bounced, complained or was added by hand.
+type ContactStatus string
+
+// ContactTopicLeft defines model for ContactTopicLeft.
+type ContactTopicLeft struct {
+	// LeftAt When the contact unsubscribed from it.
+	LeftAt time.Time `json:"left_at"`
+
+	// Topic Examples: Offers
+	Topic string `json:"topic"`
+}
+
+// ContactUpdate defines model for ContactUpdate.
+type ContactUpdate struct {
+	Name *string `json:"name,omitempty"`
+
+	// Topics Every topic the contact gets after the change, by name.
+	Topics *[]string `json:"topics,omitempty"`
+}
 
 // DeliveryBucket defines model for DeliveryBucket.
 type DeliveryBucket struct {
@@ -2790,6 +3239,12 @@ type WindowBounds struct {
 	Window StatsWindow `json:"window"`
 }
 
+// ContactId defines model for ContactId.
+type ContactId = string
+
+// ContactImportId defines model for ContactImportId.
+type ContactImportId = string
+
 // End defines model for End.
 type End = time.Time
 
@@ -2819,6 +3274,23 @@ type Start = time.Time
 
 // Window defines model for Window.
 type Window = StatsWindow
+
+// ListContactsParams defines parameters for ListContacts.
+type ListContactsParams struct {
+	// Q Part of the name or the address.
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+
+	// Topic Keep contacts that get this topic, by name.
+	Topic *string `form:"topic,omitempty" json:"topic,omitempty"`
+
+	// Status Keep contacts in any of these statuses.
+	Status *[]ContactStatus `form:"status,omitempty" json:"status,omitempty"`
+
+	// Reason Keep suppressed contacts whose record has any of these reasons.
+	Reason *[]SuppressionReason `form:"reason,omitempty" json:"reason,omitempty"`
+	Limit  *int                 `form:"limit,omitempty" json:"limit,omitempty"`
+	Cursor *string              `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
 
 // AddDomainJSONBody defines parameters for AddDomain.
 type AddDomainJSONBody struct {
@@ -3034,6 +3506,18 @@ type ListWebhookDeliveriesParams struct {
 	Cursor *string                  `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// CreateContactImportJSONRequestBody defines body for CreateContactImport for application/json ContentType.
+type CreateContactImportJSONRequestBody = ContactImportRequest
+
+// ConfirmContactImportJSONRequestBody defines body for ConfirmContactImport for application/json ContentType.
+type ConfirmContactImportJSONRequestBody = ContactImportConfirmation
+
+// CreateContactJSONRequestBody defines body for CreateContact for application/json ContentType.
+type CreateContactJSONRequestBody = ContactRequest
+
+// UpdateContactJSONRequestBody defines body for UpdateContact for application/json ContentType.
+type UpdateContactJSONRequestBody = ContactUpdate
+
 // AddDomainJSONRequestBody defines body for AddDomain for application/json ContentType.
 type AddDomainJSONRequestBody AddDomainJSONBody
 
@@ -3060,6 +3544,27 @@ type SendTestJSONRequestBody = TestSendRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// CreateContactImport Read a CSV file of contacts
+	// (POST /v1/contact-imports)
+	CreateContactImport(w http.ResponseWriter, r *http.Request)
+	// GetContactImport Show an import, proposed or done
+	// (GET /v1/contact-imports/{id})
+	GetContactImport(w http.ResponseWriter, r *http.Request, id ContactImportId)
+	// ConfirmContactImport Import the contacts of a proposal
+	// (POST /v1/contact-imports/{id}/confirm)
+	ConfirmContactImport(w http.ResponseWriter, r *http.Request, id ContactImportId)
+	// ListContacts List contacts
+	// (GET /v1/contacts)
+	ListContacts(w http.ResponseWriter, r *http.Request, params ListContactsParams)
+	// CreateContact Add a contact by hand
+	// (POST /v1/contacts)
+	CreateContact(w http.ResponseWriter, r *http.Request)
+	// GetContact Show a contact, its topics and what it received
+	// (GET /v1/contacts/{id})
+	GetContact(w http.ResponseWriter, r *http.Request, id ContactId)
+	// UpdateContact Change a contact's name or topics
+	// (PATCH /v1/contacts/{id})
+	UpdateContact(w http.ResponseWriter, r *http.Request, id ContactId)
 	// ListDomains List sending domains
 	// (GET /v1/domains)
 	ListDomains(w http.ResponseWriter, r *http.Request)
@@ -3208,6 +3713,236 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// CreateContactImport operation middleware
+func (siw *ServerInterfaceWrapper) CreateContactImport(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateContactImport(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetContactImport operation middleware
+func (siw *ServerInterfaceWrapper) GetContactImport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ContactImportId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetContactImport(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ConfirmContactImport operation middleware
+func (siw *ServerInterfaceWrapper) ConfirmContactImport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ContactImportId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ConfirmContactImport(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListContacts operation middleware
+func (siw *ServerInterfaceWrapper) ListContacts(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListContactsParams
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "topic" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "topic", r.URL.Query(), &params.Topic, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "topic"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "topic", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "reason" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reason", r.URL.Query(), &params.Reason, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reason"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reason", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListContacts(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateContact operation middleware
+func (siw *ServerInterfaceWrapper) CreateContact(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateContact(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetContact operation middleware
+func (siw *ServerInterfaceWrapper) GetContact(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ContactId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetContact(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateContact operation middleware
+func (siw *ServerInterfaceWrapper) UpdateContact(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ContactId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateContact(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // ListDomains operation middleware
 func (siw *ServerInterfaceWrapper) ListDomains(w http.ResponseWriter, r *http.Request) {
@@ -5149,6 +5884,13 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/newsletters/{id}/report", wrapper.GetNewsletterReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/newsletter-templates", wrapper.ListNewsletterTemplates)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/topics", wrapper.ListTopics)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/contacts", wrapper.ListContacts)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/contacts", wrapper.CreateContact)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/contacts/{id}", wrapper.GetContact)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/contacts/{id}", wrapper.UpdateContact)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/contact-imports", wrapper.CreateContactImport)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/contact-imports/{id}", wrapper.GetContactImport)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/contact-imports/{id}/confirm", wrapper.ConfirmContactImport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/settings/brand", wrapper.GetBrand)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/settings/brand", wrapper.PutBrand)
 
@@ -5156,6 +5898,281 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 }
 
 type ProblemApplicationProblemPlusJSONResponse Problem
+
+type CreateContactImportRequestObject struct {
+	Body *CreateContactImportJSONRequestBody
+}
+
+type CreateContactImportResponseObject interface {
+	VisitCreateContactImportResponse(w http.ResponseWriter) error
+}
+
+type CreateContactImport201JSONResponse ContactImport
+
+func (response CreateContactImport201JSONResponse) VisitCreateContactImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateContactImportdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateContactImportdefaultApplicationProblemPlusJSONResponse) VisitCreateContactImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetContactImportRequestObject struct {
+	Id ContactImportId `json:"id"`
+}
+
+type GetContactImportResponseObject interface {
+	VisitGetContactImportResponse(w http.ResponseWriter) error
+}
+
+type GetContactImport200JSONResponse ContactImport
+
+func (response GetContactImport200JSONResponse) VisitGetContactImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetContactImportdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetContactImportdefaultApplicationProblemPlusJSONResponse) VisitGetContactImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmContactImportRequestObject struct {
+	Id   ContactImportId `json:"id"`
+	Body *ConfirmContactImportJSONRequestBody
+}
+
+type ConfirmContactImportResponseObject interface {
+	VisitConfirmContactImportResponse(w http.ResponseWriter) error
+}
+
+type ConfirmContactImport200JSONResponse ContactImport
+
+func (response ConfirmContactImport200JSONResponse) VisitConfirmContactImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmContactImportdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ConfirmContactImportdefaultApplicationProblemPlusJSONResponse) VisitConfirmContactImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListContactsRequestObject struct {
+	Params ListContactsParams
+}
+
+type ListContactsResponseObject interface {
+	VisitListContactsResponse(w http.ResponseWriter) error
+}
+
+type ListContacts200JSONResponse ContactList
+
+func (response ListContacts200JSONResponse) VisitListContactsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListContactsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListContactsdefaultApplicationProblemPlusJSONResponse) VisitListContactsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateContactRequestObject struct {
+	Body *CreateContactJSONRequestBody
+}
+
+type CreateContactResponseObject interface {
+	VisitCreateContactResponse(w http.ResponseWriter) error
+}
+
+type CreateContact201JSONResponse ContactDetail
+
+func (response CreateContact201JSONResponse) VisitCreateContactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateContactdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateContactdefaultApplicationProblemPlusJSONResponse) VisitCreateContactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetContactRequestObject struct {
+	Id ContactId `json:"id"`
+}
+
+type GetContactResponseObject interface {
+	VisitGetContactResponse(w http.ResponseWriter) error
+}
+
+type GetContact200JSONResponse ContactDetail
+
+func (response GetContact200JSONResponse) VisitGetContactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetContactdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetContactdefaultApplicationProblemPlusJSONResponse) VisitGetContactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateContactRequestObject struct {
+	Id   ContactId `json:"id"`
+	Body *UpdateContactJSONRequestBody
+}
+
+type UpdateContactResponseObject interface {
+	VisitUpdateContactResponse(w http.ResponseWriter) error
+}
+
+type UpdateContact200JSONResponse ContactDetail
+
+func (response UpdateContact200JSONResponse) VisitUpdateContactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateContactdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateContactdefaultApplicationProblemPlusJSONResponse) VisitUpdateContactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
 
 type ListDomainsRequestObject struct {
 }
@@ -6944,6 +7961,27 @@ func (response EnableWebhookdefaultApplicationProblemPlusJSONResponse) VisitEnab
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// CreateContactImport Read a CSV file of contacts
+	// (POST /v1/contact-imports)
+	CreateContactImport(ctx context.Context, request CreateContactImportRequestObject) (CreateContactImportResponseObject, error)
+	// GetContactImport Show an import, proposed or done
+	// (GET /v1/contact-imports/{id})
+	GetContactImport(ctx context.Context, request GetContactImportRequestObject) (GetContactImportResponseObject, error)
+	// ConfirmContactImport Import the contacts of a proposal
+	// (POST /v1/contact-imports/{id}/confirm)
+	ConfirmContactImport(ctx context.Context, request ConfirmContactImportRequestObject) (ConfirmContactImportResponseObject, error)
+	// ListContacts List contacts
+	// (GET /v1/contacts)
+	ListContacts(ctx context.Context, request ListContactsRequestObject) (ListContactsResponseObject, error)
+	// CreateContact Add a contact by hand
+	// (POST /v1/contacts)
+	CreateContact(ctx context.Context, request CreateContactRequestObject) (CreateContactResponseObject, error)
+	// GetContact Show a contact, its topics and what it received
+	// (GET /v1/contacts/{id})
+	GetContact(ctx context.Context, request GetContactRequestObject) (GetContactResponseObject, error)
+	// UpdateContact Change a contact's name or topics
+	// (PATCH /v1/contacts/{id})
+	UpdateContact(ctx context.Context, request UpdateContactRequestObject) (UpdateContactResponseObject, error)
 	// ListDomains List sending domains
 	// (GET /v1/domains)
 	ListDomains(ctx context.Context, request ListDomainsRequestObject) (ListDomainsResponseObject, error)
@@ -7121,6 +8159,212 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// CreateContactImport operation middleware
+func (sh *strictHandler) CreateContactImport(w http.ResponseWriter, r *http.Request) {
+	var request CreateContactImportRequestObject
+
+	var body CreateContactImportJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateContactImport(ctx, request.(CreateContactImportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateContactImport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateContactImportResponseObject); ok {
+		if err := validResponse.VisitCreateContactImportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetContactImport operation middleware
+func (sh *strictHandler) GetContactImport(w http.ResponseWriter, r *http.Request, id ContactImportId) {
+	var request GetContactImportRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetContactImport(ctx, request.(GetContactImportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetContactImport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetContactImportResponseObject); ok {
+		if err := validResponse.VisitGetContactImportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ConfirmContactImport operation middleware
+func (sh *strictHandler) ConfirmContactImport(w http.ResponseWriter, r *http.Request, id ContactImportId) {
+	var request ConfirmContactImportRequestObject
+
+	request.Id = id
+
+	var body ConfirmContactImportJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ConfirmContactImport(ctx, request.(ConfirmContactImportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ConfirmContactImport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ConfirmContactImportResponseObject); ok {
+		if err := validResponse.VisitConfirmContactImportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListContacts operation middleware
+func (sh *strictHandler) ListContacts(w http.ResponseWriter, r *http.Request, params ListContactsParams) {
+	var request ListContactsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListContacts(ctx, request.(ListContactsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListContacts")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListContactsResponseObject); ok {
+		if err := validResponse.VisitListContactsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateContact operation middleware
+func (sh *strictHandler) CreateContact(w http.ResponseWriter, r *http.Request) {
+	var request CreateContactRequestObject
+
+	var body CreateContactJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateContact(ctx, request.(CreateContactRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateContact")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateContactResponseObject); ok {
+		if err := validResponse.VisitCreateContactResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetContact operation middleware
+func (sh *strictHandler) GetContact(w http.ResponseWriter, r *http.Request, id ContactId) {
+	var request GetContactRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetContact(ctx, request.(GetContactRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetContact")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetContactResponseObject); ok {
+		if err := validResponse.VisitGetContactResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateContact operation middleware
+func (sh *strictHandler) UpdateContact(w http.ResponseWriter, r *http.Request, id ContactId) {
+	var request UpdateContactRequestObject
+
+	request.Id = id
+
+	var body UpdateContactJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateContact(ctx, request.(UpdateContactRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateContact")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateContactResponseObject); ok {
+		if err := validResponse.VisitUpdateContactResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // ListDomains operation middleware

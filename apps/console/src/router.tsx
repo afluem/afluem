@@ -50,6 +50,15 @@ import { WebhookPage } from "./infrastructure/webhook.tsx";
 import { WebhookDeliveryPage } from "./infrastructure/webhook-delivery.tsx";
 import { Webhooks } from "./infrastructure/webhooks.tsx";
 import { parseDeliveriesSearch, WEBHOOKS_PATH } from "./infrastructure/webhooks-model.ts";
+import { ContactPage } from "./messaging/contact.tsx";
+import { ContactImportPage, ContactImportStart } from "./messaging/contact-import.tsx";
+import { Contacts } from "./messaging/contacts.tsx";
+import {
+  CONTACT_IMPORT_PATH,
+  contactImportPath,
+  contactPath,
+  parseContactsSearch,
+} from "./messaging/contacts-model.ts";
 import {
   CONTACTS_PATH,
   HOME_PATH,
@@ -69,7 +78,7 @@ import {
 import { NewProvider } from "./messaging/new.tsx";
 import { NewsletterPage } from "./messaging/newsletter.tsx";
 import { Newsletters } from "./messaging/newsletters.tsx";
-import { Contacts, Home, Journeys, Review, Templates, Topics } from "./messaging/pages.tsx";
+import { Home, Journeys, Review, Templates, Topics } from "./messaging/pages.tsx";
 import { TemplatePick } from "./messaging/template-pick.tsx";
 import { newslettersQuery, queueQuery } from "./queries.ts";
 import { parseSearch, stringifySearch } from "./search.ts";
@@ -222,6 +231,7 @@ const PAGES = views().flatMap((view) =>
 /** The sidebar page of a path: a metric tab is Metrics. */
 export function pageOf(path: string) {
   if (path.startsWith(`${NEWSLETTERS_PATH}/`)) return "newsletters";
+  if (path.startsWith(`${CONTACTS_PATH}/`)) return "contacts";
   if (path === METRICS_PATH || path.startsWith(`${METRICS_PATH}/`)) return "metrics";
   if (path.startsWith(`${MESSAGES_PATH}/`)) return "messages";
   if (path.startsWith(`${DOMAINS_PATH}/`)) return "domains";
@@ -657,6 +667,56 @@ const newsletterRoute = (tab: NewsletterTab) => {
   return route;
 };
 
+const contacts = createRoute({
+  getParentRoute: () => root,
+  path: CONTACTS_PATH,
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...parseContactsSearch(search),
+    scenario: typeof search.scenario === "string" ? search.scenario : undefined,
+  }),
+  component: function ContactsRoute() {
+    const raw: Record<string, unknown> = contacts.useSearch();
+    const navigate = useNavigate();
+    const scenario = typeof raw.scenario === "string" ? raw.scenario : undefined;
+    return (
+      <Contacts
+        search={parseContactsSearch(raw)}
+        onSearchChange={(next) =>
+          navigate({ to: CONTACTS_PATH, search: { ...next, scenario }, replace: true })
+        }
+        onNavigate={(href) => navigate(splitHref(href))}
+      />
+    );
+  },
+});
+
+const contact = createRoute({
+  getParentRoute: () => root,
+  path: contactPath("$id"),
+  component: function ContactRoute() {
+    const { id } = contact.useParams() as { id: string };
+    return <ContactPage id={id} />;
+  },
+});
+
+const contactImportStart = createRoute({
+  getParentRoute: () => root,
+  path: CONTACT_IMPORT_PATH,
+  component: function ContactImportStartRoute() {
+    const navigate = useNavigate();
+    return <ContactImportStart onNavigate={(href) => navigate(splitHref(href))} />;
+  },
+});
+
+const contactImport = createRoute({
+  getParentRoute: () => root,
+  path: contactImportPath("$id"),
+  component: function ContactImportRoute() {
+    const { id } = contactImport.useParams() as { id: string };
+    return <ContactImportPage id={id} />;
+  },
+});
+
 const brandSettings = createRoute({
   getParentRoute: () => root,
   path: BRAND_SETTINGS_PATH,
@@ -697,7 +757,10 @@ export const router = createRouter({
     simple(REVIEW_PATH, Review),
     simple(JOURNEYS_PATH, Journeys),
     simple(TEMPLATES_PATH, Templates),
-    simple(CONTACTS_PATH, Contacts),
+    contacts,
+    contactImportStart,
+    contactImport,
+    contact,
     simple(TOPICS_PATH, Topics),
     newsletters,
     newNewsletter,

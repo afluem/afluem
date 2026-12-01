@@ -105,6 +105,19 @@ export function createHttpApi(baseUrl = window.location.origin): Api {
       unwrap(await client.GET("/v1/newsletters/{id}/report", { params: { path: { id } } })),
     listNewsletterTemplates: async () => unwrap(await client.GET("/v1/newsletter-templates")),
     listTopics: async () => unwrap(await client.GET("/v1/topics")),
+    listContacts: async (query) => unwrap(await client.GET("/v1/contacts", { params: { query } })),
+    createContact: async (body) => unwrap(await client.POST("/v1/contacts", { body })),
+    getContact: async (id) =>
+      unwrap(await client.GET("/v1/contacts/{id}", { params: { path: { id } } })),
+    updateContact: async (id, body) =>
+      unwrap(await client.PATCH("/v1/contacts/{id}", { params: { path: { id } }, body })),
+    createContactImport: async (body) => unwrap(await client.POST("/v1/contact-imports", { body })),
+    getContactImport: async (id) =>
+      unwrap(await client.GET("/v1/contact-imports/{id}", { params: { path: { id } } })),
+    confirmContactImport: async (id, body) =>
+      unwrap(
+        await client.POST("/v1/contact-imports/{id}/confirm", { params: { path: { id } }, body }),
+      ),
     getBrand: async () => unwrap(await client.GET("/v1/settings/brand")),
     putBrand: async (body) => unwrap(await client.PUT("/v1/settings/brand", { body })),
   };

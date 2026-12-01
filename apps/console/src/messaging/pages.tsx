@@ -7,6 +7,7 @@ import { failure } from "../infrastructure/copy.ts";
 import { formatCount } from "../infrastructure/metric-model.ts";
 import { placeholder } from "../infrastructure/placeholder.tsx";
 import { newslettersQuery, templatesQuery, topicsQuery } from "../queries.ts";
+import { contactsHref } from "./contacts-model.ts";
 import {
   authorLine,
   blockSummary,
@@ -42,8 +43,6 @@ function Empty({
 export const Home = () => <Empty title="Home" icon="house" empty="No activity yet." />;
 
 export const Journeys = () => <Empty title="Journeys" icon="loop" empty="No journeys yet." />;
-
-export const Contacts = () => <Empty title="Contacts" icon="people" empty="No contacts yet." />;
 
 const REVIEW_COLUMNS: Column<Newsletter>[] = [
   { id: "name", header: "Newsletter", cell: (n) => n.name, detail: authorLine },
@@ -207,6 +206,8 @@ export function Topics() {
           columns={TOPIC_COLUMNS}
           rows={data ?? []}
           rowKey={(t) => t.id}
+          rowHref={(t) => contactsHref({ topic: t.name })}
+          rowNavigation
           {...(data ? {} : placeholder(TOPIC_COLUMNS, 4))}
           empty={
             data ? (

@@ -789,6 +789,111 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List contacts
+         * @description The people of the workspace, newest first, with the count of each status under the same search and topic. A contact is subscribed while it gets at least one topic, unsubscribed when it gets none, and suppressed while an active suppression record on "*" stops mail to its address; a suppressed contact keeps its topics and is left out of every send.
+         */
+        get: operations["listContacts"];
+        put?: never;
+        /**
+         * Add a contact by hand
+         * @description Adds one person with the topics they get. An address that is already a contact answers 409.
+         */
+        post: operations["createContact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/contacts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show a contact, its topics and what it received
+         * @description The contact, the topics it gets and those it left, the active suppression records of its address, and the newsletters and messages sent to it, newest first.
+         */
+        get: operations["getContact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a contact's name or topics
+         * @description Changes the fields sent and leaves the rest. topics replaces the topics the contact gets; adding a topic the contact left answers 409, because only the contact can subscribe again.
+         */
+        patch: operations["updateContact"];
+        trace?: never;
+    };
+    "/v1/contact-imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read a CSV file of contacts
+         * @description Reads the file and proposes what to import without changing any contact: the field each column maps to, the rows that are new contacts and those that update one, and the duplicate, invalid and suppressed addresses. A person confirms it with confirmContactImport.
+         */
+        post: operations["createContactImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/contact-imports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show an import, proposed or done */
+        get: operations["getContactImport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/contact-imports/{id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import the contacts of a proposal
+         * @description Imports the rows with the column mapping and the topics the person chose: new addresses become contacts, existing contacts take the name and the topics, except topics they left. Duplicate and invalid rows are skipped. A suppressed address is imported and stays suppressed. An import that is already done answers 409.
+         */
+        post: operations["confirmContactImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/settings/brand": {
         parameters: {
             query?: never;
@@ -1929,6 +2034,211 @@ export interface components {
         TopicList: {
             data: components["schemas"]["Topic"][];
         };
+        /**
+         * @description subscribed: gets at least one topic. unsubscribed: gets none. suppressed: an active suppression record on "*" stops mail to the address; its reason says whether it bounced, complained or was added by hand.
+         * @enum {string}
+         */
+        ContactStatus: "subscribed" | "unsubscribed" | "suppressed";
+        ContactSource: {
+            /**
+             * @description How the contact was added.
+             * @enum {string}
+             */
+            type: "import" | "console" | "api" | "form";
+            /**
+             * @description The file of an import, the person who added it, the API key or the form.
+             * @example trial-signups-nov.csv
+             */
+            name: string;
+        };
+        /**
+         * @description What happened to one newsletter or message sent to a contact, the furthest it went: delivered, opened, clicked, returned (bounced), complained (reported as spam) or unsubscribed (left the topic from it).
+         * @enum {string}
+         */
+        ContactOutcome: "delivered" | "opened" | "clicked" | "returned" | "complained" | "unsubscribed";
+        Contact: {
+            /** @example con_000001 */
+            id: string;
+            /**
+             * Format: email
+             * @example lena@example.org
+             */
+            email: string;
+            /** @example Lena Hartmann */
+            name?: string;
+            status: components["schemas"]["ContactStatus"];
+            /** @description The reason of the record that suppresses the address; present when status is suppressed. */
+            suppression_reason?: components["schemas"]["SuppressionReason"];
+            /**
+             * @description The names of the topics the contact gets.
+             * @example [
+             *       "Product updates",
+             *       "Tips"
+             *     ]
+             */
+            topics: string[];
+            source: components["schemas"]["ContactSource"];
+            /** Format: date-time */
+            created_at: string;
+            /** @description The outcome of the latest newsletter or message sent to the contact. */
+            last_activity?: components["schemas"]["ContactOutcome"];
+            /** Format: date-time */
+            last_activity_at?: string;
+        };
+        /** @description Contacts that match the search and the topic, by status. */
+        ContactCounts: {
+            all: number;
+            subscribed: number;
+            unsubscribed: number;
+            suppressed: number;
+        };
+        ContactList: {
+            data: components["schemas"]["Contact"][];
+            /** @description Contacts that match every filter, on every page. */
+            total: number;
+            has_more: boolean;
+            /** @description Present when has_more is true. */
+            next_cursor?: string;
+            counts: components["schemas"]["ContactCounts"];
+        };
+        ContactTopicLeft: {
+            /** @example Offers */
+            topic: string;
+            /**
+             * Format: date-time
+             * @description When the contact unsubscribed from it.
+             */
+            left_at: string;
+        };
+        ContactReceived: {
+            /**
+             * @description A newsletter to a topic, or one message from a journey or an API key.
+             * @enum {string}
+             */
+            kind: "newsletter" | "message";
+            /**
+             * @description The newsletter id, or the message id.
+             * @example nl_04
+             */
+            id: string;
+            /**
+             * @description The name of the newsletter, or the subject of the message.
+             * @example October product update
+             */
+            name: string;
+            /** @description The topic of a newsletter. */
+            topic?: string;
+            /** Format: date-time */
+            sent_at: string;
+            outcome: components["schemas"]["ContactOutcome"];
+        };
+        ContactDetail: components["schemas"]["Contact"] & {
+            /** @description The topics the contact unsubscribed from, the most recent first. */
+            left_topics: components["schemas"]["ContactTopicLeft"][];
+            /** @description The active suppression records of the address, as getSuppression lists them. */
+            suppressions: components["schemas"]["Suppression"][];
+            /** @description What was sent to the contact, newest first. */
+            received: components["schemas"]["ContactReceived"][];
+        };
+        ContactRequest: {
+            /** Format: email */
+            email: string;
+            name?: string;
+            topics: string[];
+        };
+        ContactUpdate: {
+            name?: string;
+            /** @description Every topic the contact gets after the change, by name. */
+            topics?: string[];
+        };
+        /**
+         * @description What a column of the file becomes. custom keeps the column as a field under its own name; ignore leaves it out.
+         * @enum {string}
+         */
+        ContactField: "email" | "name" | "first_name" | "last_name" | "custom" | "ignore";
+        ContactImportColumn: {
+            /**
+             * @description The header of the column, as written in the file.
+             * @example email
+             */
+            name: string;
+            /** @description The first values of the column. */
+            samples: string[];
+            field: components["schemas"]["ContactField"];
+        };
+        ContactImportRow: {
+            /** @description The line in the file; the header is line 1. */
+            row: number;
+            /** @description The address as written, empty for an empty cell. */
+            value: string;
+        };
+        ContactImportFindings: {
+            /** @description Addresses that are not contacts yet. */
+            new: number;
+            /** @description Addresses of contacts that the import updates. */
+            existing: number;
+            /** @description Rows whose address appears again further down; the last row wins. */
+            duplicates: number;
+            /** @description Rows without a valid address, empty cells included. */
+            invalid: number;
+            /** @description Addresses, new or existing, that an active record on "*" suppresses. */
+            suppressed: number;
+            invalid_rows: components["schemas"]["ContactImportRow"][];
+            duplicate_rows: components["schemas"]["ContactImportRow"][];
+        };
+        ContactImportSkip: {
+            /** @enum {string} */
+            reason: "duplicate" | "invalid_address" | "empty_address";
+            rows: components["schemas"]["ContactImportRow"][];
+        };
+        ContactImportResult: {
+            added: number;
+            updated: number;
+            /** @description The rows left out, by reason. */
+            skipped: components["schemas"]["ContactImportSkip"][];
+        };
+        ContactImport: {
+            /** @example imp_01 */
+            id: string;
+            /** @example trial-signups-nov.csv */
+            file_name: string;
+            /**
+             * @description proposed until a person confirms it; done once the contacts are imported.
+             * @enum {string}
+             */
+            status: "proposed" | "done";
+            /** @description Rows in the file, the header left out. */
+            rows: number;
+            /** @description Each column of the file with the field it maps to, proposed by the agent or confirmed by a person. */
+            columns: components["schemas"]["ContactImportColumn"][];
+            findings: components["schemas"]["ContactImportFindings"];
+            /** @description The topics every imported contact gets; empty until confirmed. */
+            topics: string[];
+            proposed_by: components["schemas"]["Author"];
+            /** @description The person who confirmed it. */
+            confirmed_by?: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            confirmed_at?: string;
+            result?: components["schemas"]["ContactImportResult"];
+        };
+        ContactImportRequest: {
+            file_name: string;
+            /** @description The file as UTF-8 text, with a header line. */
+            csv: string;
+        };
+        ContactImportMapping: {
+            /** @description The header of the column. */
+            name: string;
+            field: components["schemas"]["ContactField"];
+        };
+        ContactImportConfirmation: {
+            /** @description The field of every column; exactly one maps to email. */
+            columns: components["schemas"]["ContactImportMapping"][];
+            /** @description The topics every imported contact gets, by name. */
+            topics: string[];
+        };
         Brand: {
             /** @example Acme */
             name: string;
@@ -1971,6 +2281,8 @@ export interface components {
     };
     parameters: {
         NewsletterId: string;
+        ContactId: string;
+        ContactImportId: string;
         /** @description The start of a fixed range, inclusive. Use with end, instead of window. */
         Start: string;
         /** @description The end of a fixed range, exclusive. */
@@ -3112,6 +3424,188 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TopicList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listContacts: {
+        parameters: {
+            query?: {
+                /** @description Part of the name or the address. */
+                q?: string;
+                /** @description Keep contacts that get this topic, by name. */
+                topic?: string;
+                /** @description Keep contacts in any of these statuses. */
+                status?: components["schemas"]["ContactStatus"][];
+                /** @description Keep suppressed contacts whose record has any of these reasons. */
+                reason?: components["schemas"]["SuppressionReason"][];
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of contacts and the counts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactRequest"];
+            };
+        };
+        responses: {
+            /** @description The contact. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ContactId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The contact. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ContactId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactUpdate"];
+            };
+        };
+        responses: {
+            /** @description The contact after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createContactImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactImportRequest"];
+            };
+        };
+        responses: {
+            /** @description The proposal. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactImport"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getContactImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ContactImportId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The import. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactImport"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    confirmContactImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ContactImportId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactImportConfirmation"];
+            };
+        };
+        responses: {
+            /** @description The import with its result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactImport"];
                 };
             };
             default: components["responses"]["Problem"];

@@ -9,6 +9,7 @@ import type {
 import { REPLIES, SOURCES } from "./catalog.ts";
 import type { Log } from "./engine.ts";
 import { suppressionOf, words } from "./messages.ts";
+import { peopleSuppressions } from "./people.ts";
 import { iso } from "./stats.ts";
 
 const SOFT_DAYS = 7;
@@ -62,6 +63,7 @@ function logRecords(log: Log): Suppression[] {
     occurred_at: manual,
     created_at: manual,
   });
+  for (const r of peopleSuppressions()) put(r);
   const list = [...byAddress.values()]
     .filter((r) => r.created_at <= iso(log.now))
     .sort(
@@ -115,6 +117,11 @@ export function removeSuppression(log: Log, recipient: string, topic: string): v
     throw new ApiError(404, `No record for ${recipient} on ${topic}.`);
   if (added.has(key)) added.delete(key);
   else removed.add(key);
+}
+
+export function activeRecords(log: Log): Suppression[] {
+  const now = iso(log.now);
+  return records(log).filter((r) => !r.expires_at || r.expires_at > now);
 }
 
 export function listSuppressions(log: Log, query: ListSuppressionsQuery): SuppressionList {

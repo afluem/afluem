@@ -114,6 +114,28 @@ export type NewsletterTemplateList = Schemas["NewsletterTemplateList"];
 export type Topic = Schemas["Topic"];
 export type TopicList = Schemas["TopicList"];
 export type Brand = Schemas["Brand"];
+export type ContactStatus = Schemas["ContactStatus"];
+export type ContactSource = Schemas["ContactSource"];
+export type ContactOutcome = Schemas["ContactOutcome"];
+export type Contact = Schemas["Contact"];
+export type ContactCounts = Schemas["ContactCounts"];
+export type ContactList = Schemas["ContactList"];
+export type ContactTopicLeft = Schemas["ContactTopicLeft"];
+export type ContactReceived = Schemas["ContactReceived"];
+export type ContactDetail = Schemas["ContactDetail"];
+export type ContactRequest = Schemas["ContactRequest"];
+export type ContactUpdate = Schemas["ContactUpdate"];
+export type ContactField = Schemas["ContactField"];
+export type ContactImportColumn = Schemas["ContactImportColumn"];
+export type ContactImportRow = Schemas["ContactImportRow"];
+export type ContactImportFindings = Schemas["ContactImportFindings"];
+export type ContactImportSkip = Schemas["ContactImportSkip"];
+export type ContactImportResult = Schemas["ContactImportResult"];
+export type ContactImport = Schemas["ContactImport"];
+export type ContactImportRequest = Schemas["ContactImportRequest"];
+export type ContactImportMapping = Schemas["ContactImportMapping"];
+export type ContactImportConfirmation = Schemas["ContactImportConfirmation"];
+export type ListContactsQuery = NonNullable<paths["/v1/contacts"]["get"]["parameters"]["query"]>;
 
 /**
  * A typed client for the Afluem API, generated from api/openapi.yaml. It

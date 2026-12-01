@@ -2,6 +2,15 @@ import { ApiError } from "../errors.ts";
 import { currentScenario } from "../scenario.ts";
 import type { Api } from "../types.ts";
 import { getBrand, putBrand } from "./brand.ts";
+import {
+  confirmContactImport,
+  createContact,
+  createContactImport,
+  getContact,
+  getContactImport,
+  listContacts,
+  updateContact,
+} from "./contacts.ts";
 import { addDomain, checkDomain, getDomain, listDomains } from "./domains.ts";
 import { logAt } from "./engine.ts";
 import { findings } from "./findings.ts";
@@ -157,6 +166,17 @@ export const mockApi: Api = {
   getNewsletterReport: (id) => answer(() => getNewsletterReport(id)),
   listNewsletterTemplates: () => answer(() => listNewsletterTemplates()),
   listTopics: () => answer(() => listTopics(currentScenario() === "empty")),
+  listContacts: (query) => answer(() => listContacts(log(), query, currentScenario() === "empty")),
+  createContact: (request) => answer(() => createContact(log(), request, mockNow())),
+  getContact: (id) => answer(() => getContact(log(), id)),
+  updateContact: (id, update) => answer(() => updateContact(log(), id, update)),
+  createContactImport: async (request) => {
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    return answer(() => createContactImport(log(), request, mockNow()));
+  },
+  getContactImport: (id) => answer(() => getContactImport(id)),
+  confirmContactImport: (id, confirmation) =>
+    answer(() => confirmContactImport(log(), id, confirmation, mockNow())),
   getBrand: () => answer(() => getBrand()),
   putBrand: (brand) => answer(() => putBrand(brand)),
   listFindings: () =>

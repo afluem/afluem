@@ -70,6 +70,10 @@ func TestAlphaOperationsAnswerNotImplemented(t *testing.T) {
 		"/v1/newsletters/nl_04/report",
 		"/v1/newsletter-templates",
 		"/v1/topics",
+		"/v1/contacts",
+		"/v1/contacts?q=lena&topic=Product+updates&status=suppressed&reason=hard_bounce&reason=complaint&limit=25&cursor=abc",
+		"/v1/contacts/con_000001",
+		"/v1/contact-imports/imp_01",
 		"/v1/settings/brand",
 	} {
 		rec := httptest.NewRecorder()
@@ -108,6 +112,10 @@ func TestStatsRejectParamsOutsideTheContract(t *testing.T) {
 		"/v1/webhooks/wh_01/deliveries?status=lost",
 		"/v1/webhooks/wh_01/deliveries?limit=101",
 		"/v1/newsletters?status=archived",
+		"/v1/contacts?status=bounced",
+		"/v1/contacts?reason=spam",
+		"/v1/contacts?limit=0",
+		"/v1/contacts?limit=101",
 	} {
 		rec := httptest.NewRecorder()
 		New().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
@@ -212,6 +220,15 @@ func TestNewsletterWritesCheckTheirBody(t *testing.T) {
 		{http.MethodPost, "/v1/newsletters/nl_01/test-sends", `{"to":[]}`, http.StatusBadRequest},
 		{http.MethodPut, "/v1/settings/brand", `{"name":"Acme","logo":"acme-logo.png","primary_color":"#2451b3","font":"georgia","postal_address":"Acme, 100 Example Street"}`, http.StatusNotImplemented},
 		{http.MethodPut, "/v1/settings/brand", `{"name":"Acme","logo":"acme-logo.png","primary_color":"#2451b3","font":"comic","postal_address":"Acme, 100 Example Street"}`, http.StatusBadRequest},
+		{http.MethodPost, "/v1/contacts", `{"email":"lena@example.org","name":"Lena Hartmann","topics":["Tips"]}`, http.StatusNotImplemented},
+		{http.MethodPost, "/v1/contacts", `{"email":"lena","topics":[]}`, http.StatusBadRequest},
+		{http.MethodPatch, "/v1/contacts/con_000001", `{"topics":["Product updates"]}`, http.StatusNotImplemented},
+		{http.MethodPatch, "/v1/contacts/con_000001", `{}`, http.StatusBadRequest},
+		{http.MethodPost, "/v1/contact-imports", `{"file_name":"trial-signups-nov.csv","csv":"email\nlena@example.org\n"}`, http.StatusNotImplemented},
+		{http.MethodPost, "/v1/contact-imports", `{"file_name":"trial-signups-nov.csv","csv":""}`, http.StatusBadRequest},
+		{http.MethodPost, "/v1/contact-imports/imp_01/confirm", `{"columns":[{"name":"email","field":"email"},{"name":"plan","field":"custom"}],"topics":["Tips"]}`, http.StatusNotImplemented},
+		{http.MethodPost, "/v1/contact-imports/imp_01/confirm", `{"columns":[{"name":"plan","field":"custom"}],"topics":[]}`, http.StatusBadRequest},
+		{http.MethodPost, "/v1/contact-imports/imp_01/confirm", `{"columns":[{"name":"email","field":"phone"}],"topics":[]}`, http.StatusBadRequest},
 	} {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))

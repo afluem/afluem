@@ -9,6 +9,7 @@ import {
   api,
   currentScenario,
   type GetMessageQuery,
+  type ListContactsQuery,
   type ListMessagesQuery,
   type ListReplyStatsQuery,
   type ListSuppressionsQuery,
@@ -233,3 +234,21 @@ export const topicsQuery = () =>
 
 export const brandQuery = () =>
   queryOptions({ queryKey: key("settings", "brand"), queryFn: () => api.getBrand() });
+
+export const contactsQuery = (query: Omit<ListContactsQuery, "cursor" | "limit">) =>
+  infiniteQueryOptions({
+    queryKey: key("contacts", "list", query),
+    queryFn: ({ pageParam }) => api.listContacts({ ...query, limit: 25, cursor: pageParam }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => (last.has_more ? last.next_cursor : undefined),
+    placeholderData: keepPreviousData,
+  });
+
+export const contactQuery = (id: string) =>
+  queryOptions({ queryKey: key("contacts", "one", id), queryFn: () => api.getContact(id) });
+
+export const contactImportQuery = (id: string) =>
+  queryOptions({
+    queryKey: key("contact-imports", id),
+    queryFn: () => api.getContactImport(id),
+  });

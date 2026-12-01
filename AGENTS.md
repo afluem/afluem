@@ -194,9 +194,37 @@ tools without shell activation; call tools directly only inside
   out, and schedules it at `send_at` or, after a dialog, sends it now; a
   newer version answers 409; a sent newsletter shows its report
   (`/v1/newsletters/{id}/report`). Review, Templates and Topics list
-  from the same operations; Home, Journeys and Contacts are empty pages.
-  The mock keeps the newsletters it creates and changes
-  (`mock/newsletters.ts`) and the brand (`mock/brand.ts`) until the page
+  from the same operations, and a topic opens Contacts filtered by it;
+  Home and Journeys are empty pages. Contacts
+  (`messaging/contacts.tsx`, from `/v1/contacts`) lists the people of the
+  workspace, newest first, with a tab per status (Subscribed,
+  Unsubscribed, Suppressed) that counts under the search and the topic;
+  the search, `topic`, `status`, `reason` (on Suppressed only) and `page`
+  live in the URL (`contacts-model.ts`). A contact is suppressed while
+  an active suppression record on `*` holds its address: it keeps its
+  topics and is left out of every send, so a newsletter's "Suppressed,
+  left out" opens Contacts with its topic and `status=suppressed`. Add
+  contact (`POST /v1/contacts`) asks for the address, the name and the
+  topics. A contact (`messaging/contact.tsx`,
+  `/messaging/contacts/<id>`) shows why it is suppressed with the record
+  from Suppressions and Open in Infrastructure, its topics with Save
+  topics (a topic the contact left cannot be checked again; the API
+  answers 409), and the newsletters it received with their outcome.
+  Import (`messaging/contact-import.tsx`, `/messaging/contacts/import`)
+  takes a CSV with `FileDrop`; `POST /v1/contact-imports` returns the
+  agent's proposal, shown at `/messaging/contacts/import/<id>`: the file
+  and its first rows, what the agent found (`Readout`: new contacts,
+  existing ones, duplicate, invalid and suppressed addresses, the
+  mapping), the column mapping a person can change and the topics; the
+  person confirms (`/confirm`) and the page shows what was added,
+  updated and skipped. The mock generates 21,996 contacts from a seed
+  (`mock/people.ts`), with exactly the subscribers of each topic and,
+  among them, the suppressed count the newsletters leave out; the
+  bounced, complained and stopped ones are records of
+  `mock/suppressions.ts`, so Suppressions lists them. The mock keeps the
+  newsletters it creates and changes (`mock/newsletters.ts`), the
+  contacts, topic changes and imports (`mock/contacts.ts`,
+  `mock/topics.ts`) and the brand (`mock/brand.ts`) until the page
   reloads.
 - Settings (`/settings`, `G S` or Settings in the view menu) renders
   `SettingsShell` in place of the sidebar; "Back to app" and `Esc` return
