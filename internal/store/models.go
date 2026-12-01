@@ -88,6 +88,9 @@ type Ip struct {
 	NextAttemptAt      pgtype.Timestamptz
 	LastError          *string
 	CreatedAt          pgtype.Timestamptz
+	Number             int32
+	Hostname           *string
+	PtrRequestedAt     pgtype.Timestamptz
 }
 
 type IpDrift struct {

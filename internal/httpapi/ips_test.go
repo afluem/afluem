@@ -1,10 +1,14 @@
 package httpapi
 
 import (
+	"io"
+	"log/slog"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/afluem/afluem/internal/connection/connectiontest"
+	"github.com/afluem/afluem/internal/ips"
 	"github.com/afluem/afluem/internal/ips/ipstest"
 )
 
@@ -39,6 +43,31 @@ func TestIPs(t *testing.T) {
 	a.do(http.MethodGet, "/v1/ip-pools", "", http.StatusOK, &pools)
 	if len(pools.Data[0].Ips) != 1 || pools.Data[0].Ips[0].Address != added.Address {
 		t.Errorf("pool after add %+v", pools.Data[0].Ips)
+	}
+
+	if detail.Helo != "mail.example.com" {
+		t.Errorf("an address without a name says HELO %q, want the instance's hostname", detail.Helo)
+	}
+
+	name := ""
+	resolver := ipstest.Resolver{}
+	p := &ips.Provisioner{Pool: pool, Cloud: cloud, Resolver: resolver, Hostname: "mail.example.com",
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Interval: time.Second, Retry: time.Nanosecond, Now: time.Now}
+	for range 4 {
+		if _, err := p.Step(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		a.do(http.MethodGet, "/v1/ips/"+added.Address, "", http.StatusOK, &detail)
+		name = detail.Helo
+		resolver[name] = []string{added.Address}
+		resolver[added.Address] = []string{name}
+		time.Sleep(time.Millisecond)
+	}
+	var done IpDetail
+	a.do(http.MethodGet, "/v1/ips/"+added.Address, "", http.StatusOK, &done)
+	if done.Helo == "mail.example.com" || done.PtrState != IpPtrStateMatches || done.Ptr == nil || *done.Ptr != done.Helo ||
+		(*done.Provisioning)[1].State != IpProvisioningStepStateDone {
+		t.Fatalf("after the reverse DNS: %+v", done)
 	}
 
 	a.do(http.MethodGet, "/v1/ips/198.51.100.9", "", http.StatusNotFound, nil)

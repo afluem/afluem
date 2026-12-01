@@ -204,3 +204,23 @@ func (c *EC2) PrivateAddresses(ctx context.Context, eni string) ([]string, error
 	}
 	return addrs, nil
 }
+
+// ReverseDNS returns the reverse DNS record of an Elastic IP and whether a
+// requested change is still pending.
+func (c *EC2) ReverseDNS(ctx context.Context, allocationID string) (string, bool, error) {
+	if err := c.init(ctx); err != nil {
+		return "", false, err
+	}
+	out, err := c.client.DescribeAddressesAttribute(ctx, &ec2.DescribeAddressesAttributeInput{
+		AllocationIds: []string{allocationID}, Attribute: types.AddressAttributeNameDomainName,
+	})
+	if err != nil {
+		return "", false, err
+	}
+	if len(out.Addresses) == 0 {
+		return "", false, nil
+	}
+	a := out.Addresses[0]
+	pending := a.PtrRecordUpdate != nil && aws.ToString(a.PtrRecordUpdate.Status) == "PENDING"
+	return strings.TrimSuffix(aws.ToString(a.PtrRecord), "."), pending, nil
+}

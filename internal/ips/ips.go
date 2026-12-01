@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -35,8 +36,12 @@ type Cloud interface {
 	ReleaseAddress(ctx context.Context, allocationID string) error
 	// AssociateAddress associates an Elastic IP with a private address.
 	AssociateAddress(ctx context.Context, allocationID, eni, private string) (string, error)
-	// SetReverseDNS sets the reverse DNS of an Elastic IP.
+	// SetReverseDNS asks Amazon EC2 to set the reverse DNS of an Elastic
+	// IP; the change applies later.
 	SetReverseDNS(ctx context.Context, allocationID, name string) error
+	// ReverseDNS returns the reverse DNS record of an Elastic IP and
+	// whether a requested change is still pending.
+	ReverseDNS(ctx context.Context, allocationID string) (ptr string, pending bool, err error)
 	// ListAddresses returns the Elastic IPs tagged afluem=sending.
 	ListAddresses(ctx context.Context) ([]Address, error)
 	// PrivateAddresses returns the secondary private addresses of eni.
@@ -53,9 +58,16 @@ type Address struct {
 	Interface, Private, AssociationID string
 }
 
-// Resolver looks names up in DNS.
+// Resolver looks names and addresses up in DNS.
 type Resolver interface {
 	LookupHost(ctx context.Context, name string) ([]string, error)
+	LookupAddr(ctx context.Context, address string) ([]string, error)
+}
+
+// HostnameOf is the name of the address numbered n under the instance's
+// hostname: its reverse DNS and the name it gives in HELO.
+func HostnameOf(n int32, instance string) string {
+	return fmt.Sprintf("o%d.%s", n, instance)
 }
 
 // ErrNoHostname means AFLUEM_HOSTNAME is not set, so an address cannot
@@ -172,25 +184,54 @@ func (p *Provisioner) Step(ctx context.Context) (bool, error) {
 	return worked, err
 }
 
-// reverseDNS sets the PTR of the address to the hostname once the
-// hostname's A record names the address, as Amazon EC2 requires.
+// reverseDNS gives the address its own name and makes its reverse DNS
+// that name, in three moves a retry resumes: name the address
+// o<n>.<hostname>; once that name's A record is the address, ask Amazon
+// EC2 for the reverse DNS; once EC2 no longer reports the change pending
+// and DNS answers both ways (forward-confirmed reverse DNS), record it.
 func (p *Provisioner) reverseDNS(ctx context.Context, q *store.Queries, ip store.Ip, now time.Time) error {
 	later := func(msg string) error {
 		return q.PostponeIP(ctx, store.PostponeIPParams{ID: ip.ID, LastError: &msg, NextAttemptAt: pgtype.Timestamptz{Time: now.Add(p.Retry), Valid: true}})
 	}
-	if p.Hostname == "" {
-		return later(ErrNoHostname.Error())
-	}
 	public, allocation := deref(ip.PublicAddress), deref(ip.AllocationID)
-	addrs, err := p.Resolver.LookupHost(ctx, p.Hostname)
+	name := deref(ip.Hostname)
+	if name == "" {
+		if p.Hostname == "" {
+			return later(ErrNoHostname.Error())
+		}
+		name = HostnameOf(ip.Number, p.Hostname)
+		if err := q.SetIPHostname(ctx, store.SetIPHostnameParams{ID: ip.ID, Hostname: &name}); err != nil {
+			return err
+		}
+	}
+	if !ip.PtrRequestedAt.Valid {
+		addrs, err := p.Resolver.LookupHost(ctx, name)
+		if err != nil || !slices.Contains(addrs, public) {
+			return later(fmt.Sprintf("publish an A record %s -> %s; reverse DNS waits for it", name, public))
+		}
+		if err := p.Cloud.SetReverseDNS(ctx, allocation, name); err != nil {
+			return later("set reverse DNS: " + err.Error())
+		}
+		return q.SetIPReverseDNSRequested(ctx, store.SetIPReverseDNSRequestedParams{
+			ID: ip.ID, At: pgtype.Timestamptz{Time: now, Valid: true}, NextAttemptAt: pgtype.Timestamptz{Time: now.Add(p.Retry), Valid: true},
+		})
+	}
+	_, pending, err := p.Cloud.ReverseDNS(ctx, allocation)
+	if err != nil {
+		return later("read reverse DNS: " + err.Error())
+	}
+	if pending {
+		return later(fmt.Sprintf("Amazon EC2 is applying the reverse DNS %s -> %s", public, name))
+	}
+	names, err := p.Resolver.LookupAddr(ctx, public)
+	if err != nil || !slices.ContainsFunc(names, func(n string) bool { return strings.TrimSuffix(n, ".") == name }) {
+		return later(fmt.Sprintf("the reverse DNS of %s does not return %s yet", public, name))
+	}
+	addrs, err := p.Resolver.LookupHost(ctx, name)
 	if err != nil || !slices.Contains(addrs, public) {
-		return later(fmt.Sprintf("publish an A record %s -> %s; reverse DNS waits for it", p.Hostname, public))
+		return later(fmt.Sprintf("the A record %s no longer returns %s", name, public))
 	}
-	if err := p.Cloud.SetReverseDNS(ctx, allocation, p.Hostname); err != nil {
-		return later("set reverse DNS: " + err.Error())
-	}
-	host := p.Hostname
-	return q.SetIPReverseDNS(ctx, store.SetIPReverseDNSParams{ID: ip.ID, Ptr: &host, At: pgtype.Timestamptz{Time: now, Valid: true}})
+	return q.SetIPReverseDNS(ctx, store.SetIPReverseDNSParams{ID: ip.ID, Ptr: &name, At: pgtype.Timestamptz{Time: now, Valid: true}})
 }
 
 func deref(s *string) string {

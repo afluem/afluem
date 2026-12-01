@@ -12,7 +12,7 @@ import (
 )
 
 const claimProvisioningIP = `-- name: ClaimProvisioningIP :one
-SELECT id, pool_id, public_address, private_address, network_interface_id, allocation_id, association_id, state, allocated_at, reverse_dns_at, spf_at, blocklists_at, warmup_started_at, ptr, ptr_checked_at, next_attempt_at, last_error, created_at FROM ips
+SELECT id, pool_id, public_address, private_address, network_interface_id, allocation_id, association_id, state, allocated_at, reverse_dns_at, spf_at, blocklists_at, warmup_started_at, ptr, ptr_checked_at, next_attempt_at, last_error, created_at, number, hostname, ptr_requested_at FROM ips
 WHERE state = 'provisioning' AND allocated_at IS NOT NULL AND next_attempt_at <= $1::timestamptz
 ORDER BY next_attempt_at, id
 LIMIT 1
@@ -41,6 +41,9 @@ func (q *Queries) ClaimProvisioningIP(ctx context.Context, now pgtype.Timestampt
 		&i.NextAttemptAt,
 		&i.LastError,
 		&i.CreatedAt,
+		&i.Number,
+		&i.Hostname,
+		&i.PtrRequestedAt,
 	)
 	return i, err
 }
@@ -64,7 +67,7 @@ func (q *Queries) DeleteIP(ctx context.Context, id pgtype.UUID) error {
 }
 
 const getIPByAddress = `-- name: GetIPByAddress :one
-SELECT id, pool_id, public_address, private_address, network_interface_id, allocation_id, association_id, state, allocated_at, reverse_dns_at, spf_at, blocklists_at, warmup_started_at, ptr, ptr_checked_at, next_attempt_at, last_error, created_at FROM ips WHERE public_address = $1
+SELECT id, pool_id, public_address, private_address, network_interface_id, allocation_id, association_id, state, allocated_at, reverse_dns_at, spf_at, blocklists_at, warmup_started_at, ptr, ptr_checked_at, next_attempt_at, last_error, created_at, number, hostname, ptr_requested_at FROM ips WHERE public_address = $1
 `
 
 func (q *Queries) GetIPByAddress(ctx context.Context, publicAddress *string) (Ip, error) {
@@ -89,6 +92,9 @@ func (q *Queries) GetIPByAddress(ctx context.Context, publicAddress *string) (Ip
 		&i.NextAttemptAt,
 		&i.LastError,
 		&i.CreatedAt,
+		&i.Number,
+		&i.Hostname,
+		&i.PtrRequestedAt,
 	)
 	return i, err
 }
@@ -106,7 +112,7 @@ func (q *Queries) GetIPPool(ctx context.Context, id pgtype.UUID) (IpPool, error)
 
 const insertPendingIP = `-- name: InsertPendingIP :one
 INSERT INTO ips (pool_id, network_interface_id) VALUES ($1, $2)
-RETURNING id, pool_id, public_address, private_address, network_interface_id, allocation_id, association_id, state, allocated_at, reverse_dns_at, spf_at, blocklists_at, warmup_started_at, ptr, ptr_checked_at, next_attempt_at, last_error, created_at
+RETURNING id, pool_id, public_address, private_address, network_interface_id, allocation_id, association_id, state, allocated_at, reverse_dns_at, spf_at, blocklists_at, warmup_started_at, ptr, ptr_checked_at, next_attempt_at, last_error, created_at, number, hostname, ptr_requested_at
 `
 
 type InsertPendingIPParams struct {
@@ -136,12 +142,15 @@ func (q *Queries) InsertPendingIP(ctx context.Context, arg InsertPendingIPParams
 		&i.NextAttemptAt,
 		&i.LastError,
 		&i.CreatedAt,
+		&i.Number,
+		&i.Hostname,
+		&i.PtrRequestedAt,
 	)
 	return i, err
 }
 
 const listAllIPs = `-- name: ListAllIPs :many
-SELECT id, pool_id, public_address, private_address, network_interface_id, allocation_id, association_id, state, allocated_at, reverse_dns_at, spf_at, blocklists_at, warmup_started_at, ptr, ptr_checked_at, next_attempt_at, last_error, created_at FROM ips ORDER BY created_at, id
+SELECT id, pool_id, public_address, private_address, network_interface_id, allocation_id, association_id, state, allocated_at, reverse_dns_at, spf_at, blocklists_at, warmup_started_at, ptr, ptr_checked_at, next_attempt_at, last_error, created_at, number, hostname, ptr_requested_at FROM ips ORDER BY created_at, id
 `
 
 func (q *Queries) ListAllIPs(ctx context.Context) ([]Ip, error) {
@@ -172,6 +181,9 @@ func (q *Queries) ListAllIPs(ctx context.Context) ([]Ip, error) {
 			&i.NextAttemptAt,
 			&i.LastError,
 			&i.CreatedAt,
+			&i.Number,
+			&i.Hostname,
+			&i.PtrRequestedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -237,7 +249,7 @@ func (q *Queries) ListIPPools(ctx context.Context) ([]IpPool, error) {
 }
 
 const listIPs = `-- name: ListIPs :many
-SELECT id, pool_id, public_address, private_address, network_interface_id, allocation_id, association_id, state, allocated_at, reverse_dns_at, spf_at, blocklists_at, warmup_started_at, ptr, ptr_checked_at, next_attempt_at, last_error, created_at FROM ips WHERE public_address IS NOT NULL ORDER BY created_at, public_address
+SELECT id, pool_id, public_address, private_address, network_interface_id, allocation_id, association_id, state, allocated_at, reverse_dns_at, spf_at, blocklists_at, warmup_started_at, ptr, ptr_checked_at, next_attempt_at, last_error, created_at, number, hostname, ptr_requested_at FROM ips WHERE public_address IS NOT NULL ORDER BY created_at, public_address
 `
 
 func (q *Queries) ListIPs(ctx context.Context) ([]Ip, error) {
@@ -268,6 +280,9 @@ func (q *Queries) ListIPs(ctx context.Context) ([]Ip, error) {
 			&i.NextAttemptAt,
 			&i.LastError,
 			&i.CreatedAt,
+			&i.Number,
+			&i.Hostname,
+			&i.PtrRequestedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -312,7 +327,7 @@ func (q *Queries) SetIPAllocation(ctx context.Context, arg SetIPAllocationParams
 
 const setIPAssociation = `-- name: SetIPAssociation :one
 UPDATE ips SET association_id = $2, allocated_at = $3 WHERE id = $1
-RETURNING id, pool_id, public_address, private_address, network_interface_id, allocation_id, association_id, state, allocated_at, reverse_dns_at, spf_at, blocklists_at, warmup_started_at, ptr, ptr_checked_at, next_attempt_at, last_error, created_at
+RETURNING id, pool_id, public_address, private_address, network_interface_id, allocation_id, association_id, state, allocated_at, reverse_dns_at, spf_at, blocklists_at, warmup_started_at, ptr, ptr_checked_at, next_attempt_at, last_error, created_at, number, hostname, ptr_requested_at
 `
 
 type SetIPAssociationParams struct {
@@ -343,8 +358,25 @@ func (q *Queries) SetIPAssociation(ctx context.Context, arg SetIPAssociationPara
 		&i.NextAttemptAt,
 		&i.LastError,
 		&i.CreatedAt,
+		&i.Number,
+		&i.Hostname,
+		&i.PtrRequestedAt,
 	)
 	return i, err
+}
+
+const setIPHostname = `-- name: SetIPHostname :exec
+UPDATE ips SET hostname = $2 WHERE id = $1
+`
+
+type SetIPHostnameParams struct {
+	ID       pgtype.UUID
+	Hostname *string
+}
+
+func (q *Queries) SetIPHostname(ctx context.Context, arg SetIPHostnameParams) error {
+	_, err := q.db.Exec(ctx, setIPHostname, arg.ID, arg.Hostname)
+	return err
 }
 
 const setIPPrivate = `-- name: SetIPPrivate :exec
@@ -374,6 +406,22 @@ type SetIPReverseDNSParams struct {
 
 func (q *Queries) SetIPReverseDNS(ctx context.Context, arg SetIPReverseDNSParams) error {
 	_, err := q.db.Exec(ctx, setIPReverseDNS, arg.ID, arg.At, arg.Ptr)
+	return err
+}
+
+const setIPReverseDNSRequested = `-- name: SetIPReverseDNSRequested :exec
+UPDATE ips SET ptr_requested_at = $2, last_error = NULL, next_attempt_at = $3
+WHERE id = $1
+`
+
+type SetIPReverseDNSRequestedParams struct {
+	ID            pgtype.UUID
+	At            pgtype.Timestamptz
+	NextAttemptAt pgtype.Timestamptz
+}
+
+func (q *Queries) SetIPReverseDNSRequested(ctx context.Context, arg SetIPReverseDNSRequestedParams) error {
+	_, err := q.db.Exec(ctx, setIPReverseDNSRequested, arg.ID, arg.At, arg.NextAttemptAt)
 	return err
 }
 

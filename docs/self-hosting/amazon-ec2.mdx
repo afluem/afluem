@@ -10,8 +10,13 @@ instance's network interface, allocates an Elastic IP tagged
 `afluem=sending` and `afluem-ip=<the address's ID>`, and associates the
 two, recording each result as it returns. If a step fails, the steps
 before it are undone and the record is deleted. The address then
-provisions in the worker: once the hostname's A record names the address,
-Afluem sets the Elastic IP's reverse DNS to the hostname.
+provisions in the worker. It gets its own name, `o<n>.<hostname>`, such
+as `o1.mail.example.com`: the name of its reverse DNS and the name it
+gives in HELO. Once that name's A record is the address, Afluem asks
+Amazon EC2 to set the reverse DNS, waits until EC2 no longer reports the
+change pending, and records it only when DNS answers both ways: the
+address's reverse DNS returns the name and the name's A record returns
+the address.
 
 Every 5 minutes the worker compares the Elastic IPs tagged
 `afluem=sending` and the secondary addresses of the interface with its
@@ -65,7 +70,7 @@ and network interface ID.
     {
       "Sid": "ReadForTheReconciler",
       "Effect": "Allow",
-      "Action": ["ec2:DescribeAddresses", "ec2:DescribeNetworkInterfaces"],
+      "Action": ["ec2:DescribeAddresses", "ec2:DescribeAddressesAttribute", "ec2:DescribeNetworkInterfaces"],
       "Resource": "*"
     }
   ]
@@ -88,13 +93,13 @@ the metadata hop limit to 2 so the container reaches it.
 ## Before the first address
 
 - Set `AFLUEM_HOSTNAME` to the instance's name, such as `mail.example.com`.
-  It is the name in HELO and the reverse DNS of every address.
+  Each address is named under it, `o1.mail.example.com` and on.
 - Ask AWS to remove the port 25 restriction on the account, with the
   request form for email sending. Without it, mail to port 25 times out.
-- Publish an A record for the hostname that names every sending address.
-  Amazon EC2 sets an Elastic IP's reverse DNS only when that A record
-  names it, so the reverse DNS step waits for it and retries every
-  minute.
+- Publish an A record for each address's name as the address shows it,
+  such as `o1.mail.example.com -> 203.0.113.11`. Amazon EC2 sets an
+  Elastic IP's reverse DNS only when that A record names it, so the
+  reverse DNS step waits for it and retries every minute.
 - Make the operating system use each secondary private address. Amazon
   Linux configures them on its own; other distributions need a network
   configuration for each address.

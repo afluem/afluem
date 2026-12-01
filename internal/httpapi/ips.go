@@ -22,14 +22,14 @@ var provisioningSteps = []IpProvisioningStepStep{
 
 func empty[S ~[]E, E any](S) S { return make(S, 0) }
 
-// ipOf answers a stored address. Its PTR matches when it is the
-// instance's hostname, which the reverse DNS step sets only once the
-// hostname's A record names the address.
+// ipOf answers a stored address. Its PTR matches when it is the address's
+// own name, which the reverse DNS step records only once DNS answers both
+// ways.
 func (s Server) ipOf(ip store.Ip) IpAddress {
 	out := IpAddress{Address: deref(ip.PublicAddress), State: IpState(ip.State), Ptr: ip.Ptr, PtrState: IpPtrStateMissing}
 	if ip.Ptr != nil {
 		out.PtrState = IpPtrStateMismatch
-		if *ip.Ptr == s.instance.Hostname {
+		if ip.Hostname != nil && *ip.Ptr == *ip.Hostname {
 			out.PtrState = IpPtrStateMatches
 		}
 	}
@@ -102,7 +102,7 @@ func (s Server) GetIp(ctx context.Context, req GetIpRequestObject) (GetIpRespons
 	a := s.ipOf(ip)
 	out := GetIp200JSONResponse{
 		Address: a.Address, Ptr: a.Ptr, PtrState: a.PtrState, State: a.State, Provisioning: a.Provisioning, Sent24h: a.Sent24h,
-		Helo: s.instance.Hostname,
+		Helo: helo(ip, s.instance.Hostname),
 	}
 	out.Pool.Id, out.Pool.Name = pool.ID.String(), pool.Name
 	out.Providers = empty(out.Providers)
@@ -131,4 +131,13 @@ func (s Server) AddIp(ctx context.Context, req AddIpRequestObject) (AddIpRespons
 		return nil, problem{http.StatusBadGateway, err.Error()}
 	}
 	return AddIp201JSONResponse(s.ipOf(ip)), nil
+}
+
+// helo is the name an address gives in HELO: its own name, or the
+// instance's hostname before it has one.
+func helo(ip store.Ip, instance string) string {
+	if ip.Hostname != nil {
+		return *ip.Hostname
+	}
+	return instance
 }

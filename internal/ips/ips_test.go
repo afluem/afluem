@@ -138,7 +138,7 @@ func TestReconcilerRepairsAndReportsDrift(t *testing.T) {
 	}
 }
 
-func TestProvisionerSetsReverseDNSOnceTheARecordNamesTheAddress(t *testing.T) {
+func TestProvisionerNamesTheAddressAndConfirmsItsReverseDNS(t *testing.T) {
 	pool := connectiontest.Database(t)
 	q := store.New(pool)
 	cloud := ipstest.New()
@@ -146,30 +146,55 @@ func TestProvisionerSetsReverseDNSOnceTheARecordNamesTheAddress(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	public, allocation := deref(ip.PublicAddress), deref(ip.AllocationID)
+	name := ips.HostnameOf(ip.Number, "mail.example.com")
 	now := time.Now()
 	resolver := ipstest.Resolver{}
 	p := &ips.Provisioner{Pool: pool, Cloud: cloud, Resolver: resolver, Hostname: "mail.example.com",
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Interval: time.Second, Retry: time.Minute, Now: func() time.Time { return now }}
-
-	if worked, err := p.Step(t.Context()); !worked || err != nil {
-		t.Fatalf("step: %v %v", worked, err)
+	step := func() store.Ip {
+		t.Helper()
+		now = now.Add(2 * time.Minute)
+		if worked, err := p.Step(t.Context()); !worked || err != nil {
+			t.Fatalf("step: %v %v", worked, err)
+		}
+		got, err := q.GetIPByAddress(t.Context(), &public)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
 	}
-	got, _ := q.GetIPByAddress(t.Context(), ip.PublicAddress)
-	if got.ReverseDnsAt.Valid || got.LastError == nil || *got.LastError != "publish an A record mail.example.com -> "+deref(ip.PublicAddress)+"; reverse DNS waits for it" {
-		t.Fatalf("without the A record: %+v", got)
+	waits := func(got store.Ip, want string) {
+		t.Helper()
+		if got.ReverseDnsAt.Valid || deref(got.LastError) != want {
+			t.Fatalf("waits for %q, got %q (%+v)", want, deref(got.LastError), got)
+		}
+	}
+
+	got := step()
+	waits(got, "publish an A record "+name+" -> "+public+"; reverse DNS waits for it")
+	if deref(got.Hostname) != name || got.PtrRequestedAt.Valid {
+		t.Fatalf("named %q, requested %v", deref(got.Hostname), got.PtrRequestedAt)
 	}
 	if worked, _ := p.Step(t.Context()); worked {
 		t.Fatal("a postponed address ran again before its retry")
 	}
 
-	resolver["mail.example.com"] = []string{"198.51.100.7", deref(ip.PublicAddress)}
-	now = now.Add(2 * time.Minute)
-	if worked, err := p.Step(t.Context()); !worked || err != nil {
-		t.Fatalf("step: %v %v", worked, err)
+	resolver[name] = []string{public}
+	cloud.Pending[allocation] = true
+	got = step()
+	if !got.PtrRequestedAt.Valid || cloud.Reverse[allocation] != name || got.ReverseDnsAt.Valid {
+		t.Fatalf("after the A record: %+v, cloud %v", got, cloud.Reverse)
 	}
-	got, _ = q.GetIPByAddress(t.Context(), ip.PublicAddress)
-	if !got.ReverseDnsAt.Valid || got.Ptr == nil || *got.Ptr != "mail.example.com" || got.LastError != nil || cloud.Reverse[deref(ip.AllocationID)] != "mail.example.com" {
-		t.Errorf("after the A record: %+v, cloud %v", got, cloud.Reverse)
+	waits(step(), "Amazon EC2 is applying the reverse DNS "+public+" -> "+name)
+
+	delete(cloud.Pending, allocation)
+	waits(step(), "the reverse DNS of "+public+" does not return "+name+" yet")
+
+	resolver[public] = []string{name + "."}
+	got = step()
+	if !got.ReverseDnsAt.Valid || deref(got.Ptr) != name || got.LastError != nil {
+		t.Fatalf("confirmed: %+v", got)
 	}
 
 	unnamed := &ips.Provisioner{Pool: pool, Cloud: cloud, Resolver: resolver, Log: p.Log, Interval: time.Second, Retry: time.Minute, Now: func() time.Time { return now }}
@@ -178,7 +203,7 @@ func TestProvisionerSetsReverseDNSOnceTheARecordNamesTheAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _ = q.GetIPByAddress(t.Context(), other.PublicAddress)
-	if got.LastError == nil || *got.LastError != ips.ErrNoHostname.Error() {
+	if deref(got.LastError) != ips.ErrNoHostname.Error() || got.Hostname != nil {
 		t.Errorf("without a hostname: %+v", got)
 	}
 }

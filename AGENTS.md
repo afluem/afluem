@@ -83,8 +83,11 @@ tools without shell activation; call tools directly only inside
   first, then the secondary private address, the Elastic IP tagged
   `afluem=sending` and `afluem-ip=<row id>`, and the association, each
   recorded as it returns and undone (with the row) when a later one
-  fails; `Provisioner`, a worker that sets the reverse DNS to
-  `AFLUEM_HOSTNAME` once its A record names the address; `Reconciler`,
+  fails; `Provisioner`, a worker that names each address
+  `o<n>.<AFLUEM_HOSTNAME>` (`HostnameOf`, its PTR and HELO), asks EC2
+  for that reverse DNS once the name's A record is the address, and
+  records it after EC2 stops reporting it pending and DNS answers both
+  ways; `Reconciler`,
   a worker that every 5 minutes records an allocation a crash left out
   of its row (by the tag), drops rows that never got an Elastic IP, and
   writes the rest to `ip_drift` (orphan, missing, association_lost,

@@ -27,12 +27,14 @@ type Cloud struct {
 	// private address it is associated with.
 	Tags       map[string]string
 	Associated map[string]string
-	next       int
+	// Pending holds allocations whose reverse DNS change has not applied.
+	Pending map[string]bool
+	next    int
 }
 
 // New returns an empty cloud.
 func New() *Cloud {
-	return &Cloud{Fail: map[string]bool{}, Allocated: map[string]string{}, Reverse: map[string]string{}, Tags: map[string]string{}, Associated: map[string]string{}}
+	return &Cloud{Fail: map[string]bool{}, Allocated: map[string]string{}, Reverse: map[string]string{}, Tags: map[string]string{}, Associated: map[string]string{}, Pending: map[string]bool{}}
 }
 
 func (c *Cloud) fail(call string) error {
@@ -103,6 +105,14 @@ func (c *Cloud) AssociateAddress(_ context.Context, allocationID, _, private str
 	return "eipassoc-" + allocationID, nil
 }
 
+// ReverseDNS returns the name set for allocationID; it is pending while
+// Pending holds the allocation.
+func (c *Cloud) ReverseDNS(_ context.Context, allocationID string) (string, bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.Reverse[allocationID], c.Pending[allocationID], nil
+}
+
 // ListAddresses returns every allocation.
 func (c *Cloud) ListAddresses(context.Context) ([]ips.Address, error) {
 	c.mu.Lock()
@@ -139,13 +149,22 @@ func (c *Cloud) SetReverseDNS(_ context.Context, allocationID, name string) erro
 	return nil
 }
 
-// Resolver answers A lookups from a map.
+// Resolver answers A lookups (name to addresses) and PTR lookups (address
+// to names) from one map.
 type Resolver map[string][]string
 
 // LookupHost returns the addresses of name.
 func (r Resolver) LookupHost(_ context.Context, name string) ([]string, error) {
 	if a, ok := r[name]; ok {
 		return a, nil
+	}
+	return nil, errors.New("no such host")
+}
+
+// LookupAddr returns the names of address.
+func (r Resolver) LookupAddr(_ context.Context, address string) ([]string, error) {
+	if n, ok := r[address]; ok {
+		return n, nil
 	}
 	return nil, errors.New("no such host")
 }

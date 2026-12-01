@@ -37,6 +37,13 @@ ORDER BY next_attempt_at, id
 LIMIT 1
 FOR UPDATE SKIP LOCKED;
 
+-- name: SetIPHostname :exec
+UPDATE ips SET hostname = $2 WHERE id = $1;
+
+-- name: SetIPReverseDNSRequested :exec
+UPDATE ips SET ptr_requested_at = sqlc.arg(at), last_error = NULL, next_attempt_at = sqlc.arg(next_attempt_at)
+WHERE id = $1;
+
 -- name: SetIPReverseDNS :exec
 UPDATE ips SET reverse_dns_at = sqlc.arg(at), ptr = sqlc.arg(ptr), ptr_checked_at = sqlc.arg(at), last_error = NULL, next_attempt_at = sqlc.arg(at)
 WHERE id = $1;
