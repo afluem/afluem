@@ -77,6 +77,14 @@ tools without shell activation; call tools directly only inside
   not depend on the order SQS delivers.
   `delivery.MailboxOf` and `delivery.SendingDomain` are the one rule for
   both keys.
+- `internal/ips`: the instance's sending addresses on Amazon EC2. `Cloud`
+  (`EC2`: the SDK with the instance's role, the interface and region from
+  IMDSv2; faked by `ipstest`); `Allocate` (secondary private address,
+  Elastic IP, association, each undone when a later one fails), which
+  Add IP calls; `Provisioner`, a worker that sets the reverse DNS to
+  `AFLUEM_HOSTNAME` once its A record names the address. Tables
+  `ip_pools` (a `default` pool) and `ips`; the SPF, blocklists and
+  warm-up steps are next.
 - `internal/suppressions`: the suppression records of the instance
   (`suppression_records`, tenant `default`) behind the
   `github.com/afluem/suppression` `List`: `Store` meets the library's

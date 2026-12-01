@@ -69,6 +69,33 @@ type Instance struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type Ip struct {
+	ID                 pgtype.UUID
+	PoolID             pgtype.UUID
+	PublicAddress      string
+	PrivateAddress     string
+	NetworkInterfaceID string
+	AllocationID       string
+	AssociationID      string
+	State              string
+	AllocatedAt        pgtype.Timestamptz
+	ReverseDnsAt       pgtype.Timestamptz
+	SpfAt              pgtype.Timestamptz
+	BlocklistsAt       pgtype.Timestamptz
+	WarmupStartedAt    pgtype.Timestamptz
+	Ptr                *string
+	PtrCheckedAt       pgtype.Timestamptz
+	NextAttemptAt      pgtype.Timestamptz
+	LastError          *string
+	CreatedAt          pgtype.Timestamptz
+}
+
+type IpPool struct {
+	ID        pgtype.UUID
+	Name      string
+	CreatedAt pgtype.Timestamptz
+}
+
 type Message struct {
 	ID                pgtype.UUID
 	ConnectionID      pgtype.UUID

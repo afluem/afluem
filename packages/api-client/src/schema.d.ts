@@ -1759,22 +1759,10 @@ export interface components {
             address: string;
             /** @description What reverse DNS returns for the address, when it returns anything. */
             ptr?: string;
-            /**
-             * @description matches when the PTR equals the HELO name and resolves back to the address.
-             * @enum {string}
-             */
-            ptr_state: "matches" | "missing" | "mismatch";
-            /** @enum {string} */
-            state: "provisioning" | "active" | "warming" | "paused";
+            ptr_state: components["schemas"]["IpPtrState"];
+            state: components["schemas"]["IpState"];
             /** @description The steps that make a new address ready to send; present while it provisions. */
-            provisioning?: {
-                /** @enum {string} */
-                step: "allocate" | "reverse_dns" | "spf" | "blocklists" | "warmup";
-                /** @enum {string} */
-                state: "done" | "running" | "pending";
-                /** Format: date-time */
-                finished_at?: string;
-            }[];
+            provisioning?: components["schemas"]["IpProvisioningStep"][];
             /** @description Present while the address warms up. */
             warmup?: {
                 day: number;
@@ -2045,6 +2033,21 @@ export interface components {
             message_id: string;
             status: components["schemas"]["MessageStatus"];
             session: components["schemas"]["Session"];
+        };
+        /**
+         * @description matches when the PTR equals the HELO name and resolves back to the address.
+         * @enum {string}
+         */
+        IpPtrState: "matches" | "missing" | "mismatch";
+        /** @enum {string} */
+        IpState: "provisioning" | "active" | "warming" | "paused";
+        IpProvisioningStep: {
+            /** @enum {string} */
+            step: "allocate" | "reverse_dns" | "spf" | "blocklists" | "warmup";
+            /** @enum {string} */
+            state: "done" | "running" | "pending";
+            /** Format: date-time */
+            finished_at?: string;
         };
         IpDetail: components["schemas"]["IpAddress"] & {
             pool: {

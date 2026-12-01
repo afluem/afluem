@@ -30,6 +30,7 @@
             "pages": [
               "self-hosting/configuration",
               "self-hosting/kubernetes",
+              "self-hosting/amazon-ec2",
               "self-hosting/amazon-ses",
               "self-hosting/upgrading",
               "self-hosting/architecture"

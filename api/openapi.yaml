@@ -2925,28 +2925,14 @@ components:
           type: string
           description: What reverse DNS returns for the address, when it returns anything.
         ptr_state:
-          type: string
-          description: matches when the PTR equals the HELO name and resolves back to the address.
-          enum: [matches, missing, mismatch]
+          $ref: "#/components/schemas/IpPtrState"
         state:
-          type: string
-          enum: [provisioning, active, warming, paused]
+          $ref: "#/components/schemas/IpState"
         provisioning:
           type: array
           description: The steps that make a new address ready to send; present while it provisions.
           items:
-            type: object
-            required: [step, state]
-            properties:
-              step:
-                type: string
-                enum: [allocate, reverse_dns, spf, blocklists, warmup]
-              state:
-                type: string
-                enum: [done, running, pending]
-              finished_at:
-                type: string
-                format: date-time
+            $ref: "#/components/schemas/IpProvisioningStep"
         warmup:
           type: object
           required: [day, days, daily_limit]
@@ -3413,6 +3399,26 @@ components:
           $ref: "#/components/schemas/MessageStatus"
         session:
           $ref: "#/components/schemas/Session"
+    IpPtrState:
+      type: string
+      description: matches when the PTR equals the HELO name and resolves back to the address.
+      enum: [matches, missing, mismatch]
+    IpState:
+      type: string
+      enum: [provisioning, active, warming, paused]
+    IpProvisioningStep:
+      type: object
+      required: [step, state]
+      properties:
+        step:
+          type: string
+          enum: [allocate, reverse_dns, spf, blocklists, warmup]
+        state:
+          type: string
+          enum: [done, running, pending]
+        finished_at:
+          type: string
+          format: date-time
     IpDetail:
       allOf:
         - $ref: "#/components/schemas/IpAddress"

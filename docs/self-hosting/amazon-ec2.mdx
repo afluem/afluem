@@ -1,0 +1,58 @@
+---
+title: Amazon EC2
+description: What an EC2 instance needs so Afluem can give itself sending addresses.
+---
+
+Afluem delivers mail itself, from Elastic IPs on the instance it runs on.
+Add IP on a pool gives the instance a new sending address: it adds a
+secondary private address to the instance's network interface, allocates
+an Elastic IP tagged `afluem=sending`, and associates the two. If a step
+fails, the steps before it are undone. The address then provisions in
+the worker: once the hostname's A record names the address, Afluem sets
+the Elastic IP's reverse DNS to the hostname.
+
+## The instance role
+
+The instance profile's role needs these actions:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AfluemSendingAddresses",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:AssignPrivateIpAddresses",
+        "ec2:UnassignPrivateIpAddresses",
+        "ec2:AllocateAddress",
+        "ec2:ReleaseAddress",
+        "ec2:AssociateAddress",
+        "ec2:ModifyAddressAttribute",
+        "ec2:CreateTags"
+      ],
+      "Resource": "*"
+    }
+  ]
+}
+```
+
+`ec2:CreateTags` is for the tag Afluem puts on each Elastic IP it
+allocates. Afluem reads the instance's network interface and region from
+the instance metadata (IMDSv2); set `AFLUEM_EC2_NETWORK_INTERFACE` to use
+another interface. When Afluem runs in a container on the instance, raise
+the metadata hop limit to 2 so the container reaches it.
+
+## Before the first address
+
+- Set `AFLUEM_HOSTNAME` to the instance's name, such as `mail.example.com`.
+  It is the name in HELO and the reverse DNS of every address.
+- Ask AWS to remove the port 25 restriction on the account, with the
+  request form for email sending. Without it, mail to port 25 times out.
+- Publish an A record for the hostname that names every sending address.
+  Amazon EC2 sets an Elastic IP's reverse DNS only when that A record
+  names it, so the reverse DNS step waits for it and retries every
+  minute.
+- Make the operating system use each secondary private address. Amazon
+  Linux configures them on its own; other distributions need a network
+  configuration for each address.

@@ -1,0 +1,113 @@
+// Package ipstest fakes Amazon EC2 and DNS for the ips package.
+package ipstest
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"sync"
+)
+
+// Cloud is an in-memory EC2 with one network interface.
+type Cloud struct {
+	mu sync.Mutex
+	// Fail makes the call of that name fail.
+	Fail map[string]bool
+	// Private, Allocated and Reverse are what the cloud holds: the
+	// secondary private addresses, allocation ID to public address, and
+	// allocation ID to reverse DNS name.
+	Private   []string
+	Allocated map[string]string
+	Reverse   map[string]string
+	next      int
+}
+
+// New returns an empty cloud.
+func New() *Cloud {
+	return &Cloud{Fail: map[string]bool{}, Allocated: map[string]string{}, Reverse: map[string]string{}}
+}
+
+func (c *Cloud) fail(call string) error {
+	if c.Fail[call] {
+		return errors.New(call + " failed")
+	}
+	return nil
+}
+
+// NetworkInterface returns eni-1.
+func (c *Cloud) NetworkInterface(context.Context) (string, error) {
+	return "eni-1", c.fail("interface")
+}
+
+// AssignPrivateAddress adds 10.0.0.<n>.
+func (c *Cloud) AssignPrivateAddress(context.Context, string) (string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.fail("assign"); err != nil {
+		return "", err
+	}
+	c.next++
+	a := fmt.Sprintf("10.0.0.%d", 10+c.next)
+	c.Private = append(c.Private, a)
+	return a, nil
+}
+
+// UnassignPrivateAddress removes address.
+func (c *Cloud) UnassignPrivateAddress(_ context.Context, _, address string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.Private = slices.DeleteFunc(c.Private, func(a string) bool { return a == address })
+	return nil
+}
+
+// AllocateAddress allocates 203.0.113.<n>.
+func (c *Cloud) AllocateAddress(context.Context) (string, string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.fail("allocate"); err != nil {
+		return "", "", err
+	}
+	c.next++
+	id := fmt.Sprintf("eipalloc-%d", c.next)
+	c.Allocated[id] = fmt.Sprintf("203.0.113.%d", 10+c.next)
+	return id, c.Allocated[id], nil
+}
+
+// ReleaseAddress releases allocationID.
+func (c *Cloud) ReleaseAddress(_ context.Context, allocationID string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.Allocated, allocationID)
+	return nil
+}
+
+// AssociateAddress associates allocationID.
+func (c *Cloud) AssociateAddress(_ context.Context, allocationID, _, _ string) (string, error) {
+	if err := c.fail("associate"); err != nil {
+		return "", err
+	}
+	return "eipassoc-" + allocationID, nil
+}
+
+// SetReverseDNS records name for allocationID.
+func (c *Cloud) SetReverseDNS(_ context.Context, allocationID, name string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.fail("reverse"); err != nil {
+		return err
+	}
+	c.Reverse[allocationID] = name
+	return nil
+}
+
+// Resolver answers A lookups from a map.
+type Resolver map[string][]string
+
+// LookupHost returns the addresses of name.
+func (r Resolver) LookupHost(_ context.Context, name string) ([]string, error) {
+	if a, ok := r[name]; ok {
+		return a, nil
+	}
+	return nil, errors.New("no such host")
+}

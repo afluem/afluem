@@ -23,6 +23,7 @@ import (
 	"github.com/afluem/afluem/internal/health"
 	"github.com/afluem/afluem/internal/httpapi"
 	"github.com/afluem/afluem/internal/ingest"
+	"github.com/afluem/afluem/internal/ips"
 	"github.com/afluem/afluem/internal/provider/ses"
 	"github.com/afluem/afluem/internal/send"
 	"github.com/afluem/afluem/internal/store"
@@ -62,6 +63,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	}
 
 	awsClients := connection.SES{AWS: ses.NewAWS()}
+	cloud := &ips.EC2{Interface: cfg.EC2Interface}
 	principal := &connection.Principal{ARN: cfg.AWSPrincipalARN, AWS: awsClients}
 
 	servers := []*http.Server{{
@@ -73,7 +75,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		servers = append(servers, &http.Server{
 			Addr: cfg.HTTPAddr,
 			Handler: otelhttp.NewHandler(publicHandler(cfg, httpapi.Deps{
-				Pool: pool, AWS: awsClients, Principal: principal, Log: log, Hostname: cfg.Hostname, StartedAt: started,
+				Pool: pool, AWS: awsClients, Principal: principal, Log: log, Hostname: cfg.Hostname, StartedAt: started, IPs: cloud,
 				GiveUpAfter: cfg.SendGiveUpAfter, RetryBase: cfg.SendRetryBase, RetryMax: cfg.SendRetryMax,
 			}), "afluem",
 				otelhttp.WithSpanNameFormatter(func(_ string, r *http.Request) string { return r.Method })),
@@ -97,6 +99,11 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		workers = append(workers, worker.NewDispatcher(pool, log, sendConfig(cfg), sendMetrics).Run)
 		checker := &connection.Checker{Pool: pool, AWS: awsClients, Principal: principal, Log: log, Interval: time.Minute}
 		workers = append(workers, checker.Run)
+		provisioner := &ips.Provisioner{
+			Pool: pool, Cloud: cloud, Resolver: net.DefaultResolver, Hostname: cfg.Hostname, Log: log,
+			Interval: 30 * time.Second, Retry: time.Minute, Now: time.Now,
+		}
+		workers = append(workers, provisioner.Run)
 	}
 	return serve(ctx, cfg.ShutdownTimeout, log, servers, workers)
 }

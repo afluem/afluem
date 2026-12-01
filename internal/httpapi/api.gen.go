@@ -366,186 +366,93 @@ func (e HealthStatus) Valid() bool {
 	}
 }
 
-// Defines values for IpAddressProvisioningState.
+// Defines values for IpProvisioningStepState.
 const (
-	IpAddressProvisioningStateDone    IpAddressProvisioningState = "done"
-	IpAddressProvisioningStatePending IpAddressProvisioningState = "pending"
-	IpAddressProvisioningStateRunning IpAddressProvisioningState = "running"
+	IpProvisioningStepStateDone    IpProvisioningStepState = "done"
+	IpProvisioningStepStatePending IpProvisioningStepState = "pending"
+	IpProvisioningStepStateRunning IpProvisioningStepState = "running"
 )
 
-// Valid indicates whether the value is a known member of the IpAddressProvisioningState enum.
-func (e IpAddressProvisioningState) Valid() bool {
+// Valid indicates whether the value is a known member of the IpProvisioningStepState enum.
+func (e IpProvisioningStepState) Valid() bool {
 	switch e {
-	case IpAddressProvisioningStateDone:
+	case IpProvisioningStepStateDone:
 		return true
-	case IpAddressProvisioningStatePending:
+	case IpProvisioningStepStatePending:
 		return true
-	case IpAddressProvisioningStateRunning:
+	case IpProvisioningStepStateRunning:
 		return true
 	default:
 		return false
 	}
 }
 
-// Defines values for IpAddressProvisioningStep.
+// Defines values for IpProvisioningStepStep.
 const (
-	IpAddressProvisioningStepAllocate   IpAddressProvisioningStep = "allocate"
-	IpAddressProvisioningStepBlocklists IpAddressProvisioningStep = "blocklists"
-	IpAddressProvisioningStepReverseDns IpAddressProvisioningStep = "reverse_dns"
-	IpAddressProvisioningStepSpf        IpAddressProvisioningStep = "spf"
-	IpAddressProvisioningStepWarmup     IpAddressProvisioningStep = "warmup"
+	IpProvisioningStepStepAllocate   IpProvisioningStepStep = "allocate"
+	IpProvisioningStepStepBlocklists IpProvisioningStepStep = "blocklists"
+	IpProvisioningStepStepReverseDns IpProvisioningStepStep = "reverse_dns"
+	IpProvisioningStepStepSpf        IpProvisioningStepStep = "spf"
+	IpProvisioningStepStepWarmup     IpProvisioningStepStep = "warmup"
 )
 
-// Valid indicates whether the value is a known member of the IpAddressProvisioningStep enum.
-func (e IpAddressProvisioningStep) Valid() bool {
+// Valid indicates whether the value is a known member of the IpProvisioningStepStep enum.
+func (e IpProvisioningStepStep) Valid() bool {
 	switch e {
-	case IpAddressProvisioningStepAllocate:
+	case IpProvisioningStepStepAllocate:
 		return true
-	case IpAddressProvisioningStepBlocklists:
+	case IpProvisioningStepStepBlocklists:
 		return true
-	case IpAddressProvisioningStepReverseDns:
+	case IpProvisioningStepStepReverseDns:
 		return true
-	case IpAddressProvisioningStepSpf:
+	case IpProvisioningStepStepSpf:
 		return true
-	case IpAddressProvisioningStepWarmup:
+	case IpProvisioningStepStepWarmup:
 		return true
 	default:
 		return false
 	}
 }
 
-// Defines values for IpAddressPtrState.
+// Defines values for IpPtrState.
 const (
-	IpAddressPtrStateMatches  IpAddressPtrState = "matches"
-	IpAddressPtrStateMismatch IpAddressPtrState = "mismatch"
-	IpAddressPtrStateMissing  IpAddressPtrState = "missing"
+	IpPtrStateMatches  IpPtrState = "matches"
+	IpPtrStateMismatch IpPtrState = "mismatch"
+	IpPtrStateMissing  IpPtrState = "missing"
 )
 
-// Valid indicates whether the value is a known member of the IpAddressPtrState enum.
-func (e IpAddressPtrState) Valid() bool {
+// Valid indicates whether the value is a known member of the IpPtrState enum.
+func (e IpPtrState) Valid() bool {
 	switch e {
-	case IpAddressPtrStateMatches:
+	case IpPtrStateMatches:
 		return true
-	case IpAddressPtrStateMismatch:
+	case IpPtrStateMismatch:
 		return true
-	case IpAddressPtrStateMissing:
+	case IpPtrStateMissing:
 		return true
 	default:
 		return false
 	}
 }
 
-// Defines values for IpAddressState.
+// Defines values for IpState.
 const (
-	IpAddressStateActive       IpAddressState = "active"
-	IpAddressStatePaused       IpAddressState = "paused"
-	IpAddressStateProvisioning IpAddressState = "provisioning"
-	IpAddressStateWarming      IpAddressState = "warming"
+	IpStateActive       IpState = "active"
+	IpStatePaused       IpState = "paused"
+	IpStateProvisioning IpState = "provisioning"
+	IpStateWarming      IpState = "warming"
 )
 
-// Valid indicates whether the value is a known member of the IpAddressState enum.
-func (e IpAddressState) Valid() bool {
+// Valid indicates whether the value is a known member of the IpState enum.
+func (e IpState) Valid() bool {
 	switch e {
-	case IpAddressStateActive:
+	case IpStateActive:
 		return true
-	case IpAddressStatePaused:
+	case IpStatePaused:
 		return true
-	case IpAddressStateProvisioning:
+	case IpStateProvisioning:
 		return true
-	case IpAddressStateWarming:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for IpDetailProvisioningState.
-const (
-	IpDetailProvisioningStateDone    IpDetailProvisioningState = "done"
-	IpDetailProvisioningStatePending IpDetailProvisioningState = "pending"
-	IpDetailProvisioningStateRunning IpDetailProvisioningState = "running"
-)
-
-// Valid indicates whether the value is a known member of the IpDetailProvisioningState enum.
-func (e IpDetailProvisioningState) Valid() bool {
-	switch e {
-	case IpDetailProvisioningStateDone:
-		return true
-	case IpDetailProvisioningStatePending:
-		return true
-	case IpDetailProvisioningStateRunning:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for IpDetailProvisioningStep.
-const (
-	IpDetailProvisioningStepAllocate   IpDetailProvisioningStep = "allocate"
-	IpDetailProvisioningStepBlocklists IpDetailProvisioningStep = "blocklists"
-	IpDetailProvisioningStepReverseDns IpDetailProvisioningStep = "reverse_dns"
-	IpDetailProvisioningStepSpf        IpDetailProvisioningStep = "spf"
-	IpDetailProvisioningStepWarmup     IpDetailProvisioningStep = "warmup"
-)
-
-// Valid indicates whether the value is a known member of the IpDetailProvisioningStep enum.
-func (e IpDetailProvisioningStep) Valid() bool {
-	switch e {
-	case IpDetailProvisioningStepAllocate:
-		return true
-	case IpDetailProvisioningStepBlocklists:
-		return true
-	case IpDetailProvisioningStepReverseDns:
-		return true
-	case IpDetailProvisioningStepSpf:
-		return true
-	case IpDetailProvisioningStepWarmup:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for IpDetailPtrState.
-const (
-	IpDetailPtrStateMatches  IpDetailPtrState = "matches"
-	IpDetailPtrStateMismatch IpDetailPtrState = "mismatch"
-	IpDetailPtrStateMissing  IpDetailPtrState = "missing"
-)
-
-// Valid indicates whether the value is a known member of the IpDetailPtrState enum.
-func (e IpDetailPtrState) Valid() bool {
-	switch e {
-	case IpDetailPtrStateMatches:
-		return true
-	case IpDetailPtrStateMismatch:
-		return true
-	case IpDetailPtrStateMissing:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for IpDetailState.
-const (
-	IpDetailStateActive       IpDetailState = "active"
-	IpDetailStatePaused       IpDetailState = "paused"
-	IpDetailStateProvisioning IpDetailState = "provisioning"
-	IpDetailStateWarming      IpDetailState = "warming"
-)
-
-// Valid indicates whether the value is a known member of the IpDetailState enum.
-func (e IpDetailState) Valid() bool {
-	switch e {
-	case IpDetailStateActive:
-		return true
-	case IpDetailStatePaused:
-		return true
-	case IpDetailStateProvisioning:
-		return true
-	case IpDetailStateWarming:
+	case IpStateWarming:
 		return true
 	default:
 		return false
@@ -2513,19 +2420,15 @@ type IpAddress struct {
 	DeferredRate24h *float32 `json:"deferred_rate_24h,omitempty"`
 
 	// Provisioning The steps that make a new address ready to send; present while it provisions.
-	Provisioning *[]struct {
-		FinishedAt *time.Time                 `json:"finished_at,omitempty"`
-		State      IpAddressProvisioningState `json:"state"`
-		Step       IpAddressProvisioningStep  `json:"step"`
-	} `json:"provisioning,omitempty"`
+	Provisioning *[]IpProvisioningStep `json:"provisioning,omitempty"`
 
 	// Ptr What reverse DNS returns for the address, when it returns anything.
 	Ptr *string `json:"ptr,omitempty"`
 
 	// PtrState matches when the PTR equals the HELO name and resolves back to the address.
-	PtrState IpAddressPtrState `json:"ptr_state"`
-	Sent24h  int               `json:"sent_24h"`
-	State    IpAddressState    `json:"state"`
+	PtrState IpPtrState `json:"ptr_state"`
+	Sent24h  int        `json:"sent_24h"`
+	State    IpState    `json:"state"`
 
 	// Warmup Present while the address warms up.
 	Warmup *struct {
@@ -2535,18 +2438,6 @@ type IpAddress struct {
 		Days       int `json:"days"`
 	} `json:"warmup,omitempty"`
 }
-
-// IpAddressProvisioningState defines model for IpAddress.Provisioning.State.
-type IpAddressProvisioningState string
-
-// IpAddressProvisioningStep defines model for IpAddress.Provisioning.Step.
-type IpAddressProvisioningStep string
-
-// IpAddressPtrState matches when the PTR equals the HELO name and resolves back to the address.
-type IpAddressPtrState string
-
-// IpAddressState defines model for IpAddress.State.
-type IpAddressState string
 
 // IpDetail defines model for IpDetail.
 type IpDetail struct {
@@ -2579,19 +2470,15 @@ type IpDetail struct {
 	} `json:"providers"`
 
 	// Provisioning The steps that make a new address ready to send; present while it provisions.
-	Provisioning *[]struct {
-		FinishedAt *time.Time                `json:"finished_at,omitempty"`
-		State      IpDetailProvisioningState `json:"state"`
-		Step       IpDetailProvisioningStep  `json:"step"`
-	} `json:"provisioning,omitempty"`
+	Provisioning *[]IpProvisioningStep `json:"provisioning,omitempty"`
 
 	// Ptr What reverse DNS returns for the address, when it returns anything.
 	Ptr *string `json:"ptr,omitempty"`
 
 	// PtrState matches when the PTR equals the HELO name and resolves back to the address.
-	PtrState IpDetailPtrState `json:"ptr_state"`
-	Sent24h  int              `json:"sent_24h"`
-	State    IpDetailState    `json:"state"`
+	PtrState IpPtrState `json:"ptr_state"`
+	Sent24h  int        `json:"sent_24h"`
+	State    IpState    `json:"state"`
 
 	// Warmup Present while the address warms up.
 	Warmup *struct {
@@ -2610,18 +2497,6 @@ type IpDetail struct {
 	} `json:"warmup_days,omitempty"`
 }
 
-// IpDetailProvisioningState defines model for IpDetail.Provisioning.State.
-type IpDetailProvisioningState string
-
-// IpDetailProvisioningStep defines model for IpDetail.Provisioning.Step.
-type IpDetailProvisioningStep string
-
-// IpDetailPtrState matches when the PTR equals the HELO name and resolves back to the address.
-type IpDetailPtrState string
-
-// IpDetailState defines model for IpDetail.State.
-type IpDetailState string
-
 // IpPool defines model for IpPool.
 type IpPool struct {
 	Id  string      `json:"id"`
@@ -2638,6 +2513,25 @@ type IpPool struct {
 type IpPoolList struct {
 	Data []IpPool `json:"data"`
 }
+
+// IpProvisioningStep defines model for IpProvisioningStep.
+type IpProvisioningStep struct {
+	FinishedAt *time.Time              `json:"finished_at,omitempty"`
+	State      IpProvisioningStepState `json:"state"`
+	Step       IpProvisioningStepStep  `json:"step"`
+}
+
+// IpProvisioningStepState defines model for IpProvisioningStep.State.
+type IpProvisioningStepState string
+
+// IpProvisioningStepStep defines model for IpProvisioningStep.Step.
+type IpProvisioningStepStep string
+
+// IpPtrState matches when the PTR equals the HELO name and resolves back to the address.
+type IpPtrState string
+
+// IpState defines model for IpState.
+type IpState string
 
 // Journey defines model for Journey.
 type Journey struct {

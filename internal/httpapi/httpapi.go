@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/afluem/afluem/internal/connection"
+	"github.com/afluem/afluem/internal/ips"
 	"github.com/afluem/afluem/internal/version"
 )
 
@@ -37,6 +38,9 @@ type Deps struct {
 	Hostname string
 	// StartedAt is when the process started.
 	StartedAt time.Time
+	// IPs allocates the instance's sending addresses on Amazon EC2; nil
+	// answers 503 to Add IP.
+	IPs ips.Cloud
 }
 
 // Server implements the generated StrictServerInterface.
@@ -179,10 +183,6 @@ func (Server) CheckDomain(context.Context, CheckDomainRequestObject) (CheckDomai
 	return nil, errNotImplemented
 }
 
-func (Server) ListIpPools(context.Context, ListIpPoolsRequestObject) (ListIpPoolsResponseObject, error) {
-	return nil, errNotImplemented
-}
-
 func (Server) ListWebhooks(context.Context, ListWebhooksRequestObject) (ListWebhooksResponseObject, error) {
 	return nil, errNotImplemented
 }
@@ -211,10 +211,6 @@ func (Server) SendTest(_ context.Context, req SendTestRequestObject) (SendTestRe
 	return nil, notImplemented(check(b != nil && b.To != "" && b.From != "" && b.IpPool != "", "to, from and ip_pool are required"))
 }
 
-func (Server) GetIp(context.Context, GetIpRequestObject) (GetIpResponseObject, error) {
-	return nil, errNotImplemented
-}
-
 func (Server) RetryQueue(context.Context, RetryQueueRequestObject) (RetryQueueResponseObject, error) {
 	return nil, errNotImplemented
 }
@@ -241,10 +237,6 @@ func (Server) RedeliverWebhook(context.Context, RedeliverWebhookRequestObject) (
 
 func (Server) AddDomain(_ context.Context, req AddDomainRequestObject) (AddDomainResponseObject, error) {
 	return nil, notImplemented(check(req.Body != nil && req.Body.Name != "", "name is required"))
-}
-
-func (Server) AddIp(context.Context, AddIpRequestObject) (AddIpResponseObject, error) {
-	return nil, errNotImplemented
 }
 
 func (Server) ListNewsletters(_ context.Context, req ListNewslettersRequestObject) (ListNewslettersResponseObject, error) {
