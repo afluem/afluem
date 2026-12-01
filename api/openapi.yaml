@@ -151,7 +151,6 @@ paths:
         last hour's mail to a mailbox provider deferred, from 100 messages).
         For account health, since is when the latest check saw it.
       tags: [Instance]
-      x-stability-level: alpha
       responses:
         "200":
           description: The open findings, worst first.

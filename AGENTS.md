@@ -106,8 +106,7 @@ tools without shell activation; call tools directly only inside
   `listFindings` in `findings.go` (computed on read from the connected
   setups, their failing check runs and region health, the paused send
   connections and the last hour of rollups; thresholds are constants
-  there; the operation stays alpha until the extensible subject type
-  reaches origin/main, so the console still reads it from the mock) and the Suppressions operations in
+  there) and the Suppressions operations in
   `suppressions.go`
   (over `internal/suppressions`; `page` and `nextCursor` read and write
   the offset cursor of a paged list); `New` takes its `Deps` (the pool,
