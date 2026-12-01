@@ -6,9 +6,9 @@ import {
   Panel,
   PanelRow,
   PanelSection,
-  RadioGroup,
   Switch,
   Tabs,
+  TemplatePicker,
 } from "@afluem/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CloudOff } from "lucide-react";
@@ -114,11 +114,16 @@ export function TemplatePick({
         />
       ) : (
         <div className="af-split" aria-busy={!templates.data}>
-          <RadioGroup
+          <TemplatePicker
             label="Template"
             value={chosen?.id ?? ""}
             onValueChange={setPicked}
-            options={shown.map((t) => ({ value: t.id, label: t.name, hint: t.hint }))}
+            options={shown.map((t) => ({
+              value: t.id,
+              label: t.name,
+              hint: t.hint,
+              blocks: t.blocks,
+            }))}
           />
           <Panel label={chosen?.name ?? "Template"}>
             <PanelSection title="Blocks">

@@ -46,16 +46,16 @@ test("Sending limits marks the provider that is backing off", async () => {
 test("Brand saves the logo, color, font and footer address only on Save brand", async () => {
   wrap(<BrandSettingsPage />);
   const address = await screen.findByRole("textbox", { name: /Postal address/ });
-  expect(address).toHaveProperty("value", "Acme, 100 Example Street");
-  fireEvent.change(address, { target: { value: "Acme, 200 Example Avenue" } });
+  expect(address).toHaveProperty("value", "100 Example Street, Springfield");
+  fireEvent.change(address, { target: { value: "200 Example Avenue, Springfield" } });
   fireEvent.change(screen.getByRole("combobox", { name: "Font" }), {
     target: { value: "georgia" },
   });
-  expect(getBrand().postal_address).toBe("Acme, 100 Example Street");
+  expect(getBrand().postal_address).toBe("100 Example Street, Springfield");
   fireEvent.click(screen.getByRole("button", { name: "Save brand" }));
   await waitFor(() =>
     expect(getBrand()).toMatchObject({
-      postal_address: "Acme, 200 Example Avenue",
+      postal_address: "200 Example Avenue, Springfield",
       font: "georgia",
     }),
   );

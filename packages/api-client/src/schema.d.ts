@@ -700,7 +700,7 @@ export interface paths {
         put?: never;
         /**
          * Approve a newsletter and schedule or send it
-         * @description Sends at send_at, or now when it is absent. A newsletter with a failed check, or not in review, answers 409. Sending cannot be undone.
+         * @description Sends at send_at, or now when it is absent. The approval carries the HTML and plain text the person reviewed, rendered from the version it names, and that snapshot is what goes out. A newsletter with a failed check, not in review, or changed since that version answers 409. Sending cannot be undone.
          */
         post: operations["approveNewsletter"];
         delete?: never;
@@ -1840,6 +1840,12 @@ export interface components {
              * @description When to send; absent sends now.
              */
             send_at?: string;
+            /** @description The version the person reviewed; another current version answers 409. */
+            version: number;
+            /** @description The HTML part, rendered from that version by @afluem/email. */
+            html: string;
+            /** @description The plain text part, rendered from the same version. */
+            text: string;
         };
         NewsletterTestRequest: {
             to: string[];

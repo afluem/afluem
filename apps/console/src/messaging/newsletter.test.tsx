@@ -2,7 +2,7 @@ import { ToastProvider } from "@afluem/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { getNewsletter, resetNewsletters } from "../api/mock/newsletters.ts";
+import { approvedContent, getNewsletter, resetNewsletters } from "../api/mock/newsletters.ts";
 import { createQueryClient } from "../queries.ts";
 import type { NewsletterTab } from "./messaging-model.ts";
 import { NewsletterPage } from "./newsletter.tsx";
@@ -35,12 +35,12 @@ test("Content shows the inbox line, each block with its author and who gets it",
   expect(await screen.findByText("What changed in November, {first_name}")).toBeTruthy();
   expect(screen.getByRole("heading", { level: 1, name: "November product update" })).toBeTruthy();
   expect(screen.getByText("Saved 14:41")).toBeTruthy();
-  expect(screen.getByText("Import a list in a minute.")).toBeTruthy();
+  expect(await screen.findByText("Import a list in a minute.")).toBeTruthy();
   const panel = screen.getByRole("complementary", { name: "Newsletter settings" });
   expect(within(panel).getByText("Active in 90 days")).toBeTruthy();
   expect(within(panel).getByText("12,203")).toBeTruthy();
   expect(within(panel).getByText("Verified")).toBeTruthy();
-  expect(within(panel).getByText("Agent, 3 blocks")).toBeTruthy();
+  expect(within(panel).getByText("Agent, 4 blocks")).toBeTruthy();
   expect(within(panel).getByText("Ana Souza, 1 block")).toBeTruthy();
   expect(screen.getByRole("link", { name: "Review" }).getAttribute("href")).toBe(
     "/messaging/newsletters/nl_01/checks",
@@ -93,6 +93,11 @@ test("Approve and schedule schedules it at the time in the field", async () => {
     status: "scheduled",
     send_at: "2026-12-02T09:00:00Z",
   });
+  const content = approvedContent("nl_01");
+  expect(content?.version).toBe(getNewsletter("nl_01").version);
+  expect(content?.html).toContain("Import a list in a minute.");
+  expect(content?.html).toContain('href="{unsubscribe_url}"');
+  expect(content?.text).toContain("You get this because you subscribed to Product updates.");
 });
 
 test("Send now asks first, because sending cannot be undone", async () => {
@@ -149,7 +154,7 @@ test("Plain text and HTML render the blocks with the brand", async () => {
   expect(await screen.findByText(/Import a list in a minute\./)).toBeTruthy();
   cleanup();
   open("nl_01", "html");
-  expect(await screen.findByText(/<!doctype html>/)).toBeTruthy();
+  expect(await screen.findByText(/<!DOCTYPE html/)).toBeTruthy();
 });
 
 test("an unknown newsletter says so", async () => {

@@ -38,6 +38,7 @@ interface MockNewsletter extends NewsletterDetail {
   unsubscribed_rate?: number;
   plain_chars?: number;
   size_kb?: number;
+  content?: { version: number; html: string; text: string };
 }
 
 const DAY = 86_400_000;
@@ -77,15 +78,13 @@ const COPY: Record<NewsletterBlock["kind"], Omit<NewsletterBlock, "id" | "kind" 
 
 function blocksFor(template: NewsletterTemplate, by: Author, prompt?: string): NewsletterBlock[] {
   let wroteIntro = false;
-  return template.blocks
-    .filter((kind) => kind !== "logo")
-    .map((kind) => {
-      if (kind === "text" && prompt && !wroteIntro) {
-        wroteIntro = true;
-        return block(kind, by, { text: `Hi {first_name}, ${prompt.trim().replace(/\.$/, "")}.` });
-      }
-      return block(kind, by, COPY[kind]);
-    });
+  return template.blocks.map((kind) => {
+    if (kind === "text" && prompt && !wroteIntro) {
+      wroteIntro = true;
+      return block(kind, by, { text: `Hi {first_name}, ${prompt.trim().replace(/\.$/, "")}.` });
+    }
+    return block(kind, by, COPY[kind]);
+  });
 }
 
 interface Seed {
@@ -273,6 +272,7 @@ const SEEDS: Seed[] = [
 
 function fromSeed(s: Seed): MockNewsletter {
   const template = findTemplate(s.template ?? "product-update");
+  const from = blocksFor(template, s.drafted_by);
   const sized = audience(s.topic);
   const recipients = s.recipients ?? sized.recipients;
   const rates = s.rates;
@@ -304,8 +304,9 @@ function fromSeed(s: Seed): MockNewsletter {
     suppressed: sized.suppressed,
     gets: s.status === "sent" ? recipients : sized.gets,
     blocks: [
+      ...from.filter((b) => b.kind === "logo"),
       ...(s.subject ? [block("heading", s.drafted_by, { text: s.name })] : []),
-      ...blocksFor(template, s.drafted_by).filter((b) => b.kind !== "heading"),
+      ...from.filter((b) => b.kind !== "logo" && b.kind !== "heading"),
     ],
     fallbacks: {},
     ...(s.drafted_by === AGENT ? { drafted_from: "the changelog" } : {}),
@@ -343,6 +344,7 @@ const NOVEMBER: MockNewsletter = {
   suppressed: 214,
   gets: 12_203,
   blocks: [
+    { id: "blk_n0", kind: "logo", by: AGENT },
     { id: "blk_n1", kind: "heading", by: AGENT, text: "What changed in November" },
     {
       id: "blk_n2",
@@ -396,7 +398,7 @@ function find(id: string) {
 }
 
 const detail = (n: MockNewsletter): NewsletterDetail => {
-  const { unsubscribed_rate: _u, plain_chars: _p, size_kb: _s, ...rest } = n;
+  const { unsubscribed_rate: _u, plain_chars: _p, size_kb: _s, content: _c, ...rest } = n;
   return structuredClone(rest);
 };
 
@@ -737,6 +739,8 @@ export function updateNewsletter(id: string, update: NewsletterUpdate, now: Date
   return detail(n);
 }
 
+export const approvedContent = (id: string) => find(id).content;
+
 export function approveNewsletter(id: string, approval: NewsletterApproval, now: Date) {
   const n = find(id);
   if (n.status !== "in_review") {
@@ -746,9 +750,13 @@ export function approveNewsletter(id: string, approval: NewsletterApproval, now:
     .flatMap((g) => g.checks)
     .find((c) => c.status === "fail");
   if (failed) throw new ApiError(409, `A failed check blocks approval: ${failed.title}.`);
+  if (approval.version !== n.version) {
+    throw new ApiError(409, "The newsletter changed since you reviewed it. Review it again.");
+  }
   const t = now.getTime();
   const reviewer = n.review?.reviewer ?? REVIEWER;
   n.approved_by = reviewer;
+  n.content = { version: approval.version, html: approval.html, text: approval.text };
   if (n.review) n.review = { ...n.review, state: "approved" };
   if (approval.send_at) {
     if (!(Date.parse(approval.send_at) > t)) {

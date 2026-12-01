@@ -1,3 +1,4 @@
+import type { EmailBrand, NewsletterProps } from "@afluem/email";
 import type { StatusKind } from "@afluem/react";
 import type {
   BlockKind,
@@ -170,67 +171,31 @@ export const FONT_LABEL: Record<Brand["font"], string> = {
   ibm_plex_sans: "IBM Plex Sans",
 };
 
-export const FONT_STACK: Record<Brand["font"], string> = {
-  system: "-apple-system, 'Segoe UI', Roboto, sans-serif",
-  helvetica: "Helvetica, Arial, sans-serif",
-  georgia: "Georgia, 'Times New Roman', serif",
-  ibm_plex_sans: "'IBM Plex Sans', Helvetica, Arial, sans-serif",
-};
+export const emailBrand = (b: Brand): EmailBrand => ({
+  name: b.name,
+  color: b.primary_color,
+  font: b.font,
+  postalAddress: b.postal_address,
+});
 
-export const footerText = (brand: Pick<Brand, "postal_address">, topic: string) =>
-  `${brand.postal_address}. You get this because you subscribed to ${topic}. Unsubscribe or choose topics.`;
+export const UNSUBSCRIBE_FIELD = "{unsubscribe_url}";
+export const TOPICS_FIELD = "{topics_url}";
 
-type Body = Pick<NewsletterDetail, "blocks" | "topic">;
+export const emailProps = (
+  n: Pick<NewsletterDetail, "subject" | "preview_text" | "blocks" | "topic">,
+  brand: Brand,
+): NewsletterProps => ({
+  subject: n.subject,
+  ...(n.preview_text ? { preview: n.preview_text } : {}),
+  brand: emailBrand(brand),
+  blocks: n.blocks,
+  topic: n.topic,
+  unsubscribeHref: UNSUBSCRIBE_FIELD,
+  preferencesHref: TOPICS_FIELD,
+});
 
-export function plainText(n: Body, brand: Brand) {
-  const parts = n.blocks.flatMap((b) => {
-    if (b.kind === "image") return [`[${b.title ?? "Image"}]`];
-    if (b.kind === "button") return [`${b.text ?? ""}: ${b.href ?? ""}`];
-    if (b.kind === "bar" || b.kind === "logo") return [];
-    const text = [b.title, b.text].filter(Boolean).join(" ");
-    return text ? [text] : [];
-  });
-  return [brand.name, ...parts, footerText(brand, n.topic)].join("\n\n");
-}
-
-const escapeHtml = (text: string) =>
-  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-
-export function html(n: Body & Pick<NewsletterDetail, "subject">, brand: Brand) {
-  const color = brand.primary_color;
-  const rows = n.blocks.map((b) => {
-    const text = escapeHtml(b.text ?? "");
-    const title = escapeHtml(b.title ?? "");
-    switch (b.kind) {
-      case "heading":
-        return `<h1 style="margin:0 0 12px;font-size:24px">${text}</h1>`;
-      case "image":
-        return `<a href="${escapeHtml(b.href ?? "")}"><img src="https://example.net/img/${b.id}.png" alt="${title}" width="520" style="display:block;width:100%"></a>`;
-      case "button":
-        return `<a href="${escapeHtml(b.href ?? "")}" style="display:inline-block;padding:10px 18px;background:${color};color:#ffffff;text-decoration:none;border-radius:4px">${text}</a>`;
-      case "bar":
-        return `<div style="height:6px;background:${color}"></div>`;
-      case "item":
-      case "columns":
-        return `<p style="margin:0 0 12px"><b>${title}</b> ${text}</p>`;
-      default:
-        return `<p style="margin:0 0 12px">${text}</p>`;
-    }
-  });
-  return [
-    "<!doctype html>",
-    `<html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(n.subject)}</title></head>`,
-    `<body style="margin:0;background:#f4f4f5;font-family:${FONT_STACK[brand.font]}">`,
-    '<table role="presentation" width="100%"><tr><td align="center">',
-    '<table role="presentation" width="600" style="background:#ffffff;padding:32px">',
-    `<tr><td><img src="https://example.net/brand/${escapeHtml(brand.logo)}" alt="${escapeHtml(brand.name)}" height="32"></td></tr>`,
-    ...rows.map((r) => `<tr><td>${r}</td></tr>`),
-    `<tr><td style="color:#6b7280;font-size:12px">${escapeHtml(footerText(brand, n.topic))}</td></tr>`,
-    "</table>",
-    "</td></tr></table>",
-    "</body></html>",
-  ].join("\n");
-}
+export const footerText = (brand: Pick<Brand, "name" | "postal_address">, topic: string) =>
+  `${brand.name}, ${brand.postal_address}. You get this because you subscribed to ${topic}. Unsubscribe or choose topics.`;
 
 export function defaultSendAt(now: Date) {
   const day = new Date(now.getTime() + 2 * 86_400_000).toISOString().slice(0, 10);

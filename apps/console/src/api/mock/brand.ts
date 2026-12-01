@@ -6,7 +6,7 @@ const INITIAL: Brand = {
   logo: "acme-logo.png",
   primary_color: "#2451b3",
   font: "helvetica",
-  postal_address: "Acme, 100 Example Street",
+  postal_address: "100 Example Street, Springfield",
 };
 
 let brand: Brand = { ...INITIAL };

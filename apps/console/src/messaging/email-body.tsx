@@ -1,91 +1,34 @@
+import { Block, FONT_STACK, renderNewsletter } from "@afluem/email";
 import { EditorBlock, EditorRow, EmailMeta, TemplateEditor } from "@afluem/react";
-import type { Brand, NewsletterBlock, NewsletterDetail } from "../api/index.ts";
-import { FONT_STACK, footerText } from "./messaging-model.ts";
+import { tokens } from "@afluem/tokens";
+import { skipToken, useQuery } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import type { Brand, NewsletterDetail } from "../api/index.ts";
+import { emailBrand, emailProps, footerText } from "./messaging-model.ts";
 
-export const SURFACE = "#ffffff";
-export const INK = "#1f2328";
+export const SURFACE = tokens.base.email.color.paper;
+export const INK = tokens.base.email.color.ink;
 
-const TEXT = { margin: 0, fontSize: 15, lineHeight: "23px" } as const;
-
-export function BlockView({ block, brand }: { block: NewsletterBlock; brand?: Brand }) {
-  const color = brand?.primary_color ?? INK;
-  switch (block.kind) {
-    case "heading":
-      return <h3 style={{ margin: 0, fontSize: 24, lineHeight: "30px" }}>{block.text}</h3>;
-    case "image":
-      return (
-        <div
-          style={{ padding: "48px 16px", background: "#eef0f3", textAlign: "center", fontSize: 13 }}
-        >
-          {`Image: ${block.title ?? ""}`}
-        </div>
-      );
-    case "button":
-      return (
-        <p style={TEXT}>
-          <a
-            href={block.href}
-            style={{
-              display: "inline-block",
-              padding: "10px 18px",
-              background: color,
-              color: SURFACE,
-              borderRadius: 4,
-              textDecoration: "none",
-            }}
-          >
-            {block.text}
-          </a>
-        </p>
-      );
-    case "bar":
-      return <div style={{ height: 6, background: color }} />;
-    case "item":
-    case "columns":
-      return (
-        <p style={TEXT}>
-          <b>{block.title}</b> {block.text}
-        </p>
-      );
-    case "date":
-      return (
-        <p style={TEXT}>
-          <b>{block.text}</b>
-        </p>
-      );
-    default:
-      return <p style={TEXT}>{block.text}</p>;
-  }
+export function useRenderedEmail(n: NewsletterDetail, brand?: Brand) {
+  return useQuery({
+    queryKey: ["newsletters", n.id, "email", n.version, brand],
+    queryFn: brand ? () => renderNewsletter(emailProps(n, brand)) : skipToken,
+  });
 }
 
-function Plain({ children }: { children: React.ReactNode }) {
+function FooterRow({ brand, topic }: { brand?: Brand; topic: string }) {
   return (
     <div className="af-editor-row">
       <span />
-      <EditorBlock>{children}</EditorBlock>
+      <EditorBlock>
+        <small>{brand ? footerText(brand, topic) : "-"}</small>
+      </EditorBlock>
     </div>
   );
 }
 
-export function LogoRow({ brand }: { brand?: Brand }) {
-  return (
-    <Plain>
-      <b style={{ color: brand?.primary_color, fontFamily: brand ? FONT_STACK[brand.font] : "" }}>
-        {brand?.name ?? "-"}
-      </b>
-    </Plain>
-  );
-}
-
-export function FooterRow({ brand, topic }: { brand?: Brand; topic: string }) {
-  return (
-    <Plain>
-      <small>{brand ? footerText(brand, topic) : "-"}</small>
-    </Plain>
-  );
-}
-
 export function EmailEditor({ n, brand }: { n: NewsletterDetail; brand?: Brand }) {
+  const email = brand ? emailBrand(brand) : undefined;
   return (
     <TemplateEditor
       surface={SURFACE}
@@ -99,12 +42,9 @@ export function EmailEditor({ n, brand }: { n: NewsletterDetail; brand?: Brand }
           from={`${brand?.name ?? ""} <${n.from}>`.trim()}
         />
       </EditorRow>
-      <LogoRow brand={brand} />
       {n.blocks.map((b) => (
         <EditorRow key={b.id} by={b.by}>
-          <EditorBlock>
-            <BlockView block={b} brand={brand} />
-          </EditorBlock>
+          <EditorBlock>{email ? <Block block={b} brand={email} level={2} /> : null}</EditorBlock>
         </EditorRow>
       ))}
       <FooterRow brand={brand} topic={n.topic} />
@@ -112,18 +52,27 @@ export function EmailEditor({ n, brand }: { n: NewsletterDetail; brand?: Brand }
   );
 }
 
-export function EmailView({ n, brand }: { n: NewsletterDetail; brand?: Brand }) {
+export function EmailFrame({ html, title }: { html: string; title: string }) {
+  const ref = useRef<HTMLIFrameElement>(null);
+  const [height, setHeight] = useState(640);
+  useEffect(() => {
+    const frame = ref.current;
+    if (!frame) return;
+    const resize = () => {
+      const doc = frame.contentDocument;
+      if (doc?.body?.childElementCount) setHeight(doc.documentElement.offsetHeight);
+    };
+    frame.addEventListener("load", resize);
+    resize();
+    return () => frame.removeEventListener("load", resize);
+  }, []);
   return (
-    <div style={brand ? { fontFamily: FONT_STACK[brand.font] } : undefined}>
-      <p>
-        <b style={{ color: brand?.primary_color }}>{brand?.name}</b>
-      </p>
-      {n.blocks.map((b) => (
-        <BlockView key={b.id} block={b} brand={brand} />
-      ))}
-      <p>
-        <small>{brand ? footerText(brand, n.topic) : ""}</small>
-      </p>
-    </div>
+    <iframe
+      ref={ref}
+      title={title}
+      srcDoc={html}
+      sandbox="allow-same-origin"
+      style={{ display: "block", width: "100%", height, border: 0 }}
+    />
   );
 }

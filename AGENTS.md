@@ -176,17 +176,23 @@ tools without shell activation; call tools directly only inside
   in the URL as `status`; a row opens the newsletter, a sent one its
   report. New newsletter (`/messaging/newsletters/new`,
   `messaging/template-pick.tsx`, from `/v1/newsletter-templates`) picks a
-  template with a `RadioGroup` until the design system ships
-  `TemplatePicker`, shows its blocks, the brand and the checks it passes,
+  template with `TemplatePicker`, shows its blocks, the brand and the
+  checks it passes,
   and creates the draft, written by the agent when "Fill it with the
   agent" is on. A newsletter (`messaging/newsletter.tsx`,
   `/messaging/newsletters/<id>` and `/checks`, `/preview`,
   `/plain-text`, `/html`, `/report`) shows its blocks with the author of
-  each, who gets it and who wrote it; Checks
+  each, who gets it and who wrote it; Preview, Plain text and HTML show
+  the email `@afluem/email` renders from those blocks and the brand
+  (`messaging/email-body.tsx`, `emailProps` in `messaging-model.ts`),
+  with the footer links as the `{unsubscribe_url}` and `{topics_url}`
+  merge fields the sender fills per reader; Checks
   (`/v1/newsletters/{id}/checks`) puts what to improve first, and a
   failed check blocks approval; Approve
-  (`/v1/newsletters/{id}/approve`) schedules it at `send_at` or, after a
-  dialog, sends it now; a sent newsletter shows its report
+  (`/v1/newsletters/{id}/approve`) renders the version on screen and
+  sends its number with the HTML and the plain text, which are what goes
+  out, and schedules it at `send_at` or, after a dialog, sends it now; a
+  newer version answers 409; a sent newsletter shows its report
   (`/v1/newsletters/{id}/report`). Review, Templates and Topics list
   from the same operations; Home, Journeys and Contacts are empty pages.
   The mock keeps the newsletters it creates and changes

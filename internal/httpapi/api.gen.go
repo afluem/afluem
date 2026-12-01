@@ -1936,8 +1936,17 @@ type Newsletter struct {
 
 // NewsletterApproval defines model for NewsletterApproval.
 type NewsletterApproval struct {
+	// Html The HTML part, rendered from that version by @afluem/email.
+	Html string `json:"html"`
+
 	// SendAt When to send; absent sends now.
 	SendAt *time.Time `json:"send_at,omitempty"`
+
+	// Text The plain text part, rendered from the same version.
+	Text string `json:"text"`
+
+	// Version The version the person reviewed; another current version answers 409.
+	Version int `json:"version"`
 }
 
 // NewsletterBlock defines model for NewsletterBlock.

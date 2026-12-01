@@ -3,6 +3,7 @@ import { ApiError } from "../errors.ts";
 import { getBrand, putBrand, resetBrand } from "./brand.ts";
 import { listNewsletterTemplates } from "./newsletter-templates.ts";
 import {
+  approvedContent,
   approveNewsletter,
   createNewsletter,
   getNewsletter,
@@ -79,8 +80,18 @@ test("a fallback clears the merge warning and makes a new version", () => {
   expect(merge).toMatchObject({ status: "ok", value: "there" });
 });
 
+const reviewed = (id: string) => ({
+  version: getNewsletter(id).version,
+  html: "<p>Hi</p>",
+  text: "Hi",
+});
+
 test("approving with a time schedules it; without one sends it now", () => {
-  const scheduled = approveNewsletter("nl_01", { send_at: "2026-12-02T09:00:00Z" }, NOW);
+  const scheduled = approveNewsletter(
+    "nl_01",
+    { ...reviewed("nl_01"), send_at: "2026-12-02T09:00:00Z" },
+    NOW,
+  );
   expect(scheduled).toMatchObject({
     status: "scheduled",
     send_at: "2026-12-02T09:00:00Z",
@@ -88,23 +99,35 @@ test("approving with a time schedules it; without one sends it now", () => {
   });
   expect(() => updateNewsletter("nl_01", { subject: "x" }, NOW)).toThrow(/cannot change/);
   resetNewsletters();
-  const sent = approveNewsletter("nl_01", {}, NOW);
+  const sent = approveNewsletter("nl_01", reviewed("nl_01"), NOW);
   expect(sent).toMatchObject({ status: "sent", send_at: "2026-11-30T14:37:12Z" });
   expect(getNewsletterReport("nl_01").sent).toBe(12_203);
 });
 
 test("a failed check or a newsletter not in review blocks approval", () => {
-  expect(() => approveNewsletter("nl_03", {}, NOW)).toThrow(/in review/);
+  expect(() => approveNewsletter("nl_03", reviewed("nl_03"), NOW)).toThrow(/in review/);
   updateNewsletter("nl_08", { status: "in_review" }, NOW);
   expect(getNewsletter("nl_08").review).toMatchObject({
     reviewer: "Tiago Ferraz",
     requested_by: "Ana Souza",
     state: "waiting",
   });
-  expect(() => approveNewsletter("nl_08", {}, NOW)).toThrow(/Subject is empty/);
-  expect(() => approveNewsletter("nl_01", { send_at: "2026-11-29T09:00:00Z" }, NOW)).toThrow(
-    ApiError,
-  );
+  expect(() => approveNewsletter("nl_08", reviewed("nl_08"), NOW)).toThrow(/Subject is empty/);
+  expect(() =>
+    approveNewsletter("nl_01", { ...reviewed("nl_01"), send_at: "2026-11-29T09:00:00Z" }, NOW),
+  ).toThrow(ApiError);
+});
+
+test("the approval keeps the reviewed HTML and text, and only for the current version", () => {
+  const stale = { ...reviewed("nl_01"), version: getNewsletter("nl_01").version - 1 };
+  expect(() => approveNewsletter("nl_01", stale, NOW)).toThrow(/changed since you reviewed/);
+  expect(approvedContent("nl_01")).toBeUndefined();
+  approveNewsletter("nl_01", reviewed("nl_01"), NOW);
+  expect(approvedContent("nl_01")).toEqual({
+    version: getNewsletter("nl_01").version,
+    html: "<p>Hi</p>",
+    text: "Hi",
+  });
 });
 
 test("requesting changes sends it back to draft", () => {
@@ -135,7 +158,7 @@ test("the October report matches its rates, by hour, link and provider", () => {
 test("a draft from a template is the person's; with a prompt the agent writes it", () => {
   const plain = createNewsletter({ template: "offer", topic: "Offers" }, NOW);
   expect(plain).toMatchObject({ status: "draft", drafted_by: "Ana Souza", subject: "" });
-  expect(plain.blocks.map((b) => b.kind)).toEqual(["heading", "text", "image", "button"]);
+  expect(plain.blocks.map((b) => b.kind)).toEqual(["logo", "heading", "text", "image", "button"]);
   const agent = createNewsletter(
     {
       template: "product-update",
@@ -147,7 +170,7 @@ test("a draft from a template is the person's; with a prompt the agent writes it
   expect(agent.drafted_by).toBe("agent");
   expect(agent.drafted_from).toBe("the changelog");
   expect(agent.blocks.every((b) => b.by === "agent")).toBe(true);
-  expect(agent.blocks[1]?.text).toBe(
+  expect(agent.blocks[2]?.text).toBe(
     "Hi {first_name}, Three changes from the changelog since Nov 3.",
   );
   expect(listNewsletters(NOW).counts.draft).toBe(5);
@@ -173,7 +196,7 @@ test("topics count the newsletters sent to each", () => {
 });
 
 test("the brand saves whole and refuses an empty address", () => {
-  expect(getBrand().postal_address).toBe("Acme, 100 Example Street");
+  expect(getBrand().postal_address).toBe("100 Example Street, Springfield");
   const saved = putBrand({ ...getBrand(), primary_color: "#0f766e", font: "georgia" });
   expect(saved).toMatchObject({ primary_color: "#0f766e", font: "georgia" });
   expect(() => putBrand({ ...getBrand(), postal_address: " " })).toThrow(ApiError);

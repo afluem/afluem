@@ -1,3 +1,4 @@
+import { renderNewsletter } from "@afluem/email";
 import {
   Alert,
   AuthorShare,
@@ -37,18 +38,17 @@ import { DOMAIN_STATUS, domainPath } from "../infrastructure/domains-model.ts";
 import { MESSAGES_PATH } from "../infrastructure/messages-model.ts";
 import { formatCount } from "../infrastructure/metric-model.ts";
 import { brandQuery, newsletterChecksQuery, newsletterQuery, templatesQuery } from "../queries.ts";
-import { EmailEditor, EmailView, INK, SURFACE } from "./email-body.tsx";
+import { EmailEditor, EmailFrame, INK, SURFACE, useRenderedEmail } from "./email-body.tsx";
 import {
   authorParts,
   defaultSendAt,
+  emailProps,
   hhmm,
-  html,
   NEWSLETTER_STATUS,
   NEWSLETTERS_PATH,
   type NewsletterTab,
   newsletterPath,
   parseSendAt,
-  plainText,
   toImprove,
   when,
 } from "./messaging-model.ts";
@@ -399,23 +399,23 @@ function Checks({
 
 function Body({ n, tab }: { n: NewsletterDetail; tab: NewsletterTab }) {
   const brand = useQuery(brandQuery());
-  const b = brand.data;
+  const email = useRenderedEmail(n, brand.data).data;
   if (tab === "preview") {
     return (
       <EmailPreview>
         <Device label="Desktop, 600 px" width={600} surface={SURFACE} ink={INK}>
-          <EmailView n={n} brand={b} />
+          {email ? <EmailFrame html={email.html} title="The email on a desktop" /> : null}
         </Device>
         <Device label="Phone, 375 px" width={375} phone surface={SURFACE} ink={INK}>
-          <EmailView n={n} brand={b} />
+          {email ? <EmailFrame html={email.html} title="The email on a phone" /> : null}
         </Device>
       </EmailPreview>
     );
   }
   if (tab === "plain-text") {
-    return <CodeBlock title="Plain text" code={b ? plainText(n, b) : ""} copy />;
+    return <CodeBlock title="Plain text" code={email?.text ?? ""} copy />;
   }
-  return <CodeBlock title="HTML" code={b ? html(n, b) : ""} copy />;
+  return <CodeBlock title="HTML" code={email?.html ?? ""} copy />;
 }
 
 export interface NewsletterPageProps {
@@ -456,7 +456,17 @@ export function NewsletterPage({ id, tab, onNavigate }: NewsletterPageProps) {
   const sendAt = mode === "schedule" ? parseSendAt(at) : null;
   const atError = mode === "schedule" && !sendAt ? "Write it as 2026-12-02 09:00" : undefined;
   const approve = useMutation({
-    mutationFn: () => api.approveNewsletter(id, sendAt ? { send_at: sendAt } : {}),
+    mutationFn: async () => {
+      if (!n) throw new Error("The newsletter did not load.");
+      const brand = await queryClient.fetchQuery(brandQuery());
+      const { html, text } = await renderNewsletter(emailProps(n, brand));
+      return api.approveNewsletter(id, {
+        ...(sendAt ? { send_at: sendAt } : {}),
+        version: n.version,
+        html,
+        text,
+      });
+    },
     onSuccess: async (next) => {
       setConfirming(false);
       toast.add({

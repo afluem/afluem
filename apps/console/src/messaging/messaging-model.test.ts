@@ -5,13 +5,13 @@ import {
   authorParts,
   blockSummary,
   defaultSendAt,
-  html,
+  emailProps,
+  footerText,
   newsletterPath,
   openPath,
   parseNewslettersSearch,
   parseSendAt,
   parseTemplatePickSearch,
-  plainText,
   points,
   templateForPrompt,
   toImprove,
@@ -110,27 +110,34 @@ test("a send time is two days ahead at 09:00 UTC, and only a full date and time 
   expect(parseSendAt("2026-13-40 09:00")).toBeNull();
 });
 
-test("the plain text and HTML carry the blocks, the brand and the footer", () => {
+test("the email props map the brand and fill the footer links per reader", () => {
   const brand: Brand = {
     name: "Acme",
     logo: "acme-logo.png",
     primary_color: "#2451b3",
     font: "georgia",
-    postal_address: "Acme, 100 Example Street",
+    postal_address: "100 Example Street, Springfield",
   };
   const n = {
     subject: "Hi <there>",
+    preview_text: "",
     topic: "Product updates",
-    blocks: [
-      { id: "b1", kind: "heading" as const, by: "agent", text: "What changed" },
-      { id: "b2", kind: "button" as const, by: "agent", text: "Read", href: "https://example.net" },
-    ],
+    blocks: [{ id: "b1", kind: "heading" as const, by: "agent", text: "What changed" }],
   };
-  expect(plainText(n, brand)).toBe(
-    "Acme\n\nWhat changed\n\nRead: https://example.net\n\nAcme, 100 Example Street. You get this because you subscribed to Product updates. Unsubscribe or choose topics.",
+  expect(emailProps(n, brand)).toEqual({
+    subject: "Hi <there>",
+    brand: {
+      name: "Acme",
+      color: "#2451b3",
+      font: "georgia",
+      postalAddress: "100 Example Street, Springfield",
+    },
+    blocks: n.blocks,
+    topic: "Product updates",
+    unsubscribeHref: "{unsubscribe_url}",
+    preferencesHref: "{topics_url}",
+  });
+  expect(footerText(brand, "Product updates")).toBe(
+    "Acme, 100 Example Street, Springfield. You get this because you subscribed to Product updates. Unsubscribe or choose topics.",
   );
-  const doc = html(n, brand);
-  expect(doc).toContain("<title>Hi &lt;there&gt;</title>");
-  expect(doc).toContain("background:#2451b3");
-  expect(doc).toContain("Georgia");
 });
