@@ -1,6 +1,6 @@
 | Variable | Default | Description |
 |---|---|---|
-| `AFLUEM_MODES` | `api` | Comma-separated roles this process runs. Available: api (the public API and the console), worker (reads the events of every provider connection into the database. |
+| `AFLUEM_MODES` | `api` | Comma-separated roles this process runs. Available: api (the public API and the console), worker (reads the events of every provider connection into the database and sends the outbox through the connections in send mode). |
 | `AFLUEM_HTTP_ADDR` | `:8080` | Address of the public server: the API under /v1 and the console. |
 | `AFLUEM_ADMIN_ADDR` | `:9090` | Address of the admin server: /livez, /readyz and /metrics. Do not expose it publicly. |
 | `AFLUEM_PUBLIC_URL` | `http://localhost:8080` | URL where users reach this instance, used in links the instance generates. |
@@ -10,3 +10,16 @@
 | `AFLUEM_LOG_FORMAT` | `json` | Log format: json or text. |
 | `AFLUEM_OTEL_ENDPOINT` | empty | OTLP/HTTP endpoint for traces, such as http://otel-collector:4318. Empty disables tracing. |
 | `AFLUEM_SHUTDOWN_TIMEOUT` | `30s` | How long to wait for in-flight requests when stopping. |
+| `AFLUEM_SEND_BATCH_SIZE` | `50` | Outbox messages a worker claims for one connection at a time. |
+| `AFLUEM_SEND_POLL_INTERVAL` | `1s` | How often a worker looks for outbox messages that are due. |
+| `AFLUEM_SEND_CONCURRENCY` | `4` | Messages a worker sends at once through one connection, and the SMTP sessions it keeps open to one relay. |
+| `AFLUEM_SEND_RATE` | `10` | Messages per second through one connection, shared by every worker, when the connection sets no rate of its own. Through Amazon SES it stays at or below 80% of the account's max send rate when that is known. |
+| `AFLUEM_SEND_DOMAIN_RATE` | `5` | Messages per second from one worker to one recipient domain through one connection. |
+| `AFLUEM_SEND_RETRY_BASE` | `1m` | Wait before the first retry of a message the provider deferred; each retry doubles it, with jitter. |
+| `AFLUEM_SEND_RETRY_MAX` | `1h` | Longest wait between two tries of one message. |
+| `AFLUEM_SEND_GIVE_UP_AFTER` | `72h` | Age at which a message that keeps being deferred fails instead of being retried. |
+| `AFLUEM_SEND_SENDING_TIMEOUT` | `10m` | How long a message may stay claimed by a worker before another worker retries it, as after a crash. |
+| `AFLUEM_SEND_PAUSE_WINDOW` | `24h` | Rolling window over which the bounce and complaint rates of a connection are computed. |
+| `AFLUEM_SEND_PAUSE_MIN_SENT` | `200` | Messages a connection must have sent in the window before its rates can pause it. |
+| `AFLUEM_SEND_PAUSE_BOUNCE_RATE` | `0.05` | Bounce rate, as a fraction, above which a connection stops sending until a person resumes it. Amazon SES reviews an account at 0.05. |
+| `AFLUEM_SEND_PAUSE_COMPLAINT_RATE` | `0.001` | Complaint rate, as a fraction, above which a connection stops sending until a person resumes it. Amazon SES reviews an account at 0.001. |

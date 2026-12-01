@@ -14,17 +14,19 @@ You run Afluem yourself, as one binary and one PostgreSQL database.
 <Note>
   Afluem is still in development and has no release yet. What exists is
   the foundation: the API, the console, migrations, health checks and
-  metrics, and Observe mode for Amazon SES, which reads the events SES
-  publishes without sending anything. Sending through Amazon SES comes
-  next; templates, journeys and the agent workflow follow.
+  metrics, Observe mode for Amazon SES, which reads the events SES
+  publishes without sending anything, and the send layer behind Send
+  through Afluem: an outbox in PostgreSQL that the worker sends through
+  Amazon SES or an SMTP relay. The approval in the console that fills the
+  outbox comes next; templates, journeys and the agent workflow follow.
 </Note>
 
 ## What you run
 
 | Component | Role |
 |---|---|
-| `afluem` | One binary and one container image. Serves the API under `/v1` and the console on port 8080, health and metrics on port 9090, and, in the `worker` role, reads provider events into the database. |
-| PostgreSQL 18 | Holds all state. Afluem does not use Redis or a message broker, and will not need one for queued sending either. |
+| `afluem` | One binary and one container image. Serves the API under `/v1` and the console on port 8080, health and metrics on port 9090, and, in the `worker` role, reads provider events into the database and sends the outbox. |
+| PostgreSQL 18 | Holds all state. Afluem does not use Redis or a message broker; the send queue is a table. |
 
 ## Where to start
 

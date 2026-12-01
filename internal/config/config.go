@@ -7,6 +7,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"os"
 	"reflect"
@@ -18,7 +19,7 @@ import (
 
 // Config is the configuration of one afluem process.
 type Config struct {
-	Modes           []string      `env:"AFLUEM_MODES" default:"api" doc:"Comma-separated roles this process runs. Available: api (the public API and the console), worker (reads the events of every provider connection into the database."`
+	Modes           []string      `env:"AFLUEM_MODES" default:"api" doc:"Comma-separated roles this process runs. Available: api (the public API and the console), worker (reads the events of every provider connection into the database and sends the outbox through the connections in send mode)."`
 	HTTPAddr        string        `env:"AFLUEM_HTTP_ADDR" default:":8080" doc:"Address of the public server: the API under /v1 and the console."`
 	AdminAddr       string        `env:"AFLUEM_ADMIN_ADDR" default:":9090" doc:"Address of the admin server: /livez, /readyz and /metrics. Do not expose it publicly."`
 	PublicURL       string        `env:"AFLUEM_PUBLIC_URL" default:"http://localhost:8080" doc:"URL where users reach this instance, used in links the instance generates."`
@@ -28,6 +29,20 @@ type Config struct {
 	LogFormat       string        `env:"AFLUEM_LOG_FORMAT" default:"json" doc:"Log format: json or text."`
 	OTelEndpoint    string        `env:"AFLUEM_OTEL_ENDPOINT" doc:"OTLP/HTTP endpoint for traces, such as http://otel-collector:4318. Empty disables tracing."`
 	ShutdownTimeout time.Duration `env:"AFLUEM_SHUTDOWN_TIMEOUT" default:"30s" doc:"How long to wait for in-flight requests when stopping."`
+
+	SendBatchSize          int           `env:"AFLUEM_SEND_BATCH_SIZE" default:"50" doc:"Outbox messages a worker claims for one connection at a time."`
+	SendPollInterval       time.Duration `env:"AFLUEM_SEND_POLL_INTERVAL" default:"1s" doc:"How often a worker looks for outbox messages that are due."`
+	SendConcurrency        int           `env:"AFLUEM_SEND_CONCURRENCY" default:"4" doc:"Messages a worker sends at once through one connection, and the SMTP sessions it keeps open to one relay."`
+	SendRate               float64       `env:"AFLUEM_SEND_RATE" default:"10" doc:"Messages per second through one connection, shared by every worker, when the connection sets no rate of its own. Through Amazon SES it stays at or below 80% of the account's max send rate when that is known."`
+	SendDomainRate         float64       `env:"AFLUEM_SEND_DOMAIN_RATE" default:"5" doc:"Messages per second from one worker to one recipient domain through one connection."`
+	SendRetryBase          time.Duration `env:"AFLUEM_SEND_RETRY_BASE" default:"1m" doc:"Wait before the first retry of a message the provider deferred; each retry doubles it, with jitter."`
+	SendRetryMax           time.Duration `env:"AFLUEM_SEND_RETRY_MAX" default:"1h" doc:"Longest wait between two tries of one message."`
+	SendGiveUpAfter        time.Duration `env:"AFLUEM_SEND_GIVE_UP_AFTER" default:"72h" doc:"Age at which a message that keeps being deferred fails instead of being retried."`
+	SendSendingTimeout     time.Duration `env:"AFLUEM_SEND_SENDING_TIMEOUT" default:"10m" doc:"How long a message may stay claimed by a worker before another worker retries it, as after a crash."`
+	SendPauseWindow        time.Duration `env:"AFLUEM_SEND_PAUSE_WINDOW" default:"24h" doc:"Rolling window over which the bounce and complaint rates of a connection are computed."`
+	SendPauseMinSent       int           `env:"AFLUEM_SEND_PAUSE_MIN_SENT" default:"200" doc:"Messages a connection must have sent in the window before its rates can pause it."`
+	SendPauseBounceRate    float64       `env:"AFLUEM_SEND_PAUSE_BOUNCE_RATE" default:"0.05" doc:"Bounce rate, as a fraction, above which a connection stops sending until a person resumes it. Amazon SES reviews an account at 0.05."`
+	SendPauseComplaintRate float64       `env:"AFLUEM_SEND_PAUSE_COMPLAINT_RATE" default:"0.001" doc:"Complaint rate, as a fraction, above which a connection stops sending until a person resumes it. Amazon SES reviews an account at 0.001."`
 }
 
 // Modes a process can run.
@@ -114,6 +129,18 @@ func set(field reflect.Value, raw string) error {
 			return fmt.Errorf("%q is not true or false", raw)
 		}
 		field.SetBool(b)
+	case int:
+		n, err := strconv.Atoi(raw)
+		if err != nil || n <= 0 {
+			return fmt.Errorf("%q is not a whole number above 0", raw)
+		}
+		field.SetInt(int64(n))
+	case float64:
+		f, err := strconv.ParseFloat(raw, 64)
+		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) || f <= 0 {
+			return fmt.Errorf("%q is not a number above 0", raw)
+		}
+		field.SetFloat(f)
 	case time.Duration:
 		d, err := time.ParseDuration(raw)
 		if err != nil || d < 0 {
@@ -157,6 +184,18 @@ func (c Config) validate() []error {
 	}
 	if c.LogFormat != "json" && c.LogFormat != "text" {
 		errs = append(errs, fmt.Errorf("AFLUEM_LOG_FORMAT: %q is not json or text", c.LogFormat))
+	}
+	if c.SendPauseBounceRate > 1 {
+		errs = append(errs, errors.New("AFLUEM_SEND_PAUSE_BOUNCE_RATE is a fraction and must be at most 1"))
+	}
+	if c.SendPauseComplaintRate > 1 {
+		errs = append(errs, errors.New("AFLUEM_SEND_PAUSE_COMPLAINT_RATE is a fraction and must be at most 1"))
+	}
+	if c.SendPollInterval == 0 || c.SendRetryBase == 0 || c.SendSendingTimeout == 0 || c.SendPauseWindow == 0 {
+		errs = append(errs, errors.New("AFLUEM_SEND_POLL_INTERVAL, AFLUEM_SEND_RETRY_BASE, AFLUEM_SEND_SENDING_TIMEOUT and AFLUEM_SEND_PAUSE_WINDOW must be above 0"))
+	}
+	if c.SendRetryMax < c.SendRetryBase {
+		errs = append(errs, errors.New("AFLUEM_SEND_RETRY_MAX must be at least AFLUEM_SEND_RETRY_BASE"))
 	}
 	if c.OTelEndpoint != "" {
 		if u, err := url.Parse(c.OTelEndpoint); err != nil || u.Host == "" {

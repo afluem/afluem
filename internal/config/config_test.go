@@ -95,3 +95,30 @@ func TestEveryFieldIsDocumented(t *testing.T) {
 		t.Errorf("markdown:\n%s", md)
 	}
 }
+
+func TestLoadSendSettings(t *testing.T) {
+	cfg, err := Load(env(map[string]string{"AFLUEM_DATABASE_URL": "postgres://u:p@db/afluem"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.SendBatchSize != 50 || cfg.SendRate != 10 || cfg.SendPauseBounceRate != 0.05 || cfg.SendPauseComplaintRate != 0.001 ||
+		cfg.SendRetryBase != time.Minute || cfg.SendGiveUpAfter != 72*time.Hour {
+		t.Fatalf("send defaults: %+v", cfg)
+	}
+	cfg, err = Load(env(map[string]string{"AFLUEM_DATABASE_URL": "postgres://u:p@db/afluem", "AFLUEM_SEND_RATE": "2.5", "AFLUEM_SEND_BATCH_SIZE": "10"}))
+	if err != nil || cfg.SendRate != 2.5 || cfg.SendBatchSize != 10 {
+		t.Fatalf("send rate %v, batch %d, err %v", cfg.SendRate, cfg.SendBatchSize, err)
+	}
+	_, err = Load(env(map[string]string{
+		"AFLUEM_DATABASE_URL":           "postgres://u:p@db/afluem",
+		"AFLUEM_SEND_BATCH_SIZE":        "0",
+		"AFLUEM_SEND_RATE":              "NaN",
+		"AFLUEM_SEND_PAUSE_BOUNCE_RATE": "5",
+		"AFLUEM_SEND_RETRY_MAX":         "1s",
+	}))
+	for _, want := range []string{"AFLUEM_SEND_BATCH_SIZE", "AFLUEM_SEND_RATE", "AFLUEM_SEND_PAUSE_BOUNCE_RATE", "AFLUEM_SEND_RETRY_MAX"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("error does not mention %q: %v", want, err)
+		}
+	}
+}

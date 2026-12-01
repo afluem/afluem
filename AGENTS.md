@@ -37,14 +37,26 @@ tools without shell activation; call tools directly only inside
   EventBridge envelope (fixtures in `testdata/`), the `Source` over a
   `Queue`, and `SQSQueue`, which assumes the connection's role with its
   external ID. Observe writes only `sqs:DeleteMessage`, after the event
-  is stored.
+  is stored; `Sender` (`sesv2` `SendEmail`, raw, with the connection's
+  configuration set) runs only for a connection in send mode.
+- `internal/provider/smtp`: the send-only SMTP relay transport (587,
+  STARTTLS required, AUTH PLAIN, a small session pool, per-command
+  timeouts; replies classified with `bounce`).
+- `internal/send`: `Enqueue` (the seam the approve endpoint calls: one
+  `sends` row and one `outbox` row per recipient, suppressed addresses
+  left out, idempotent), `Builder` (the RFC 5322 message, merge fields,
+  VERP, `List-Unsubscribe`, an optional DKIM `Signer`) and `Dispatcher`
+  (claims due rows with `FOR UPDATE SKIP LOCKED`, a token bucket per
+  connection on its row, retries, the reaper, pauses on bounce and
+  complaint rates).
 - `internal/ingest`: stores one event per transaction, idempotent on
   (connection, key); updates the message with `delivery.Next` and records
   suppressions; the Prometheus counters by provider.
 - `internal/worker`: the `worker` mode: a supervisor that reads the active
   `provider_connections` every minute and keeps one event source running
   per connection (every 5 seconds it also stops a disconnected one and
-  starts a new one).
+  starts a new one), and the `send.Dispatcher` with its transports
+  (`dispatch.go`).
 - `internal/config`: the `Config` struct; its tags are the only definition
   of each `AFLUEM_*` variable.
 - `internal/httpapi`: the API. `api.gen.go` is generated; `httpapi.go`
