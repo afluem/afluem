@@ -575,7 +575,7 @@ export interface paths {
         put?: never;
         /**
          * Add an address to a pool
-         * @description The instance allocates an address, sets its reverse DNS to a name of the instance, checks it against the blocklists, and starts its 30-day warm-up. The address is provisioning until the last step finishes.
+         * @description The instance allocates an address, sets its reverse DNS to a name of the instance, adds it to the instance's SPF record, checks it against the blocklists, and starts its 30-day warm-up. The address is provisioning until the last step finishes.
          */
         post: operations["addIp"];
         delete?: never;
@@ -1121,7 +1121,7 @@ export interface components {
             /** @description The steps that make a new address ready to send; present while it provisions. */
             provisioning?: {
                 /** @enum {string} */
-                step: "allocate" | "reverse_dns" | "blocklists" | "warmup";
+                step: "allocate" | "reverse_dns" | "spf" | "blocklists" | "warmup";
                 /** @enum {string} */
                 state: "done" | "running" | "pending";
                 /** Format: date-time */
@@ -1329,6 +1329,14 @@ export interface components {
                 first_retry_seconds: number;
                 /** @description The longest wait between two tries; waits double up to it. */
                 max_retry_seconds: number;
+            };
+            /** @description The SPF record the instance keeps with every sending address. Each domain's SPF includes it, so adding an address changes no domain's record. */
+            spf: {
+                /** @example _spf.mail.example.com */
+                host: string;
+                /** @example v=spf1 ip4:203.0.113.24 ip4:203.0.113.25 -all */
+                value: string;
+                status: components["schemas"]["CheckStatus"];
             };
             storage: {
                 /** @example /var/lib/afluem */

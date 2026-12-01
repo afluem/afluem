@@ -176,6 +176,7 @@ const (
 	IpAddressProvisioningStepAllocate   IpAddressProvisioningStep = "allocate"
 	IpAddressProvisioningStepBlocklists IpAddressProvisioningStep = "blocklists"
 	IpAddressProvisioningStepReverseDns IpAddressProvisioningStep = "reverse_dns"
+	IpAddressProvisioningStepSpf        IpAddressProvisioningStep = "spf"
 	IpAddressProvisioningStepWarmup     IpAddressProvisioningStep = "warmup"
 )
 
@@ -187,6 +188,8 @@ func (e IpAddressProvisioningStep) Valid() bool {
 	case IpAddressProvisioningStepBlocklists:
 		return true
 	case IpAddressProvisioningStepReverseDns:
+		return true
+	case IpAddressProvisioningStepSpf:
 		return true
 	case IpAddressProvisioningStepWarmup:
 		return true
@@ -266,6 +269,7 @@ const (
 	IpDetailProvisioningStepAllocate   IpDetailProvisioningStep = "allocate"
 	IpDetailProvisioningStepBlocklists IpDetailProvisioningStep = "blocklists"
 	IpDetailProvisioningStepReverseDns IpDetailProvisioningStep = "reverse_dns"
+	IpDetailProvisioningStepSpf        IpDetailProvisioningStep = "spf"
 	IpDetailProvisioningStepWarmup     IpDetailProvisioningStep = "warmup"
 )
 
@@ -277,6 +281,8 @@ func (e IpDetailProvisioningStep) Valid() bool {
 	case IpDetailProvisioningStepBlocklists:
 		return true
 	case IpDetailProvisioningStepReverseDns:
+		return true
+	case IpDetailProvisioningStepSpf:
 		return true
 	case IpDetailProvisioningStepWarmup:
 		return true
@@ -1253,6 +1259,18 @@ type InstanceSettings struct {
 		// MaxRetrySeconds The longest wait between two tries; waits double up to it.
 		MaxRetrySeconds int `json:"max_retry_seconds"`
 	} `json:"queue"`
+
+	// Spf The SPF record the instance keeps with every sending address. Each domain's SPF includes it, so adding an address changes no domain's record.
+	Spf struct {
+		// Host Examples: _spf.mail.example.com
+		Host string `json:"host"`
+
+		// Status ok, or warn and fail past the thresholds set for this instance.
+		Status CheckStatus `json:"status"`
+
+		// Value Examples: v=spf1 ip4:203.0.113.24 ip4:203.0.113.25 -all
+		Value string `json:"value"`
+	} `json:"spf"`
 	StartedAt time.Time `json:"started_at"`
 	Storage   struct {
 		// Path Examples: /var/lib/afluem

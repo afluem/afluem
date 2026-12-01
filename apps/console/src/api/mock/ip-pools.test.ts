@@ -52,7 +52,23 @@ test("an address added to a pool provisions, then starts its warm-up with its PT
     state: "provisioning",
     ptr_state: "missing",
   });
-  expect(ip.provisioning?.map((s) => s.state)).toEqual(["done", "running", "pending", "pending"]);
+  expect(ip.provisioning?.map((s) => s.step)).toEqual([
+    "allocate",
+    "reverse_dns",
+    "spf",
+    "blocklists",
+    "warmup",
+  ]);
+  expect(ip.provisioning?.map((s) => s.state)).toEqual([
+    "done",
+    "running",
+    "pending",
+    "pending",
+    "pending",
+  ]);
+  const { spfAddresses } = await import("./ip-pools.ts");
+  expect(spfAddresses(at)).not.toContain(ip.address);
+  expect(spfAddresses(at + 10)).toContain(ip.address);
   expect(ipDetail(log, ip.address, at).blocklists).toEqual([]);
   expect(ipDetail(log, ip.address, at + 10)).toMatchObject({
     ptr: "mail4.example.com",

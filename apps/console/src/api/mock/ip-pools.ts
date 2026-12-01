@@ -57,10 +57,18 @@ function tally(log: Log): Map<string, Tally> {
 
 const STEPS = [
   { step: "allocate", after: 0 },
-  { step: "reverse_dns", after: 8 },
+  { step: "reverse_dns", after: 6 },
+  { step: "spf", after: 9 },
   { step: "blocklists", after: 12 },
   { step: "warmup", after: 15 },
 ] as const;
+
+/** The addresses in the instance's SPF record at a moment: all but those still before their SPF step. */
+export function spfAddresses(now: number): string[] {
+  return all()
+    .filter((ip) => ip.addedAt === undefined || now >= ip.addedAt + 9)
+    .map((ip) => ip.address);
+}
 
 const isoS = (seconds: number) =>
   new Date(Math.round(seconds) * 1000).toISOString().replace(".000Z", "Z");
@@ -85,7 +93,7 @@ function toAddress(log: Log, ip: MockIp, now = log.now): IpAddress {
   const t = tally(log).get(ip.address);
   const sent = t?.sent ?? 0;
   const steps = provisioning(ip, now);
-  const ptr = ip.addedAt !== undefined && now < ip.addedAt + 8 ? undefined : ip.ptr;
+  const ptr = ip.addedAt !== undefined && now < ip.addedAt + 6 ? undefined : ip.ptr;
   return {
     address: ip.address,
     ...(ptr ? { ptr } : {}),

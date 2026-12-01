@@ -1,6 +1,7 @@
 import {
   Card,
   type Column,
+  CopyButton,
   DataTable,
   EmptyState,
   KeyValue,
@@ -151,6 +152,35 @@ export function InstanceSettingsPage() {
         rowKey={(l) => l.name}
         {...(s ? {} : placeholder(COLUMNS, 2))}
       />
+      <Card
+        title="SPF"
+        aside={
+          s ? (
+            <Status status={s.spf.status}>{s.spf.status === "ok" ? "Published" : "Differs"}</Status>
+          ) : undefined
+        }
+        padded
+      >
+        <KeyValue
+          wide
+          items={[
+            { label: "Host", value: s?.spf.host ?? "-", mono: true },
+            {
+              label: "TXT",
+              value: s ? (
+                <span className="inline-flex items-center gap-2">
+                  {s.spf.value}
+                  <CopyButton value={s.spf.value} label="Copy SPF value" />
+                </span>
+              ) : (
+                "-"
+              ),
+              mono: true,
+            },
+            { label: "Domains", value: s ? `include:${s.spf.host}` : "-", mono: true },
+          ]}
+        />
+      </Card>
       <div className="af-columns">
         <Card title="Queue" padded>
           <KeyValue

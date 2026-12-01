@@ -111,7 +111,9 @@ tools without shell activation; call tools directly only inside
   of that list. Domains (`domains.tsx`, `domain.tsx`, from
   `/v1/domains`) lists each sending domain with the state of its SPF,
   DKIM, DMARC and Return-Path records; a domain shows what to publish,
-  what DNS returned and the last check, and Check DNS now runs one; Add
+  what DNS returned and the last check, and Check DNS now runs one; a
+  domain's SPF only includes the instance's (`include:_spf.<hostname>`),
+  so adding an address changes no domain's record; Add
   domain (`POST /v1/domains`) creates one pending and opens it. IPs and
   pools (`ips.tsx`, from `/v1/ip-pools`) shows each pool with its
   sources and warm-up, and each address with its PTR, 24-hour sent count
@@ -122,8 +124,8 @@ tools without shell activation; call tools directly only inside
   from one address of its pool (`ipOf` in `mock/engine.ts`), so the IP
   pages, the message and the `ip` filter count the same mail. Add IP
   (`POST /v1/ip-pools/{id}/ips`) asks only for the pool: the instance
-  allocates the address, sets its PTR, checks the blocklists and starts a
-  30-day warm-up; the address is `provisioning`, with those steps, until
+  allocates the address, sets its PTR, adds it to the instance's SPF
+  record, checks the blocklists and starts a 30-day warm-up; the address is `provisioning`, with those steps, until
   the warm-up starts, and its page opens to follow them. Suppressions (`suppressions.tsx`, from
   `/v1/suppressions`) lists the records that stop mail to an address,
   newest first, searchable by address and filterable by reason; an
@@ -164,7 +166,8 @@ tools without shell activation; call tools directly only inside
   to the last page outside it. Its Infrastructure group is Instance
   (`settings/instance.tsx`, from `/v1/settings/instance`: hostname,
   version, listeners with TLS and authentication, certificate, queue
-  lifetime and retries, storage) and Sending limits
+  lifetime and retries, the SPF record `_spf.<hostname>` with every
+  sending address, storage) and Sending limits
   (`settings/sending-limits.tsx`, from `/v1/settings/sending-limits`: the
   instance rate and connections, the limits per provider with any
   backoff, and per source, each with its use now). Both only read; a form

@@ -10,12 +10,13 @@ import {
   SOURCES,
 } from "./catalog.ts";
 import type { Log } from "./engine.ts";
+import { spfAddresses } from "./ip-pools.ts";
 import { iso } from "./stats.ts";
 
 const DAY = 86_400;
 const MB = 1_000_000;
 
-export function instanceSettings(log: Log, update: boolean): InstanceSettings {
+export function instanceSettings(log: Log, update: boolean, now = log.now): InstanceSettings {
   return {
     hostname: "mail.example.com",
     version: runtimeConfig().version,
@@ -51,6 +52,13 @@ export function instanceSettings(log: Log, update: boolean): InstanceSettings {
       lifetime_seconds: QUEUE_LIFETIME,
       first_retry_seconds: 900,
       max_retry_seconds: 4 * 3600,
+    },
+    spf: {
+      host: "_spf.mail.example.com",
+      value: `v=spf1 ${spfAddresses(now)
+        .map((a) => `ip4:${a}`)
+        .join(" ")} -all`,
+      status: "ok",
     },
     storage: { path: "/var/lib/afluem", used_ratio: 0.38, status: "ok" },
   };

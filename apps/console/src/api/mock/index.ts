@@ -105,7 +105,10 @@ export const mockApi: Api = {
     await new Promise((resolve) => setTimeout(resolve, 1400));
     return answer(() => sendTest(request, mockNow()));
   },
-  getInstanceSettings: () => answer(() => instanceSettings(log(), currentScenario() === "update")),
+  getInstanceSettings: () =>
+    answer(() =>
+      instanceSettings(log(), currentScenario() === "update", mockNow().getTime() / 1000),
+    ),
   getSendingLimits: () => answer(() => sendingLimits(log())),
   listWebhooks: () => answer(() => listWebhooks(log())),
   getWebhook: (id) => answer(() => getWebhook(log(), id)),

@@ -30,3 +30,16 @@ test("what is in use never passes its limit", () => {
   );
   expect(l.sources.find((s) => s.source.id === "key_01")?.messages_per_hour).toBe(3000);
 });
+
+test("the instance keeps one SPF record with every sending address, and each domain includes it", async () => {
+  const { getDomain } = await import("./domains.ts");
+  const s = instanceSettings(log, false);
+  expect(s.spf).toMatchObject({ host: "_spf.mail.example.com", status: "ok" });
+  expect(s.spf.value).toMatch(
+    /^v=spf1 ip4:203\.0\.113\.24 ip4:203\.0\.113\.25 ip4:203\.0\.113\.26 ip4:203\.0\.113\.27( ip4:\S+)* -all$/,
+  );
+  const spf = getDomain("dom_03", new Date(log.now * 1000)).dns_records.find(
+    (r) => r.kind === "spf",
+  );
+  expect(spf?.expected).toBe("v=spf1 include:_spf.mail.example.com -all");
+});

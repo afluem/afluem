@@ -842,8 +842,8 @@ paths:
       summary: Add an address to a pool
       description: >-
         The instance allocates an address, sets its reverse DNS to a name
-        of the instance, checks it against the blocklists, and starts its
-        30-day warm-up. The address is provisioning until the last step
+        of the instance, adds it to the instance's SPF record, checks it
+        against the blocklists, and starts its 30-day warm-up. The address is provisioning until the last step
         finishes.
       tags: [IPs]
       x-stability-level: alpha
@@ -1877,7 +1877,7 @@ components:
             properties:
               step:
                 type: string
-                enum: [allocate, reverse_dns, blocklists, warmup]
+                enum: [allocate, reverse_dns, spf, blocklists, warmup]
               state:
                 type: string
                 enum: [done, running, pending]
@@ -2182,7 +2182,7 @@ components:
           $ref: "#/components/schemas/ListenerState"
     InstanceSettings:
       type: object
-      required: [hostname, version, started_at, listeners, queue, storage]
+      required: [hostname, version, started_at, listeners, queue, spf, storage]
       properties:
         hostname:
           type: string
@@ -2226,6 +2226,22 @@ components:
             max_retry_seconds:
               type: integer
               description: The longest wait between two tries; waits double up to it.
+        spf:
+          type: object
+          description: >-
+            The SPF record the instance keeps with every sending address.
+            Each domain's SPF includes it, so adding an address changes no
+            domain's record.
+          required: [host, value, status]
+          properties:
+            host:
+              type: string
+              examples: [_spf.mail.example.com]
+            value:
+              type: string
+              examples: ["v=spf1 ip4:203.0.113.24 ip4:203.0.113.25 -all"]
+            status:
+              $ref: "#/components/schemas/CheckStatus"
         storage:
           type: object
           required: [path, used_ratio, status]
