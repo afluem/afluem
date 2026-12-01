@@ -166,7 +166,6 @@ paths:
         bound the send; with journey, every message of that journey. Pass next_cursor back as cursor for the following
         page.
       tags: [Messages]
-      x-stability-level: alpha
       parameters:
         - $ref: "#/components/parameters/Window"
         - $ref: "#/components/parameters/MessageSearch"
@@ -202,7 +201,6 @@ paths:
         and sort of the list the message was opened from to get where it
         sits in that list and the messages before and after it.
       tags: [Messages]
-      x-stability-level: alpha
       parameters:
         - name: id
           in: path

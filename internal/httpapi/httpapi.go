@@ -138,7 +138,7 @@ func checkRange(window *Window, start, end *time.Time) error {
 
 const (
 	msgSort   = "sort must be created_at or -created_at"
-	msgStatus = "status must be delivered, deferred or returned"
+	msgStatus = "status must be sent, delivered, deferred or returned"
 	msgReason = "reason must be hard_bounce, soft_bounce, complaint, unsubscribe or manual"
 	msgDraft  = "status must be draft or in_review"
 )
@@ -187,32 +187,6 @@ func (Server) GetStatsMetrics(_ context.Context, req GetStatsMetricsRequestObjec
 
 func (Server) GetStatsQueue(context.Context, GetStatsQueueRequestObject) (GetStatsQueueResponseObject, error) {
 	return nil, errNotImplemented
-}
-
-func (Server) ListMessages(_ context.Context, req ListMessagesRequestObject) (ListMessagesResponseObject, error) {
-	p := req.Params
-	return nil, notImplemented(
-		checkWindow(p.Window),
-		checkLimit(p.Limit),
-		checkQ(p.Q),
-		checkFilterID("newsletter", p.Newsletter),
-		checkFilterID("journey", p.Journey),
-		checkRange(p.Window, p.Start, p.End),
-		checkEnum(p.Sort, msgSort),
-		checkEnums(p.Status, msgStatus),
-	)
-}
-
-func (Server) GetMessage(_ context.Context, req GetMessageRequestObject) (GetMessageResponseObject, error) {
-	p := req.Params
-	return nil, notImplemented(
-		checkWindow(p.Window),
-		checkFilterID("newsletter", p.Newsletter),
-		checkFilterID("journey", p.Journey),
-		checkRange(p.Window, p.Start, p.End),
-		checkEnum(p.Sort, msgSort),
-		checkEnums(p.Status, msgStatus),
-	)
 }
 
 func (Server) ListDomains(context.Context, ListDomainsRequestObject) (ListDomainsResponseObject, error) {

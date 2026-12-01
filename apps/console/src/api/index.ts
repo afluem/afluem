@@ -23,6 +23,8 @@ export const SERVED = [
   "addSuppression",
   "getSuppression",
   "removeSuppression",
+  "listMessages",
+  "getMessage",
 ] as const satisfies readonly (keyof Api)[];
 
 export type ApiSource = "server" | "mock";

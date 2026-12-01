@@ -81,7 +81,8 @@ tools without shell activation; call tools directly only inside
   of each `AFLUEM_*` variable.
 - `internal/httpapi`: the API. `api.gen.go` is generated; `httpapi.go`
   implements `StrictServerInterface`, with the Providers operations in
-  `providers.go` and the Suppressions operations in `suppressions.go`
+  `providers.go`, the Messages operations in `messages.go` and the
+  Suppressions operations in `suppressions.go`
   (over `internal/suppressions`; `page` and `nextCursor` read and write
   the offset cursor of a paged list); `New` takes its `Deps` (the pool,
   the `connection.AWS` and the principal).
@@ -261,7 +262,15 @@ action, on the Overview and under `C`.
   `SourceText` (`source.tsx`) shows "Amazon SES, <region>" in place of the
   source. `sent` is a message a provider accepted without a delivery yet;
   `STATUS_WORD` and `STATUS_KIND` in `messages-model.ts` are the one map
-  of each status's word and `Status` kind.
+  of each status's word and `Status` kind. The server answers
+  `listMessages` and `getMessage` from `messages`: a message is created
+  at its send time (or its first event), its state maps to sent,
+  delivered (complained and unsubscribed too), deferred or returned
+  (bounced, rejected), its mailbox provider comes from the recipient's
+  domain (Gmail, Outlook.com, Yahoo, Apple iCloud, Proton, else Other),
+  its last reply from its latest event with a reply code, and the
+  neighbors from the same filters. The source, IP pool, IP, newsletter
+  and journey filters match no message until sends record them.
 - Queues (`queues.tsx`, from `/v1/stats/queue`), whose count the sidebar
   shows: a provider in its age matrix or rate table opens its queue
   (`queue.tsx`, `/infrastructure/queues/<provider>`): its findings,
