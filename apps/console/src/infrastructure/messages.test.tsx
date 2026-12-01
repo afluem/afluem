@@ -62,7 +62,7 @@ test("a newsletter's messages are its whole send, behind a chip that gives the r
   await waitFor(() =>
     expect(remove.parentElement?.textContent).toBe("Newsletter is October product update"),
   );
-  expect(await screen.findByText(/^25 of 10,000/)).toBeTruthy();
+  expect(await screen.findByText(/^25 of 10,000\+$/)).toBeTruthy();
   expect(screen.queryByRole("group", { name: "Range" })).toBeNull();
   const link = bodyRows()[0]?.querySelector("a.af-rowlink");
   expect(link?.getAttribute("href")).toMatch(

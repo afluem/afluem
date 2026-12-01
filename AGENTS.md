@@ -302,8 +302,10 @@ action, on the Overview and under `C`.
   (`pg_trgm`, migration `00010`) serves its search. Each order has its own
   query (`ListMessagesNewest`, `ListMessagesOldest`), so no query orders
   by a parameter. `total` and a position are counted up to 10,000
-  (`total_capped`, `capped`); the neighbors come from the `created_at`
-  index around the message. With 5 million messages in 24 hours the
+  (`total_capped`, `capped`), which the list shows as "10,000+" through
+  `LoadMore`'s `totalCapped` (`useWantedPages` passes it on) and the
+  message page as "N of 10,000+"; the neighbors come from the
+  `created_at` index around the message. With 5 million messages in 24 hours the
   count takes about 3 ms and a search about 25 ms (EXPLAIN ANALYZE on
   2026-12-01). The source, IP pool, IP, newsletter
   and journey filters match no message until sends record them.

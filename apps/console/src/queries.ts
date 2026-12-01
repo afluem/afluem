@@ -54,7 +54,7 @@ const pages = <P extends { has_more: boolean; next_cursor?: string }>(
 
 export function useWantedPages<T>(
   list: {
-    data?: { pages: { data: T[]; total: number }[] };
+    data?: { pages: { data: T[]; total: number; total_capped?: boolean }[] };
     hasNextPage: boolean;
     isFetchingNextPage: boolean;
     isPlaceholderData: boolean;
@@ -70,12 +70,14 @@ export function useWantedPages<T>(
   }, [data, isPlaceholderData, loaded, wanted, hasNextPage, isFetchingNextPage, fetchNextPage]);
   const rows = data?.pages.flatMap((p) => p.data).slice(0, wanted * PAGE_SIZE) ?? [];
   const total = data?.pages[0]?.total ?? 0;
+  const totalCapped = data?.pages[0]?.total_capped ?? false;
   return {
     rows,
     total,
     more: {
       shown: rows.length,
       total,
+      totalCapped,
       step: PAGE_SIZE,
       loading: isFetchingNextPage || (loaded < wanted && hasNextPage),
     },
