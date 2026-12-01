@@ -2372,11 +2372,12 @@ components:
     MessageStatus:
       type: string
       description: >-
+        sent: a provider accepted it and has not reported its delivery yet.
         delivered: a receiving server accepted it with a 2xx reply.
         deferred: still in the queue, after a 4xx reply or before the first
         attempt finished. returned: it will not be delivered, after a 5xx
         reply or when the queue lifetime ran out.
-      enum: [delivered, deferred, returned]
+      enum: [sent, delivered, deferred, returned]
     Reply:
       type: object
       required: [code]
@@ -2395,7 +2396,7 @@ components:
             - $ref: "#/components/schemas/ReplyCategory"
     Message:
       type: object
-      required: [id, created_at, from, to, subject, source, provider, ip_pool, status, attempts]
+      required: [id, created_at, from, to, subject, provider, status]
       properties:
         id:
           type: string
@@ -2418,12 +2419,23 @@ components:
         source:
           $ref: "#/components/schemas/Source"
         provider:
-          description: The mailbox provider of the recipient, resolved from its MX hosts at delivery.
+          description: >-
+            The mailbox provider of the recipient, resolved from its MX hosts
+            at delivery, or from its domain for a message read from a
+            provider.
           allOf:
             - $ref: "#/components/schemas/DimensionValue"
         ip_pool:
           type: string
+          description: Absent for a message read from a provider.
           examples: [transactional]
+        observed:
+          description: >-
+            Present when the message was read from a provider's events in
+            Observe mode instead of sent by the instance; such a message has
+            no source, IP pool or attempts.
+          allOf:
+            - $ref: "#/components/schemas/MessageObserved"
         status:
           $ref: "#/components/schemas/MessageStatus"
         last_reply:
@@ -2437,7 +2449,7 @@ components:
         attempts:
           type: integer
           minimum: 0
-          description: Delivery attempts that finished.
+          description: Delivery attempts that finished; absent for a message read from a provider.
     MessageList:
       allOf:
         - $ref: "#/components/schemas/WindowBounds"
@@ -2728,7 +2740,7 @@ components:
       allOf:
         - $ref: "#/components/schemas/Message"
         - type: object
-          required: [message_id, size_bytes, ip, headers, sessions, expires_at]
+          required: [message_id, headers, sessions]
           properties:
             message_id:
               type: string
@@ -2758,7 +2770,7 @@ components:
                 $ref: "#/components/schemas/MessageHeader"
             sessions:
               type: array
-              description: Oldest first.
+              description: Oldest first; empty for a message read from a provider.
               items:
                 $ref: "#/components/schemas/Session"
             neighbors:
@@ -5033,6 +5045,22 @@ components:
           type: string
           description: The address every footer carries.
           maxLength: 300
+    MessageObserved:
+      type: object
+      required: [provider, region]
+      properties:
+        provider:
+          $ref: "#/components/schemas/ProviderKind"
+        region:
+          type: string
+          examples: [us-east-1]
+        identity:
+          type: string
+          description: The sending identity the provider names, such as a verified domain.
+          examples: [example.com]
+        configuration_set:
+          type: string
+          examples: [prod-transactional]
     ProviderKind:
       type: string
       description: amazon_ses observes and sends; smtp only sends, so it has no observe mode.

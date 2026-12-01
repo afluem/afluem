@@ -24,6 +24,7 @@ import {
   stamp,
 } from "./messages-model.ts";
 import { dash, placeholder } from "./placeholder.tsx";
+import { SourceText } from "./source.tsx";
 import { RemoveSuppression } from "./suppression-actions.tsx";
 import { ReasonStatus } from "./suppressions.tsx";
 import { SUPPRESSIONS_PATH, topicLabel } from "./suppressions-model.ts";
@@ -43,9 +44,7 @@ const MESSAGE_COLUMNS: Column<Message>[] = [
     id: "source",
     header: "Source",
     width: 180,
-    cell: (m) => (
-      <span className={namedByPeople(m.source.type) ? undefined : "af-mono"}>{m.source.name}</span>
-    ),
+    cell: (m) => <SourceText m={m} />,
   },
   {
     id: "status",

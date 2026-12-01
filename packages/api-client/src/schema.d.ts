@@ -1445,10 +1445,10 @@ export interface components {
             };
         };
         /**
-         * @description delivered: a receiving server accepted it with a 2xx reply. deferred: still in the queue, after a 4xx reply or before the first attempt finished. returned: it will not be delivered, after a 5xx reply or when the queue lifetime ran out.
+         * @description sent: a provider accepted it and has not reported its delivery yet. delivered: a receiving server accepted it with a 2xx reply. deferred: still in the queue, after a 4xx reply or before the first attempt finished. returned: it will not be delivered, after a 5xx reply or when the queue lifetime ran out.
          * @enum {string}
          */
-        MessageStatus: "delivered" | "deferred" | "returned";
+        MessageStatus: "sent" | "delivered" | "deferred" | "returned";
         Reply: {
             /** @example 250 */
             code: number;
@@ -1477,11 +1477,16 @@ export interface components {
             to: string;
             /** @description The Subject header, decoded; empty when the message has none. */
             subject: string;
-            source: components["schemas"]["Source"];
-            /** @description The mailbox provider of the recipient, resolved from its MX hosts at delivery. */
+            source?: components["schemas"]["Source"];
+            /** @description The mailbox provider of the recipient, resolved from its MX hosts at delivery, or from its domain for a message read from a provider. */
             provider: components["schemas"]["DimensionValue"];
-            /** @example transactional */
-            ip_pool: string;
+            /**
+             * @description Absent for a message read from a provider.
+             * @example transactional
+             */
+            ip_pool?: string;
+            /** @description Present when the message was read from a provider's events in Observe mode instead of sent by the instance; such a message has no source, IP pool or attempts. */
+            observed?: components["schemas"]["MessageObserved"];
             status: components["schemas"]["MessageStatus"];
             /** @description The reply to the latest finished attempt; absent before the first one. */
             last_reply?: components["schemas"]["Reply"];
@@ -1490,8 +1495,8 @@ export interface components {
              * @description When the instance tries again; present while the message is deferred.
              */
             next_attempt_at?: string;
-            /** @description Delivery attempts that finished. */
-            attempts: number;
+            /** @description Delivery attempts that finished; absent for a message read from a provider. */
+            attempts?: number;
         };
         MessageList: components["schemas"]["WindowBounds"] & {
             data: components["schemas"]["Message"][];
@@ -1659,9 +1664,9 @@ export interface components {
         MessageDetail: components["schemas"]["Message"] & {
             /** @description The Message-ID header. */
             message_id: string;
-            size_bytes: number;
+            size_bytes?: number;
             /** @description The address the last session used, or will use. */
-            ip: string;
+            ip?: string;
             /** @description The d= of the DKIM signature the instance added. */
             dkim_domain?: string;
             /** Format: date-time */
@@ -1670,14 +1675,14 @@ export interface components {
              * Format: date-time
              * @description When a deferred message stops being retried and is returned.
              */
-            expires_at: string;
+            expires_at?: string;
             /**
              * Format: date-time
              * @description When it was delivered or returned.
              */
             finished_at?: string;
             headers: components["schemas"]["MessageHeader"][];
-            /** @description Oldest first. */
+            /** @description Oldest first; empty for a message read from a provider. */
             sessions: components["schemas"]["Session"][];
             neighbors?: components["schemas"]["MessageNeighbors"];
         };
@@ -3018,6 +3023,18 @@ export interface components {
             font: "system" | "helvetica" | "georgia" | "ibm_plex_sans";
             /** @description The address every footer carries. */
             postal_address: string;
+        };
+        MessageObserved: {
+            provider: components["schemas"]["ProviderKind"];
+            /** @example us-east-1 */
+            region: string;
+            /**
+             * @description The sending identity the provider names, such as a verified domain.
+             * @example example.com
+             */
+            identity?: string;
+            /** @example prod-transactional */
+            configuration_set?: string;
         };
         /**
          * @description amazon_ses observes and sends; smtp only sends, so it has no observe mode.

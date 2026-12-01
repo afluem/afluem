@@ -50,10 +50,10 @@ export function matchBulk<T>(rows: T[], toMessage: (row: T) => Message, query: B
   const matched = rows.filter((row) => {
     const m = toMessage(row);
     if (!keep(query.status, m.status)) return false;
-    if (!keep(query.source, m.source.id)) return false;
+    if (!keep(query.source, m.source?.id ?? "")) return false;
     if (!keep(query.provider, m.provider.id)) return false;
     if (!keep(query.sending_domain, domainOf(m.from))) return false;
-    if (!keep(query.ip_pool, m.ip_pool)) return false;
+    if (!keep(query.ip_pool, m.ip_pool ?? "")) return false;
     if (!keep(query.ip, ipFor(m.id))) return false;
     if (terms.length === 0) return true;
     const text = `${m.to} ${m.subject} ${m.id}`.toLowerCase();

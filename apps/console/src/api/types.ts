@@ -272,7 +272,7 @@ export type {
 
 export const STATS_WINDOWS: StatsWindow[] = ["1h", "24h", "7d"];
 
-export const MESSAGE_STATUSES: MessageStatus[] = ["delivered", "deferred", "returned"];
+export const MESSAGE_STATUSES: MessageStatus[] = ["sent", "delivered", "deferred", "returned"];
 
 /** The operations the console calls, one method per operationId of api/openapi.yaml. */
 export interface Api {

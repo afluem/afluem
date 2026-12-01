@@ -38,6 +38,8 @@ import {
 } from "./messages-model.ts";
 import { formatCount } from "./metric-model.ts";
 import { replyCode } from "./overview-model.ts";
+import { dash } from "./placeholder.tsx";
+import { observedName, SourceText } from "./source.tsx";
 
 export interface MessageProps {
   id: string;
@@ -54,6 +56,7 @@ const sessionTone = (s: Session): TimelineItem["status"] => {
 };
 
 function SourceName({ m }: { m: MessageDetail }) {
+  if (!m.source) return <SourceText m={m} />;
   if (m.source.type === "newsletter")
     return <a href={newsletterPath(m.source.id, "report")}>{m.source.name}</a>;
   if (m.source.type === "journey")
@@ -71,11 +74,15 @@ function timeline(m: MessageDetail): TimelineItem[] {
     {
       id: "accepted",
       status: "ok",
-      title: `Accepted from ${SOURCE_TYPE_LABEL[m.source.type]}`,
-      detail: (
+      title: m.source
+        ? `Accepted from ${SOURCE_TYPE_LABEL[m.source.type]}`
+        : `Read from ${observedName(m) ?? "a provider"}`,
+      detail: m.source ? (
         <>
           <SourceName m={m} />, {m.message_id}
         </>
+      ) : (
+        m.message_id
       ),
       time: stamp(m.created_at),
     },
@@ -190,15 +197,20 @@ function Facts({ m }: { m: MessageDetail }) {
             { label: "To", value: m.to },
             {
               label: "Size",
-              value: `${formatCount(Math.round(m.size_bytes / 1000))} KB`,
+              value:
+                m.size_bytes === undefined
+                  ? dash
+                  : `${formatCount(Math.round(m.size_bytes / 1000))} KB`,
               mono: true,
             },
             {
               label: "Source",
-              value: (
+              value: m.source ? (
                 <>
                   <SourceName m={m} />, {SOURCE_TYPE_LABEL[m.source.type]}
                 </>
+              ) : (
+                <SourceName m={m} />
               ),
             },
           ]}

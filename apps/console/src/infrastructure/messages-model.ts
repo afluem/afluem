@@ -1,3 +1,4 @@
+import type { StatusKind } from "@afluem/react";
 import type { MessageStatus, StatsWindow } from "../api/index.ts";
 import { MESSAGE_STATUSES } from "../api/index.ts";
 import { many, stringifySearch } from "../search.ts";
@@ -78,12 +79,18 @@ export function changeMessagesSearch(
 }
 
 export const STATUS_WORD: Record<MessageStatus, string> = {
+  sent: "Sent",
   delivered: "Delivered",
   deferred: "Deferred",
   returned: "Returned",
 };
 
-export const STATUS_KIND = { delivered: "ok", deferred: "warn", returned: "fail" } as const;
+export const STATUS_KIND: Record<MessageStatus, StatusKind> = {
+  sent: "info",
+  delivered: "ok",
+  deferred: "warn",
+  returned: "fail",
+};
 
 const pad = (n: number) => String(n).padStart(2, "0");
 

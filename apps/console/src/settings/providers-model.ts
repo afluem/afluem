@@ -1,5 +1,4 @@
 import type {
-  MessageStatus,
   ProviderCapability,
   ProviderCapabilityState,
   ProviderCredentials,
@@ -69,12 +68,6 @@ export const COMPLAINT_PAUSE = 0.005;
 export const count = (n: number) => n.toLocaleString("en-US");
 
 export const clock = (iso?: string) => (iso ? iso.slice(11, 19) : "-");
-
-export const STATUS_WORD: Record<MessageStatus, string> = {
-  delivered: "Delivered",
-  deferred: "Deferred",
-  returned: "Returned",
-};
 
 export const ROUTE_LABEL: Record<ProviderEventRoute, string> = {
   sns: "SNS to SQS",

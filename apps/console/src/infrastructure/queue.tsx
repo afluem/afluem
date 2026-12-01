@@ -29,12 +29,13 @@ import {
 import { api, type Message, type ReplyStats } from "../api/index.ts";
 import { findingsQuery, messagesQuery, queueQuery, queueRepliesQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
-import { failure, namedByPeople, SOURCE_TYPE_LABEL } from "./copy.ts";
+import { failure } from "./copy.ts";
 import { listHref, type MessagesSearch, messageHref, stamp } from "./messages-model.ts";
 import { formatCount } from "./metric-model.ts";
 import { formatAge, replyCause, replyCode } from "./overview-model.ts";
 import { dash, placeholder } from "./placeholder.tsx";
 import { QUEUES_PATH } from "./queues.tsx";
+import { SourceText } from "./source.tsx";
 
 const REPLY_COLUMNS: Column<ReplyStats>[] = [
   { id: "code", header: "Reply", width: 120, mono: true, cell: replyCode },
@@ -63,14 +64,7 @@ const MESSAGE_COLUMNS: Column<Message>[] = [
     id: "source",
     header: "Source",
     width: 180,
-    cell: (m) => (
-      <span
-        className={namedByPeople(m.source.type) ? undefined : "af-mono"}
-        title={SOURCE_TYPE_LABEL[m.source.type]}
-      >
-        {m.source.name}
-      </span>
-    ),
+    cell: (m) => <SourceText m={m} titled />,
   },
   {
     id: "reply",

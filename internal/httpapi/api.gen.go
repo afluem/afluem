@@ -941,6 +941,7 @@ const (
 	MessageStatusDeferred  MessageStatus = "deferred"
 	MessageStatusDelivered MessageStatus = "delivered"
 	MessageStatusReturned  MessageStatus = "returned"
+	MessageStatusSent      MessageStatus = "sent"
 )
 
 // Valid indicates whether the value is a known member of the MessageStatus enum.
@@ -951,6 +952,8 @@ func (e MessageStatus) Valid() bool {
 	case MessageStatusDelivered:
 		return true
 	case MessageStatusReturned:
+		return true
+	case MessageStatusSent:
 		return true
 	default:
 		return false
@@ -3192,8 +3195,8 @@ type ListenerState string
 
 // Message defines model for Message.
 type Message struct {
-	// Attempts Delivery attempts that finished.
-	Attempts int `json:"attempts"`
+	// Attempts Delivery attempts that finished; absent for a message read from a provider.
+	Attempts *int `json:"attempts,omitempty"`
 
 	// CreatedAt When the instance accepted the message.
 	CreatedAt time.Time `json:"created_at"`
@@ -3206,8 +3209,10 @@ type Message struct {
 	// Id Examples: msg_01JDX4Q8ZK3V7Q2M
 	Id string `json:"id"`
 
-	// IpPool Examples: transactional
-	IpPool string `json:"ip_pool"`
+	// IpPool Absent for a message read from a provider.
+	//
+	// Examples: transactional
+	IpPool *string `json:"ip_pool,omitempty"`
 
 	// LastReply The reply to the latest finished attempt; absent before the first one.
 	LastReply *Reply `json:"last_reply,omitempty"`
@@ -3215,11 +3220,14 @@ type Message struct {
 	// NextAttemptAt When the instance tries again; present while the message is deferred.
 	NextAttemptAt *time.Time `json:"next_attempt_at,omitempty"`
 
-	// Provider The mailbox provider of the recipient, resolved from its MX hosts at delivery.
-	Provider DimensionValue `json:"provider"`
-	Source   Source         `json:"source"`
+	// Observed Present when the message was read from a provider's events in Observe mode instead of sent by the instance; such a message has no source, IP pool or attempts.
+	Observed *MessageObserved `json:"observed,omitempty"`
 
-	// Status delivered: a receiving server accepted it with a 2xx reply. deferred: still in the queue, after a 4xx reply or before the first attempt finished. returned: it will not be delivered, after a 5xx reply or when the queue lifetime ran out.
+	// Provider The mailbox provider of the recipient, resolved from its MX hosts at delivery, or from its domain for a message read from a provider.
+	Provider DimensionValue `json:"provider"`
+	Source   *Source        `json:"source,omitempty"`
+
+	// Status sent: a provider accepted it and has not reported its delivery yet. delivered: a receiving server accepted it with a 2xx reply. deferred: still in the queue, after a 4xx reply or before the first attempt finished. returned: it will not be delivered, after a 5xx reply or when the queue lifetime ran out.
 	Status MessageStatus `json:"status"`
 
 	// Subject The Subject header, decoded; empty when the message has none.
@@ -3233,8 +3241,8 @@ type Message struct {
 
 // MessageDetail defines model for MessageDetail.
 type MessageDetail struct {
-	// Attempts Delivery attempts that finished.
-	Attempts int `json:"attempts"`
+	// Attempts Delivery attempts that finished; absent for a message read from a provider.
+	Attempts *int `json:"attempts,omitempty"`
 
 	// CreatedAt When the instance accepted the message.
 	CreatedAt time.Time `json:"created_at"`
@@ -3243,7 +3251,7 @@ type MessageDetail struct {
 	DkimDomain *string `json:"dkim_domain,omitempty"`
 
 	// ExpiresAt When a deferred message stops being retried and is returned.
-	ExpiresAt time.Time `json:"expires_at"`
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
 
 	// FinishedAt When it was delivered or returned.
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
@@ -3258,10 +3266,12 @@ type MessageDetail struct {
 	Id string `json:"id"`
 
 	// Ip The address the last session used, or will use.
-	Ip string `json:"ip"`
+	Ip *string `json:"ip,omitempty"`
 
-	// IpPool Examples: transactional
-	IpPool string `json:"ip_pool"`
+	// IpPool Absent for a message read from a provider.
+	//
+	// Examples: transactional
+	IpPool *string `json:"ip_pool,omitempty"`
 
 	// LastReply The reply to the latest finished attempt; absent before the first one.
 	LastReply *Reply `json:"last_reply,omitempty"`
@@ -3271,15 +3281,18 @@ type MessageDetail struct {
 	Neighbors     *MessageNeighbors `json:"neighbors,omitempty"`
 	NextAttemptAt *time.Time        `json:"next_attempt_at,omitempty"`
 
-	// Provider The mailbox provider of the recipient, resolved from its MX hosts at delivery.
+	// Observed Present when the message was read from a provider's events in Observe mode instead of sent by the instance; such a message has no source, IP pool or attempts.
+	Observed *MessageObserved `json:"observed,omitempty"`
+
+	// Provider The mailbox provider of the recipient, resolved from its MX hosts at delivery, or from its domain for a message read from a provider.
 	Provider DimensionValue `json:"provider"`
 
-	// Sessions Oldest first.
+	// Sessions Oldest first; empty for a message read from a provider.
 	Sessions  []Session `json:"sessions"`
-	SizeBytes int       `json:"size_bytes"`
-	Source    Source    `json:"source"`
+	SizeBytes *int      `json:"size_bytes,omitempty"`
+	Source    *Source   `json:"source,omitempty"`
 
-	// Status delivered: a receiving server accepted it with a 2xx reply. deferred: still in the queue, after a 4xx reply or before the first attempt finished. returned: it will not be delivered, after a 5xx reply or when the queue lifetime ran out.
+	// Status sent: a provider accepted it and has not reported its delivery yet. delivered: a receiving server accepted it with a 2xx reply. deferred: still in the queue, after a 4xx reply or before the first attempt finished. returned: it will not be delivered, after a 5xx reply or when the queue lifetime ran out.
 	Status MessageStatus `json:"status"`
 
 	// Subject The Subject header, decoded; empty when the message has none.
@@ -3329,10 +3342,27 @@ type MessageNeighbors struct {
 	Total      int     `json:"total"`
 }
 
+// MessageObserved defines model for MessageObserved.
+type MessageObserved struct {
+	// ConfigurationSet Examples: prod-transactional
+	ConfigurationSet *string `json:"configuration_set,omitempty"`
+
+	// Identity The sending identity the provider names, such as a verified domain.
+	//
+	// Examples: example.com
+	Identity *string `json:"identity,omitempty"`
+
+	// Provider amazon_ses observes and sends; smtp only sends, so it has no observe mode.
+	Provider ProviderKind `json:"provider"`
+
+	// Region Examples: us-east-1
+	Region string `json:"region"`
+}
+
 // MessageOrder defines model for MessageOrder.
 type MessageOrder string
 
-// MessageStatus delivered: a receiving server accepted it with a 2xx reply. deferred: still in the queue, after a 4xx reply or before the first attempt finished. returned: it will not be delivered, after a 5xx reply or when the queue lifetime ran out.
+// MessageStatus sent: a provider accepted it and has not reported its delivery yet. delivered: a receiving server accepted it with a 2xx reply. deferred: still in the queue, after a 4xx reply or before the first attempt finished. returned: it will not be delivered, after a 5xx reply or when the queue lifetime ran out.
 type MessageStatus string
 
 // MetricDimension defines model for MetricDimension.
@@ -4588,7 +4618,7 @@ type TestSend struct {
 	MessageId string  `json:"message_id"`
 	Session   Session `json:"session"`
 
-	// Status delivered: a receiving server accepted it with a 2xx reply. deferred: still in the queue, after a 4xx reply or before the first attempt finished. returned: it will not be delivered, after a 5xx reply or when the queue lifetime ran out.
+	// Status sent: a provider accepted it and has not reported its delivery yet. delivered: a receiving server accepted it with a 2xx reply. deferred: still in the queue, after a 4xx reply or before the first attempt finished. returned: it will not be delivered, after a 5xx reply or when the queue lifetime ran out.
 	Status MessageStatus `json:"status"`
 }
 

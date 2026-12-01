@@ -21,6 +21,7 @@ import { receiptLines } from "./message.tsx";
 import { messageHref, STATUS_WORD } from "./messages-model.ts";
 
 const TONE: Record<MessageStatus, "ok" | "warn" | "fail"> = {
+  sent: "ok",
   delivered: "ok",
   deferred: "warn",
   returned: "fail",

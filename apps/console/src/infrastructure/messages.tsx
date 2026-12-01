@@ -25,7 +25,7 @@ import {
   useWantedPages,
 } from "../queries.ts";
 import { useTitle } from "../title.ts";
-import { failure, namedByPeople } from "./copy.ts";
+import { failure } from "./copy.ts";
 import {
   changeMessagesSearch,
   fullTime,
@@ -38,6 +38,7 @@ import {
 } from "./messages-model.ts";
 import { replyCode } from "./overview-model.ts";
 import { dash, placeholder } from "./placeholder.tsx";
+import { SourceText } from "./source.tsx";
 
 function columns(window: StatsWindow): Column<Message>[] {
   return [
@@ -47,11 +48,7 @@ function columns(window: StatsWindow): Column<Message>[] {
       id: "source",
       header: "Source",
       width: 150,
-      cell: (m) => (
-        <span className={namedByPeople(m.source.type) ? "af-muted" : "af-mono af-muted"}>
-          {m.source.name}
-        </span>
-      ),
+      cell: (m) => <SourceText m={m} muted />,
     },
     {
       id: "status",

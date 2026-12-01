@@ -43,6 +43,7 @@ import {
   type ProviderIdentity,
 } from "../api/index.ts";
 import { failure } from "../infrastructure/copy.ts";
+import { STATUS_KIND, STATUS_WORD } from "../infrastructure/messages-model.ts";
 import { dash } from "../infrastructure/placeholder.tsx";
 import { providerDiscoveryQuery, providerEventStreamQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
@@ -66,7 +67,6 @@ import {
   queueUrlOf,
   quickCreateUrl,
   ROUTE_LABEL,
-  STATUS_WORD,
   simulatorCommand,
   streamHcl,
   trustJson,
@@ -148,8 +148,6 @@ const SET_COLUMNS: Column<ProviderConfigurationSet>[] = [
   },
 ];
 
-const EVENT_STATUS = { delivered: "ok", deferred: "warn", returned: "fail" } as const;
-
 const EVENT_COLUMNS: Column<ProviderEvent>[] = [
   { id: "time", header: "Time, UTC", width: 85, mono: true, cell: (e) => clock(e.at) },
   { id: "type", header: "Event", width: 130, mono: true, cell: (e) => e.type },
@@ -160,7 +158,7 @@ const EVENT_COLUMNS: Column<ProviderEvent>[] = [
     cell: (e) =>
       e.status ? (
         <Status
-          status={EVENT_STATUS[e.status]}
+          status={STATUS_KIND[e.status]}
           icon={e.status === "deferred" ? <Clock size={14} aria-hidden /> : undefined}
         >
           {STATUS_WORD[e.status]}

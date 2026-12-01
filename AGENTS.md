@@ -253,7 +253,13 @@ action, on the Overview and under `C`.
   of that list. `newsletter` and `journey` on `listMessages` and
   `getMessage` hold a whole send in place of the range, behind a
   Newsletter or Journey chip; picking a newsletter source opens its chip,
-  and a newsletter message links to its report.
+  and a newsletter message links to its report. A message read from a
+  provider in Observe carries `observed` (provider, region, identity,
+  configuration set) and no source, IP pool, attempts or sessions;
+  `SourceText` (`source.tsx`) shows "Amazon SES, <region>" in place of the
+  source. `sent` is a message a provider accepted without a delivery yet;
+  `STATUS_WORD` and `STATUS_KIND` in `messages-model.ts` are the one map
+  of each status's word and `Status` kind.
 - Queues (`queues.tsx`, from `/v1/stats/queue`), whose count the sidebar
   shows: a provider in its age matrix or rate table opens its queue
   (`queue.tsx`, `/infrastructure/queues/<provider>`): its findings,
