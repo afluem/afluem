@@ -72,11 +72,11 @@ type Instance struct {
 type Ip struct {
 	ID                 pgtype.UUID
 	PoolID             pgtype.UUID
-	PublicAddress      string
-	PrivateAddress     string
+	PublicAddress      *string
+	PrivateAddress     *string
 	NetworkInterfaceID string
-	AllocationID       string
-	AssociationID      string
+	AllocationID       *string
+	AssociationID      *string
 	State              string
 	AllocatedAt        pgtype.Timestamptz
 	ReverseDnsAt       pgtype.Timestamptz
@@ -88,6 +88,13 @@ type Ip struct {
 	NextAttemptAt      pgtype.Timestamptz
 	LastError          *string
 	CreatedAt          pgtype.Timestamptz
+}
+
+type IpDrift struct {
+	Kind    string
+	Address string
+	Detail  string
+	Since   pgtype.Timestamptz
 }
 
 type IpPool struct {

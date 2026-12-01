@@ -5,19 +5,34 @@ SELECT * FROM ip_pools ORDER BY name;
 SELECT * FROM ip_pools WHERE id = $1;
 
 -- name: ListIPs :many
-SELECT * FROM ips ORDER BY created_at, public_address;
+SELECT * FROM ips WHERE public_address IS NOT NULL ORDER BY created_at, public_address;
+
+-- name: ListAllIPs :many
+SELECT * FROM ips ORDER BY created_at, id;
 
 -- name: GetIPByAddress :one
 SELECT * FROM ips WHERE public_address = $1;
 
--- name: InsertIP :one
-INSERT INTO ips (pool_id, public_address, private_address, network_interface_id, allocation_id, association_id, allocated_at)
-VALUES ($1, $2, $3, $4, $5, $6, sqlc.arg(allocated_at))
+-- name: InsertPendingIP :one
+INSERT INTO ips (pool_id, network_interface_id) VALUES ($1, $2)
 RETURNING *;
+
+-- name: SetIPPrivate :exec
+UPDATE ips SET private_address = $2 WHERE id = $1;
+
+-- name: SetIPAllocation :exec
+UPDATE ips SET allocation_id = $2, public_address = $3 WHERE id = $1;
+
+-- name: SetIPAssociation :one
+UPDATE ips SET association_id = $2, allocated_at = sqlc.arg(allocated_at) WHERE id = $1
+RETURNING *;
+
+-- name: DeleteIP :exec
+DELETE FROM ips WHERE id = $1;
 
 -- name: ClaimProvisioningIP :one
 SELECT * FROM ips
-WHERE state = 'provisioning' AND next_attempt_at <= sqlc.arg(now)::timestamptz
+WHERE state = 'provisioning' AND allocated_at IS NOT NULL AND next_attempt_at <= sqlc.arg(now)::timestamptz
 ORDER BY next_attempt_at, id
 LIMIT 1
 FOR UPDATE SKIP LOCKED;
@@ -29,3 +44,13 @@ WHERE id = $1;
 -- name: PostponeIP :exec
 UPDATE ips SET last_error = sqlc.arg(last_error), next_attempt_at = sqlc.arg(next_attempt_at)
 WHERE id = $1;
+
+-- name: ClearIPDrift :exec
+DELETE FROM ip_drift WHERE NOT (kind || ' ' || address = ANY(sqlc.arg(keep)::text[]));
+
+-- name: UpsertIPDrift :exec
+INSERT INTO ip_drift (kind, address, detail, since) VALUES ($1, $2, $3, sqlc.arg(since))
+ON CONFLICT (kind, address) DO UPDATE SET detail = EXCLUDED.detail;
+
+-- name: ListIPDrift :many
+SELECT * FROM ip_drift ORDER BY since, kind, address;

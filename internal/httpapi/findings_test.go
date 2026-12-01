@@ -45,6 +45,7 @@ func TestFindings(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	exec(`INSERT INTO ip_drift (kind, address, detail, since) VALUES ('missing', '203.0.113.9', 'gone', now())`)
 	add("gmail", 200, 30)
 	add("yahoo", 50, 40)
 	add("outlook", 300, 10)
@@ -56,7 +57,7 @@ func TestFindings(t *testing.T) {
 		codes[f.Code]++
 	}
 	want := map[string]int{"connection_access_failed": 1, "account_sending_disabled": 1, "account_enforcement": 2,
-		"account_rate_near_review": 2, "account_sandbox": 1, "send_paused": 1, "mailbox_deferring": 1}
+		"account_rate_near_review": 2, "account_sandbox": 1, "send_paused": 1, "mailbox_deferring": 1, "ip_missing": 1}
 	for c, n := range want {
 		if codes[c] != n {
 			t.Errorf("%s: %d findings, want %d (all %v)", c, codes[c], n, codes)
@@ -82,6 +83,10 @@ func TestFindings(t *testing.T) {
 		case "mailbox_deferring":
 			if f.Subject.Type != subjectProvider || f.Subject.Id != "gmail" || f.Title != "Gmail deferred 15% of the last hour's mail" {
 				t.Errorf("deferring finding %+v", f)
+			}
+		case "ip_missing":
+			if f.Severity != FindingSeverityFail || f.Subject.Type != subjectIP || f.Subject.Name != "203.0.113.9" {
+				t.Errorf("drift finding %+v", f)
 			}
 		case "send_paused":
 			if f.Subject.Name != "SMTP relay relay.example.net" || f.Detail[:26] != "Bounce rate 7.0% over 24h." {

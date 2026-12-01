@@ -3,10 +3,13 @@ package ipstest
 
 import (
 	"context"
+
 	"errors"
 	"fmt"
 	"slices"
 	"sync"
+
+	"github.com/afluem/afluem/internal/ips"
 )
 
 // Cloud is an in-memory EC2 with one network interface.
@@ -20,12 +23,16 @@ type Cloud struct {
 	Private   []string
 	Allocated map[string]string
 	Reverse   map[string]string
-	next      int
+	// Tags and Associated hold each allocation's afluem-ip tag and the
+	// private address it is associated with.
+	Tags       map[string]string
+	Associated map[string]string
+	next       int
 }
 
 // New returns an empty cloud.
 func New() *Cloud {
-	return &Cloud{Fail: map[string]bool{}, Allocated: map[string]string{}, Reverse: map[string]string{}}
+	return &Cloud{Fail: map[string]bool{}, Allocated: map[string]string{}, Reverse: map[string]string{}, Tags: map[string]string{}, Associated: map[string]string{}}
 }
 
 func (c *Cloud) fail(call string) error {
@@ -61,8 +68,8 @@ func (c *Cloud) UnassignPrivateAddress(_ context.Context, _, address string) err
 	return nil
 }
 
-// AllocateAddress allocates 203.0.113.<n>.
-func (c *Cloud) AllocateAddress(context.Context) (string, string, error) {
+// AllocateAddress allocates 203.0.113.<n> tagged with ipID.
+func (c *Cloud) AllocateAddress(_ context.Context, ipID string) (string, string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.fail("allocate"); err != nil {
@@ -71,6 +78,7 @@ func (c *Cloud) AllocateAddress(context.Context) (string, string, error) {
 	c.next++
 	id := fmt.Sprintf("eipalloc-%d", c.next)
 	c.Allocated[id] = fmt.Sprintf("203.0.113.%d", 10+c.next)
+	c.Tags[id] = ipID
 	return id, c.Allocated[id], nil
 }
 
@@ -79,15 +87,45 @@ func (c *Cloud) ReleaseAddress(_ context.Context, allocationID string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	delete(c.Allocated, allocationID)
+	delete(c.Tags, allocationID)
+	delete(c.Associated, allocationID)
 	return nil
 }
 
-// AssociateAddress associates allocationID.
-func (c *Cloud) AssociateAddress(_ context.Context, allocationID, _, _ string) (string, error) {
+// AssociateAddress associates allocationID with private.
+func (c *Cloud) AssociateAddress(_ context.Context, allocationID, _, private string) (string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if err := c.fail("associate"); err != nil {
 		return "", err
 	}
+	c.Associated[allocationID] = private
 	return "eipassoc-" + allocationID, nil
+}
+
+// ListAddresses returns every allocation.
+func (c *Cloud) ListAddresses(context.Context) ([]ips.Address, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.fail("list"); err != nil {
+		return nil, err
+	}
+	var out []ips.Address
+	for id, public := range c.Allocated {
+		a := ips.Address{AllocationID: id, Public: public, IPID: c.Tags[id]}
+		if p, ok := c.Associated[id]; ok {
+			a.Interface, a.Private, a.AssociationID = "eni-1", p, "eipassoc-"+id
+		}
+		out = append(out, a)
+	}
+	return out, nil
+}
+
+// PrivateAddresses returns the secondary private addresses.
+func (c *Cloud) PrivateAddresses(context.Context, string) ([]string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Clone(c.Private), nil
 }
 
 // SetReverseDNS records name for allocationID.

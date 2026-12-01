@@ -95,8 +95,9 @@ func (c *EC2) UnassignPrivateAddress(ctx context.Context, eni, address string) e
 	return err
 }
 
-// AllocateAddress allocates an Elastic IP tagged as Afluem's.
-func (c *EC2) AllocateAddress(ctx context.Context) (string, string, error) {
+// AllocateAddress allocates an Elastic IP tagged afluem=sending and
+// afluem-ip=ipID.
+func (c *EC2) AllocateAddress(ctx context.Context, ipID string) (string, string, error) {
 	if err := c.init(ctx); err != nil {
 		return "", "", err
 	}
@@ -104,7 +105,10 @@ func (c *EC2) AllocateAddress(ctx context.Context) (string, string, error) {
 		Domain: types.DomainTypeVpc,
 		TagSpecifications: []types.TagSpecification{{
 			ResourceType: types.ResourceTypeElasticIp,
-			Tags:         []types.Tag{{Key: aws.String("afluem"), Value: aws.String("sending")}},
+			Tags: []types.Tag{
+				{Key: aws.String(TagKey), Value: aws.String(TagValue)},
+				{Key: aws.String(TagIPKey), Value: aws.String(ipID)},
+			},
 		}},
 	})
 	if err != nil {
@@ -145,4 +149,58 @@ func (c *EC2) SetReverseDNS(ctx context.Context, allocationID, name string) erro
 		AllocationId: aws.String(allocationID), DomainName: aws.String(name),
 	})
 	return err
+}
+
+// The tags of the Elastic IPs Afluem allocates.
+const (
+	TagKey   = "afluem"
+	TagValue = "sending"
+	TagIPKey = "afluem-ip"
+)
+
+// ListAddresses returns the Elastic IPs tagged afluem=sending.
+func (c *EC2) ListAddresses(ctx context.Context) ([]Address, error) {
+	if err := c.init(ctx); err != nil {
+		return nil, err
+	}
+	out, err := c.client.DescribeAddresses(ctx, &ec2.DescribeAddressesInput{
+		Filters: []types.Filter{{Name: aws.String("tag:" + TagKey), Values: []string{TagValue}}},
+	})
+	if err != nil {
+		return nil, err
+	}
+	addrs := make([]Address, 0, len(out.Addresses))
+	for _, a := range out.Addresses {
+		addr := Address{
+			AllocationID: aws.ToString(a.AllocationId), Public: aws.ToString(a.PublicIp),
+			Interface: aws.ToString(a.NetworkInterfaceId), Private: aws.ToString(a.PrivateIpAddress), AssociationID: aws.ToString(a.AssociationId),
+		}
+		for _, t := range a.Tags {
+			if aws.ToString(t.Key) == TagIPKey {
+				addr.IPID = aws.ToString(t.Value)
+			}
+		}
+		addrs = append(addrs, addr)
+	}
+	return addrs, nil
+}
+
+// PrivateAddresses returns the secondary private addresses of eni.
+func (c *EC2) PrivateAddresses(ctx context.Context, eni string) ([]string, error) {
+	if err := c.init(ctx); err != nil {
+		return nil, err
+	}
+	out, err := c.client.DescribeNetworkInterfaces(ctx, &ec2.DescribeNetworkInterfacesInput{NetworkInterfaceIds: []string{eni}})
+	if err != nil {
+		return nil, err
+	}
+	var addrs []string
+	for _, n := range out.NetworkInterfaces {
+		for _, p := range n.PrivateIpAddresses {
+			if !aws.ToBool(p.Primary) {
+				addrs = append(addrs, aws.ToString(p.PrivateIpAddress))
+			}
+		}
+	}
+	return addrs, nil
 }

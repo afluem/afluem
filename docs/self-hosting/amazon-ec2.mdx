@@ -4,41 +4,83 @@ description: What an EC2 instance needs so Afluem can give itself sending addres
 ---
 
 Afluem delivers mail itself, from Elastic IPs on the instance it runs on.
-Add IP on a pool gives the instance a new sending address: it adds a
-secondary private address to the instance's network interface, allocates
-an Elastic IP tagged `afluem=sending`, and associates the two. If a step
-fails, the steps before it are undone. The address then provisions in
-the worker: once the hostname's A record names the address, Afluem sets
-the Elastic IP's reverse DNS to the hostname.
+Add IP on a pool gives the instance a new sending address. Afluem first
+records the address, then adds a secondary private address to the
+instance's network interface, allocates an Elastic IP tagged
+`afluem=sending` and `afluem-ip=<the address's ID>`, and associates the
+two, recording each result as it returns. If a step fails, the steps
+before it are undone and the record is deleted. The address then
+provisions in the worker: once the hostname's A record names the address,
+Afluem sets the Elastic IP's reverse DNS to the hostname.
+
+Every 5 minutes the worker compares the Elastic IPs tagged
+`afluem=sending` and the secondary addresses of the interface with its
+records. An Elastic IP that a crash left out of its record, found by its
+`afluem-ip` tag, is recorded; anything else that does not match becomes
+a finding: an Elastic IP no record knows, a recorded one that is gone, an
+association that was lost, or a private address no record uses. The
+worker never releases or unassigns anything.
 
 ## The instance role
 
-The instance profile's role needs these actions:
+The instance profile's role needs these actions, each limited to the
+instance's network interface or to Elastic IPs tagged `afluem=sending`.
+Replace `REGION`, `ACCOUNT` and `ENI` with the instance's Region, account
+and network interface ID.
 
 ```json
 {
   "Version": "2012-10-17",
   "Statement": [
     {
-      "Sid": "AfluemSendingAddresses",
+      "Sid": "PrivateAddressesOnTheInstanceInterface",
       "Effect": "Allow",
-      "Action": [
-        "ec2:AssignPrivateIpAddresses",
-        "ec2:UnassignPrivateIpAddresses",
-        "ec2:AllocateAddress",
-        "ec2:ReleaseAddress",
-        "ec2:AssociateAddress",
-        "ec2:ModifyAddressAttribute",
-        "ec2:CreateTags"
-      ],
+      "Action": ["ec2:AssignPrivateIpAddresses", "ec2:UnassignPrivateIpAddresses", "ec2:AssociateAddress"],
+      "Resource": "arn:aws:ec2:REGION:ACCOUNT:network-interface/ENI"
+    },
+    {
+      "Sid": "AllocateTaggedElasticIps",
+      "Effect": "Allow",
+      "Action": "ec2:AllocateAddress",
+      "Resource": "arn:aws:ec2:REGION:ACCOUNT:elastic-ip/*",
+      "Condition": {
+        "StringEquals": { "aws:RequestTag/afluem": "sending" },
+        "ForAllValues:StringEquals": { "aws:TagKeys": ["afluem", "afluem-ip"] }
+      }
+    },
+    {
+      "Sid": "TagOnlyWhenAllocating",
+      "Effect": "Allow",
+      "Action": "ec2:CreateTags",
+      "Resource": "arn:aws:ec2:REGION:ACCOUNT:elastic-ip/*",
+      "Condition": { "StringEquals": { "ec2:CreateAction": "AllocateAddress" } }
+    },
+    {
+      "Sid": "UseOnlyAfluemElasticIps",
+      "Effect": "Allow",
+      "Action": ["ec2:AssociateAddress", "ec2:ModifyAddressAttribute", "ec2:ReleaseAddress"],
+      "Resource": "arn:aws:ec2:REGION:ACCOUNT:elastic-ip/*",
+      "Condition": { "StringEquals": { "aws:ResourceTag/afluem": "sending" } }
+    },
+    {
+      "Sid": "ReadForTheReconciler",
+      "Effect": "Allow",
+      "Action": ["ec2:DescribeAddresses", "ec2:DescribeNetworkInterfaces"],
       "Resource": "*"
     }
   ]
 }
 ```
 
-`ec2:CreateTags` is for the tag Afluem puts on each Elastic IP it
-allocates. Afluem reads the instance's network interface and region from
+The role cannot touch an Elastic IP Afluem did not tag, nor another
+interface. `ec2:ReleaseAddress` is there so a failed Add IP can undo its
+allocation. The role has no `ec2:ResetAddressAttribute`, so it cannot
+remove a reverse DNS record, and Amazon EC2 does not release an Elastic IP
+that has one: an address that finished provisioning stays in the account.
+The `Describe` actions do not support resource-level permissions, so they
+take `*`.
+
+Afluem reads the instance's network interface and region from
 the instance metadata (IMDSv2); set `AFLUEM_EC2_NETWORK_INTERFACE` to use
 another interface. When Afluem runs in a container on the instance, raise
 the metadata hop limit to 2 so the container reaches it.

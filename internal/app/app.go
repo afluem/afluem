@@ -104,6 +104,8 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 			Interval: 30 * time.Second, Retry: time.Minute, Now: time.Now,
 		}
 		workers = append(workers, provisioner.Run)
+		reconciler := &ips.Reconciler{Pool: pool, Cloud: cloud, Log: log, Interval: 5 * time.Minute, Now: time.Now}
+		workers = append(workers, reconciler.Run)
 	}
 	return serve(ctx, cfg.ShutdownTimeout, log, servers, workers)
 }

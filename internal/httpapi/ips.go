@@ -26,7 +26,7 @@ func empty[S ~[]E, E any](S) S { return make(S, 0) }
 // instance's hostname, which the reverse DNS step sets only once the
 // hostname's A record names the address.
 func (s Server) ipOf(ip store.Ip) IpAddress {
-	out := IpAddress{Address: ip.PublicAddress, State: IpState(ip.State), Ptr: ip.Ptr, PtrState: IpPtrStateMissing}
+	out := IpAddress{Address: deref(ip.PublicAddress), State: IpState(ip.State), Ptr: ip.Ptr, PtrState: IpPtrStateMissing}
 	if ip.Ptr != nil {
 		out.PtrState = IpPtrStateMismatch
 		if *ip.Ptr == s.instance.Hostname {
@@ -88,7 +88,7 @@ func (s Server) ListIpPools(ctx context.Context, _ ListIpPoolsRequestObject) (Li
 // until the instance delivers and checks them.
 func (s Server) GetIp(ctx context.Context, req GetIpRequestObject) (GetIpResponseObject, error) {
 	q := store.New(s.pool)
-	ip, err := q.GetIPByAddress(ctx, req.Address)
+	ip, err := q.GetIPByAddress(ctx, &req.Address)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, notFound("no sending address " + req.Address)
 	}

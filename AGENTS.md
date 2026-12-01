@@ -79,12 +79,18 @@ tools without shell activation; call tools directly only inside
   both keys.
 - `internal/ips`: the instance's sending addresses on Amazon EC2. `Cloud`
   (`EC2`: the SDK with the instance's role, the interface and region from
-  IMDSv2; faked by `ipstest`); `Allocate` (secondary private address,
-  Elastic IP, association, each undone when a later one fails), which
-  Add IP calls; `Provisioner`, a worker that sets the reverse DNS to
-  `AFLUEM_HOSTNAME` once its A record names the address. Tables
-  `ip_pools` (a `default` pool) and `ips`; the SPF, blocklists and
-  warm-up steps are next.
+  IMDSv2; faked by `ipstest`); `Allocate`, which Add IP calls: the row
+  first, then the secondary private address, the Elastic IP tagged
+  `afluem=sending` and `afluem-ip=<row id>`, and the association, each
+  recorded as it returns and undone (with the row) when a later one
+  fails; `Provisioner`, a worker that sets the reverse DNS to
+  `AFLUEM_HOSTNAME` once its A record names the address; `Reconciler`,
+  a worker that every 5 minutes records an allocation a crash left out
+  of its row (by the tag), drops rows that never got an Elastic IP, and
+  writes the rest to `ip_drift` (orphan, missing, association_lost,
+  orphan_private), which `listFindings` shows; it never releases
+  anything. Tables `ip_pools` (a `default` pool), `ips` and `ip_drift`;
+  the SPF, blocklists and warm-up steps are next.
 - `internal/suppressions`: the suppression records of the instance
   (`suppression_records`, tenant `default`) behind the
   `github.com/afluem/suppression` `List`: `Store` meets the library's

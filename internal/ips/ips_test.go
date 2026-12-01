@@ -23,6 +23,13 @@ func defaultPool(t *testing.T, q *store.Queries) pgtype.UUID {
 	return pools[0].ID
 }
 
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
 func TestAllocate(t *testing.T) {
 	pool := connectiontest.Database(t)
 	q := store.New(pool)
@@ -32,10 +39,10 @@ func TestAllocate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ip.PublicAddress == "" || ip.PrivateAddress == "" || ip.NetworkInterfaceID != "eni-1" || ip.State != "provisioning" || !ip.AllocatedAt.Valid {
+	if deref(ip.PublicAddress) == "" || deref(ip.PrivateAddress) == "" || ip.NetworkInterfaceID != "eni-1" || ip.State != "provisioning" || !ip.AllocatedAt.Valid || ip.AssociationID == nil {
 		t.Fatalf("recorded %+v", ip)
 	}
-	if cloud.Allocated[ip.AllocationID] != ip.PublicAddress || len(cloud.Private) != 1 {
+	if alloc := deref(ip.AllocationID); cloud.Allocated[alloc] != deref(ip.PublicAddress) || cloud.Tags[alloc] != ip.ID.String() || len(cloud.Private) != 1 {
 		t.Errorf("cloud %+v", cloud)
 	}
 
@@ -46,9 +53,88 @@ func TestAllocate(t *testing.T) {
 	if len(cloud.Allocated) != 1 || len(cloud.Private) != 1 {
 		t.Errorf("the failed allocation left %d Elastic IPs and %d private addresses, want 1 and 1", len(cloud.Allocated), len(cloud.Private))
 	}
-	all, _ := q.ListIPs(t.Context())
+	all, _ := q.ListAllIPs(t.Context())
 	if len(all) != 1 {
-		t.Errorf("%d addresses recorded, want 1", len(all))
+		t.Errorf("%d rows, want 1: the failed one is deleted", len(all))
+	}
+}
+
+func TestReconcilerRepairsAndReportsDrift(t *testing.T) {
+	pool := connectiontest.Database(t)
+	q := store.New(pool)
+	id := defaultPool(t, q)
+	cloud := ipstest.New()
+	now := time.Now()
+	r := &ips.Reconciler{Pool: pool, Cloud: cloud, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Interval: time.Minute, Now: func() time.Time { return now }}
+	kept, err := ips.Allocate(t.Context(), pool, cloud, id, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	pending, err := q.InsertPendingIP(t.Context(), store.InsertPendingIPParams{PoolID: id, NetworkInterfaceID: "eni-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	private, _ := cloud.AssignPrivateAddress(t.Context(), "eni-1")
+	if err := q.SetIPPrivate(t.Context(), store.SetIPPrivateParams{ID: pending.ID, PrivateAddress: &private}); err != nil {
+		t.Fatal(err)
+	}
+	crashed, crashedPublic, _ := cloud.AllocateAddress(t.Context(), pending.ID.String())
+	if _, err := cloud.AssociateAddress(t.Context(), crashed, "eni-1", private); err != nil {
+		t.Fatal(err)
+	}
+	orphan, orphanPublic, _ := cloud.AllocateAddress(t.Context(), "00000000-0000-0000-0000-000000000000")
+	strayPrivate, _ := cloud.AssignPrivateAddress(t.Context(), "eni-1")
+
+	if err := r.Once(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	repaired, err := q.GetIPByAddress(t.Context(), &crashedPublic)
+	if err != nil || deref(repaired.AllocationID) != crashed || !repaired.AllocatedAt.Valid {
+		t.Fatalf("the crashed allocation was not recorded from its tag: %+v %v", repaired, err)
+	}
+	drift := func() map[string]string {
+		rows, err := q.ListIPDrift(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]string{}
+		for _, d := range rows {
+			out[d.Kind] = d.Address
+		}
+		return out
+	}
+	if got := drift(); len(got) != 2 || got[ips.DriftOrphan] != orphanPublic || got[ips.DriftOrphanPrivate] != strayPrivate {
+		t.Fatalf("drift %v, want the orphan %s and the stray %s", got, orphanPublic, strayPrivate)
+	}
+
+	delete(cloud.Associated, deref(kept.AllocationID))
+	_ = cloud.ReleaseAddress(t.Context(), orphan)
+	_ = cloud.UnassignPrivateAddress(t.Context(), "eni-1", strayPrivate)
+	_ = cloud.ReleaseAddress(t.Context(), crashed)
+	if err := r.Once(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := drift(); len(got) != 2 || got[ips.DriftAssociationLost] != deref(kept.PublicAddress) || got[ips.DriftMissing] != crashedPublic {
+		t.Fatalf("drift %v, want the lost association of %s and the missing %s", got, deref(kept.PublicAddress), crashedPublic)
+	}
+	if len(cloud.Allocated) != 1 {
+		t.Errorf("the reconciler released something: %v", cloud.Allocated)
+	}
+
+	stale, err := q.InsertPendingIP(t.Context(), store.InsertPendingIPParams{PoolID: id, NetworkInterfaceID: "eni-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(time.Hour)
+	if err := r.Once(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	rows, _ := q.ListAllIPs(t.Context())
+	for _, row := range rows {
+		if row.ID == stale.ID {
+			t.Error("a row that never got an Elastic IP survived 15 minutes")
+		}
 	}
 }
 
@@ -69,20 +155,20 @@ func TestProvisionerSetsReverseDNSOnceTheARecordNamesTheAddress(t *testing.T) {
 		t.Fatalf("step: %v %v", worked, err)
 	}
 	got, _ := q.GetIPByAddress(t.Context(), ip.PublicAddress)
-	if got.ReverseDnsAt.Valid || got.LastError == nil || *got.LastError != "publish an A record mail.example.com -> "+ip.PublicAddress+"; reverse DNS waits for it" {
+	if got.ReverseDnsAt.Valid || got.LastError == nil || *got.LastError != "publish an A record mail.example.com -> "+deref(ip.PublicAddress)+"; reverse DNS waits for it" {
 		t.Fatalf("without the A record: %+v", got)
 	}
 	if worked, _ := p.Step(t.Context()); worked {
 		t.Fatal("a postponed address ran again before its retry")
 	}
 
-	resolver["mail.example.com"] = []string{"198.51.100.7", ip.PublicAddress}
+	resolver["mail.example.com"] = []string{"198.51.100.7", deref(ip.PublicAddress)}
 	now = now.Add(2 * time.Minute)
 	if worked, err := p.Step(t.Context()); !worked || err != nil {
 		t.Fatalf("step: %v %v", worked, err)
 	}
 	got, _ = q.GetIPByAddress(t.Context(), ip.PublicAddress)
-	if !got.ReverseDnsAt.Valid || got.Ptr == nil || *got.Ptr != "mail.example.com" || got.LastError != nil || cloud.Reverse[ip.AllocationID] != "mail.example.com" {
+	if !got.ReverseDnsAt.Valid || got.Ptr == nil || *got.Ptr != "mail.example.com" || got.LastError != nil || cloud.Reverse[deref(ip.AllocationID)] != "mail.example.com" {
 		t.Errorf("after the A record: %+v, cloud %v", got, cloud.Reverse)
 	}
 

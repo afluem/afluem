@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/afluem/afluem/internal/ips"
 	"github.com/afluem/afluem/internal/rollups"
 	"github.com/afluem/afluem/internal/store"
 )
@@ -30,6 +31,7 @@ const (
 const (
 	subjectConnection = "connection"
 	subjectProvider   = "provider"
+	subjectIP         = "ip"
 )
 
 // ListFindings answers what needs an operator now, computed from the
@@ -113,6 +115,26 @@ func (s Server) ListFindings(ctx context.Context, _ ListFindingsRequestObject) (
 			"Sending through "+label+" is paused",
 			cmp.Or(deref(c.SendPausedReason), "The bounce or complaint rate went above its limit.")+" Messages wait in the outbox until a person resumes the connection.",
 			c.SendPausedAt.Time))
+	}
+
+	drift, err := q.ListIPDrift(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("findings: addresses: %w", err)
+	}
+	for _, d := range drift {
+		severity, title := FindingSeverityWarn, d.Address+" is an Elastic IP no sending address records"
+		switch d.Kind {
+		case ips.DriftMissing:
+			severity, title = FindingSeverityFail, d.Address+" is gone from Amazon EC2"
+		case ips.DriftAssociationLost:
+			severity, title = FindingSeverityFail, d.Address+" is not associated with its private address"
+		case ips.DriftOrphanPrivate:
+			title = d.Address + " is a private address no sending address uses"
+		}
+		out = append(out, Finding{
+			Id: "fnd_ip_" + d.Kind + "_" + d.Address, Severity: severity, Code: "ip_" + d.Kind, Title: title, Detail: d.Detail,
+			Subject: FindingSubject{Type: subjectIP, Id: d.Address, Name: d.Address}, Since: d.Since.Time.UTC(),
+		})
 	}
 
 	deferring, err := s.deferringMailboxes(ctx, q, now)
