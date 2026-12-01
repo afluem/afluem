@@ -1,5 +1,6 @@
 // Package app wires one afluem process: configuration, logs, tracing, the
-// database, migrations and the servers of the configured modes.
+// database, migrations, and the servers and workers of the configured
+// modes.
 package app
 
 import (
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"golang.org/x/sync/errgroup"
 
@@ -19,15 +21,17 @@ import (
 	"github.com/afluem/afluem/internal/database"
 	"github.com/afluem/afluem/internal/health"
 	"github.com/afluem/afluem/internal/httpapi"
+	"github.com/afluem/afluem/internal/ingest"
 	"github.com/afluem/afluem/internal/store"
 	"github.com/afluem/afluem/internal/telemetry"
 	"github.com/afluem/afluem/internal/version"
 	"github.com/afluem/afluem/internal/web"
+	"github.com/afluem/afluem/internal/worker"
 )
 
 // Run serves until ctx is done, then drains in-flight requests for up to
-// cfg.ShutdownTimeout. Listeners are opened before Run returns an error for
-// a busy address.
+// cfg.ShutdownTimeout and stops the workers. Listeners are opened before Run
+// returns an error for a busy address.
 func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	stopTracing, err := telemetry.StartTracing(ctx, cfg.OTelEndpoint, version.String())
 	if err != nil {
@@ -69,7 +73,15 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 			IdleTimeout:       120 * time.Second,
 		})
 	}
-	return serve(ctx, cfg.ShutdownTimeout, log, servers)
+	var workers []func(context.Context) error
+	if cfg.Has(config.ModeWorker) {
+		metrics, err := ingest.NewMetrics(prometheus.DefaultRegisterer)
+		if err != nil {
+			return err
+		}
+		workers = append(workers, worker.New(pool, log, metrics).Run)
+	}
+	return serve(ctx, cfg.ShutdownTimeout, log, servers, workers)
 }
 
 func publicHandler(cfg config.Config) http.Handler {
@@ -99,7 +111,7 @@ func databaseReady(pool *pgxpool.Pool) health.Check {
 	}
 }
 
-func serve(ctx context.Context, timeout time.Duration, log *slog.Logger, servers []*http.Server) error {
+func serve(ctx context.Context, timeout time.Duration, log *slog.Logger, servers []*http.Server, workers []func(context.Context) error) error {
 	listeners := make([]net.Listener, 0, len(servers))
 	for _, s := range servers {
 		ln, err := new(net.ListenConfig).Listen(ctx, "tcp", s.Addr)
@@ -120,6 +132,9 @@ func serve(ctx context.Context, timeout time.Duration, log *slog.Logger, servers
 			}
 			return nil
 		})
+	}
+	for _, w := range workers {
+		g.Go(func() error { return w(gctx) })
 	}
 	g.Go(func() error {
 		<-gctx.Done()

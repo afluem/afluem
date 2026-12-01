@@ -1,6 +1,6 @@
 | Variable | Default | Description |
 |---|---|---|
-| `AFLUEM_MODES` | `api` | Comma-separated roles this process runs. Available: api (the public API and the console). |
+| `AFLUEM_MODES` | `api` | Comma-separated roles this process runs. Available: api (the public API and the console), worker (reads the events of every provider connection into the database. |
 | `AFLUEM_HTTP_ADDR` | `:8080` | Address of the public server: the API under /v1 and the console. |
 | `AFLUEM_ADMIN_ADDR` | `:9090` | Address of the admin server: /livez, /readyz and /metrics. Do not expose it publicly. |
 | `AFLUEM_PUBLIC_URL` | `http://localhost:8080` | URL where users reach this instance, used in links the instance generates. |

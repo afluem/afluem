@@ -1,0 +1,15 @@
+{
+  "eventType": "Open",
+  "mail": {
+    "timestamp": "2026-11-20T10:00:00.120Z",
+    "source": "news@mail.example.net",
+    "sendingAccountId": "123456789012",
+    "messageId": "0100019a-1111-4aaa-8bbb-000000000001-000000",
+    "destination": ["alice@example.net"]
+  },
+  "open": {
+    "timestamp": "2026-11-20T10:05:00.000Z",
+    "userAgent": "ExampleMail/1.0",
+    "ipAddress": "198.51.100.7"
+  }
+}

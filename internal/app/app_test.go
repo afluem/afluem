@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
@@ -74,5 +75,32 @@ func TestDatabaseLifecycle(t *testing.T) {
 	}
 	if err := databaseReady(pool)(ctx); err != nil {
 		t.Fatalf("a running pod must stay ready while a newer version migrates: %v", err)
+	}
+}
+
+func TestServeRunsWorkersUntilShutdown(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	ctx, cancel := context.WithCancel(context.Background())
+	stopped := make(chan struct{})
+	worker := func(ctx context.Context) error {
+		<-ctx.Done()
+		close(stopped)
+		return nil
+	}
+	done := make(chan error)
+	go func() { done <- serve(ctx, time.Second, log, nil, []func(context.Context) error{worker}) }()
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-stopped:
+	default:
+		t.Fatal("serve returned before its worker stopped")
+	}
+
+	failing := func(context.Context) error { return errors.New("worker failed") }
+	if err := serve(context.Background(), time.Second, log, nil, []func(context.Context) error{failing}); err == nil || err.Error() != "worker failed" {
+		t.Fatalf("serve = %v, want the worker's error", err)
 	}
 }

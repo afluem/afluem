@@ -5,7 +5,7 @@
   "internalChecksFilter": "strict",
   "rangeStrategy": "pin",
   "packageRules": [
-    { "matchPackageNames": ["@afluem/**"], "minimumReleaseAge": null },
+    { "matchPackageNames": ["@afluem/**", "github.com/afluem/**"], "minimumReleaseAge": null },
     { "matchManagers": ["github-actions"], "semanticCommitType": "ci" },
     { "matchUpdateTypes": ["major"], "dependencyDashboardApproval": true }
   ]

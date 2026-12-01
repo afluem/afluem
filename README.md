@@ -19,14 +19,18 @@ be open too, and should run where you choose.
 Afluem is still in development and has no release yet. What exists today
 is the foundation: the API with its OpenAPI contract and TypeScript
 client, the console, database migrations, and health and metrics
-endpoints. Sending through Amazon SES comes next, then templates, journeys
-and the agent workflow. Watch the repository if you want to follow along.
+endpoints. The first backend slice is Observe mode for Amazon SES: a
+`worker` role reads the events SES publishes to an SQS queue, classifies
+bounces, and stores each message's state and the suppressions they cause,
+without sending anything. Sending through Amazon SES comes next, then
+templates, journeys and the agent workflow. Watch the repository if you
+want to follow along.
 
 ## How it is built
 
 One binary and one PostgreSQL database. No Redis, no message broker, no
 separate worker image. The same `afluem` binary serves the API and the
-console, migrates the schema when it starts, and refuses to start on a
+console, runs the workers that read provider events, migrates the schema when it starts, and refuses to start on a
 database a newer version has already migrated, so an upgrade cannot be
 rolled back by accident.
 

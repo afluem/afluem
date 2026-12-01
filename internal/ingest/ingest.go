@@ -1,0 +1,205 @@
+// Package ingest stores provider events in PostgreSQL: the event itself,
+// the state of its message and, when the event says so, a suppression of
+// the recipient. Storing is idempotent, so any number of workers may read
+// the same queue.
+package ingest
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus"
+
+	"github.com/afluem/bounce"
+
+	"github.com/afluem/afluem/internal/delivery"
+	"github.com/afluem/afluem/internal/store"
+)
+
+// Suppression reasons.
+const (
+	ReasonBounced    = "bounced"
+	ReasonComplained = "complained"
+	ReasonManual     = "manual"
+)
+
+// Metrics counts what ingestion did, by provider.
+type Metrics struct {
+	Ingested    *prometheus.CounterVec
+	Duplicates  *prometheus.CounterVec
+	ParseErrors *prometheus.CounterVec
+}
+
+// NewMetrics registers the ingestion counters on reg, or returns the ones
+// already registered there:
+// afluem_delivery_events_ingested_total,
+// afluem_delivery_events_duplicates_total and
+// afluem_delivery_events_parse_errors_total, each labeled by provider.
+func NewMetrics(reg prometheus.Registerer) (*Metrics, error) {
+	var m Metrics
+	var err error
+	if m.Ingested, err = counter(reg, "delivery_events_ingested_total", "Provider events stored, by provider."); err != nil {
+		return nil, err
+	}
+	if m.Duplicates, err = counter(reg, "delivery_events_duplicates_total", "Provider events already stored and skipped, by provider."); err != nil {
+		return nil, err
+	}
+	if m.ParseErrors, err = counter(reg, "delivery_events_parse_errors_total", "Queue messages a provider could not parse, left for the queue's redrive policy, by provider."); err != nil {
+		return nil, err
+	}
+	return &m, nil
+}
+
+func counter(reg prometheus.Registerer, name, help string) (*prometheus.CounterVec, error) {
+	c := prometheus.NewCounterVec(prometheus.CounterOpts{Namespace: "afluem", Name: name, Help: help}, []string{"provider"})
+	if err := reg.Register(c); err != nil {
+		var are prometheus.AlreadyRegisteredError
+		if errors.As(err, &are) {
+			if existing, ok := are.ExistingCollector.(*prometheus.CounterVec); ok {
+				return existing, nil
+			}
+		}
+		return nil, fmt.Errorf("ingest: register %s: %w", name, err)
+	}
+	return c, nil
+}
+
+// Ingester stores events.
+type Ingester struct {
+	pool    *pgxpool.Pool
+	metrics *Metrics
+}
+
+// New returns an Ingester that writes to pool and counts in metrics.
+func New(pool *pgxpool.Pool, metrics *Metrics) *Ingester {
+	return &Ingester{pool: pool, metrics: metrics}
+}
+
+// Store stores e in one transaction and returns nil once it is committed
+// or was already stored, so the source may acknowledge it.
+//
+// A second event with the same connection and Key changes nothing. A new
+// event creates its message, external when e.MessageID is empty, or moves
+// the existing one with delivery.Next. A permanent bounce that the bounce
+// library marks SuppressionConsider suppresses the recipient with the
+// evidence "dsn:<code>", and a complaint with "fbl:<feedback type>"
+// ("fbl:unknown" without one). An active suppression keeps its first
+// evidence; a lifted one is suppressed again only by an event that
+// happened after it was lifted.
+func (in *Ingester) Store(ctx context.Context, e delivery.Event) error {
+	var conn pgtype.UUID
+	if err := conn.Scan(e.ConnectionID); err != nil {
+		return fmt.Errorf("ingest: connection id: %w", err)
+	}
+	at := pgtype.Timestamptz{Time: e.At, Valid: true}
+
+	tx, err := in.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("ingest: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	q := store.New(tx)
+
+	n, err := q.InsertDeliveryEvent(ctx, eventParams(conn, at, e))
+	if err != nil {
+		return fmt.Errorf("ingest: insert event: %w", err)
+	}
+	if n == 0 {
+		in.metrics.Duplicates.WithLabelValues(e.Source).Inc()
+		return nil
+	}
+
+	n, err = q.InsertMessage(ctx, store.InsertMessageParams{
+		ConnectionID:      conn,
+		ProviderMessageID: e.ProviderMessageID,
+		Recipient:         e.Recipient,
+		State:             string(delivery.Next(delivery.StateUnknown, e)),
+		External:          e.MessageID == "",
+		EventAt:           at,
+	})
+	if err != nil {
+		return fmt.Errorf("ingest: insert message: %w", err)
+	}
+	if n == 0 {
+		m, err := q.GetMessageForUpdate(ctx, store.GetMessageForUpdateParams{ConnectionID: conn, ProviderMessageID: e.ProviderMessageID, Recipient: e.Recipient})
+		if err != nil {
+			return fmt.Errorf("ingest: lock message: %w", err)
+		}
+		if err := q.UpdateMessageState(ctx, store.UpdateMessageStateParams{ID: m.ID, State: string(delivery.Next(delivery.State(m.State), e)), EventAt: at}); err != nil {
+			return fmt.Errorf("ingest: update message: %w", err)
+		}
+	}
+
+	if reason, evidence, ok := Suppression(e); ok {
+		if _, err := q.Suppress(ctx, store.SuppressParams{Address: e.Recipient, Reason: reason, Evidence: evidence, EventAt: at}); err != nil {
+			return fmt.Errorf("ingest: suppress: %w", err)
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("ingest: commit: %w", err)
+	}
+	in.metrics.Ingested.WithLabelValues(e.Source).Inc()
+	return nil
+}
+
+// Suppression reports whether e suppresses its recipient, with the reason
+// and the evidence to record.
+func Suppression(e delivery.Event) (reason, evidence string, ok bool) {
+	switch e.Type {
+	case delivery.TypeComplained:
+		return ReasonComplained, "fbl:" + cmp.Or(e.FeedbackType, "unknown"), true
+	case delivery.TypeBounced:
+		c := e.Classification
+		if c.Failure == bounce.FailurePermanent && c.Suppression == bounce.SuppressionConsider && c.Code != "" {
+			return ReasonBounced, "dsn:" + c.Code, true
+		}
+	}
+	return "", "", false
+}
+
+func eventParams(conn pgtype.UUID, at pgtype.Timestamptz, e delivery.Event) store.InsertDeliveryEventParams {
+	p := store.InsertDeliveryEventParams{
+		ConnectionID:       conn,
+		Key:                e.Key,
+		Source:             e.Source,
+		Type:               string(e.Type),
+		ProviderMessageID:  e.ProviderMessageID,
+		Recipient:          e.Recipient,
+		OccurredAt:         at,
+		ReplyEnhanced:      text(e.Reply.Enhanced),
+		ReplyText:          text(e.Reply.Text),
+		RemoteMta:          text(e.Reply.RemoteMTA),
+		BounceType:         text(e.BounceType),
+		BounceSubtype:      text(e.BounceSubType),
+		FeedbackType:       text(e.FeedbackType),
+		Failure:            text(string(e.Classification.Failure)),
+		Category:           text(string(e.Classification.Category)),
+		Retry:              text(string(e.Classification.Retry)),
+		Suppression:        text(string(e.Classification.Suppression)),
+		ClassificationCode: text(e.Classification.Code),
+		Region:             text(e.Region),
+		Identity:           text(e.Identity),
+		ConfigurationSet:   text(e.ConfigurationSet),
+	}
+	if c := e.Reply.Code; c >= 200 && c <= 599 {
+		code := int32(c)
+		p.ReplyCode = &code
+	}
+	if e.Classification.Failure != "" {
+		v := int32(min(max(e.Classification.RulesVersion, 0), 1<<30))
+		p.RulesVersion = &v
+	}
+	return p
+}
+
+func text(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}

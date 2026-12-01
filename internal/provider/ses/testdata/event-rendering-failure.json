@@ -1,0 +1,14 @@
+{
+  "eventType": "Rendering Failure",
+  "mail": {
+    "timestamp": "2026-11-20T11:05:00.000Z",
+    "source": "news@mail.example.net",
+    "sendingAccountId": "123456789012",
+    "messageId": "0100019a-6666-4aaa-8bbb-000000000006-000000",
+    "destination": ["frank@example.net"]
+  },
+  "failure": {
+    "errorMessage": "Attribute 'name' is not present in the rendering data.",
+    "templateName": "welcome"
+  }
+}

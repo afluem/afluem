@@ -1,0 +1,9 @@
+{
+  "Type": "SubscriptionConfirmation",
+  "MessageId": "66666666-2222-4333-8444-555555555555",
+  "Token": "EXAMPLE",
+  "TopicArn": "arn:aws:sns:us-east-1:123456789012:afluem-ses-events",
+  "Message": "You have chosen to subscribe to the topic arn:aws:sns:us-east-1:123456789012:afluem-ses-events.",
+  "SubscribeURL": "https://sns.us-east-1.amazonaws.com/?Action=ConfirmSubscription&TopicArn=arn:aws:sns:us-east-1:123456789012:afluem-ses-events&Token=EXAMPLE",
+  "Timestamp": "2026-11-20T09:00:00.000Z"
+}

@@ -28,7 +28,23 @@ tools without shell activation; call tools directly only inside
 - `cmd/afluem`: the binary (`serve`, `migrate`, `health`, `config`,
   `version`).
 - `internal/app`: wiring of one process: config, logs, tracing, database,
-  migrations, the public and admin servers, shutdown.
+  migrations, the public and admin servers, the workers, shutdown.
+- `internal/delivery`: the provider-neutral model, without I/O: `Event`,
+  the message `State` and `Next` (a message only moves forward), and the
+  `Transport` and `EventSource` interfaces a provider plugin implements.
+- `internal/provider/ses`: the Amazon SES plugin: `Parse` for event
+  publishing records and notifications, raw or inside an SNS or
+  EventBridge envelope (fixtures in `testdata/`), the `Source` over a
+  `Queue`, and `SQSQueue`, which assumes the connection's role with its
+  external ID. Observe writes only `sqs:DeleteMessage`, after the event
+  is stored.
+- `internal/ingest`: stores one event per transaction, idempotent on
+  (connection, key); updates the message with `delivery.Next` and records
+  suppressions; the Prometheus counters by provider.
+- `internal/worker`: the `worker` mode: a supervisor that reads the active
+  `provider_connections` every minute and keeps one event source running
+  per connection (every 5 seconds it also stops a disconnected one and
+  starts a new one).
 - `internal/config`: the `Config` struct; its tags are the only definition
   of each `AFLUEM_*` variable.
 - `internal/httpapi`: the API. `api.gen.go` is generated; `httpapi.go`
@@ -77,7 +93,8 @@ tools without shell activation; call tools directly only inside
 - Code outside `ee/` is Apache-2.0 and never checks plans or license keys.
 - Dependencies: exact versions, published at least 14 days before they are
   pinned (`minimumReleaseAge` in `pnpm-workspace.yaml` and `renovate.json`
-  enforces it). `@afluem/*` packages are exempt.
+  enforces it). Afluem's own modules are exempt: `@afluem/*` packages and
+  `github.com/afluem/*` Go modules such as `github.com/afluem/bounce`.
 - Commit titles are Conventional Commits; release-please computes the
   version from them. Never edit `CHANGELOG.md` or
   `.release-please-manifest.json` by hand.

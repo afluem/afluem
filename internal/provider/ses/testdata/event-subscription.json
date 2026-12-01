@@ -1,0 +1,23 @@
+{
+  "eventType": "Subscription",
+  "mail": {
+    "timestamp": "2026-11-20T10:00:00.120Z",
+    "source": "news@mail.example.net",
+    "sendingAccountId": "123456789012",
+    "messageId": "0100019a-1111-4aaa-8bbb-000000000001-000000",
+    "destination": ["alice@example.net"]
+  },
+  "subscription": {
+    "contactList": "newsletter",
+    "timestamp": "2026-11-20T10:06:00.000Z",
+    "source": "UnsubscribeHeader",
+    "newTopicPreferences": {
+      "unsubscribeAll": true,
+      "topicSubscriptionStatus": []
+    },
+    "oldTopicPreferences": {
+      "unsubscribeAll": false,
+      "topicSubscriptionStatus": []
+    }
+  }
+}

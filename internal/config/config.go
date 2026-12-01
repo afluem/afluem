@@ -18,7 +18,7 @@ import (
 
 // Config is the configuration of one afluem process.
 type Config struct {
-	Modes           []string      `env:"AFLUEM_MODES" default:"api" doc:"Comma-separated roles this process runs. Available: api (the public API and the console)."`
+	Modes           []string      `env:"AFLUEM_MODES" default:"api" doc:"Comma-separated roles this process runs. Available: api (the public API and the console), worker (reads the events of every provider connection into the database."`
 	HTTPAddr        string        `env:"AFLUEM_HTTP_ADDR" default:":8080" doc:"Address of the public server: the API under /v1 and the console."`
 	AdminAddr       string        `env:"AFLUEM_ADMIN_ADDR" default:":9090" doc:"Address of the admin server: /livez, /readyz and /metrics. Do not expose it publicly."`
 	PublicURL       string        `env:"AFLUEM_PUBLIC_URL" default:"http://localhost:8080" doc:"URL where users reach this instance, used in links the instance generates."`
@@ -31,9 +31,12 @@ type Config struct {
 }
 
 // Modes a process can run.
-const ModeAPI = "api"
+const (
+	ModeAPI    = "api"
+	ModeWorker = "worker"
+)
 
-var knownModes = []string{ModeAPI}
+var knownModes = []string{ModeAPI, ModeWorker}
 
 // ErrInvalid wraps every configuration error.
 var ErrInvalid = errors.New("invalid configuration")

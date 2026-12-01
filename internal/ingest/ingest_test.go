@@ -1,0 +1,383 @@
+package ingest
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/testutil"
+	"github.com/testcontainers/testcontainers-go"
+	"github.com/testcontainers/testcontainers-go/modules/postgres"
+
+	"github.com/afluem/bounce"
+
+	"github.com/afluem/afluem/internal/database"
+	"github.com/afluem/afluem/internal/delivery"
+	"github.com/afluem/afluem/internal/provider/ses"
+	"github.com/afluem/afluem/internal/store"
+)
+
+func startDatabase(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	ctx := context.Background()
+	pg, err := postgres.Run(ctx, "postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328", postgres.BasicWaitStrategies())
+	testcontainers.CleanupContainer(t, pg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	url, err := pg.ConnectionString(ctx, "sslmode=disable")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool, err := database.Open(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := database.Migrate(ctx, pool, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
+		t.Fatal(err)
+	}
+	return pool
+}
+
+func connection(t *testing.T, q *store.Queries) string {
+	t.Helper()
+	c, err := q.CreateProviderConnection(t.Context(), store.CreateProviderConnectionParams{
+		Provider:   ses.Name,
+		AccountID:  "123456789012",
+		Region:     "us-east-1",
+		ExternalID: "afluem-ext-example",
+		QueueUrl:   "https://sqs.us-east-1.amazonaws.com/123456789012/afluem-ses-events",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c.ID.String()
+}
+
+func uuid(t *testing.T, s string) pgtype.UUID {
+	t.Helper()
+	var id pgtype.UUID
+	if err := id.Scan(s); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func at(s string) time.Time {
+	t, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		panic(err)
+	}
+	return t
+}
+
+func event(conn, key string, typ delivery.Type, when string) delivery.Event {
+	return delivery.Event{
+		Key:               key,
+		Source:            ses.Name,
+		ConnectionID:      conn,
+		At:                at(when),
+		ProviderMessageID: "0100019a-msg-1",
+		Recipient:         "alice@example.net",
+		Type:              typ,
+	}
+}
+
+func bounced(conn, key, rcpt, code string, suppression bounce.Suppression, when string) delivery.Event {
+	e := event(conn, key, delivery.TypeBounced, when)
+	e.Recipient = rcpt
+	e.ProviderMessageID = "0100019a-msg-" + key
+	e.Reply = delivery.Reply{Code: 550, Enhanced: code, Text: "rejected"}
+	e.Classification = delivery.Classification{Failure: bounce.FailurePermanent, Suppression: suppression, Code: code, RulesVersion: bounce.RulesVersion}
+	return e
+}
+
+func newIngester(t *testing.T, pool *pgxpool.Pool) (*Ingester, *Metrics) {
+	t.Helper()
+	m, err := NewMetrics(prometheus.NewRegistry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return New(pool, m), m
+}
+
+func count(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := pool.QueryRow(t.Context(), sql, args...).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestIngest(t *testing.T) {
+	pool := startDatabase(t)
+	q := store.New(pool)
+
+	t.Run("duplicate is a no-op", func(t *testing.T) {
+		in, m := newIngester(t, pool)
+		conn := connection(t, q)
+		e := event(conn, "k-dup", delivery.TypeDelivered, "2026-11-20T10:00:00Z")
+		for range 3 {
+			if err := in.Store(t.Context(), e); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if n := count(t, pool, "SELECT count(*) FROM delivery_events WHERE connection_id = $1", conn); n != 1 {
+			t.Errorf("%d events stored, want 1", n)
+		}
+		if got := testutil.ToFloat64(m.Ingested.WithLabelValues(ses.Name)); got != 1 {
+			t.Errorf("ingested %v", got)
+		}
+		if got := testutil.ToFloat64(m.Duplicates.WithLabelValues(ses.Name)); got != 2 {
+			t.Errorf("duplicates %v", got)
+		}
+	})
+
+	t.Run("the same key on another connection is another event", func(t *testing.T) {
+		in, _ := newIngester(t, pool)
+		a, b := connection(t, q), connection(t, q)
+		for _, c := range []string{a, b} {
+			if err := in.Store(t.Context(), event(c, "k-shared", delivery.TypeAccepted, "2026-11-20T10:00:00Z")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if n := count(t, pool, "SELECT count(*) FROM delivery_events WHERE key = 'k-shared'"); n != 2 {
+			t.Errorf("%d events, want 2", n)
+		}
+	})
+
+	t.Run("message state moves forward only", func(t *testing.T) {
+		in, _ := newIngester(t, pool)
+		conn := connection(t, q)
+		for _, e := range []delivery.Event{
+			event(conn, "k1", delivery.TypeDelivered, "2026-11-20T10:00:02Z"),
+			event(conn, "k2", delivery.TypeComplained, "2026-11-20T12:00:00Z"),
+			event(conn, "k3", delivery.TypeAccepted, "2026-11-20T10:00:00Z"),
+			event(conn, "k4", delivery.TypeDelivered, "2026-11-20T10:00:03Z"),
+		} {
+			if err := in.Store(t.Context(), e); err != nil {
+				t.Fatal(err)
+			}
+		}
+		m, err := q.GetMessage(t.Context(), store.GetMessageParams{ConnectionID: uuid(t, conn), ProviderMessageID: "0100019a-msg-1", Recipient: "alice@example.net"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m.State != string(delivery.StateComplained) || !m.External {
+			t.Errorf("state %q external %v", m.State, m.External)
+		}
+		if !m.FirstEventAt.Time.Equal(at("2026-11-20T10:00:00Z")) || !m.LastEventAt.Time.Equal(at("2026-11-20T12:00:00Z")) {
+			t.Errorf("first %v last %v", m.FirstEventAt.Time, m.LastEventAt.Time)
+		}
+	})
+
+	t.Run("a known Afluem message is not external", func(t *testing.T) {
+		in, _ := newIngester(t, pool)
+		conn := connection(t, q)
+		e := event(conn, "k-own", delivery.TypeAccepted, "2026-11-20T10:00:00Z")
+		e.MessageID = "msg_01"
+		if err := in.Store(t.Context(), e); err != nil {
+			t.Fatal(err)
+		}
+		m, err := q.GetMessage(t.Context(), store.GetMessageParams{ConnectionID: uuid(t, conn), ProviderMessageID: e.ProviderMessageID, Recipient: e.Recipient})
+		if err != nil || m.External {
+			t.Fatalf("message %+v, err %v", m, err)
+		}
+	})
+
+	t.Run("suppression", func(t *testing.T) {
+		in, _ := newIngester(t, pool)
+		conn := connection(t, q)
+		complaint := event(conn, "k-fbl", delivery.TypeComplained, "2026-11-20T12:00:00Z")
+		complaint.Recipient = "carol@example.net"
+		complaint.FeedbackType = "abuse"
+		noType := event(conn, "k-fbl2", delivery.TypeComplained, "2026-11-20T12:00:00Z")
+		noType.Recipient = "dan@example.net"
+		for _, e := range []delivery.Event{
+			bounced(conn, "b1", "bob@example.net", "5.1.1", bounce.SuppressionConsider, "2026-11-20T10:00:00Z"),
+			bounced(conn, "b2", "policy@example.net", "5.7.1", bounce.SuppressionNo, "2026-11-20T10:00:00Z"),
+			bounced(conn, "b3", "unknown@example.net", "5.0.0", bounce.SuppressionUnknown, "2026-11-20T10:00:00Z"),
+			complaint,
+			noType,
+			bounced(conn, "b4", "carol@example.net", "5.1.1", bounce.SuppressionConsider, "2026-11-20T13:00:00Z"),
+		} {
+			if err := in.Store(t.Context(), e); err != nil {
+				t.Fatal(err)
+			}
+		}
+		temporary := bounced(conn, "b5", "full@example.net", "4.2.2", bounce.SuppressionConsider, "2026-11-20T10:00:00Z")
+		temporary.Classification.Failure = bounce.FailureTemporary
+		if err := in.Store(t.Context(), temporary); err != nil {
+			t.Fatal(err)
+		}
+
+		want := map[string]string{
+			"bob@example.net":   "bounced dsn:5.1.1",
+			"carol@example.net": "complained fbl:abuse",
+			"dan@example.net":   "complained fbl:unknown",
+		}
+		for addr, w := range want {
+			s, err := q.GetSuppression(t.Context(), addr)
+			if err != nil {
+				t.Errorf("%s: %v", addr, err)
+				continue
+			}
+			if got := s.Reason + " " + s.Evidence; got != w {
+				t.Errorf("%s: %q, want %q", addr, got, w)
+			}
+		}
+		for _, addr := range []string{"policy@example.net", "unknown@example.net", "full@example.net"} {
+			if _, err := q.GetSuppression(t.Context(), addr); !errors.Is(err, pgx.ErrNoRows) {
+				t.Errorf("%s suppressed: %v", addr, err)
+			}
+		}
+	})
+
+	t.Run("a lifted suppression returns only on a newer event", func(t *testing.T) {
+		in, _ := newIngester(t, pool)
+		conn := connection(t, q)
+		addr := "lifted@example.net"
+		if err := in.Store(t.Context(), bounced(conn, "l1", addr, "5.1.1", bounce.SuppressionConsider, "2026-11-20T10:00:00Z")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(t.Context(), "UPDATE suppressions SET lifted_at = '2026-11-21T00:00:00Z' WHERE address = $1", addr); err != nil {
+			t.Fatal(err)
+		}
+		if err := in.Store(t.Context(), bounced(conn, "l2", addr, "5.1.2", bounce.SuppressionConsider, "2026-11-20T11:00:00Z")); err != nil {
+			t.Fatal(err)
+		}
+		if s, _ := q.GetSuppression(t.Context(), addr); !s.LiftedAt.Valid || s.Evidence != "dsn:5.1.1" {
+			t.Fatalf("an older bounce suppressed again: %+v", s)
+		}
+		if err := in.Store(t.Context(), bounced(conn, "l3", addr, "5.1.10", bounce.SuppressionConsider, "2026-11-22T00:00:00Z")); err != nil {
+			t.Fatal(err)
+		}
+		if s, _ := q.GetSuppression(t.Context(), addr); s.LiftedAt.Valid || s.Evidence != "dsn:5.1.10" {
+			t.Fatalf("a newer bounce did not suppress again: %+v", s)
+		}
+	})
+
+	t.Run("concurrent workers store each event once", func(t *testing.T) {
+		in, m := newIngester(t, pool)
+		conn := connection(t, q)
+		events := []delivery.Event{
+			event(conn, "c1", delivery.TypeAccepted, "2026-11-20T10:00:00Z"),
+			event(conn, "c2", delivery.TypeDeferred, "2026-11-20T10:01:00Z"),
+			event(conn, "c3", delivery.TypeDelivered, "2026-11-20T10:02:00Z"),
+			event(conn, "c4", delivery.TypeComplained, "2026-11-20T11:00:00Z"),
+		}
+		var wg sync.WaitGroup
+		errs := make([]error, 8)
+		for w := range errs {
+			wg.Go(func() {
+				for i := range events {
+					e := events[(i+w)%len(events)]
+					if err := in.Store(t.Context(), e); err != nil {
+						errs[w] = err
+						return
+					}
+				}
+			})
+		}
+		wg.Wait()
+		if err := errors.Join(errs...); err != nil {
+			t.Fatal(err)
+		}
+		if n := count(t, pool, "SELECT count(*) FROM delivery_events WHERE connection_id = $1", conn); n != len(events) {
+			t.Errorf("%d events, want %d", n, len(events))
+		}
+		if n := count(t, pool, "SELECT count(*) FROM messages WHERE connection_id = $1 AND state = 'complained'", conn); n != 1 {
+			t.Errorf("%d complained messages, want 1", n)
+		}
+		ingested := testutil.ToFloat64(m.Ingested.WithLabelValues(ses.Name))
+		dups := testutil.ToFloat64(m.Duplicates.WithLabelValues(ses.Name))
+		if ingested != 4 || dups != 28 {
+			t.Errorf("ingested %v, duplicates %v", ingested, dups)
+		}
+	})
+
+	t.Run("SES fixtures end to end", func(t *testing.T) {
+		in, _ := newIngester(t, pool)
+		conn := connection(t, q)
+		for _, f := range []string{"event-send.json", "event-delivery.json", "event-bounce-permanent.json", "event-complaint.json", "event-open.json", "event-delivery-delay.json", "sns-notification-bounce.json"} {
+			body, err := os.ReadFile(filepath.Join("..", "provider", "ses", "testdata", f))
+			if err != nil {
+				t.Fatal(err)
+			}
+			events, err := ses.Parse(body, conn)
+			if err != nil {
+				t.Fatalf("%s: %v", f, err)
+			}
+			for _, e := range events {
+				if err := in.Store(t.Context(), e); err != nil {
+					t.Fatalf("%s: %v", f, err)
+				}
+			}
+		}
+		states := map[string]string{}
+		rows, err := pool.Query(t.Context(), "SELECT recipient || ' ' || provider_message_id, state FROM messages WHERE connection_id = $1", conn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for rows.Next() {
+			var k, s string
+			if err := rows.Scan(&k, &s); err != nil {
+				t.Fatal(err)
+			}
+			states[k] = s
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		msg1, msg4 := "0100019a-1111-4aaa-8bbb-000000000001-000000", "0100019a-4444-4aaa-8bbb-000000000004-000000"
+		for k, w := range map[string]string{
+			"alice@example.net " + msg1: "complained",
+			"bob@example.net " + msg1:   "bounced",
+			"carol@example.net " + msg1: "bounced",
+			"dave@example.net " + msg4:  "bounced",
+		} {
+			if states[k] != w {
+				t.Errorf("%s: %q, want %q (all: %v)", k, states[k], w, states)
+			}
+		}
+		var code, category string
+		if err := pool.QueryRow(t.Context(), "SELECT reply_enhanced, category FROM delivery_events WHERE connection_id = $1 AND recipient = 'bob@example.net' AND type = 'bounced'", conn).Scan(&code, &category); err != nil {
+			t.Fatal(err)
+		}
+		if code != "5.1.1" || category != string(bounce.CategoryRecipientUnknown) {
+			t.Errorf("stored reply %s category %s", code, category)
+		}
+		if _, err := q.GetSuppression(t.Context(), "dave@example.net"); !errors.Is(err, pgx.ErrNoRows) {
+			t.Errorf("a transient bounce suppressed: %v", err)
+		}
+		var region, identity, set string
+		if err := pool.QueryRow(t.Context(), "SELECT region, identity, configuration_set FROM delivery_events WHERE connection_id = $1 AND recipient = 'bob@example.net' AND type = 'accepted'", conn).Scan(&region, &identity, &set); err != nil {
+			t.Fatal(err)
+		}
+		if region != "us-east-1" || identity != "mail.example.net" || set != "afluem-observe" {
+			t.Errorf("stored region %q identity %q configuration set %q", region, identity, set)
+		}
+	})
+
+	t.Run("invalid connection id", func(t *testing.T) {
+		in, _ := newIngester(t, pool)
+		if err := in.Store(t.Context(), event("not-a-uuid", "k", delivery.TypeAccepted, "2026-11-20T10:00:00Z")); err == nil {
+			t.Fatal("stored an event without a valid connection")
+		}
+	})
+}

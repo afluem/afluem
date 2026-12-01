@@ -1,0 +1,24 @@
+{
+  "eventType": "DeliveryDelay",
+  "mail": {
+    "timestamp": "2026-11-20T10:00:00.120Z",
+    "source": "news@mail.example.net",
+    "sendingAccountId": "123456789012",
+    "messageId": "0100019a-4444-4aaa-8bbb-000000000004-000000",
+    "destination": ["dave@example.net"]
+  },
+  "deliveryDelay": {
+    "timestamp": "2026-11-20T10:15:00.000Z",
+    "delayType": "MailboxFull",
+    "expirationTime": "2026-11-20T23:00:00.000Z",
+    "delayedRecipients": [
+      {
+        "emailAddress": "dave@example.net",
+        "status": "4.2.2",
+        "diagnosticCode": "smtp; 452 4.2.2 Mailbox full"
+      }
+    ],
+    "remoteMtaIp": "203.0.113.26",
+    "reportingMTA": "a1-2.smtp-out.us-east-1.amazonses.com"
+  }
+}

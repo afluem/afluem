@@ -24,6 +24,20 @@ func TestLoadDefaults(t *testing.T) {
 	}
 }
 
+func TestLoadModes(t *testing.T) {
+	cfg, err := Load(env(map[string]string{"AFLUEM_DATABASE_URL": "postgres://u:p@db/afluem", "AFLUEM_MODES": "api, worker"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.Has(ModeAPI) || !cfg.Has(ModeWorker) {
+		t.Fatalf("modes %v", cfg.Modes)
+	}
+	cfg, err = Load(env(map[string]string{"AFLUEM_DATABASE_URL": "postgres://u:p@db/afluem", "AFLUEM_MODES": "worker"}))
+	if err != nil || cfg.Has(ModeAPI) || !cfg.Has(ModeWorker) {
+		t.Fatalf("worker only: %v, %v", cfg.Modes, err)
+	}
+}
+
 func TestLoadReportsEveryProblem(t *testing.T) {
 	_, err := Load(env(map[string]string{
 		"AFLUEM_MODES":            "api,smtp",

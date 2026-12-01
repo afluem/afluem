@@ -1,0 +1,11 @@
+{
+  "Type": "Notification",
+  "MessageId": "11111111-2222-4333-8444-555555555555",
+  "TopicArn": "arn:aws:sns:us-east-1:123456789012:afluem-ses-events",
+  "Message": "{\"notificationType\": \"Bounce\", \"bounce\": {\"bounceType\": \"Transient\", \"bounceSubType\": \"MailboxFull\", \"bouncedRecipients\": [{\"emailAddress\": \"dave@example.net\", \"action\": \"failed\", \"status\": \"4.2.2\", \"diagnosticCode\": \"smtp; 452 4.2.2 Mailbox full\"}], \"timestamp\": \"2026-11-20T13:00:00.000Z\", \"feedbackId\": \"0100019a-7777-4ccc-8ddd-000000000007-000000\", \"remoteMtaIp\": \"203.0.113.26\", \"reportingMTA\": \"dsn; a1-2.smtp-out.us-east-1.amazonses.com\"}, \"mail\": {\"timestamp\": \"2026-11-20T10:00:00.120Z\", \"source\": \"news@mail.example.net\", \"sourceArn\": \"arn:aws:ses:us-east-1:123456789012:identity/mail.example.net\", \"sendingAccountId\": \"123456789012\", \"messageId\": \"0100019a-4444-4aaa-8bbb-000000000004-000000\", \"destination\": [\"dave@example.net\"]}}",
+  "Timestamp": "2026-11-20T13:00:00.100Z",
+  "SignatureVersion": "1",
+  "Signature": "EXAMPLE",
+  "SigningCertURL": "https://sns.us-east-1.amazonaws.com/SimpleNotificationService-example.pem",
+  "UnsubscribeURL": "https://sns.us-east-1.amazonaws.com/?Action=Unsubscribe&SubscriptionArn=arn:aws:sns:us-east-1:123456789012:afluem-ses-events:example"
+}

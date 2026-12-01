@@ -1,0 +1,35 @@
+{
+  "version": "0",
+  "id": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+  "detail-type": "Email Delivered",
+  "source": "aws.ses",
+  "account": "123456789012",
+  "time": "2026-11-20T10:00:01Z",
+  "region": "us-east-1",
+  "resources": [
+    "arn:aws:ses:us-east-1:123456789012:configuration-set/afluem-observe"
+  ],
+  "detail": {
+    "eventType": "Delivery",
+    "mail": {
+      "timestamp": "2026-11-20T10:00:00.120Z",
+      "source": "news@mail.example.net",
+      "sendingAccountId": "123456789012",
+      "messageId": "0100019a-1111-4aaa-8bbb-000000000001-000000",
+      "destination": [
+        "alice@example.net",
+        "bob@example.net"
+      ]
+    },
+    "delivery": {
+      "timestamp": "2026-11-20T10:00:01.645Z",
+      "processingTimeMillis": 1525,
+      "recipients": [
+        "alice@example.net"
+      ],
+      "smtpResponse": "250 2.6.0 Message received",
+      "remoteMtaIp": "203.0.113.25",
+      "reportingMTA": "a1-2.smtp-out.us-east-1.amazonses.com"
+    }
+  }
+}
