@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/afluem/afluem/internal/connection/connectiontest"
+	"github.com/afluem/afluem/internal/delivery"
 )
 
 func TestMessages(t *testing.T) {
@@ -28,16 +29,16 @@ func TestMessages(t *testing.T) {
 		at := now.Add(time.Duration(i-4) * time.Minute)
 		var id string
 		if err := pool.QueryRow(t.Context(), `INSERT INTO messages (connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at,
-			from_address, subject, header_message_id, sent_at, headers, region, identity, configuration_set)
-			VALUES ($1, $2, $3, $4, true, $5, $5, $6, $7, $8, $5, $9, 'us-east-1', split_part($6, '@', 2), 'prod') RETURNING id`,
+			from_address, subject, header_message_id, sent_at, headers, region, identity, configuration_set, mailbox, sending_domain)
+			VALUES ($1, $2, $3, $4, true, $5, $5, $6, $7, $8, $5, $9, 'us-east-1', split_part($6, '@', 2), 'prod', $10, split_part($6, '@', 2)) RETURNING id`,
 			conn, "ses-"+m.key, m.rcpt, m.state, at, m.from, m.subject, fmt.Sprintf("<%s@example.com>", m.key),
-			`[{"name":"Subject","value":"`+m.subject+`"}]`).Scan(&id); err != nil {
+			`[{"name":"Subject","value":"`+m.subject+`"}]`, delivery.MailboxOf(m.rcpt).ID).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
 		ids[m.key] = id
 	}
-	if _, err := pool.Exec(t.Context(), `INSERT INTO delivery_events (connection_id, key, source, type, provider_message_id, recipient, occurred_at, reply_code, reply_enhanced, category)
-		VALUES ($1, 'k-b', 'ses', 'bounced', 'ses-bounce', 'bob@corp.example.org', now(), 550, '5.1.1', 'recipient_unknown')`, conn); err != nil {
+	if _, err := pool.Exec(t.Context(), `UPDATE messages SET last_reply_code = 550, last_reply_enhanced = '5.1.1', last_reply_category = 'recipient_unknown', last_reply_at = now()
+		WHERE provider_message_id = 'ses-bounce'`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -54,10 +55,14 @@ func TestMessages(t *testing.T) {
 		if len(second.Data) != 1 || second.HasMore || second.Data[0].Id != ids["old"] || second.Total != 4 {
 			t.Fatalf("second page %+v", second)
 		}
-		var asc MessageList
-		a.do(http.MethodGet, "/v1/messages?sort=created_at&limit=1", "", http.StatusOK, &asc)
-		if asc.Data[0].Id != ids["old"] {
+		var asc, asc2 MessageList
+		a.do(http.MethodGet, "/v1/messages?sort=created_at&limit=3", "", http.StatusOK, &asc)
+		if len(asc.Data) != 3 || asc.Data[0].Id != ids["old"] || asc.Data[2].Id != ids["wait"] || asc.NextCursor == nil {
 			t.Fatalf("oldest first %+v", asc.Data)
+		}
+		a.do(http.MethodGet, "/v1/messages?sort=created_at&limit=3&cursor="+*asc.NextCursor, "", http.StatusOK, &asc2)
+		if len(asc2.Data) != 1 || asc2.Data[0].Id != ids["new"] || asc2.HasMore {
+			t.Fatalf("oldest first, second page %+v", asc2.Data)
 		}
 	})
 
@@ -87,6 +92,8 @@ func TestMessages(t *testing.T) {
 			"/v1/messages?sending_domain=Example.com":                  {"new", "wait"},
 			"/v1/messages?source=key_01":                               {},
 			"/v1/messages?newsletter=nl_04":                            {},
+			"/v1/messages?q=%25":                                       {},
+			"/v1/messages?q=" + ids["wait"][:8]:                        {"wait"},
 			"/v1/messages?window=1h&start=" + now.Format(time.RFC3339): nil,
 		} {
 			if want == nil {
@@ -122,6 +129,11 @@ func TestMessages(t *testing.T) {
 		a.do(http.MethodGet, "/v1/messages/"+ids["wait"]+"?q=invoice", "", http.StatusOK, &searched)
 		if n := searched.Neighbors; n == nil || n.Position != 2 || n.Total != 2 || n.NextId != nil {
 			t.Fatalf("neighbors within a search %+v", searched.Neighbors)
+		}
+		var oldest MessageDetail
+		a.do(http.MethodGet, "/v1/messages/"+ids["wait"]+"?sort=created_at", "", http.StatusOK, &oldest)
+		if n := oldest.Neighbors; n == nil || n.Position != 3 || n.Total != 4 || deref(n.PreviousId) != ids["bounce"] || deref(n.NextId) != ids["new"] {
+			t.Fatalf("neighbors oldest first %+v", oldest.Neighbors)
 		}
 		var delivered MessageDetail
 		a.do(http.MethodGet, "/v1/messages/"+ids["old"], "", http.StatusOK, &delivered)

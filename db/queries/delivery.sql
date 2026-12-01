@@ -29,8 +29,8 @@ INSERT INTO delivery_events (
 ON CONFLICT (connection_id, key) DO NOTHING;
 
 -- name: InsertMessage :execrows
-INSERT INTO messages (connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at)
-VALUES ($1, $2, $3, $4, $5, sqlc.arg(event_at), sqlc.arg(event_at))
+INSERT INTO messages (connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at, mailbox)
+VALUES ($1, $2, $3, $4, $5, sqlc.arg(event_at), sqlc.arg(event_at), sqlc.arg(mailbox))
 ON CONFLICT (connection_id, provider_message_id, recipient) DO NOTHING;
 
 -- name: GetMessageForUpdate :one
@@ -58,5 +58,15 @@ UPDATE messages SET
     headers = COALESCE(headers, sqlc.narg(headers)),
     region = COALESCE(region, sqlc.narg(region)),
     identity = COALESCE(identity, sqlc.narg(identity)),
-    configuration_set = COALESCE(configuration_set, sqlc.narg(configuration_set))
+    configuration_set = COALESCE(configuration_set, sqlc.narg(configuration_set)),
+    sending_domain = COALESCE(sending_domain, sqlc.narg(sending_domain))
 WHERE connection_id = $1 AND provider_message_id = $2 AND recipient = $3;
+
+-- name: SetMessageReply :exec
+UPDATE messages SET
+    last_reply_code = sqlc.arg(code),
+    last_reply_enhanced = sqlc.narg(enhanced),
+    last_reply_category = sqlc.narg(category),
+    last_reply_at = sqlc.arg(at)
+WHERE connection_id = $1 AND provider_message_id = $2 AND recipient = $3
+    AND (last_reply_at IS NULL OR last_reply_at <= sqlc.arg(at));

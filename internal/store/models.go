@@ -87,6 +87,14 @@ type Message struct {
 	Region            *string
 	Identity          *string
 	ConfigurationSet  *string
+	Mailbox           *string
+	SendingDomain     *string
+	LastReplyCode     *int32
+	LastReplyEnhanced *string
+	LastReplyCategory *string
+	LastReplyAt       pgtype.Timestamptz
+	CreatedAt         pgtype.Timestamptz
+	SearchText        *string
 }
 
 type Outbox struct {

@@ -11,106 +11,38 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const getMessageNeighbors = `-- name: GetMessageNeighbors :one
-WITH matched AS (
-    SELECT m.id, COALESCE(m.sent_at, m.first_event_at) AS created_at
-    FROM messages m
-    WHERE COALESCE(m.sent_at, m.first_event_at) >= $2::timestamptz
-        AND COALESCE(m.sent_at, m.first_event_at) < $3::timestamptz
-        AND (cardinality($4::text[]) = 0 OR m.state = ANY($4::text[]))
-        AND (NOT $5::boolean
-            OR split_part(m.recipient, '@', 2) = ANY($6::text[])
-            OR ($7::boolean AND NOT split_part(m.recipient, '@', 2) = ANY($8::text[])))
-        AND (cardinality($9::text[]) = 0
-            OR lower(CASE
-                WHEN m.identity LIKE '%@%' THEN split_part(m.identity, '@', 2)
-                WHEN m.identity IS NOT NULL THEN m.identity
-                ELSE split_part(COALESCE(m.from_address, ''), '@', 2) END) = ANY($9::text[]))
-        AND NOT EXISTS (
-            SELECT 1 FROM unnest($10::text[]) AS t(term)
-            WHERE strpos(lower(m.recipient || ' ' || COALESCE(m.subject, '') || ' ' || m.id::text || ' ' || m.provider_message_id || ' ' || COALESCE(m.header_message_id, '')), t.term) = 0
-        )
-),
-ranked AS (
-    SELECT matched.id AS message_id,
-        row_number() OVER (ORDER BY
-            CASE WHEN $11::boolean THEN created_at END ASC,
-            CASE WHEN NOT $11::boolean THEN created_at END DESC,
-            CASE WHEN $11::boolean THEN matched.id END ASC,
-            CASE WHEN NOT $11::boolean THEN matched.id END DESC) AS position,
-        lag(matched.id) OVER (ORDER BY
-            CASE WHEN $11::boolean THEN created_at END ASC,
-            CASE WHEN NOT $11::boolean THEN created_at END DESC,
-            CASE WHEN $11::boolean THEN matched.id END ASC,
-            CASE WHEN NOT $11::boolean THEN matched.id END DESC) AS previous_id,
-        lead(matched.id) OVER (ORDER BY
-            CASE WHEN $11::boolean THEN created_at END ASC,
-            CASE WHEN NOT $11::boolean THEN created_at END DESC,
-            CASE WHEN $11::boolean THEN matched.id END ASC,
-            CASE WHEN NOT $11::boolean THEN matched.id END DESC) AS next_id,
-        count(*) OVER () AS total
-    FROM matched
-)
-SELECT position, previous_id::uuid AS previous_id, next_id::uuid AS next_id, total FROM ranked WHERE message_id = $1::uuid
+const countMessages = `-- name: CountMessages :one
+SELECT count(*) FROM messages_matching($1::timestamptz, $2::timestamptz, $3::text[], $4::text[], $5::text[], $6::text[])
 `
 
-type GetMessageNeighborsParams struct {
-	ID             pgtype.UUID
+type CountMessagesParams struct {
 	RangeFrom      pgtype.Timestamptz
 	RangeTo        pgtype.Timestamptz
 	States         []string
-	ByMailbox      bool
-	MailboxDomains []string
-	OtherMailbox   bool
-	KnownDomains   []string
+	Mailboxes      []string
 	SendingDomains []string
-	Terms          []string
-	OldestFirst    bool
+	Patterns       []string
 }
 
-type GetMessageNeighborsRow struct {
-	Position   int64
-	PreviousID pgtype.UUID
-	NextID     pgtype.UUID
-	Total      int64
-}
-
-func (q *Queries) GetMessageNeighbors(ctx context.Context, arg GetMessageNeighborsParams) (GetMessageNeighborsRow, error) {
-	row := q.db.QueryRow(ctx, getMessageNeighbors,
-		arg.ID,
+func (q *Queries) CountMessages(ctx context.Context, arg CountMessagesParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countMessages,
 		arg.RangeFrom,
 		arg.RangeTo,
 		arg.States,
-		arg.ByMailbox,
-		arg.MailboxDomains,
-		arg.OtherMailbox,
-		arg.KnownDomains,
+		arg.Mailboxes,
 		arg.SendingDomains,
-		arg.Terms,
-		arg.OldestFirst,
+		arg.Patterns,
 	)
-	var i GetMessageNeighborsRow
-	err := row.Scan(
-		&i.Position,
-		&i.PreviousID,
-		&i.NextID,
-		&i.Total,
-	)
-	return i, err
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const getMessageRow = `-- name: GetMessageRow :one
-SELECT m.id, m.connection_id, m.provider_message_id, m.recipient, m.state, m.external, m.first_event_at, m.last_event_at, m.outbox_id, m.from_address, m.subject, m.header_message_id, m.sent_at, m.headers, m.region, m.identity, m.configuration_set, COALESCE(m.sent_at, m.first_event_at)::timestamptz AS created_at, c.provider AS connection_provider,
-    o.attempts AS outbox_attempts, r.reply_code, r.reply_enhanced, r.category
+SELECT m.id, m.connection_id, m.provider_message_id, m.recipient, m.state, m.external, m.first_event_at, m.last_event_at, m.outbox_id, m.from_address, m.subject, m.header_message_id, m.sent_at, m.headers, m.region, m.identity, m.configuration_set, m.mailbox, m.sending_domain, m.last_reply_code, m.last_reply_enhanced, m.last_reply_category, m.last_reply_at, m.created_at, m.search_text, c.provider AS connection_provider, o.attempts AS outbox_attempts
 FROM messages m
 JOIN provider_connections c ON c.id = m.connection_id
 LEFT JOIN outbox o ON o.id = m.outbox_id
-LEFT JOIN LATERAL (
-    SELECT e.reply_code, e.reply_enhanced, e.category FROM delivery_events e
-    WHERE e.connection_id = m.connection_id AND e.provider_message_id = m.provider_message_id
-        AND e.recipient = m.recipient AND e.reply_code IS NOT NULL
-    ORDER BY e.occurred_at DESC, e.id DESC LIMIT 1
-) r ON true
 WHERE m.id = $1
 `
 
@@ -132,12 +64,16 @@ type GetMessageRowRow struct {
 	Region             *string
 	Identity           *string
 	ConfigurationSet   *string
+	Mailbox            *string
+	SendingDomain      *string
+	LastReplyCode      *int32
+	LastReplyEnhanced  *string
+	LastReplyCategory  *string
+	LastReplyAt        pgtype.Timestamptz
 	CreatedAt          pgtype.Timestamptz
+	SearchText         *string
 	ConnectionProvider string
 	OutboxAttempts     *int32
-	ReplyCode          *int32
-	ReplyEnhanced      *string
-	Category           *string
 }
 
 func (q *Queries) GetMessageRow(ctx context.Context, id pgtype.UUID) (GetMessageRowRow, error) {
@@ -161,117 +97,88 @@ func (q *Queries) GetMessageRow(ctx context.Context, id pgtype.UUID) (GetMessage
 		&i.Region,
 		&i.Identity,
 		&i.ConfigurationSet,
+		&i.Mailbox,
+		&i.SendingDomain,
+		&i.LastReplyCode,
+		&i.LastReplyEnhanced,
+		&i.LastReplyCategory,
+		&i.LastReplyAt,
 		&i.CreatedAt,
+		&i.SearchText,
 		&i.ConnectionProvider,
 		&i.OutboxAttempts,
-		&i.ReplyCode,
-		&i.ReplyEnhanced,
-		&i.Category,
 	)
 	return i, err
 }
 
-const listMessageRows = `-- name: ListMessageRows :many
-WITH matched AS (
-    SELECT m.id, m.connection_id, m.provider_message_id, m.recipient, m.state, m.external, m.first_event_at, m.last_event_at, m.outbox_id, m.from_address, m.subject, m.header_message_id, m.sent_at, m.headers, m.region, m.identity, m.configuration_set, COALESCE(m.sent_at, m.first_event_at)::timestamptz AS created_at
-    FROM messages m
-    WHERE COALESCE(m.sent_at, m.first_event_at) >= $4::timestamptz
-        AND COALESCE(m.sent_at, m.first_event_at) < $5::timestamptz
-        AND (cardinality($6::text[]) = 0 OR m.state = ANY($6::text[]))
-        AND (NOT $7::boolean
-            OR split_part(m.recipient, '@', 2) = ANY($8::text[])
-            OR ($9::boolean AND NOT split_part(m.recipient, '@', 2) = ANY($10::text[])))
-        AND (cardinality($11::text[]) = 0
-            OR lower(CASE
-                WHEN m.identity LIKE '%@%' THEN split_part(m.identity, '@', 2)
-                WHEN m.identity IS NOT NULL THEN m.identity
-                ELSE split_part(COALESCE(m.from_address, ''), '@', 2) END) = ANY($11::text[]))
-        AND NOT EXISTS (
-            SELECT 1 FROM unnest($12::text[]) AS t(term)
-            WHERE strpos(lower(m.recipient || ' ' || COALESCE(m.subject, '') || ' ' || m.id::text || ' ' || m.provider_message_id || ' ' || COALESCE(m.header_message_id, '')), t.term) = 0
-        )
-)
-SELECT matched.id, matched.connection_id, matched.provider_message_id, matched.recipient, matched.state, matched.external,
-    matched.last_event_at, matched.from_address, matched.subject, matched.region, matched.identity, matched.configuration_set,
-    matched.created_at, c.provider AS connection_provider, o.attempts AS outbox_attempts,
-    r.reply_code, r.reply_enhanced, r.category,
-    count(*) OVER () AS total
-FROM matched
-JOIN provider_connections c ON c.id = matched.connection_id
-LEFT JOIN outbox o ON o.id = matched.outbox_id
-LEFT JOIN LATERAL (
-    SELECT e.reply_code, e.reply_enhanced, e.category FROM delivery_events e
-    WHERE e.connection_id = matched.connection_id AND e.provider_message_id = matched.provider_message_id
-        AND e.recipient = matched.recipient AND e.reply_code IS NOT NULL
-    ORDER BY e.occurred_at DESC, e.id DESC LIMIT 1
-) r ON true
-ORDER BY
-    CASE WHEN $1::boolean THEN matched.created_at END ASC,
-    CASE WHEN NOT $1::boolean THEN matched.created_at END DESC,
-    CASE WHEN $1::boolean THEN matched.id END ASC,
-    CASE WHEN NOT $1::boolean THEN matched.id END DESC
-LIMIT $3 OFFSET $2
+const listMessages = `-- name: ListMessages :many
+SELECT m.id, m.connection_id, m.provider_message_id, m.recipient, m.state, m.external, m.first_event_at, m.last_event_at, m.outbox_id, m.from_address, m.subject, m.header_message_id, m.sent_at, m.headers, m.region, m.identity, m.configuration_set, m.mailbox, m.sending_domain, m.last_reply_code, m.last_reply_enhanced, m.last_reply_category, m.last_reply_at, m.created_at, m.search_text, c.provider AS connection_provider, o.attempts AS outbox_attempts
+FROM messages_matching($1::timestamptz, $2::timestamptz, $3::text[], $4::text[], $5::text[], $6::text[]) m
+JOIN provider_connections c ON c.id = m.connection_id
+LEFT JOIN outbox o ON o.id = m.outbox_id
+ORDER BY m.created_at DESC, m.id DESC
+LIMIT $8 OFFSET $7
 `
 
-type ListMessageRowsParams struct {
-	OldestFirst    bool
-	RowOffset      int32
-	RowLimit       int32
+type ListMessagesParams struct {
 	RangeFrom      pgtype.Timestamptz
 	RangeTo        pgtype.Timestamptz
 	States         []string
-	ByMailbox      bool
-	MailboxDomains []string
-	OtherMailbox   bool
-	KnownDomains   []string
+	Mailboxes      []string
 	SendingDomains []string
-	Terms          []string
+	Patterns       []string
+	RowOffset      int32
+	RowLimit       int32
 }
 
-type ListMessageRowsRow struct {
+type ListMessagesRow struct {
 	ID                 pgtype.UUID
 	ConnectionID       pgtype.UUID
 	ProviderMessageID  string
 	Recipient          string
 	State              string
 	External           bool
+	FirstEventAt       pgtype.Timestamptz
 	LastEventAt        pgtype.Timestamptz
+	OutboxID           pgtype.UUID
 	FromAddress        *string
 	Subject            *string
+	HeaderMessageID    *string
+	SentAt             pgtype.Timestamptz
+	Headers            []byte
 	Region             *string
 	Identity           *string
 	ConfigurationSet   *string
+	Mailbox            *string
+	SendingDomain      *string
+	LastReplyCode      *int32
+	LastReplyEnhanced  *string
+	LastReplyCategory  *string
+	LastReplyAt        pgtype.Timestamptz
 	CreatedAt          pgtype.Timestamptz
+	SearchText         *string
 	ConnectionProvider string
 	OutboxAttempts     *int32
-	ReplyCode          *int32
-	ReplyEnhanced      *string
-	Category           *string
-	Total              int64
 }
 
-func (q *Queries) ListMessageRows(ctx context.Context, arg ListMessageRowsParams) ([]ListMessageRowsRow, error) {
-	rows, err := q.db.Query(ctx, listMessageRows,
-		arg.OldestFirst,
-		arg.RowOffset,
-		arg.RowLimit,
+func (q *Queries) ListMessages(ctx context.Context, arg ListMessagesParams) ([]ListMessagesRow, error) {
+	rows, err := q.db.Query(ctx, listMessages,
 		arg.RangeFrom,
 		arg.RangeTo,
 		arg.States,
-		arg.ByMailbox,
-		arg.MailboxDomains,
-		arg.OtherMailbox,
-		arg.KnownDomains,
+		arg.Mailboxes,
 		arg.SendingDomains,
-		arg.Terms,
+		arg.Patterns,
+		arg.RowOffset,
+		arg.RowLimit,
 	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListMessageRowsRow
+	var items []ListMessagesRow
 	for rows.Next() {
-		var i ListMessageRowsRow
+		var i ListMessagesRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.ConnectionID,
@@ -279,19 +186,27 @@ func (q *Queries) ListMessageRows(ctx context.Context, arg ListMessageRowsParams
 			&i.Recipient,
 			&i.State,
 			&i.External,
+			&i.FirstEventAt,
 			&i.LastEventAt,
+			&i.OutboxID,
 			&i.FromAddress,
 			&i.Subject,
+			&i.HeaderMessageID,
+			&i.SentAt,
+			&i.Headers,
 			&i.Region,
 			&i.Identity,
 			&i.ConfigurationSet,
+			&i.Mailbox,
+			&i.SendingDomain,
+			&i.LastReplyCode,
+			&i.LastReplyEnhanced,
+			&i.LastReplyCategory,
+			&i.LastReplyAt,
 			&i.CreatedAt,
+			&i.SearchText,
 			&i.ConnectionProvider,
 			&i.OutboxAttempts,
-			&i.ReplyCode,
-			&i.ReplyEnhanced,
-			&i.Category,
-			&i.Total,
 		); err != nil {
 			return nil, err
 		}
@@ -301,4 +216,47 @@ func (q *Queries) ListMessageRows(ctx context.Context, arg ListMessageRowsParams
 		return nil, err
 	}
 	return items, nil
+}
+
+const messageNeighbors = `-- name: MessageNeighbors :one
+SELECT position, previous_id::uuid AS previous_id, next_id::uuid AS next_id FROM (
+    SELECT id,
+        row_number() OVER w AS position,
+        lag(id) OVER w AS previous_id,
+        lead(id) OVER w AS next_id
+    FROM messages_matching($1::timestamptz, $2::timestamptz, $3::text[], $4::text[], $5::text[], $6::text[])
+    WINDOW w AS (ORDER BY created_at DESC, id DESC)
+) ranked
+WHERE id = $7::uuid
+`
+
+type MessageNeighborsParams struct {
+	RangeFrom      pgtype.Timestamptz
+	RangeTo        pgtype.Timestamptz
+	States         []string
+	Mailboxes      []string
+	SendingDomains []string
+	Patterns       []string
+	ID             pgtype.UUID
+}
+
+type MessageNeighborsRow struct {
+	Position   int64
+	PreviousID pgtype.UUID
+	NextID     pgtype.UUID
+}
+
+func (q *Queries) MessageNeighbors(ctx context.Context, arg MessageNeighborsParams) (MessageNeighborsRow, error) {
+	row := q.db.QueryRow(ctx, messageNeighbors,
+		arg.RangeFrom,
+		arg.RangeTo,
+		arg.States,
+		arg.Mailboxes,
+		arg.SendingDomains,
+		arg.Patterns,
+		arg.ID,
+	)
+	var i MessageNeighborsRow
+	err := row.Scan(&i.Position, &i.PreviousID, &i.NextID)
+	return i, err
 }

@@ -119,6 +119,7 @@ func (in *Ingester) Store(ctx context.Context, e delivery.Event) error {
 		State:             string(delivery.Next(delivery.StateUnknown, e)),
 		External:          e.MessageID == "",
 		EventAt:           at,
+		Mailbox:           new(delivery.MailboxOf(e.Recipient).ID),
 	})
 	if err != nil {
 		return fmt.Errorf("ingest: insert message: %w", err)
@@ -139,6 +140,15 @@ func (in *Ingester) Store(ctx context.Context, e delivery.Event) error {
 
 	if err := fillMail(ctx, q, conn, e); err != nil {
 		return err
+	}
+	if e.Reply.Code >= 200 && e.Reply.Code <= 599 {
+		err := q.SetMessageReply(ctx, store.SetMessageReplyParams{
+			ConnectionID: conn, ProviderMessageID: e.ProviderMessageID, Recipient: e.Recipient,
+			Code: new(int32(e.Reply.Code)), Enhanced: text(e.Reply.Enhanced), Category: text(string(e.Classification.Category)), At: at, //nolint:gosec // G115: bounded above
+		})
+		if err != nil {
+			return fmt.Errorf("ingest: set reply: %w", err)
+		}
 	}
 
 	counts := rollups.FromEvent(e, sentAt)
@@ -186,6 +196,7 @@ func fillMail(ctx context.Context, q *store.Queries, conn pgtype.UUID, e deliver
 		Region:            text(e.Region),
 		Identity:          text(e.Identity),
 		ConfigurationSet:  text(e.ConfigurationSet),
+		SendingDomain:     text(delivery.SendingDomain(e.Identity, e.Mail.From)),
 	})
 	if err != nil {
 		return fmt.Errorf("ingest: fill message: %w", err)

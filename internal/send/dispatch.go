@@ -335,6 +335,8 @@ func (d *Dispatcher) accept(ctx context.Context, log *slog.Logger, conn store.Pr
 		if err := q.UpsertSentMessage(ctx, store.UpsertSentMessageParams{
 			ConnectionID: conn.ID, ProviderMessageID: id, Recipient: r.Recipient, At: ts(now), OutboxID: r.ID,
 			FromAddress: optional(sent.From), Subject: optional(sent.Subject), HeaderMessageID: optional(sent.HeaderMessageID), Headers: sent.headers, Identity: optional(sent.domain),
+			Mailbox: new(delivery.MailboxOf(r.Recipient).ID), SendingDomain: new(delivery.SendingDomain(sent.domain, sent.From)),
+			ReplyCode: code, ReplyEnhanced: enhanced,
 		}); err != nil {
 			return err
 		}

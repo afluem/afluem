@@ -531,9 +531,11 @@ func (q *Queries) SetSendTokens(ctx context.Context, arg SetSendTokensParams) er
 
 const upsertSentMessage = `-- name: UpsertSentMessage :exec
 INSERT INTO messages (connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at, outbox_id,
-    from_address, subject, header_message_id, sent_at, headers, identity)
+    from_address, subject, header_message_id, sent_at, headers, identity, mailbox, sending_domain,
+    last_reply_code, last_reply_enhanced, last_reply_at)
 VALUES ($1, $2, $3, 'accepted', false, $4, $4, $5,
-    $6, $7, $8, $4, $9, $10)
+    $6, $7, $8, $4, $9, $10,
+    $11, $12, $13, $14, $4)
 ON CONFLICT (connection_id, provider_message_id, recipient) DO UPDATE SET
     external = false,
     outbox_id = EXCLUDED.outbox_id,
@@ -543,7 +545,12 @@ ON CONFLICT (connection_id, provider_message_id, recipient) DO UPDATE SET
     header_message_id = EXCLUDED.header_message_id,
     sent_at = EXCLUDED.sent_at,
     headers = EXCLUDED.headers,
-    identity = COALESCE(EXCLUDED.identity, messages.identity)
+    identity = COALESCE(EXCLUDED.identity, messages.identity),
+    mailbox = EXCLUDED.mailbox,
+    sending_domain = EXCLUDED.sending_domain,
+    last_reply_code = COALESCE(messages.last_reply_code, EXCLUDED.last_reply_code),
+    last_reply_enhanced = COALESCE(messages.last_reply_enhanced, EXCLUDED.last_reply_enhanced),
+    last_reply_at = COALESCE(messages.last_reply_at, EXCLUDED.last_reply_at)
 `
 
 type UpsertSentMessageParams struct {
@@ -557,6 +564,10 @@ type UpsertSentMessageParams struct {
 	HeaderMessageID   *string
 	Headers           []byte
 	Identity          *string
+	Mailbox           *string
+	SendingDomain     *string
+	ReplyCode         *int32
+	ReplyEnhanced     *string
 }
 
 func (q *Queries) UpsertSentMessage(ctx context.Context, arg UpsertSentMessageParams) error {
@@ -571,6 +582,10 @@ func (q *Queries) UpsertSentMessage(ctx context.Context, arg UpsertSentMessagePa
 		arg.HeaderMessageID,
 		arg.Headers,
 		arg.Identity,
+		arg.Mailbox,
+		arg.SendingDomain,
+		arg.ReplyCode,
+		arg.ReplyEnhanced,
 	)
 	return err
 }

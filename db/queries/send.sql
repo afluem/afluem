@@ -108,9 +108,11 @@ WHERE state = 'sending' AND claimed_at < sqlc.arg(before);
 
 -- name: UpsertSentMessage :exec
 INSERT INTO messages (connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at, outbox_id,
-    from_address, subject, header_message_id, sent_at, headers, identity)
+    from_address, subject, header_message_id, sent_at, headers, identity, mailbox, sending_domain,
+    last_reply_code, last_reply_enhanced, last_reply_at)
 VALUES ($1, $2, $3, 'accepted', false, sqlc.arg(at), sqlc.arg(at), sqlc.arg(outbox_id),
-    sqlc.narg(from_address), sqlc.narg(subject), sqlc.narg(header_message_id), sqlc.arg(at), sqlc.narg(headers), sqlc.narg(identity))
+    sqlc.narg(from_address), sqlc.narg(subject), sqlc.narg(header_message_id), sqlc.arg(at), sqlc.narg(headers), sqlc.narg(identity),
+    sqlc.arg(mailbox), sqlc.arg(sending_domain), sqlc.narg(reply_code), sqlc.narg(reply_enhanced), sqlc.arg(at))
 ON CONFLICT (connection_id, provider_message_id, recipient) DO UPDATE SET
     external = false,
     outbox_id = EXCLUDED.outbox_id,
@@ -120,7 +122,12 @@ ON CONFLICT (connection_id, provider_message_id, recipient) DO UPDATE SET
     header_message_id = EXCLUDED.header_message_id,
     sent_at = EXCLUDED.sent_at,
     headers = EXCLUDED.headers,
-    identity = COALESCE(EXCLUDED.identity, messages.identity);
+    identity = COALESCE(EXCLUDED.identity, messages.identity),
+    mailbox = EXCLUDED.mailbox,
+    sending_domain = EXCLUDED.sending_domain,
+    last_reply_code = COALESCE(messages.last_reply_code, EXCLUDED.last_reply_code),
+    last_reply_enhanced = COALESCE(messages.last_reply_enhanced, EXCLUDED.last_reply_enhanced),
+    last_reply_at = COALESCE(messages.last_reply_at, EXCLUDED.last_reply_at);
 
 -- name: ConnectionRates :one
 SELECT

@@ -19,17 +19,13 @@ import (
 
 var otherMailbox = DimensionValue{Id: delivery.OtherMailbox.ID, Label: delivery.OtherMailbox.Label}
 
-func mailboxOf(recipient string) DimensionValue {
-	m := delivery.MailboxOf(recipient)
-	return DimensionValue{Id: m.ID, Label: m.Label}
-}
-
-func knownDomains() []string {
-	var out []string
+func mailboxValue(id string) DimensionValue {
 	for _, m := range delivery.Mailboxes {
-		out = append(out, m.Domains...)
+		if m.ID == id {
+			return DimensionValue{Id: m.ID, Label: m.Label}
+		}
 	}
-	return out
+	return otherMailbox
 }
 
 var bucketOf = map[StatsWindow]time.Duration{
@@ -63,17 +59,16 @@ func bounds(window *Window, start, end *time.Time, now time.Time) (StatsWindow, 
 	return w, to.Add(-spanOf[w]), to
 }
 
-// messageFilter is one list of messages: its range, its filters and its
-// order. none is set when a filter can match no stored message.
-type messageFilter struct {
+// messageQuery is one list of messages: the arguments of
+// messages_matching, the order, and none when a filter matches no stored
+// message.
+type messageQuery struct {
 	window      StatsWindow
 	from, to    time.Time
 	states      []string
-	byMailbox   bool
+	mailboxes   []string
 	domains     []string
-	other       bool
-	sending     []string
-	terms       []string
+	patterns    []string
 	oldestFirst bool
 	none        bool
 }
@@ -89,7 +84,9 @@ type listParams struct {
 	sort                      *MessageSort
 }
 
-func filterOf(p listParams, now time.Time) (messageFilter, error) {
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+func messageQueryOf(p listParams, now time.Time) (messageQuery, error) {
 	for _, err := range []error{
 		checkWindow(p.window),
 		checkQ(p.q),
@@ -100,43 +97,102 @@ func filterOf(p listParams, now time.Time) (messageFilter, error) {
 		checkEnums(p.status, msgStatus),
 	} {
 		if err != nil {
-			return messageFilter{}, err
+			return messageQuery{}, err
 		}
 	}
-	f := messageFilter{states: []string{}, domains: []string{}, sending: []string{}, terms: []string{}}
-	f.window, f.from, f.to = bounds(p.window, p.start, p.end, now)
-	f.oldestFirst = p.sort != nil && *p.sort == MessageOrderCreatedAt
+	mq := messageQuery{states: []string{}, mailboxes: []string{}, domains: []string{}, patterns: []string{}}
+	mq.window, mq.from, mq.to = bounds(p.window, p.start, p.end, now)
+	mq.oldestFirst = p.sort != nil && *p.sort == MessageOrderCreatedAt
 	if p.status != nil {
 		for _, st := range *p.status {
-			f.states = append(f.states, statesOf[st]...)
+			mq.states = append(mq.states, statesOf[st]...)
 		}
 	}
-	if p.provider != nil && len(*p.provider) > 0 {
-		f.byMailbox = true
-		for _, id := range *p.provider {
-			if id == otherMailbox.Id {
-				f.other = true
-			}
-			for _, m := range delivery.Mailboxes {
-				if m.ID == id {
-					f.domains = append(f.domains, m.Domains...)
-				}
-			}
-		}
+	if p.provider != nil {
+		mq.mailboxes = append(mq.mailboxes, *p.provider...)
 	}
 	if p.sending != nil {
 		for _, d := range *p.sending {
-			f.sending = append(f.sending, strings.ToLower(d))
+			mq.domains = append(mq.domains, strings.ToLower(d))
 		}
 	}
 	if p.q != nil {
-		f.terms = append(f.terms, strings.Fields(strings.ToLower(*p.q))...)
+		for _, term := range strings.Fields(strings.ToLower(*p.q)) {
+			mq.patterns = append(mq.patterns, "%"+likeEscaper.Replace(term)+"%")
+		}
 	}
-	f.none = nonEmpty(p.source) || nonEmpty(p.ipPool) || nonEmpty(p.ip) || p.newsletter != nil || p.journey != nil
-	return f, nil
+	mq.none = nonEmpty(p.source) || nonEmpty(p.ipPool) || nonEmpty(p.ip) || p.newsletter != nil || p.journey != nil
+	return mq, nil
 }
 
 func nonEmpty(v *[]string) bool { return v != nil && len(*v) > 0 }
+
+// count returns how many stored messages the list holds.
+func (mq messageQuery) count(ctx context.Context, q *store.Queries) (int, error) {
+	if mq.none {
+		return 0, nil
+	}
+	n, err := q.CountMessages(ctx, store.CountMessagesParams{
+		RangeFrom: ts(mq.from), RangeTo: ts(mq.to), States: mq.states, Mailboxes: mq.mailboxes, SendingDomains: mq.domains, Patterns: mq.patterns,
+	})
+	if err != nil {
+		return 0, fmt.Errorf("count messages: %w", err)
+	}
+	return int(n), nil
+}
+
+// page returns limit messages from offset in the list's order. The query
+// is newest first; oldest first reads the mirrored page and reverses it.
+func (mq messageQuery) page(ctx context.Context, q *store.Queries, total, offset, limit int) ([]store.ListMessagesRow, error) {
+	if mq.none || offset >= total {
+		return nil, nil
+	}
+	if mq.oldestFirst {
+		end := total - offset
+		offset, limit = max(0, end-limit), min(limit, end)
+	}
+	rows, err := q.ListMessages(ctx, store.ListMessagesParams{
+		RangeFrom: ts(mq.from), RangeTo: ts(mq.to), States: mq.states, Mailboxes: mq.mailboxes, SendingDomains: mq.domains, Patterns: mq.patterns,
+		RowOffset: int32(offset), RowLimit: int32(limit), //nolint:gosec // G115: limit is at most 100; offsets come from next_cursor
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list messages: %w", err)
+	}
+	if mq.oldestFirst {
+		slices.Reverse(rows)
+	}
+	return rows, nil
+}
+
+// neighbors returns where id sits in the list, or nil when it is not in
+// it. The query ranks newest first; oldest first mirrors the position and
+// swaps the neighbors.
+func (mq messageQuery) neighbors(ctx context.Context, q *store.Queries, id pgtype.UUID, total int) (*MessageNeighbors, error) {
+	if mq.none {
+		return nil, nil
+	}
+	n, err := q.MessageNeighbors(ctx, store.MessageNeighborsParams{
+		RangeFrom: ts(mq.from), RangeTo: ts(mq.to), States: mq.states, Mailboxes: mq.mailboxes, SendingDomains: mq.domains, Patterns: mq.patterns, ID: id,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("message neighbors: %w", err)
+	}
+	position, previous, next := int(n.Position), n.PreviousID, n.NextID
+	if mq.oldestFirst {
+		position, previous, next = total-position+1, n.NextID, n.PreviousID
+	}
+	out := &MessageNeighbors{Position: position, Total: total}
+	if previous.Valid {
+		out.PreviousId = strp(previous.String())
+	}
+	if next.Valid {
+		out.NextId = strp(next.String())
+	}
+	return out, nil
+}
 
 // statesOf are the stored message states each status holds.
 var statesOf = map[MessageStatus][]string{
@@ -164,7 +220,7 @@ func (s Server) ListMessages(ctx context.Context, req ListMessagesRequestObject)
 	if err != nil {
 		return nil, err
 	}
-	f, err := filterOf(listParams{
+	mq, err := messageQueryOf(listParams{
 		window: p.Window, start: p.Start, end: p.End, q: p.Q, status: p.Status,
 		source: p.Source, provider: p.Provider, sending: p.SendingDomain, ipPool: p.IpPool, ip: p.Ip,
 		newsletter: p.Newsletter, journey: p.Journey, sort: p.Sort,
@@ -172,42 +228,24 @@ func (s Server) ListMessages(ctx context.Context, req ListMessagesRequestObject)
 	if err != nil {
 		return nil, err
 	}
-	out := ListMessages200JSONResponse{Window: f.window, From: f.from, To: f.to, Data: []Message{}}
-	if f.none {
-		return out, nil
-	}
 	q := store.New(s.pool)
-	params := store.ListMessageRowsParams{
-		RangeFrom: ts(f.from), RangeTo: ts(f.to), States: f.states,
-		ByMailbox: f.byMailbox, MailboxDomains: f.domains, OtherMailbox: f.other, KnownDomains: knownDomains(),
-		SendingDomains: f.sending, Terms: f.terms, OldestFirst: f.oldestFirst,
-		RowLimit: int32(limit), RowOffset: int32(offset), //nolint:gosec // G115: limit is at most 100; offsets come from next_cursor
-	}
-	rows, err := q.ListMessageRows(ctx, params)
+	total, err := mq.count(ctx, q)
 	if err != nil {
-		return nil, fmt.Errorf("list messages: %w", err)
+		return nil, err
 	}
-	if len(rows) == 0 && offset > 0 {
-		params.RowOffset, params.RowLimit = 0, 1
-		first, err := q.ListMessageRows(ctx, params)
-		if err != nil {
-			return nil, fmt.Errorf("count messages: %w", err)
-		}
-		if len(first) > 0 {
-			out.Total = int(first[0].Total)
-		}
-		return out, nil
+	rows, err := mq.page(ctx, q, total, offset, limit)
+	if err != nil {
+		return nil, err
 	}
+	out := ListMessages200JSONResponse{Window: mq.window, From: mq.from, To: mq.to, Total: total, Data: []Message{}}
 	for _, r := range rows {
-		out.Total = int(r.Total)
-		out.Data = append(out.Data, messageOf(messageRow{
-			id: r.ID, recipient: r.Recipient, state: r.State, external: r.External, created: r.CreatedAt,
-			from: r.FromAddress, subject: r.Subject, region: r.Region, identity: r.Identity, set: r.ConfigurationSet,
-			connection: r.ConnectionProvider, attempts: r.OutboxAttempts,
-			code: r.ReplyCode, enhanced: r.ReplyEnhanced, category: r.Category,
-		}))
+		out.Data = append(out.Data, messageOf(store.Message{
+			ID: r.ID, Recipient: r.Recipient, State: r.State, External: r.External, CreatedAt: r.CreatedAt,
+			FromAddress: r.FromAddress, Subject: r.Subject, Region: r.Region, Identity: r.Identity, ConfigurationSet: r.ConfigurationSet,
+			Mailbox: r.Mailbox, LastReplyCode: r.LastReplyCode, LastReplyEnhanced: r.LastReplyEnhanced, LastReplyCategory: r.LastReplyCategory,
+		}, r.ConnectionProvider, r.OutboxAttempts))
 	}
-	if end := offset + len(rows); end < out.Total {
+	if end := offset + len(rows); end < total {
 		out.HasMore, out.NextCursor = true, nextCursor(end)
 	}
 	return out, nil
@@ -217,7 +255,7 @@ func (s Server) ListMessages(ctx context.Context, req ListMessagesRequestObject)
 // it was opened from, its position and neighbors.
 func (s Server) GetMessage(ctx context.Context, req GetMessageRequestObject) (GetMessageResponseObject, error) {
 	p := req.Params
-	f, err := filterOf(listParams{
+	mq, err := messageQueryOf(listParams{
 		window: p.Window, start: p.Start, end: p.End, q: p.Q, status: p.Status,
 		source: p.Source, provider: p.Provider, sending: p.SendingDomain, ipPool: p.IpPool, ip: p.Ip,
 		newsletter: p.Newsletter, journey: p.Journey, sort: p.Sort,
@@ -237,12 +275,11 @@ func (s Server) GetMessage(ctx context.Context, req GetMessageRequestObject) (Ge
 	if err != nil {
 		return nil, fmt.Errorf("get message: %w", err)
 	}
-	m := messageOf(messageRow{
-		id: r.ID, recipient: r.Recipient, state: r.State, external: r.External, created: r.CreatedAt,
-		from: r.FromAddress, subject: r.Subject, region: r.Region, identity: r.Identity, set: r.ConfigurationSet,
-		connection: r.ConnectionProvider, attempts: r.OutboxAttempts,
-		code: r.ReplyCode, enhanced: r.ReplyEnhanced, category: r.Category,
-	})
+	m := messageOf(store.Message{
+		ID: r.ID, Recipient: r.Recipient, State: r.State, External: r.External, CreatedAt: r.CreatedAt,
+		FromAddress: r.FromAddress, Subject: r.Subject, Region: r.Region, Identity: r.Identity, ConfigurationSet: r.ConfigurationSet,
+		Mailbox: r.Mailbox, LastReplyCode: r.LastReplyCode, LastReplyEnhanced: r.LastReplyEnhanced, LastReplyCategory: r.LastReplyCategory,
+	}, r.ConnectionProvider, r.OutboxAttempts)
 	out := GetMessage200JSONResponse{
 		Id: m.Id, CreatedAt: m.CreatedAt, From: m.From, To: m.To, Subject: m.Subject, Provider: m.Provider,
 		Status: m.Status, Observed: m.Observed, Attempts: m.Attempts, LastReply: m.LastReply,
@@ -263,60 +300,37 @@ func (s Server) GetMessage(ctx context.Context, req GetMessageRequestObject) (Ge
 		finished := r.LastEventAt.Time.UTC()
 		out.FinishedAt = &finished
 	}
-	if !f.none {
-		n, err := q.GetMessageNeighbors(ctx, store.GetMessageNeighborsParams{
-			ID: id, RangeFrom: ts(f.from), RangeTo: ts(f.to), States: f.states,
-			ByMailbox: f.byMailbox, MailboxDomains: f.domains, OtherMailbox: f.other, KnownDomains: knownDomains(),
-			SendingDomains: f.sending, Terms: f.terms, OldestFirst: f.oldestFirst,
-		})
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return nil, fmt.Errorf("get message: neighbors: %w", err)
-		}
-		if err == nil {
-			out.Neighbors = &MessageNeighbors{Position: int(n.Position), Total: int(n.Total)}
-			if n.PreviousID.Valid {
-				out.Neighbors.PreviousId = strp(n.PreviousID.String())
-			}
-			if n.NextID.Valid {
-				out.Neighbors.NextId = strp(n.NextID.String())
-			}
-		}
+	total, err := mq.count(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	if out.Neighbors, err = mq.neighbors(ctx, q, id, total); err != nil {
+		return nil, err
 	}
 	return out, nil
 }
 
-type messageRow struct {
-	id                    pgtype.UUID
-	recipient, state      string
-	external              bool
-	created               pgtype.Timestamptz
-	from, subject         *string
-	region, identity, set *string
-	connection            string
-	attempts              *int32
-	code                  *int32
-	enhanced, category    *string
-}
-
-func messageOf(r messageRow) Message {
+// messageOf answers a stored message, with the provider of its connection
+// and the attempts of its outbox row when the instance sent it.
+func messageOf(r store.Message, connection string, attempts *int32) Message {
 	m := Message{
-		Id:        r.id.String(),
-		CreatedAt: r.created.Time.UTC(),
-		From:      deref(r.from),
-		To:        r.recipient,
-		Subject:   deref(r.subject),
-		Provider:  mailboxOf(r.recipient),
-		Status:    statusOf(r.state),
+		Id:        r.ID.String(),
+		CreatedAt: r.CreatedAt.Time.UTC(),
+		From:      deref(r.FromAddress),
+		To:        r.Recipient,
+		Subject:   deref(r.Subject),
+		Provider:  mailboxValue(cmp.Or(deref(r.Mailbox), delivery.MailboxOf(r.Recipient).ID)),
+		Status:    statusOf(r.State),
 	}
-	if r.external {
-		m.Observed = &MessageObserved{Provider: kindOf(r.connection), Region: deref(r.region), Identity: r.identity, ConfigurationSet: r.set}
-	} else if r.attempts != nil {
-		n := int(*r.attempts)
+	if r.External {
+		m.Observed = &MessageObserved{Provider: kindOf(connection), Region: deref(r.Region), Identity: r.Identity, ConfigurationSet: r.ConfigurationSet}
+	} else if attempts != nil {
+		n := int(*attempts)
 		m.Attempts = &n
 	}
-	if r.code != nil {
-		reply := Reply{Code: int(*r.code), EnhancedCode: r.enhanced}
-		if c := ReplyCategory(deref(r.category)); *r.code >= 400 && c.Valid() {
+	if r.LastReplyCode != nil {
+		reply := Reply{Code: int(*r.LastReplyCode), EnhancedCode: r.LastReplyEnhanced}
+		if c := ReplyCategory(deref(r.LastReplyCategory)); *r.LastReplyCode >= 400 && c.Valid() {
 			reply.Category = &c
 		}
 		m.LastReply = &reply

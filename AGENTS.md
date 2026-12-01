@@ -278,12 +278,14 @@ action, on the Overview and under `C`.
   `listMessages` and `getMessage` from `messages`: a message is created
   at its send time (or its first event), its state maps to sent,
   delivered (complained and unsubscribed too), deferred or returned
-  (bounced, rejected), its mailbox provider comes from the recipient's
-  domain (Gmail, Outlook.com, Yahoo, Apple iCloud, Proton, else Other),
-  its last reply from its latest event with a reply code, its sending
-  domain from its identity (the SES identity, or the From domain of mail
-  the instance sent; the envelope sender without one), and the
-  neighbors from the same filters. The source, IP pool, IP, newsletter
+  (bounced, rejected). Ingest and the dispatcher store on the row what
+  the list filters and shows: `mailbox` (`delivery.MailboxOf`),
+  `sending_domain` (`delivery.SendingDomain`) and the latest reply;
+  `created_at` and `search_text` are generated columns. The filters are
+  one SQL function, `messages_matching` (migration `00009`), that the
+  list, the count and the neighbors call; the list query is newest first,
+  and `messageQuery` in `messages.go` mirrors the page and the neighbors
+  for oldest first, so no query orders by a parameter. The source, IP pool, IP, newsletter
   and journey filters match no message until sends record them.
 - Queues (`queues.tsx`, from `/v1/stats/queue`), whose count the sidebar
   shows: a provider in its age matrix or rate table opens its queue

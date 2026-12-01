@@ -82,7 +82,8 @@ UPDATE messages SET
     headers = COALESCE(headers, $8),
     region = COALESCE(region, $9),
     identity = COALESCE(identity, $10),
-    configuration_set = COALESCE(configuration_set, $11)
+    configuration_set = COALESCE(configuration_set, $11),
+    sending_domain = COALESCE(sending_domain, $12)
 WHERE connection_id = $1 AND provider_message_id = $2 AND recipient = $3
 `
 
@@ -98,6 +99,7 @@ type FillMessageMailParams struct {
 	Region            *string
 	Identity          *string
 	ConfigurationSet  *string
+	SendingDomain     *string
 }
 
 func (q *Queries) FillMessageMail(ctx context.Context, arg FillMessageMailParams) error {
@@ -113,12 +115,13 @@ func (q *Queries) FillMessageMail(ctx context.Context, arg FillMessageMailParams
 		arg.Region,
 		arg.Identity,
 		arg.ConfigurationSet,
+		arg.SendingDomain,
 	)
 	return err
 }
 
 const getMessage = `-- name: GetMessage :one
-SELECT id, connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at, outbox_id, from_address, subject, header_message_id, sent_at, headers, region, identity, configuration_set FROM messages
+SELECT id, connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at, outbox_id, from_address, subject, header_message_id, sent_at, headers, region, identity, configuration_set, mailbox, sending_domain, last_reply_code, last_reply_enhanced, last_reply_category, last_reply_at, created_at, search_text FROM messages
 WHERE connection_id = $1 AND provider_message_id = $2 AND recipient = $3
 `
 
@@ -149,12 +152,20 @@ func (q *Queries) GetMessage(ctx context.Context, arg GetMessageParams) (Message
 		&i.Region,
 		&i.Identity,
 		&i.ConfigurationSet,
+		&i.Mailbox,
+		&i.SendingDomain,
+		&i.LastReplyCode,
+		&i.LastReplyEnhanced,
+		&i.LastReplyCategory,
+		&i.LastReplyAt,
+		&i.CreatedAt,
+		&i.SearchText,
 	)
 	return i, err
 }
 
 const getMessageForUpdate = `-- name: GetMessageForUpdate :one
-SELECT id, connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at, outbox_id, from_address, subject, header_message_id, sent_at, headers, region, identity, configuration_set FROM messages
+SELECT id, connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at, outbox_id, from_address, subject, header_message_id, sent_at, headers, region, identity, configuration_set, mailbox, sending_domain, last_reply_code, last_reply_enhanced, last_reply_category, last_reply_at, created_at, search_text FROM messages
 WHERE connection_id = $1 AND provider_message_id = $2 AND recipient = $3
 FOR UPDATE
 `
@@ -186,6 +197,14 @@ func (q *Queries) GetMessageForUpdate(ctx context.Context, arg GetMessageForUpda
 		&i.Region,
 		&i.Identity,
 		&i.ConfigurationSet,
+		&i.Mailbox,
+		&i.SendingDomain,
+		&i.LastReplyCode,
+		&i.LastReplyEnhanced,
+		&i.LastReplyCategory,
+		&i.LastReplyAt,
+		&i.CreatedAt,
+		&i.SearchText,
 	)
 	return i, err
 }
@@ -266,8 +285,8 @@ func (q *Queries) InsertDeliveryEvent(ctx context.Context, arg InsertDeliveryEve
 }
 
 const insertMessage = `-- name: InsertMessage :execrows
-INSERT INTO messages (connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at)
-VALUES ($1, $2, $3, $4, $5, $6, $6)
+INSERT INTO messages (connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at, mailbox)
+VALUES ($1, $2, $3, $4, $5, $6, $6, $7)
 ON CONFLICT (connection_id, provider_message_id, recipient) DO NOTHING
 `
 
@@ -278,6 +297,7 @@ type InsertMessageParams struct {
 	State             string
 	External          bool
 	EventAt           pgtype.Timestamptz
+	Mailbox           *string
 }
 
 func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) (int64, error) {
@@ -288,6 +308,7 @@ func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) (i
 		arg.State,
 		arg.External,
 		arg.EventAt,
+		arg.Mailbox,
 	)
 	if err != nil {
 		return 0, err
@@ -342,6 +363,39 @@ func (q *Queries) ListActiveProviderConnections(ctx context.Context) ([]Provider
 		return nil, err
 	}
 	return items, nil
+}
+
+const setMessageReply = `-- name: SetMessageReply :exec
+UPDATE messages SET
+    last_reply_code = $4,
+    last_reply_enhanced = $5,
+    last_reply_category = $6,
+    last_reply_at = $7
+WHERE connection_id = $1 AND provider_message_id = $2 AND recipient = $3
+    AND (last_reply_at IS NULL OR last_reply_at <= $7)
+`
+
+type SetMessageReplyParams struct {
+	ConnectionID      pgtype.UUID
+	ProviderMessageID string
+	Recipient         string
+	Code              *int32
+	Enhanced          *string
+	Category          *string
+	At                pgtype.Timestamptz
+}
+
+func (q *Queries) SetMessageReply(ctx context.Context, arg SetMessageReplyParams) error {
+	_, err := q.db.Exec(ctx, setMessageReply,
+		arg.ConnectionID,
+		arg.ProviderMessageID,
+		arg.Recipient,
+		arg.Code,
+		arg.Enhanced,
+		arg.Category,
+		arg.At,
+	)
+	return err
 }
 
 const updateMessageState = `-- name: UpdateMessageState :exec
