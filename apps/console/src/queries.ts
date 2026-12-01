@@ -322,3 +322,36 @@ export const journeyEnrollmentsQuery = (
   pages(key("journeys", "enrollments", id, query), (cursor) =>
     api.listJourneyEnrollments(id, { ...query, limit: PAGE_SIZE, cursor }),
   );
+
+export const providerConnectionsQuery = () =>
+  pages(key("providers", "list"), (cursor) =>
+    api.listProviderConnections({ limit: PAGE_SIZE, cursor }),
+  );
+
+export const anyProviderQuery = () =>
+  queryOptions({
+    queryKey: key("providers", "any"),
+    queryFn: () => api.listProviderConnections({ limit: 1 }),
+  });
+
+export const providerConnectionQuery = (id: string) =>
+  queryOptions({
+    queryKey: key("providers", "one", id),
+    queryFn: () => api.getProviderConnection(id),
+    refetchInterval: LIVE,
+  });
+
+export const providerDiscoveryQuery = (id: string) =>
+  queryOptions({
+    queryKey: key("providers", "discovery", id),
+    queryFn: () => api.getProviderDiscovery(id),
+  });
+
+const FIRST_EVENT = 2_000;
+
+export const providerEventStreamQuery = (id: string) =>
+  queryOptions({
+    queryKey: key("providers", "event-stream", id),
+    queryFn: () => api.getProviderEventStream(id),
+    refetchInterval: (q) => (q.state.data?.first_event_at ? LIVE : FIRST_EVENT),
+  });

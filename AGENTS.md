@@ -146,8 +146,9 @@ tools without shell activation; call tools directly only inside
   one method per operationId, `http.ts` calls the server and `mock/`
   answers from generated data. `api` in `index.ts` is the mock until the
   server implements the operations; nothing else imports `mock/`.
-  `?scenario=empty|error|slow|all-clear|update` reaches every state in
-  development (`src/api/scenario.ts`).
+  `?scenario=empty|error|slow|all-clear|update|first-run` reaches every
+  state in development (`src/api/scenario.ts`); `first-run` is `empty`
+  with no provider connected.
 
 ### The mock
 
@@ -198,8 +199,14 @@ tools without shell activation; call tools directly only inside
   (`mock/queue-control.ts`), the webhook and suppression actions
   (`mock/webhooks.ts`, `mock/suppressions.ts`), the newsletters
   (`mock/newsletters.ts`), the journeys, the contacts, topic changes and
-  imports (`mock/contacts.ts`, `mock/topics.ts`) and the brand
-  (`mock/brand.ts`).
+  imports (`mock/contacts.ts`, `mock/topics.ts`), the brand
+  (`mock/brand.ts`) and the provider connections (`mock/providers.ts`).
+- Providers (`mock/providers.ts`): Amazon SES account `123456789012` is
+  connected in Observe since a day ago, in `us-east-1` (production) and
+  `eu-west-1` (sandbox). A new connection's first Verify access finds
+  `ses:GetConfigurationSetEventDestinations` denied and the next one
+  passes; its event stream reports the first event from its second read.
+  The server implements these operations; the mock answers as it does.
 
 ### Infrastructure view
 
@@ -209,10 +216,12 @@ entries): Now (Overview, Messages, Queues), Delivery (Metrics) and Setup
 action, on the Overview and under `C`.
 
 - Overview: reads `/v1/stats/metrics`, `/v1/stats/queue`,
-  `/v1/stats/replies` and `/v1/findings`. Each metric opens its tab of
-  Metrics. A finding about a domain links to it, one about an IP to that
-  address, one about a webhook to that endpoint; it warns about an
-  endpoint only while failed tries keep it off.
+  `/v1/stats/replies` and `/v1/findings`; while `/v1/providers` lists no
+  connection it holds only "No provider connected yet." and Connect a
+  provider. Each metric opens its tab of Metrics. A finding about a
+  domain links to it, one about an IP to that address, one about a
+  webhook to that endpoint; it warns about an endpoint only while failed
+  tries keep it off.
 - Metrics (`/infrastructure/metrics/sent`, `delivered`, `deferred`,
   `returned`), built on `MetricPage` and `Breakdown` in `metric-page.tsx`:
   the metrics as tabs with their sparklines. The range (a window, or whole
@@ -404,7 +413,8 @@ outside it.
   name, logo file, primary color, font and the postal address every
   footer carries, saved with Save brand); templates and newsletters use
   it.
-- Infrastructure, both read only: Instance (`settings/instance.tsx`, from
+- Infrastructure: Instance and Sending limits, both read only, and
+  Providers. Instance (`settings/instance.tsx`, from
   `/v1/settings/instance`: hostname, version, listeners with TLS and
   authentication, certificate, queue lifetime and retries, the SPF record
   `_spf.<hostname>` with every sending address, storage) and Sending
@@ -412,3 +422,20 @@ outside it.
   `/v1/settings/sending-limits`: the instance rate and connections, the
   limits per provider with any backoff, and per source, each with its use
   now).
+- Providers (`settings/providers.tsx`, `/settings/providers`, from
+  `/v1/providers`): one row per region of each connection (mode,
+  production or sandbox, health, queue lag, last event) and its account
+  health (24-hour quota, max send rate, bounce and complaint rates as
+  `ShareBar`s), with `page` in the URL. `C` and Connect a provider open
+  `settings/provider-connect.tsx` (`/settings/providers/connect`, the
+  access tab as `access`): one page from Provider and mode, Access
+  (`POST /v1/providers` gives the external ID and principal; Terraform,
+  CloudFormation and Manual tabs; Verify access, `/verify`, a
+  `Checklist` whose failure blocks the next step), Discovery
+  (`/discovery`), Event stream (`PUT /event-stream`) to the first event
+  (`GET /event-stream`, polled every 2 seconds), its progress a
+  `Timeline` in the panel. A connection (`settings/provider.tsx`,
+  `/settings/providers/<id>`, from `/v1/providers/{id}`) shows its
+  regions, event stream, permission checks (Verify now, `/check`),
+  capabilities and Send through Afluem, disabled with its reason;
+  Disconnect (`/disconnect`) asks for the account ID.

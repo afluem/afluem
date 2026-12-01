@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { pageOf, splitHref, viewOf } from "./router.tsx";
+import { pageOf, settingsPageOf, splitHref, viewOf } from "./router.tsx";
+import { parseConnectSearch, parseProvidersSearch } from "./settings/providers-model.ts";
 import { parseWindow } from "./windows.ts";
 
 test("keeps the query string and hash of design-system links", () => {
@@ -35,4 +36,16 @@ test("Messaging pages open their view, and a newsletter marks Newsletters", () =
   expect(pageOf("/messaging/newsletters/new")).toBe("newsletters");
   expect(pageOf("/messaging/review")).toBe("review");
   expect(pageOf("/messaging/topics")).toBe("topics");
+});
+
+test("Connect a provider and a connection mark Providers in the settings nav", () => {
+  expect(settingsPageOf("/settings/providers")).toBe("providers");
+  expect(settingsPageOf("/settings/providers/connect")).toBe("providers");
+  expect(settingsPageOf("/settings/providers/prv_01")).toBe("providers");
+  expect(settingsPageOf("/settings/sending-limits")).toBe("sending-limits");
+  expect(parseConnectSearch({ access: "manual" })).toEqual({ access: "manual" });
+  expect(parseConnectSearch({ access: "terraform" })).toEqual({});
+  expect(parseConnectSearch({ access: "pulumi" })).toEqual({});
+  expect(parseProvidersSearch({ page: "2" })).toEqual({ page: 2 });
+  expect(parseProvidersSearch({ page: "0" })).toEqual({});
 });

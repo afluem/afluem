@@ -69,3 +69,20 @@ test("keeps the status when the error answer has no problem body", async () => {
     .catch((e) => e);
   expect(error).toMatchObject({ status: 502 });
 });
+
+test("calls the provider operations at their paths", async () => {
+  const last = stubFetch(() => Response.json({}));
+  const api = createHttpApi("http://instance.example");
+  await api.listProviderConnections({ limit: 25, cursor: "o25" });
+  expect(last()).toBe("GET /v1/providers?limit=25&cursor=o25");
+  await api.verifyProviderAccess("prv_02", { credentials: "instance", regions: ["us-east-1"] });
+  expect(last()).toBe("POST /v1/providers/prv_02/verify");
+  await api.putProviderEventStream("prv_02", {
+    route: "sns",
+    queue_url: "https://sqs.us-east-1.amazonaws.com/123456789012/afluem-ses-events",
+    configuration_sets: ["prod-transactional"],
+  });
+  expect(last()).toBe("PUT /v1/providers/prv_02/event-stream");
+  await api.disconnectProviderConnection("prv_01", { account_id: "123456789012" });
+  expect(last()).toBe("POST /v1/providers/prv_01/disconnect");
+});

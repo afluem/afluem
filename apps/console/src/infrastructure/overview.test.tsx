@@ -43,3 +43,12 @@ test("says when the window has no mail and nothing needs attention", async () =>
   expect(screen.getByText("Nothing needs attention.")).toBeTruthy();
   expect(screen.getByText("No replies in this window.")).toBeTruthy();
 });
+
+test("asks for a provider before any is connected", async () => {
+  renderOverview("first-run");
+  expect(await screen.findByText("No provider connected yet.")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Connect a provider" }).getAttribute("href")).toBe(
+    "/settings/providers/connect",
+  );
+  expect(screen.queryByRole("table", { name: "Sources" })).toBeNull();
+});

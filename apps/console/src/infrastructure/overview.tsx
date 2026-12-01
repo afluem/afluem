@@ -14,8 +14,17 @@ import {
   Segmented,
   Sparkline,
 } from "@afluem/react";
-import { useQueries, useQueryClient } from "@tanstack/react-query";
-import { CircleCheck, CircleX, Clock, CloudOff, Inbox, RefreshCw, Send } from "lucide-react";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  CircleCheck,
+  CircleX,
+  Clock,
+  CloudOff,
+  Inbox,
+  RefreshCw,
+  Send,
+  Server,
+} from "lucide-react";
 import { type ReactNode, useState } from "react";
 import {
   type DeliveryStats,
@@ -26,6 +35,7 @@ import {
   type StatsWindow,
 } from "../api/index.ts";
 import {
+  anyProviderQuery,
   deliveryStatsQuery,
   findingsQuery,
   instanceQuery,
@@ -33,6 +43,7 @@ import {
   sourceStatsQuery,
 } from "../queries.ts";
 import { stringifySearch } from "../search.ts";
+import { CONNECT_PROVIDER_PATH } from "../settings/providers-model.ts";
 import { useTitle } from "../title.ts";
 import { BUCKET_LABEL, failure, namedByPeople, SOURCE_TYPE_LABEL, WINDOW_LABEL } from "./copy.ts";
 import { domainPath } from "./domains-model.ts";
@@ -188,11 +199,29 @@ export function Overview({ window, onWindowChange }: OverviewProps) {
       findingsQuery(),
     ],
   });
+  const providers = useQuery(anyProviderQuery());
   const all = [delivery, sources, replies, findings];
   const failed = all.find((q) => q.isError && q.data === undefined)?.error;
   const refreshing = all.some((q) => q.isFetching) && all.every((q) => q.data !== undefined);
 
   useTitle("Overview");
+
+  if (providers.data?.total === 0) {
+    return (
+      <>
+        <PageHeader crumbs="Infrastructure" title="Overview" />
+        <EmptyState
+          icon={<Server size={16} aria-hidden />}
+          title="No provider connected yet."
+          action={
+            <Button variant="primary" size="sm" render={<a href={CONNECT_PROVIDER_PATH} />}>
+              Connect a provider
+            </Button>
+          }
+        />
+      </>
+    );
+  }
 
   const refresh = () => {
     for (const query of [

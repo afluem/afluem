@@ -30,6 +30,7 @@ import type {
   ListJourneysQuery,
   ListMessagesQuery,
   ListNewsletterRecipientsQuery,
+  ListProviderConnectionsQuery,
   ListReplyStatsQuery,
   ListSuppressionsQuery,
   ListWebhookDeliveriesQuery,
@@ -49,6 +50,16 @@ import type {
   NewsletterTest,
   NewsletterTestRequest,
   NewsletterUpdate,
+  ProviderAccessCheck,
+  ProviderAccessRequest,
+  ProviderConnection,
+  ProviderConnectionDetail,
+  ProviderConnectionRequest,
+  ProviderDisconnect,
+  ProviderDiscovery,
+  ProviderEventStream,
+  ProviderEventStreamRequest,
+  ProviderRegionList,
   QueueRetry,
   QueueSnapshot,
   QueueState,
@@ -152,6 +163,7 @@ export type {
   ListJourneysQuery,
   ListMessagesQuery,
   ListNewsletterRecipientsQuery,
+  ListProviderConnectionsQuery,
   ListReplyStatsQuery,
   ListSuppressionsQuery,
   ListWebhookDeliveriesQuery,
@@ -190,7 +202,34 @@ export type {
   NewsletterTotals,
   NewsletterUpdate,
   OutcomeCounts,
+  ProviderAccessCheck,
+  ProviderAccessRequest,
+  ProviderCapability,
+  ProviderCapabilityState,
+  ProviderCheck,
+  ProviderCheckGroup,
+  ProviderCheckRun,
+  ProviderConfigurationSet,
+  ProviderConnection,
+  ProviderConnectionDetail,
+  ProviderConnectionRequest,
+  ProviderConnectionStatus,
+  ProviderCredentials,
+  ProviderDisconnect,
+  ProviderDiscovery,
+  ProviderEnforcement,
+  ProviderEvent,
+  ProviderEventPublishing,
+  ProviderEventRoute,
+  ProviderEventStream,
+  ProviderEventStreamRequest,
+  ProviderEventType,
+  ProviderIdentity,
+  ProviderKind,
   ProviderLimit,
+  ProviderMode,
+  ProviderRegion,
+  ProviderRegionList,
   QueueProviderRow,
   QueueRetry,
   QueueSnapshot,
@@ -309,4 +348,16 @@ export interface Api {
   ): Promise<JourneyEnrollmentList>;
   getBrand(): Promise<Brand>;
   putBrand(brand: Brand): Promise<Brand>;
+  listProviderConnections(query: ListProviderConnectionsQuery): Promise<ProviderRegionList>;
+  createProviderConnection(request: ProviderConnectionRequest): Promise<ProviderConnection>;
+  getProviderConnection(id: string): Promise<ProviderConnectionDetail>;
+  verifyProviderAccess(id: string, request: ProviderAccessRequest): Promise<ProviderAccessCheck>;
+  getProviderDiscovery(id: string): Promise<ProviderDiscovery>;
+  getProviderEventStream(id: string): Promise<ProviderEventStream>;
+  putProviderEventStream(
+    id: string,
+    request: ProviderEventStreamRequest,
+  ): Promise<ProviderEventStream>;
+  checkProviderConnection(id: string): Promise<ProviderConnectionDetail>;
+  disconnectProviderConnection(id: string, request: ProviderDisconnect): Promise<void>;
 }

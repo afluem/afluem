@@ -96,10 +96,20 @@ import { newslettersQuery, queueQuery } from "./queries.ts";
 import { parseSearch, stringifySearch } from "./search.ts";
 import { BrandSettingsPage } from "./settings/brand.tsx";
 import { InstanceSettingsPage } from "./settings/instance.tsx";
+import { ProviderPage } from "./settings/provider.tsx";
+import { ConnectProviderPage } from "./settings/provider-connect.tsx";
+import { ProvidersPage } from "./settings/providers.tsx";
+import {
+  CONNECT_PROVIDER_PATH,
+  parseConnectSearch,
+  parseProvidersSearch,
+  providerPath,
+} from "./settings/providers-model.ts";
 import { SendingLimitsPage } from "./settings/sending-limits.tsx";
 import {
   BRAND_SETTINGS_PATH,
   INSTANCE_SETTINGS_PATH,
+  PROVIDERS_SETTINGS_PATH,
   SENDING_LIMITS_PATH,
   SETTINGS_PATH,
 } from "./settings/settings-model.ts";
@@ -298,12 +308,20 @@ const SETTINGS: SettingsGroup[] = [
         href: SENDING_LIMITS_PATH,
         icon: <PageIcon name="gauge" />,
       },
+      {
+        id: "providers",
+        label: "Providers",
+        href: PROVIDERS_SETTINGS_PATH,
+        icon: <PageIcon name="hook" />,
+      },
     ],
   },
 ];
 
-const settingsPageOf = (path: string) =>
-  SETTINGS.flatMap((g) => g.pages).find((p) => p.href === path)?.id ?? "";
+export const settingsPageOf = (path: string) =>
+  path.startsWith(`${PROVIDERS_SETTINGS_PATH}/`)
+    ? "providers"
+    : (SETTINGS.flatMap((g) => g.pages).find((p) => p.href === path)?.id ?? "");
 
 function Shell() {
   const navigate = useNavigate();
@@ -791,6 +809,46 @@ const contactImport = createRoute({
   },
 });
 
+const providersSettings = createRoute({
+  getParentRoute: () => root,
+  path: PROVIDERS_SETTINGS_PATH,
+  validateSearch: withScenario(parseProvidersSearch),
+  component: function ProvidersRoute() {
+    const raw: Record<string, unknown> = providersSettings.useSearch();
+    const navigate = useNavigate();
+    const scenario = scenarioOf(raw);
+    return (
+      <ProvidersPage
+        search={parseProvidersSearch(raw)}
+        onSearchChange={(next) =>
+          navigate({ to: PROVIDERS_SETTINGS_PATH, search: { ...next, scenario }, replace: true })
+        }
+        onNavigate={(href) => navigate({ ...splitHref(href), search: { scenario } })}
+      />
+    );
+  },
+});
+
+const connectProvider = createRoute({
+  getParentRoute: () => root,
+  path: CONNECT_PROVIDER_PATH,
+  validateSearch: withScenario(parseConnectSearch),
+  component: function ConnectProviderRoute() {
+    const raw: Record<string, unknown> = connectProvider.useSearch();
+    return <ConnectProviderPage search={parseConnectSearch(raw)} />;
+  },
+});
+
+const providerSettings = createRoute({
+  getParentRoute: () => root,
+  path: providerPath("$id"),
+  component: function ProviderRoute() {
+    const { id } = providerSettings.useParams() as { id: string };
+    const navigate = useNavigate();
+    return <ProviderPage id={id} onNavigate={(href) => navigate(splitHref(href))} />;
+  },
+});
+
 const brandSettings = createRoute({
   getParentRoute: () => root,
   path: BRAND_SETTINGS_PATH,
@@ -843,6 +901,9 @@ export const router = createRouter({
     newNewsletter,
     ...NEWSLETTER_TABS.map(newsletterRoute),
     brandSettings,
+    providersSettings,
+    connectProvider,
+    providerSettings,
   ]),
   parseSearch,
   stringifySearch,

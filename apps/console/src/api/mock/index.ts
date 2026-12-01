@@ -51,6 +51,17 @@ import {
   sendNewsletterTest,
   updateNewsletter,
 } from "./newsletters.ts";
+import {
+  checkProviderConnection,
+  createProviderConnection,
+  disconnectProviderConnection,
+  getProviderConnection,
+  getProviderDiscovery,
+  getProviderEventStream,
+  listProviderConnections,
+  putProviderEventStream,
+  verifyProviderAccess,
+} from "./providers.ts";
 import { pauseQueue, resumeQueue, retryQueue } from "./queue-control.ts";
 import { instanceSettings, sendingLimits } from "./settings.ts";
 import { deliveryStats, metricsReport, queueSnapshot, replyStats, sourceStats } from "./stats.ts";
@@ -89,7 +100,14 @@ async function answer<T>(build: () => T): Promise<T> {
   return build();
 }
 
-const log = () => logAt(mockNow(), currentScenario() === "empty");
+const fresh = () => {
+  const scenario = currentScenario();
+  return scenario === "empty" || scenario === "first-run";
+};
+
+const seeded = () => currentScenario() !== "first-run";
+
+const log = () => logAt(mockNow(), fresh());
 
 const WEEK = 7 * 24 * 3600 * 1000;
 
@@ -126,7 +144,7 @@ export const mockApi: Api = {
       const data = [
         ...stats.data,
         ...newsletterSourceStats(l, Date.parse(stats.from) / 1000, Date.parse(stats.to) / 1000),
-        ...(currentScenario() === "empty"
+        ...(fresh()
           ? []
           : journeySources(l, Date.parse(stats.from) / 1000, Date.parse(stats.to) / 1000)),
       ]
@@ -192,8 +210,7 @@ export const mockApi: Api = {
   listDomains: () => answer(() => listDomains(mockNow())),
   getDomain: (id) => answer(() => getDomain(id, mockNow())),
   checkDomain: (id) => answer(() => checkDomain(id, mockNow())),
-  listNewsletters: (status) =>
-    answer(() => listNewsletters(log(), status, currentScenario() === "empty")),
+  listNewsletters: (status) => answer(() => listNewsletters(log(), status, fresh())),
   createNewsletter: async (request) => {
     if (request.prompt) await wait(900);
     return answer(() => createNewsletter(log(), request, mockNow()));
@@ -207,8 +224,8 @@ export const mockApi: Api = {
   getNewsletterReport: (id) => answer(() => getNewsletterReport(log(), id)),
   listNewsletterRecipients: (id, query) => answer(() => listNewsletterRecipients(log(), id, query)),
   listNewsletterTemplates: () => answer(() => listNewsletterTemplates()),
-  listTopics: () => answer(() => listTopics(currentScenario() === "empty")),
-  listContacts: (query) => answer(() => listContacts(log(), query, currentScenario() === "empty")),
+  listTopics: () => answer(() => listTopics(fresh())),
+  listContacts: (query) => answer(() => listContacts(log(), query, fresh())),
   createContact: (request) => answer(() => createContact(log(), request, mockNow())),
   getContact: (id) => answer(() => getContact(log(), id)),
   updateContact: (id, update) => answer(() => updateContact(log(), id, update)),
@@ -219,8 +236,7 @@ export const mockApi: Api = {
   getContactImport: (id) => answer(() => getContactImport(id)),
   confirmContactImport: (id, confirmation) =>
     answer(() => confirmContactImport(log(), id, confirmation, mockNow())),
-  listJourneys: (query) =>
-    answer(() => listJourneys(log(), query, mockNow(), currentScenario() === "empty")),
+  listJourneys: (query) => answer(() => listJourneys(log(), query, mockNow(), fresh())),
   createJourney: async (request) => {
     if (request.prompt) await wait(900);
     return answer(() => createJourney(log(), request, mockNow()));
@@ -236,11 +252,23 @@ export const mockApi: Api = {
   listJourneyEnrollments: (id, query) => answer(() => listJourneyEnrollments(log(), id, query)),
   getBrand: () => answer(() => getBrand()),
   putBrand: (brand) => answer(() => putBrand(brand)),
+  listProviderConnections: (query) =>
+    answer(() => listProviderConnections(query, seconds(), seeded())),
+  createProviderConnection: (request) => answer(() => createProviderConnection(request, seconds())),
+  getProviderConnection: (id) => answer(() => getProviderConnection(id, seconds(), seeded())),
+  verifyProviderAccess: async (id, request) => {
+    await wait(600);
+    return answer(() => verifyProviderAccess(id, request, seconds(), seeded()));
+  },
+  getProviderDiscovery: (id) => answer(() => getProviderDiscovery(id, seconds(), seeded())),
+  getProviderEventStream: (id) => answer(() => getProviderEventStream(id, seconds(), seeded())),
+  putProviderEventStream: (id, request) =>
+    answer(() => putProviderEventStream(id, request, seconds(), seeded())),
+  checkProviderConnection: (id) => answer(() => checkProviderConnection(id, seconds(), seeded())),
+  disconnectProviderConnection: (id, request) =>
+    answer(() => disconnectProviderConnection(id, request.account_id, seconds(), seeded())),
   listFindings: () =>
     answer(() => ({
-      data:
-        currentScenario() === "empty" || currentScenario() === "all-clear"
-          ? []
-          : findings(mockNow(), log()),
+      data: fresh() || currentScenario() === "all-clear" ? [] : findings(mockNow(), log()),
     })),
 };

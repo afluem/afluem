@@ -144,5 +144,29 @@ export function createHttpApi(baseUrl = window.location.origin): Api {
       ),
     getBrand: async () => unwrap(await client.GET("/v1/settings/brand")),
     putBrand: async (body) => unwrap(await client.PUT("/v1/settings/brand", { body })),
+    listProviderConnections: async (query) =>
+      unwrap(await client.GET("/v1/providers", { params: { query } })),
+    createProviderConnection: async (body) => unwrap(await client.POST("/v1/providers", { body })),
+    getProviderConnection: async (id) =>
+      unwrap(await client.GET("/v1/providers/{id}", { params: { path: { id } } })),
+    verifyProviderAccess: async (id, body) =>
+      unwrap(await client.POST("/v1/providers/{id}/verify", { params: { path: { id } }, body })),
+    getProviderDiscovery: async (id) =>
+      unwrap(await client.GET("/v1/providers/{id}/discovery", { params: { path: { id } } })),
+    getProviderEventStream: async (id) =>
+      unwrap(await client.GET("/v1/providers/{id}/event-stream", { params: { path: { id } } })),
+    putProviderEventStream: async (id, body) =>
+      unwrap(
+        await client.PUT("/v1/providers/{id}/event-stream", { params: { path: { id } }, body }),
+      ),
+    checkProviderConnection: async (id) =>
+      unwrap(await client.POST("/v1/providers/{id}/check", { params: { path: { id } } })),
+    disconnectProviderConnection: async (id, body) => {
+      const { error, response } = await client.POST("/v1/providers/{id}/disconnect", {
+        params: { path: { id } },
+        body,
+      });
+      if (error || !response.ok) unwrap({ error, response });
+    },
   };
 }
