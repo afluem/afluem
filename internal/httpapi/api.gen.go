@@ -3368,7 +3368,7 @@ type MessageStatus string
 // MetricDimension defines model for MetricDimension.
 type MetricDimension string
 
-// MetricName Counts are integers. delivered_first_attempt, delivered_tls, attempts_* and latency_* count delivered messages; deferral_attempts counts 4xx replies; returned_recipient, returned_policy and returned_expired split returned by cause; sources, sending_domains and peak_per_minute describe sent. *_rate are shares from 0 to 1; latency_p50 and latency_p95 are seconds from acceptance to the 2xx reply. A metric the messages do not carry is null: TLS until the instance records it, attempts and first-attempt delivery for messages read from a provider, latency without a delivery event, and sources until sends record them. New names may appear.
+// MetricName Counts are integers. delivered_first_attempt, delivered_tls, attempts_* and latency_* count delivered messages; deferral_attempts counts 4xx replies; returned_recipient, returned_policy and returned_expired split returned by cause; sources, sending_domains and peak_per_minute describe sent. *_rate are shares from 0 to 1; latency_p50 and latency_p95 are seconds from acceptance to the 2xx reply. Counts are events by the time they happened: sent counts acceptances, deferred and deferral_attempts both count deferrals. A rate divides by sent in the same range, so it can exceed 1 when its events concern mail sent before the range. peak_per_minute is the busiest 5-minute bucket's sent divided by 5, and is null in the rows of a dimension. A metric the instance does not record is null: TLS, attempts, first-attempt delivery and sources, and latency without a delivery event. New names may appear.
 type MetricName string
 
 // MetricRow defines model for MetricRow.

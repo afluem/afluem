@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/afluem/afluem/internal/delivery"
+	"github.com/afluem/afluem/internal/stats"
 	"github.com/afluem/afluem/internal/store"
 )
 
@@ -42,37 +43,20 @@ func metricRange(window *Window, start, end *time.Time, now time.Time) (from, to
 	return to.Add(-spanOf[w]), to, res
 }
 
-var (
-	recipientCauses = []string{"recipient_unknown", "domain_unknown", "mailbox_disabled", "mailbox_full"}
-	policyCauses    = []string{"policy", "sender_authentication", "transport_security", "rate_limited", "content"}
-)
-
-// metricScope is what every query of one metrics request shares.
-type metricScope struct {
-	byMailbox bool
-	domains   []string
-	other     bool
-	sending   []string
-	none      bool
+// rollupFilter is the filters of one metrics request.
+type rollupFilter struct {
+	mailboxes, domains []string
+	none               bool
 }
 
-func (s Server) metricGroups(ctx context.Context, sc metricScope, from, to time.Time, slot time.Duration, kind string, collapse bool, exclude []string) ([]store.MetricGroupsRow, error) {
-	if sc.none {
+// groups sums the rollups of [from, to) by slots of width slot, mailbox
+// provider and sending domain.
+func (s Server) groups(ctx context.Context, f rollupFilter, from, to time.Time, slot time.Duration) ([]store.RollupGroupsRow, error) {
+	if f.none {
 		return nil, nil
 	}
-	var ids, domains []string
-	for _, m := range delivery.Mailboxes {
-		for _, d := range m.Domains {
-			ids, domains = append(ids, m.ID), append(domains, d)
-		}
-	}
-	rows, err := store.New(s.pool).MetricGroups(ctx, store.MetricGroupsParams{
-		DeliveredStates: statesOf[MessageStatusDelivered], DeferredStates: statesOf[MessageStatusDeferred], ReturnedStates: statesOf[MessageStatusReturned],
-		RecipientCauses: recipientCauses, PolicyCauses: policyCauses,
-		Kind: kind, MailboxIds: ids, MailboxDomains: domains,
-		RangeFrom: ts(from), RangeTo: ts(to),
-		ByMailbox: sc.byMailbox, FilterDomains: sc.domains, OtherMailbox: sc.other,
-		Collapse: collapse, SlotSeconds: slot.Seconds(), SendingDomains: sc.sending, ExcludeKeys: append([]string{}, exclude...),
+	rows, err := store.New(s.pool).RollupGroups(ctx, store.RollupGroupsParams{
+		SlotSeconds: slot.Seconds(), RangeFrom: ts(from), RangeTo: ts(to), Mailboxes: f.mailboxes, SendingDomains: f.domains,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("metrics: %w", err)
@@ -80,88 +64,39 @@ func (s Server) metricGroups(ctx context.Context, sc metricScope, from, to time.
 	return rows, nil
 }
 
-func number(n int64) *float32 {
-	f := float32(n)
-	return &f
+// peaks returns the sent count of each 5-minute bucket of [from, to).
+func (s Server) peaks(ctx context.Context, f rollupFilter, from, to time.Time) ([]store.RollupBucketSentRow, error) {
+	if f.none {
+		return nil, nil
+	}
+	rows, err := store.New(s.pool).RollupBucketSent(ctx, store.RollupBucketSentParams{
+		RangeFrom: ts(from), RangeTo: ts(to), Mailboxes: f.mailboxes, SendingDomains: f.domains,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("metrics: %w", err)
+	}
+	return rows, nil
 }
 
-func ratio(n, d int64) *float32 {
-	if d == 0 {
-		return nil
-	}
-	f := float32(float64(n) / float64(d))
-	return &f
-}
-
-// measure computes the requested metrics of one group. A metric the
-// messages do not carry is null: TLS always, attempts for messages read
-// from a provider, latency without a delivered event, sources until sends
-// record them.
-func measure(r store.MetricGroupsRow, names []MetricName) MetricValues {
-	attempts := func(n int64) *float32 {
-		if r.WithAttempts == 0 {
-			return nil
-		}
-		return number(n)
-	}
-	latency := func(n int64) *float32 {
-		if r.WithLatency == 0 && r.Delivered > 0 {
-			return nil
-		}
-		return number(n)
-	}
-	percentile := func(v float64) *float32 {
-		if r.WithLatency == 0 {
-			return nil
-		}
-		f := float32(v)
-		return &f
-	}
-	all := map[MetricName]*float32{
-		"sent":                    number(r.Sent),
-		"delivered":               number(r.Delivered),
-		"deferred":                number(r.Deferred),
-		"returned":                number(r.Returned),
-		"delivered_rate":          ratio(r.Delivered, r.Sent),
-		"deferred_rate":           ratio(r.Deferred, r.Sent),
-		"returned_rate":           ratio(r.Returned, r.Sent),
-		"delivered_first_attempt": attempts(r.Attempts1),
-		"first_attempt_rate":      ratio(r.Attempts1, r.WithAttempts),
-		"latency_p50":             percentile(r.LatencyP50),
-		"latency_p95":             percentile(r.LatencyP95),
-		"deferral_attempts":       number(r.DeferralAttempts),
-		"returned_recipient":      number(r.ReturnedRecipient),
-		"returned_policy":         number(r.ReturnedPolicy),
-		"returned_expired":        number(r.ReturnedExpired),
-		"suppressions_added":      number(r.SuppressionsAdded),
-		"attempts_1":              attempts(r.Attempts1),
-		"attempts_2":              attempts(r.Attempts2),
-		"attempts_3_5":            attempts(r.Attempts35),
-		"attempts_6_plus":         attempts(r.Attempts6Plus),
-		"latency_under_1s":        latency(r.LatencyUnder1s),
-		"latency_1s_5s":           latency(r.Latency1s5s),
-		"latency_5s_30s":          latency(r.Latency5s30s),
-		"latency_30s_5m":          latency(r.Latency30s5m),
-		"latency_over_5m":         latency(r.LatencyOver5m),
-		"sending_domains":         number(r.SendingDomains),
-		"peak_per_minute":         number(r.PeakPerMinute),
+func metricValues(g stats.Group, names []MetricName) MetricValues {
+	keys := make([]string, len(names))
+	for i, n := range names {
+		keys[i] = string(n)
 	}
 	out := MetricValues{}
-	for _, n := range names {
-		out[string(n)] = all[n]
+	for k, v := range stats.Values(g, keys) {
+		if v == nil {
+			out[k] = nil
+			continue
+		}
+		f := float32(*v)
+		out[k] = &f
 	}
 	return out
 }
 
-func only(rows []store.MetricGroupsRow) store.MetricGroupsRow {
-	if len(rows) == 0 {
-		return store.MetricGroupsRow{}
-	}
-	return rows[0]
-}
-
-func keyLabel(kind, id string) DimensionValue {
-	if kind == string(MetricDimensionProvider) {
+func keyLabel(groupBy MetricDimension, id string) DimensionValue {
+	if groupBy == MetricDimensionProvider {
 		for _, m := range delivery.Mailboxes {
 			if m.ID == id {
 				return DimensionValue{Id: m.ID, Label: m.Label}
@@ -172,8 +107,15 @@ func keyLabel(kind, id string) DimensionValue {
 	return DimensionValue{Id: id, Label: id}
 }
 
-// GetStatsMetrics computes the metrics of the messages created in a
-// window or range from the stored messages and their events.
+func keyOf(groupBy MetricDimension, r store.RollupGroupsRow) string {
+	if groupBy == MetricDimensionProvider {
+		return r.Mailbox
+	}
+	return r.SendingDomain
+}
+
+// GetStatsMetrics computes the metrics of a window or range from the
+// 5-minute rollups, counting each event at the time it happened.
 func (s Server) GetStatsMetrics(ctx context.Context, req GetStatsMetricsRequestObject) (GetStatsMetricsResponseObject, error) {
 	p := req.Params
 	for _, err := range []error{
@@ -198,93 +140,111 @@ func (s Server) GetStatsMetrics(ctx context.Context, req GetStatsMetricsRequestO
 	if p.GroupBy != nil {
 		groupBy = *p.GroupBy
 	}
-	sc := metricScope{domains: []string{}, sending: []string{}}
-	if p.Provider != nil && len(*p.Provider) > 0 {
-		sc.byMailbox = true
-		for _, id := range *p.Provider {
-			if id == otherMailbox.Id {
-				sc.other = true
-			}
-			for _, m := range delivery.Mailboxes {
-				if m.ID == id {
-					sc.domains = append(sc.domains, m.Domains...)
-				}
-			}
-		}
+	f := rollupFilter{mailboxes: []string{}, domains: []string{}, none: nonEmpty(p.Source) || nonEmpty(p.IpPool)}
+	if p.Provider != nil {
+		f.mailboxes = append(f.mailboxes, *p.Provider...)
 	}
 	if p.SendingDomain != nil {
 		for _, d := range *p.SendingDomain {
-			sc.sending = append(sc.sending, strings.ToLower(d))
+			f.domains = append(f.domains, strings.ToLower(d))
 		}
 	}
-	sc.none = nonEmpty(p.Source) || nonEmpty(p.IpPool)
 
 	out := GetStatsMetrics200JSONResponse{
 		Start: from, End: to, ResolutionSeconds: int(res.Seconds()),
 		CompleteUntil: now.UTC().Truncate(res), Rows: []MetricRow{},
 	}
-	totals, err := s.metricGroups(ctx, sc, from, to, span, "", false, nil)
+	total, err := s.total(ctx, f, from, to)
 	if err != nil {
 		return nil, err
 	}
-	out.Totals = measure(only(totals), p.Metrics)
+	out.Totals = metricValues(total, p.Metrics)
 	if compare {
-		prev, err := s.metricGroups(ctx, sc, from.Add(-span), from, span, "", false, nil)
+		prev, err := s.total(ctx, f, from.Add(-span), from)
 		if err != nil {
 			return nil, err
 		}
-		v := measure(only(prev), p.Metrics)
+		v := metricValues(prev, p.Metrics)
 		out.Previous = &v
 	}
 
 	switch groupBy {
 	case MetricDimensionTime:
-		if err := s.timeRows(ctx, &out, sc, from, to, res, compare, p.Metrics); err != nil {
+		if err := s.timeRows(ctx, &out, f, from, to, res, compare, p.Metrics); err != nil {
 			return nil, err
 		}
 	case MetricDimensionProvider, MetricDimensionSendingDomain:
-		limit := 10
+		limit, points := 10, 0
 		if p.Limit != nil {
 			limit = *p.Limit
 		}
-		points := 0
 		if p.TrendPoints != nil {
 			points = *p.TrendPoints
 		}
-		if err := s.dimensionRows(ctx, &out, sc, string(groupBy), from, to, compare, limit, points, p.Metrics); err != nil {
+		if err := s.dimensionRows(ctx, &out, f, groupBy, from, to, compare, limit, points, p.Metrics); err != nil {
 			return nil, err
 		}
 	}
 	return out, nil
 }
 
-func (s Server) timeRows(ctx context.Context, out *GetStatsMetrics200JSONResponse, sc metricScope, from, to time.Time, res time.Duration, compare bool, names []MetricName) error {
-	now, err := s.metricGroups(ctx, sc, from, to, res, "", false, nil)
+// total sums [from, to) with its busiest bucket.
+func (s Server) total(ctx context.Context, f rollupFilter, from, to time.Time) (stats.Group, error) {
+	slots, err := s.slots(ctx, f, from, to, to.Sub(from))
+	if err != nil {
+		return stats.Group{}, err
+	}
+	return slots[0], nil
+}
+
+// slots sums [from, to) per slot of width res, oldest first, each with
+// its busiest bucket.
+func (s Server) slots(ctx context.Context, f rollupFilter, from, to time.Time, res time.Duration) ([]stats.Group, error) {
+	n := int((to.Sub(from) + res - 1) / res)
+	out := make([]stats.Group, n)
+	for i := range out {
+		out[i].HasPeak = true
+	}
+	rows, err := s.groups(ctx, f, from, to, res)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		if i := int(r.Slot.Time.Sub(from) / res); i >= 0 && i < n {
+			out[i].Add(r)
+		}
+	}
+	buckets, err := s.peaks(ctx, f, from, to)
+	if err != nil {
+		return nil, err
+	}
+	for _, b := range buckets {
+		if i := int(b.Bucket.Time.Sub(from) / res); i >= 0 && i < n && b.Sent > out[i].Peak {
+			out[i].Peak = b.Sent
+		}
+	}
+	return out, nil
+}
+
+func (s Server) timeRows(ctx context.Context, out *GetStatsMetrics200JSONResponse, f rollupFilter, from, to time.Time, res time.Duration, compare bool, names []MetricName) error {
+	now, err := s.slots(ctx, f, from, to, res)
 	if err != nil {
 		return err
 	}
-	bySlot := map[int32]store.MetricGroupsRow{}
-	for _, r := range now {
-		bySlot[r.Slot] = r
-	}
-	before := map[int32]store.MetricGroupsRow{}
+	var before []stats.Group
 	if compare {
 		span := to.Sub(from)
-		prev, err := s.metricGroups(ctx, sc, from.Add(-span), from, res, "", false, nil)
-		if err != nil {
+		if before, err = s.slots(ctx, f, from.Add(-span), from, res); err != nil {
 			return err
-		}
-		for _, r := range prev {
-			before[r.Slot] = r
 		}
 	}
 	current := time.Now()
-	for slot := int32(0); from.Add(time.Duration(slot) * res).Before(to); slot++ {
-		start := from.Add(time.Duration(slot) * res)
+	for i, g := range now {
+		start := from.Add(time.Duration(i) * res)
 		complete := !start.Add(res).After(current)
-		row := MetricRow{Start: &start, Complete: &complete, Values: measure(bySlot[slot], names)}
+		row := MetricRow{Start: &start, Complete: &complete, Values: metricValues(g, names)}
 		if compare {
-			v := measure(before[slot], names)
+			v := metricValues(before[i], names)
 			row.Previous = &v
 		}
 		out.Rows = append(out.Rows, row)
@@ -292,73 +252,96 @@ func (s Server) timeRows(ctx context.Context, out *GetStatsMetrics200JSONRespons
 	return nil
 }
 
-func (s Server) dimensionRows(ctx context.Context, out *GetStatsMetrics200JSONResponse, sc metricScope, kind string, from, to time.Time, compare bool, limit, points int, names []MetricName) error {
-	span := to.Sub(from)
-	groups, err := s.metricGroups(ctx, sc, from, to, span, kind, false, nil)
+// byKey sums the rows of [from, to) per dimension value.
+func (s Server) byKey(ctx context.Context, f rollupFilter, groupBy MetricDimension, from, to time.Time) (map[string]*stats.Group, error) {
+	rows, err := s.groups(ctx, f, from, to, to.Sub(from))
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]*stats.Group{}
+	for _, r := range rows {
+		k := keyOf(groupBy, r)
+		if out[k] == nil {
+			out[k] = &stats.Group{}
+		}
+		out[k].Add(r)
+	}
+	return out, nil
+}
+
+func (s Server) dimensionRows(ctx context.Context, out *GetStatsMetrics200JSONResponse, f rollupFilter, groupBy MetricDimension, from, to time.Time, compare bool, limit, points int, names []MetricName) error {
+	groups, err := s.byKey(ctx, f, groupBy, from, to)
 	if err != nil {
 		return err
 	}
-	slices.SortStableFunc(groups, func(a, b store.MetricGroupsRow) int {
-		if a.Sent != b.Sent {
-			return int(b.Sent - a.Sent)
+	keys := make([]string, 0, len(groups))
+	for k, g := range groups {
+		if g.Sent > 0 {
+			keys = append(keys, k)
 		}
-		if a.Key < b.Key {
-			return -1
-		}
-		return 1
-	})
-	top := groups[:min(limit, len(groups))]
-	keys := make([]string, 0, len(top))
-	for _, g := range top {
-		keys = append(keys, g.Key)
 	}
-	before := map[string]store.MetricGroupsRow{}
-	if compare {
-		prev, err := s.metricGroups(ctx, sc, from.Add(-span), from, span, kind, false, nil)
-		if err != nil {
-			return err
+	slices.SortFunc(keys, func(a, b string) int {
+		if groups[a].Sent != groups[b].Sent {
+			if groups[a].Sent > groups[b].Sent {
+				return -1
+			}
+			return 1
 		}
-		for _, r := range prev {
-			before[r.Key] = r
+		return strings.Compare(a, b)
+	})
+	top, rest := keys[:min(limit, len(keys))], keys[min(limit, len(keys)):]
+	var before map[string]*stats.Group
+	if compare {
+		span := to.Sub(from)
+		if before, err = s.byKey(ctx, f, groupBy, from.Add(-span), from); err != nil {
+			return err
 		}
 	}
 	trends := map[string][]*float32{}
 	if points > 0 {
-		step := span / time.Duration(points)
-		rows, err := s.metricGroups(ctx, sc, from, to, step, kind, false, nil)
+		step := to.Sub(from) / time.Duration(points)
+		rows, err := s.groups(ctx, f, from, to, step)
 		if err != nil {
 			return err
 		}
-		for _, k := range keys {
-			trends[k] = make([]*float32, points)
-			for i := range trends[k] {
-				trends[k][i] = measure(store.MetricGroupsRow{}, names[:1])[string(names[0])]
-			}
+		slots := map[string][]stats.Group{}
+		for _, k := range top {
+			slots[k] = make([]stats.Group, points)
 		}
 		for _, r := range rows {
-			if t, ok := trends[r.Key]; ok && int(r.Slot) < points {
-				t[r.Slot] = measure(r, names[:1])[string(names[0])]
+			k := keyOf(groupBy, r)
+			if i := int(r.Slot.Time.Sub(from) / step); slots[k] != nil && i >= 0 && i < points {
+				slots[k][i].Add(r)
+			}
+		}
+		for k, gs := range slots {
+			for _, g := range gs {
+				trends[k] = append(trends[k], metricValues(g, names[:1])[string(names[0])])
 			}
 		}
 	}
-	for _, g := range top {
-		key := keyLabel(kind, g.Key)
-		row := MetricRow{Key: &key, Values: measure(g, names)}
+	for _, k := range top {
+		key := keyLabel(groupBy, k)
+		row := MetricRow{Key: &key, Values: metricValues(*groups[k], names)}
 		if compare {
-			v := measure(before[g.Key], names)
+			prev := stats.Group{}
+			if g := before[k]; g != nil {
+				prev = *g
+			}
+			v := metricValues(prev, names)
 			row.Previous = &v
 		}
-		if t, ok := trends[g.Key]; ok {
+		if t, ok := trends[k]; ok {
 			row.Trend = &t
 		}
 		out.Rows = append(out.Rows, row)
 	}
-	if len(groups) > limit {
-		rest, err := s.metricGroups(ctx, sc, from, to, span, kind, true, keys)
-		if err != nil {
-			return err
+	if len(rest) > 0 {
+		var other stats.Group
+		for _, k := range rest {
+			other.Merge(*groups[k])
 		}
-		v := measure(only(rest), names)
+		v := metricValues(other, names)
 		out.Other = &v
 	}
 	return nil

@@ -28,3 +28,29 @@ ON CONFLICT (bucket, mailbox, sending_domain) DO UPDATE SET
 SELECT * FROM delivery_rollups
 WHERE bucket >= sqlc.arg(range_from)::timestamptz AND bucket < sqlc.arg(range_to)::timestamptz
 ORDER BY bucket, mailbox, sending_domain;
+
+-- name: RollupGroups :many
+SELECT date_bin(make_interval(secs => sqlc.arg(slot_seconds)::float8), bucket, sqlc.arg(range_from)::timestamptz)::timestamptz AS slot,
+    mailbox, sending_domain,
+    sum(sent)::bigint AS sent, sum(delivered)::bigint AS delivered, sum(deferred)::bigint AS deferred,
+    sum(returned)::bigint AS returned, sum(complained)::bigint AS complained,
+    sum(returned_recipient)::bigint AS returned_recipient, sum(returned_policy)::bigint AS returned_policy,
+    sum(returned_expired)::bigint AS returned_expired, sum(suppressions_added)::bigint AS suppressions_added,
+    sum(lat_0)::bigint AS lat_0, sum(lat_1)::bigint AS lat_1, sum(lat_2)::bigint AS lat_2, sum(lat_3)::bigint AS lat_3,
+    sum(lat_4)::bigint AS lat_4, sum(lat_5)::bigint AS lat_5, sum(lat_6)::bigint AS lat_6, sum(lat_7)::bigint AS lat_7,
+    sum(lat_8)::bigint AS lat_8, sum(lat_9)::bigint AS lat_9, sum(lat_10)::bigint AS lat_10, sum(lat_11)::bigint AS lat_11
+FROM delivery_rollups
+WHERE bucket >= sqlc.arg(range_from)::timestamptz AND bucket < sqlc.arg(range_to)::timestamptz
+    AND (cardinality(sqlc.arg(mailboxes)::text[]) = 0 OR mailbox = ANY(sqlc.arg(mailboxes)::text[]))
+    AND (cardinality(sqlc.arg(sending_domains)::text[]) = 0 OR sending_domain = ANY(sqlc.arg(sending_domains)::text[]))
+GROUP BY 1, mailbox, sending_domain
+ORDER BY 1, mailbox, sending_domain;
+
+-- name: RollupBucketSent :many
+SELECT bucket, sum(sent)::bigint AS sent
+FROM delivery_rollups
+WHERE bucket >= sqlc.arg(range_from)::timestamptz AND bucket < sqlc.arg(range_to)::timestamptz
+    AND (cardinality(sqlc.arg(mailboxes)::text[]) = 0 OR mailbox = ANY(sqlc.arg(mailboxes)::text[]))
+    AND (cardinality(sqlc.arg(sending_domains)::text[]) = 0 OR sending_domain = ANY(sqlc.arg(sending_domains)::text[]))
+GROUP BY bucket
+ORDER BY bucket;

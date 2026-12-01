@@ -6,98 +6,78 @@ import (
 	"time"
 
 	"github.com/afluem/afluem/internal/connection/connectiontest"
+	"github.com/afluem/afluem/internal/rollups"
+	"github.com/afluem/afluem/internal/store"
 )
 
 func TestStatsMetrics(t *testing.T) {
 	pool := connectiontest.Database(t)
 	a := newAPI(t, pool)
-	var conn string
-	if err := pool.QueryRow(t.Context(), `INSERT INTO provider_connections (provider, account_id, region, external_id, queue_url)
-		VALUES ('ses', '123456789012', 'us-east-1', 'afl-ext-x', 'https://sqs.us-east-1.amazonaws.com/123456789012/q') RETURNING id`).Scan(&conn); err != nil {
-		t.Fatal(err)
-	}
+	q := store.New(pool)
 	now := time.Now().UTC()
-	insert := func(key, rcpt, state, identity string, at time.Time) string {
+	add := func(at time.Time, mailbox, domain string, c rollups.Counts) {
 		t.Helper()
-		var id string
-		if err := pool.QueryRow(t.Context(), `INSERT INTO messages (connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at, sent_at, identity)
-			VALUES ($1, $2, $3, $4, true, $5, $5, $5, $6) RETURNING id`, conn, key, rcpt, state, at, identity).Scan(&id); err != nil {
-			t.Fatal(err)
-		}
-		return id
-	}
-	event := func(key, rcpt, typ string, at time.Time, category *string) {
-		t.Helper()
-		if _, err := pool.Exec(t.Context(), `INSERT INTO delivery_events (connection_id, key, source, type, provider_message_id, recipient, occurred_at, reply_code, category)
-			VALUES ($1, $2, 'ses', $3, $4, $5, $6, CASE WHEN $7::text IS NULL THEN NULL ELSE 550 END, $7)`, conn, key+typ+at.String(), typ, key, rcpt, at, category); err != nil {
+		k := rollups.Key{Bucket: at.Truncate(rollups.Bucket), Mailbox: mailbox, SendingDomain: domain}
+		if err := rollups.Add(t.Context(), q, k, c); err != nil {
 			t.Fatal(err)
 		}
 	}
 	base := now.Add(-2 * time.Hour)
-	insert("m1", "ana@gmail.com", "delivered", "example.com", base)
-	event("m1", "ana@gmail.com", "delivered", base.Add(2*time.Second), nil)
-	insert("m2", "bia@gmail.com", "delivered", "example.com", base)
-	event("m2", "bia@gmail.com", "deferred", base.Add(time.Minute), nil)
-	event("m2", "bia@gmail.com", "delivered", base.Add(10*time.Minute), nil)
-	unknown := "recipient_unknown"
-	bounced := insert("m3", "cid@corp.example.org", "bounced", "news.example.com", base.Add(time.Hour))
-	event("m3", "cid@corp.example.org", "bounced", base.Add(time.Hour+time.Second), &unknown)
-	if _, err := pool.Exec(t.Context(), `INSERT INTO suppression_records (tenant, recipient, topic, reason, occurred_at, created_at, updated_at, version, message_id)
-		VALUES ('default', 'cid@corp.example.org', '*', 'hard_bounce', now(), now(), now(), 1, $1)`, bounced); err != nil {
-		t.Fatal(err)
-	}
-	insert("m4", "dan@yahoo.com", "deferred", "example.com", base.Add(time.Hour))
-	insert("old", "eve@gmail.com", "delivered", "example.com", now.Add(-25*time.Hour))
-
-	all := "metrics=sent,delivered,returned,delivered_rate,returned_rate,latency_p50,latency_p95,deferral_attempts,returned_recipient,suppressions_added,sending_domains,peak_per_minute,delivered_tls,attempts_1,latency_1s_5s"
+	add(base, "gmail", "example.com", rollups.Counts{Sent: 6, Delivered: 5, Deferred: 1, Latency: [rollups.Bins]int64{0, 0, 5}})
+	add(base, "gmail", "news.example.com", rollups.Counts{Sent: 2})
+	add(base.Add(time.Hour), "other", "news.example.com", rollups.Counts{Sent: 3, Returned: 1, ReturnedRecipient: 1, SuppressionsAdded: 1})
+	add(base.Add(time.Hour), "yahoo", "example.com", rollups.Counts{Sent: 1, Delivered: 1, Latency: [rollups.Bins]int64{1}})
+	add(now.Add(-25*time.Hour), "gmail", "example.com", rollups.Counts{Sent: 4})
 
 	t.Run("totals, time rows and the previous period", func(t *testing.T) {
 		var r MetricsReport
-		a.do(http.MethodGet, "/v1/stats/metrics?window=24h&compare=previous_period&"+all, "", http.StatusOK, &r)
+		a.do(http.MethodGet, "/v1/stats/metrics?window=24h&compare=previous_period&metrics=sent,delivered,deferred,returned,delivered_rate,returned_recipient,suppressions_added,sending_domains,peak_per_minute,latency_p50,delivered_tls,attempts_1", "", http.StatusOK, &r)
 		v := r.Totals
-		want := map[string]float32{"sent": 4, "delivered": 2, "returned": 1, "delivered_rate": 0.5, "returned_rate": 0.25, "latency_p50": 2, "latency_p95": 600,
-			"deferral_attempts": 1, "returned_recipient": 1, "suppressions_added": 1, "sending_domains": 2, "peak_per_minute": 2, "latency_1s_5s": 1}
-		for k, w := range want {
+		for k, w := range map[string]float32{"sent": 12, "delivered": 6, "deferred": 1, "returned": 1, "delivered_rate": 0.5,
+			"returned_recipient": 1, "suppressions_added": 1, "sending_domains": 2, "peak_per_minute": 1.6} {
 			if v[k] == nil || *v[k] != w {
 				t.Errorf("%s = %v, want %v", k, deref(v[k]), w)
 			}
 		}
-		if v["delivered_tls"] != nil || v["attempts_1"] != nil {
-			t.Errorf("TLS and attempts of observed mail must be null: %v %v", v["delivered_tls"], v["attempts_1"])
+		if v["latency_p50"] == nil || *v["latency_p50"] < 2 || *v["latency_p50"] > 5 {
+			t.Errorf("p50 %v, want inside [2, 5)", deref(v["latency_p50"]))
 		}
-		if r.ResolutionSeconds != 3600 || len(r.Rows) != 24 || r.Previous == nil || *(*r.Previous)["sent"] != 1 {
+		if v["delivered_tls"] != nil || v["attempts_1"] != nil {
+			t.Error("TLS and attempts are not in the rollups and must be null")
+		}
+		if r.ResolutionSeconds != 3600 || len(r.Rows) != 24 || r.Previous == nil || *(*r.Previous)["sent"] != 4 {
 			t.Fatalf("resolution %d rows %d previous %v", r.ResolutionSeconds, len(r.Rows), r.Previous)
 		}
 		var sum float32
 		for _, row := range r.Rows {
 			sum += *row.Values["sent"]
 		}
-		if sum != 4 || *r.Rows[23].Complete {
+		if sum != 12 || *r.Rows[23].Complete {
 			t.Errorf("rows sum %v, last complete %v", sum, *r.Rows[23].Complete)
 		}
 	})
 
 	t.Run("by provider with a limit, other and a trend", func(t *testing.T) {
 		var r MetricsReport
-		a.do(http.MethodGet, "/v1/stats/metrics?window=24h&metrics=sent,delivered&group_by=provider&limit=1&trend_points=4", "", http.StatusOK, &r)
-		if len(r.Rows) != 1 || r.Rows[0].Key.Id != "gmail" || *r.Rows[0].Values["sent"] != 2 || r.Other == nil || *(*r.Other)["sent"] != 2 {
+		a.do(http.MethodGet, "/v1/stats/metrics?window=24h&metrics=sent,peak_per_minute&group_by=provider&limit=1&trend_points=4", "", http.StatusOK, &r)
+		if len(r.Rows) != 1 || r.Rows[0].Key.Id != "gmail" || r.Rows[0].Key.Label != "Gmail" || *r.Rows[0].Values["sent"] != 8 ||
+			r.Rows[0].Values["peak_per_minute"] != nil || r.Other == nil || *(*r.Other)["sent"] != 4 {
 			t.Fatalf("rows %+v other %v", r.Rows, r.Other)
 		}
-		trend := *r.Rows[0].Trend
 		var sum float32
-		for _, p := range trend {
+		for _, p := range *r.Rows[0].Trend {
 			sum += *p
 		}
-		if len(trend) != 4 || sum != 2 {
-			t.Errorf("trend %v", trend)
+		if len(*r.Rows[0].Trend) != 4 || sum != 8 {
+			t.Errorf("trend %v", *r.Rows[0].Trend)
 		}
 	})
 
 	t.Run("filters", func(t *testing.T) {
 		for path, sent := range map[string]float32{
-			"/v1/stats/metrics?metrics=sent&group_by=sending_domain&sending_domain=News.Example.com": 1,
-			"/v1/stats/metrics?metrics=sent&provider=other":                                          1,
-			"/v1/stats/metrics?metrics=sent&provider=gmail&provider=yahoo":                           3,
+			"/v1/stats/metrics?metrics=sent&group_by=sending_domain&sending_domain=News.Example.com": 5,
+			"/v1/stats/metrics?metrics=sent&provider=other":                                          3,
+			"/v1/stats/metrics?metrics=sent&provider=gmail&provider=yahoo":                           9,
 			"/v1/stats/metrics?metrics=sent&source=key_01":                                           0,
 		} {
 			var r MetricsReport

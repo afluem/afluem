@@ -90,9 +90,10 @@ tools without shell activation; call tools directly only inside
 - `internal/httpapi`: the API. `api.gen.go` is generated; `httpapi.go`
   implements `StrictServerInterface`, with the Providers operations in
   `providers.go`, the Messages operations in `messages.go`,
-  `getStatsMetrics` in `metrics.go` (one SQL aggregate, `MetricGroups`,
-  grouped by a key and a slot, run for the totals, the rows, the trend,
-  the rest and the previous period) and the Suppressions operations in
+  `getStatsMetrics` in `metrics.go` (two static queries over
+  `delivery_rollups`, `RollupGroups` by slot, mailbox provider and
+  sending domain, and `RollupBucketSent` for the peak; `internal/stats`
+  turns the sums into rates, latency bins and interpolated percentiles) and the Suppressions operations in
   `suppressions.go`
   (over `internal/suppressions`; `page` and `nextCursor` read and write
   the offset cursor of a paged list); `New` takes its `Deps` (the pool,

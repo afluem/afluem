@@ -150,3 +150,154 @@ func (q *Queries) ListRollups(ctx context.Context, arg ListRollupsParams) ([]Del
 	}
 	return items, nil
 }
+
+const rollupBucketSent = `-- name: RollupBucketSent :many
+SELECT bucket, sum(sent)::bigint AS sent
+FROM delivery_rollups
+WHERE bucket >= $1::timestamptz AND bucket < $2::timestamptz
+    AND (cardinality($3::text[]) = 0 OR mailbox = ANY($3::text[]))
+    AND (cardinality($4::text[]) = 0 OR sending_domain = ANY($4::text[]))
+GROUP BY bucket
+ORDER BY bucket
+`
+
+type RollupBucketSentParams struct {
+	RangeFrom      pgtype.Timestamptz
+	RangeTo        pgtype.Timestamptz
+	Mailboxes      []string
+	SendingDomains []string
+}
+
+type RollupBucketSentRow struct {
+	Bucket pgtype.Timestamptz
+	Sent   int64
+}
+
+func (q *Queries) RollupBucketSent(ctx context.Context, arg RollupBucketSentParams) ([]RollupBucketSentRow, error) {
+	rows, err := q.db.Query(ctx, rollupBucketSent,
+		arg.RangeFrom,
+		arg.RangeTo,
+		arg.Mailboxes,
+		arg.SendingDomains,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RollupBucketSentRow
+	for rows.Next() {
+		var i RollupBucketSentRow
+		if err := rows.Scan(&i.Bucket, &i.Sent); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const rollupGroups = `-- name: RollupGroups :many
+SELECT date_bin(make_interval(secs => $1::float8), bucket, $2::timestamptz)::timestamptz AS slot,
+    mailbox, sending_domain,
+    sum(sent)::bigint AS sent, sum(delivered)::bigint AS delivered, sum(deferred)::bigint AS deferred,
+    sum(returned)::bigint AS returned, sum(complained)::bigint AS complained,
+    sum(returned_recipient)::bigint AS returned_recipient, sum(returned_policy)::bigint AS returned_policy,
+    sum(returned_expired)::bigint AS returned_expired, sum(suppressions_added)::bigint AS suppressions_added,
+    sum(lat_0)::bigint AS lat_0, sum(lat_1)::bigint AS lat_1, sum(lat_2)::bigint AS lat_2, sum(lat_3)::bigint AS lat_3,
+    sum(lat_4)::bigint AS lat_4, sum(lat_5)::bigint AS lat_5, sum(lat_6)::bigint AS lat_6, sum(lat_7)::bigint AS lat_7,
+    sum(lat_8)::bigint AS lat_8, sum(lat_9)::bigint AS lat_9, sum(lat_10)::bigint AS lat_10, sum(lat_11)::bigint AS lat_11
+FROM delivery_rollups
+WHERE bucket >= $2::timestamptz AND bucket < $3::timestamptz
+    AND (cardinality($4::text[]) = 0 OR mailbox = ANY($4::text[]))
+    AND (cardinality($5::text[]) = 0 OR sending_domain = ANY($5::text[]))
+GROUP BY 1, mailbox, sending_domain
+ORDER BY 1, mailbox, sending_domain
+`
+
+type RollupGroupsParams struct {
+	SlotSeconds    float64
+	RangeFrom      pgtype.Timestamptz
+	RangeTo        pgtype.Timestamptz
+	Mailboxes      []string
+	SendingDomains []string
+}
+
+type RollupGroupsRow struct {
+	Slot              pgtype.Timestamptz
+	Mailbox           string
+	SendingDomain     string
+	Sent              int64
+	Delivered         int64
+	Deferred          int64
+	Returned          int64
+	Complained        int64
+	ReturnedRecipient int64
+	ReturnedPolicy    int64
+	ReturnedExpired   int64
+	SuppressionsAdded int64
+	Lat0              int64
+	Lat1              int64
+	Lat2              int64
+	Lat3              int64
+	Lat4              int64
+	Lat5              int64
+	Lat6              int64
+	Lat7              int64
+	Lat8              int64
+	Lat9              int64
+	Lat10             int64
+	Lat11             int64
+}
+
+func (q *Queries) RollupGroups(ctx context.Context, arg RollupGroupsParams) ([]RollupGroupsRow, error) {
+	rows, err := q.db.Query(ctx, rollupGroups,
+		arg.SlotSeconds,
+		arg.RangeFrom,
+		arg.RangeTo,
+		arg.Mailboxes,
+		arg.SendingDomains,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RollupGroupsRow
+	for rows.Next() {
+		var i RollupGroupsRow
+		if err := rows.Scan(
+			&i.Slot,
+			&i.Mailbox,
+			&i.SendingDomain,
+			&i.Sent,
+			&i.Delivered,
+			&i.Deferred,
+			&i.Returned,
+			&i.Complained,
+			&i.ReturnedRecipient,
+			&i.ReturnedPolicy,
+			&i.ReturnedExpired,
+			&i.SuppressionsAdded,
+			&i.Lat0,
+			&i.Lat1,
+			&i.Lat2,
+			&i.Lat3,
+			&i.Lat4,
+			&i.Lat5,
+			&i.Lat6,
+			&i.Lat7,
+			&i.Lat8,
+			&i.Lat9,
+			&i.Lat10,
+			&i.Lat11,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

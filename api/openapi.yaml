@@ -807,10 +807,11 @@ paths:
       operationId: getStatsMetrics
       summary: Compute delivery metrics over time or by dimension
       description: >-
-        Counts, rates and latencies of the messages accepted in a range,
-        either per bucket of time (group_by=time) or per value of one
-        dimension, with the same metrics for the range of the same length
-        before it when compare=previous_period. The range is a window
+        Counts, rates and latencies of the delivery events of a range, each
+        counted at the time it happened, either per bucket of time
+        (group_by=time) or per value of one dimension, with the same
+        metrics for the range of the same length before it when
+        compare=previous_period. The range is a window
         that ends now, or start and end, at most 7 days long and within
         the last 7 days. Rates are numbers from 0 to 1 and are null when
         nothing was sent; latencies are seconds.
@@ -2475,10 +2476,14 @@ components:
         returned_expired split returned by cause; sources, sending_domains
         and peak_per_minute describe sent. *_rate are shares from 0 to 1;
         latency_p50 and latency_p95 are seconds from acceptance to the 2xx
-        reply. A metric the messages do not carry is null: TLS until the
-        instance records it, attempts and first-attempt delivery for messages
-        read from a provider, latency without a delivery event, and sources
-        until sends record them. New names may appear.
+        reply. Counts are events by the time they happened: sent counts
+        acceptances, deferred and deferral_attempts both count deferrals.
+        A rate divides by sent in the same range, so it can exceed 1 when
+        its events concern mail sent before the range. peak_per_minute is
+        the busiest 5-minute bucket's sent divided by 5, and is null in
+        the rows of a dimension. A metric the instance does not record is
+        null: TLS, attempts, first-attempt delivery and sources, and
+        latency without a delivery event. New names may appear.
       enum:
         - sent
         - delivered
