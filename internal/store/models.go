@@ -8,8 +8,165 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type DeliveryEvent struct {
+	ID                 int64
+	ConnectionID       pgtype.UUID
+	Key                string
+	Source             string
+	Type               string
+	ProviderMessageID  string
+	Recipient          string
+	OccurredAt         pgtype.Timestamptz
+	ReceivedAt         pgtype.Timestamptz
+	ReplyCode          *int32
+	ReplyEnhanced      *string
+	ReplyText          *string
+	RemoteMta          *string
+	BounceType         *string
+	BounceSubtype      *string
+	FeedbackType       *string
+	Failure            *string
+	Category           *string
+	Retry              *string
+	Suppression        *string
+	ClassificationCode *string
+	RulesVersion       *int32
+	Region             *string
+	Identity           *string
+	ConfigurationSet   *string
+}
+
 type Instance struct {
 	ID        pgtype.UUID
 	Singleton bool
 	CreatedAt pgtype.Timestamptz
+}
+
+type Message struct {
+	ID                pgtype.UUID
+	ConnectionID      pgtype.UUID
+	ProviderMessageID string
+	Recipient         string
+	State             string
+	External          bool
+	FirstEventAt      pgtype.Timestamptz
+	LastEventAt       pgtype.Timestamptz
+	OutboxID          pgtype.UUID
+}
+
+type Outbox struct {
+	ID                pgtype.UUID
+	ConnectionID      pgtype.UUID
+	SendID            pgtype.UUID
+	Recipient         string
+	Merge             []byte
+	UnsubscribeUrl    *string
+	Headers           []byte
+	State             string
+	Attempts          int32
+	NextAttemptAt     pgtype.Timestamptz
+	ClaimedAt         pgtype.Timestamptz
+	LastReplyCode     *int32
+	LastReplyEnhanced *string
+	LastReplyText     *string
+	LastError         *string
+	ProviderMessageID *string
+	CreatedAt         pgtype.Timestamptz
+	FinishedAt        pgtype.Timestamptz
+}
+
+type ProviderCheckRun struct {
+	ID           pgtype.UUID
+	ConnectionID pgtype.UUID
+	RanAt        pgtype.Timestamptz
+	Trigger      string
+	Passed       bool
+	Checks       []byte
+}
+
+type ProviderConnection struct {
+	ID                  pgtype.UUID
+	Provider            string
+	AccountID           string
+	Region              string
+	RoleArn             *string
+	ExternalID          string
+	QueueUrl            string
+	Mode                string
+	CreatedAt           pgtype.Timestamptz
+	DisconnectedAt      pgtype.Timestamptz
+	SmtpHost            *string
+	SmtpPort            *int32
+	SmtpUsername        *string
+	SmtpPasswordFile    *string
+	SesConfigurationSet *string
+	BounceDomain        *string
+	SendRate            *float64
+	MaxSendRate         *float64
+	SendTokens          *float64
+	SendTokensAt        pgtype.Timestamptz
+	SendPausedAt        pgtype.Timestamptz
+	SendPausedReason    *string
+}
+
+type ProviderRegionHealth struct {
+	ConnectionID      pgtype.UUID
+	Region            string
+	Production        bool
+	SendingEnabled    bool
+	EnforcementStatus string
+	SentLast24h       int64
+	Max24hSend        int64
+	MaxSendRate       float64
+	BounceRate        *float64
+	ComplaintRate     *float64
+	Identities        []byte
+	CheckedAt         pgtype.Timestamptz
+}
+
+type ProviderSetup struct {
+	ID                pgtype.UUID
+	Provider          string
+	Mode              string
+	ExternalID        string
+	Credentials       *string
+	RoleArn           *string
+	AccountID         *string
+	Regions           []string
+	VerifiedAt        pgtype.Timestamptz
+	EventRoute        *string
+	QueueUrl          *string
+	ConfigurationSets []string
+	EventDestinations []byte
+	MessagesInQueue   *int32
+	QueuePolledAt     pgtype.Timestamptz
+	NextCheckAt       pgtype.Timestamptz
+	CreatedBy         *string
+	CreatedAt         pgtype.Timestamptz
+	DisconnectedAt    pgtype.Timestamptz
+}
+
+type Send struct {
+	ID           pgtype.UUID
+	Key          string
+	ConnectionID pgtype.UUID
+	Version      int32
+	Subject      string
+	Html         string
+	Text         string
+	FromAddress  string
+	ReplyTo      *string
+	Topic        *string
+	ScheduledAt  pgtype.Timestamptz
+	LocalTime    bool
+	CreatedAt    pgtype.Timestamptz
+}
+
+type Suppression struct {
+	ID        pgtype.UUID
+	Address   string
+	Reason    string
+	Evidence  string
+	CreatedAt pgtype.Timestamptz
+	LiftedAt  pgtype.Timestamptz
 }
