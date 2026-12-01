@@ -144,8 +144,12 @@ tools without shell activation; call tools directly only inside
   `src/queries.ts`).
 - The console reads data only through `src/api`: `Api` in `types.ts` has
   one method per operationId, `http.ts` calls the server and `mock/`
-  answers from generated data. `api` in `index.ts` is the mock until the
-  server implements the operations; nothing else imports `mock/`.
+  answers from generated data. `api` in `index.ts` takes the operations
+  in `SERVED` (those the contract no longer marks alpha; a test compares
+  them) from the server and the rest from the mock when `apiSource` says
+  `server`: `api` in `/config.js`, which the binary sets to `server`, or
+  `?api=server|mock`. The Vite dev server, the tests and any `?scenario=`
+  stay on the mock. Nothing else imports `mock/`.
   `?scenario=empty|error|slow|all-clear|update|first-run` reaches every
   state in development (`src/api/scenario.ts`); `first-run` is `empty`
   with no provider connected.

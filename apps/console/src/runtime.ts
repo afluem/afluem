@@ -1,6 +1,7 @@
 interface RuntimeConfig {
   version: string;
   publicUrl: string;
+  api?: "server" | "mock";
 }
 
 declare global {

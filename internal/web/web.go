@@ -19,6 +19,7 @@ var dist embed.FS
 type RuntimeConfig struct {
 	Version   string `json:"version"`
 	PublicURL string `json:"publicUrl"`
+	API       string `json:"api"`
 }
 
 const notBuilt = `<!doctype html><meta charset="utf-8"><title>afluem</title>
