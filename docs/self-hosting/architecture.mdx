@@ -10,7 +10,7 @@ one runs API and workers as separate processes of the same image.
 | Role | Does |
 |---|---|
 | `api` | Serves the API under `/v1` and the console |
-| `worker` | Reads the events of every provider connection and stores them, and sends the outbox through the connections in send mode |
+| `worker` | Reads the events of every provider connection and stores them, runs the permission checks of each connection every 15 minutes, and sends the outbox through the connections in send mode |
 
 | Port | Serves |
 |---|---|
@@ -28,13 +28,40 @@ reports about the mail it sends, without sending anything. Amazon SES
 publishes its events through a configuration set event destination, by
 SNS or EventBridge, to an SQS queue in the operator's account. The worker
 polls that queue, so the instance needs no public endpoint.
+[Amazon SES](/self-hosting/amazon-ses) lists the role, the permissions
+and the event route.
+
+A connection is set up through the Providers API, in the order Connect a
+provider follows:
+
+1. Create stores a pending connection with an external ID generated for
+   it (`provider_setups`).
+2. Verify access assumes the role with the external ID, tries it without,
+   and calls each read action once per region. Only when every check
+   passes, which needs the role to refuse the call without the external
+   ID, does it store the role, the account and the regions. Each run is
+   stored in `provider_check_runs`, and the account health of each region
+   (quota, send rate, production or sandbox, enforcement status) in
+   `provider_region_health`.
+3. Discovery reads the identities and configuration sets of each region
+   from SES at the time of the request.
+4. Event stream reads the event destinations of each named configuration
+   set and the queue's message count, then stores the stream and the
+   `provider_connections` row the worker reads, with the same ID.
+
+Every 15 minutes, and on Verify now, the worker runs the same checks
+again with `FOR UPDATE SKIP LOCKED`, so one worker of many runs each, and
+refreshes the account health. The bounce and complaint rates of a region
+are the share of its messages of the last 24 hours with a permanent
+bounce and with a complaint, from the stored events. Disconnect marks
+both rows disconnected and calls nothing in AWS.
 
 1. Every minute, the worker reads the connections that are not
    disconnected and keeps one event source running for each: it starts
    one for a new connection and stops the one of a disconnected
    connection. Every 5 seconds it also stops the source of a connection
-   disconnected since and starts one for a new connection, so a
-   disconnected connection stops being read within seconds.
+   disconnected since and starts one for a new connection, so Disconnect
+   stops the reading within seconds.
 2. Each source long-polls its queue (20 seconds, up to 10 messages) with
    the connection's role, assumed with its external ID, or with the
    instance's own credentials when the connection names no role.

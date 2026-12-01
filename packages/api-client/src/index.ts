@@ -173,6 +173,36 @@ export type ContactImportRequest = Schemas["ContactImportRequest"];
 export type ContactImportMapping = Schemas["ContactImportMapping"];
 export type ContactImportConfirmation = Schemas["ContactImportConfirmation"];
 export type ListContactsQuery = NonNullable<paths["/v1/contacts"]["get"]["parameters"]["query"]>;
+export type ProviderKind = Schemas["ProviderKind"];
+export type ProviderMode = Schemas["ProviderMode"];
+export type ProviderCredentials = Schemas["ProviderCredentials"];
+export type ProviderEnforcement = Schemas["ProviderEnforcement"];
+export type ProviderRegion = Schemas["ProviderRegion"];
+export type ProviderRegionList = Schemas["ProviderRegionList"];
+export type ProviderConnectionRequest = Schemas["ProviderConnectionRequest"];
+export type ProviderConnectionStatus = Schemas["ProviderConnectionStatus"];
+export type ProviderConnection = Schemas["ProviderConnection"];
+export type ProviderAccessRequest = Schemas["ProviderAccessRequest"];
+export type ProviderCheck = Schemas["ProviderCheck"];
+export type ProviderCheckGroup = Schemas["ProviderCheckGroup"];
+export type ProviderAccessCheck = Schemas["ProviderAccessCheck"];
+export type ProviderIdentity = Schemas["ProviderIdentity"];
+export type ProviderConfigurationSet = Schemas["ProviderConfigurationSet"];
+export type ProviderDiscovery = Schemas["ProviderDiscovery"];
+export type ProviderEventRoute = Schemas["ProviderEventRoute"];
+export type ProviderEventType = Schemas["ProviderEventType"];
+export type ProviderEvent = Schemas["ProviderEvent"];
+export type ProviderEventPublishing = Schemas["ProviderEventPublishing"];
+export type ProviderEventStreamRequest = Schemas["ProviderEventStreamRequest"];
+export type ProviderEventStream = Schemas["ProviderEventStream"];
+export type ProviderCheckRun = Schemas["ProviderCheckRun"];
+export type ProviderCapabilityState = Schemas["ProviderCapabilityState"];
+export type ProviderCapability = Schemas["ProviderCapability"];
+export type ProviderConnectionDetail = Schemas["ProviderConnectionDetail"];
+export type ProviderDisconnect = Schemas["ProviderDisconnect"];
+export type ListProviderConnectionsQuery = NonNullable<
+  paths["/v1/providers"]["get"]["parameters"]["query"]
+>;
 
 /**
  * A typed client for the Afluem API, generated from api/openapi.yaml. It

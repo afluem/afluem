@@ -1,0 +1,141 @@
+---
+title: Amazon SES
+description: The role, the permissions and the event route Afluem needs to observe an Amazon SES account.
+---
+
+In Observe mode Afluem reads what Amazon SES reports about the mail you
+already send, and sends nothing. It reads the account health of each
+region, the identities and configuration sets, and the events SES
+publishes to an SQS queue you own. Its only write is `sqs:DeleteMessage`
+on that queue, after an event is stored. It never creates or changes an
+identity, a configuration set, an event destination, a queue or an IAM
+resource, and Disconnect changes nothing in AWS either.
+
+Settings, Providers, Connect a provider walks through these steps and
+fills in the values of your instance.
+
+## The principal
+
+The principal is the IAM role or user whose credentials the Afluem
+process holds. It assumes the role of each connection, so each role's
+trust policy names it.
+
+- Set `AFLUEM_AWS_PRINCIPAL_ARN` to that role's ARN, such as
+  `arn:aws:iam::111122223333:role/afluem`. Use this in production, and
+  always when the role has a path, such as `role/ops/afluem`.
+- Leave it empty and Afluem calls `sts:GetCallerIdentity` once, on the
+  first Connect a provider, and caches the answer. An assumed-role session
+  becomes the ARN of its role; STS does not report a role path, so a role
+  with a path needs the variable.
+
+The API and the worker use the same credentials: the API runs Verify
+access, Discovery and the event stream reads, and the worker reads the
+queue and runs the checks every 15 minutes.
+
+## The role
+
+Each connection has its own external ID, shown on Connect a provider.
+AWS does not treat an external ID as a secret; it stops another customer
+of the same principal from pointing Afluem at your account. Verify access
+assumes the role with the external ID, then tries it without, and stores
+the role only when the second call is refused.
+
+Trust policy, with your principal and the connection's external ID:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Principal": { "AWS": "arn:aws:iam::111122223333:role/afluem" },
+      "Action": "sts:AssumeRole",
+      "Condition": { "StringEquals": { "sts:ExternalId": "afl-ext-<from Connect a provider>" } }
+    }
+  ]
+}
+```
+
+Permissions policy. Every action is a read or a list, except
+`sqs:DeleteMessage` on the Afluem queue:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AccountAndIdentities",
+      "Effect": "Allow",
+      "Action": [
+        "ses:GetAccount",
+        "ses:ListEmailIdentities",
+        "ses:GetEmailIdentity",
+        "ses:ListConfigurationSets",
+        "ses:GetConfigurationSetEventDestinations"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "EventStream",
+      "Effect": "Allow",
+      "Action": ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"],
+      "Resource": "arn:aws:sqs:us-east-1:123456789012:afluem-ses-events"
+    }
+  ]
+}
+```
+
+The policy that Connect a provider shows also grants
+`ses:GetConfigurationSet`, `cloudwatch:GetMetricData` and
+`route53:ListHostedZonesByName`. This version does not call them yet:
+it computes the bounce and complaint rates from the events it stores, and
+reports Reputation and DNS automation as not set up.
+
+When the instance runs in the same AWS account as SES, choose instance
+credentials instead: attach the permissions policy to the instance's own
+role, with no trust policy and no external ID.
+
+## The event route
+
+SES publishes events only for mail sent with a configuration set, named
+in the send or set as the identity's default. Give each configuration set
+an event destination that reaches one SQS queue, by one of two routes:
+
+- SNS: an event destination to a standard SNS topic whose policy lets
+  `ses.amazonaws.com` publish, and the queue subscribed to the topic with
+  raw message delivery and a queue policy that lets `sns.amazonaws.com`
+  send from that topic's ARN.
+- EventBridge: an event destination to the default event bus, and a rule
+  on `source` `aws.ses` that targets the queue, with a queue policy that
+  lets `events.amazonaws.com` send from that rule's ARN.
+
+Select the event types `SEND`, `REJECT`, `BOUNCE`, `COMPLAINT`,
+`DELIVERY`, `DELIVERY_DELAY` and `RENDERING_FAILURE` at least. Give the
+queue a redrive policy with a dead-letter queue: a message Afluem cannot
+parse stays on the queue.
+
+The event stream step names the queue and the configuration sets. Afluem
+reads `GetConfigurationSetEventDestinations` for each set and shows
+whether it publishes to SNS, to EventBridge or to neither; it does not
+create or change a destination. A set that exists in no region of the
+connection, or a queue the role cannot read, is refused.
+
+## Checks and account health
+
+Afluem runs every check again every 15 minutes and on Verify now: the
+role, then `ses:GetAccount`, `ses:ListEmailIdentities`,
+`ses:GetEmailIdentity`, `ses:ListConfigurationSets` and
+`ses:GetConfigurationSetEventDestinations` in each region, and
+`sqs:GetQueueAttributes` on the queue. Each run is stored; the
+connection's page lists the runs whose result changed. A denied action
+shows the statement that fixes it.
+
+Each run also refreshes the account health of each region from
+`GetAccount`: the 24-hour quota used, the max send rate, production or
+sandbox, sending enabled and the enforcement status. The bounce and
+complaint rates are the share of the region's messages of the last 24
+hours with a permanent bounce and with a complaint, from the events
+Afluem stored.
+
+Disconnect asks for the account ID and stops reading within seconds. The
+role, the queue and the event destinations stay until you remove them.

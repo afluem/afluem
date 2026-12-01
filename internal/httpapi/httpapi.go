@@ -7,14 +7,35 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/afluem/afluem/internal/connection"
 	"github.com/afluem/afluem/internal/version"
 )
 
+// Deps are what the API reads and calls.
+type Deps struct {
+	// Pool is the database.
+	Pool *pgxpool.Pool
+	// AWS opens the read-only clients of provider accounts.
+	AWS connection.AWS
+	// Principal is the AWS principal that assumes the roles of connections.
+	Principal *connection.Principal
+	// Log receives the errors behind 500 answers; nil discards them.
+	Log *slog.Logger
+}
+
 // Server implements the generated StrictServerInterface.
-type Server struct{}
+type Server struct {
+	pool      *pgxpool.Pool
+	aws       connection.AWS
+	principal *connection.Principal
+	checker   *connection.Checker
+}
 
 var _ StrictServerInterface = Server{}
 
@@ -41,6 +62,18 @@ func notImplemented(checks ...error) error {
 type badRequest string
 
 func (e badRequest) Error() string { return string(e) }
+
+// problem is an error answered with its status and detail.
+type problem struct {
+	status int
+	detail string
+}
+
+func (e problem) Error() string { return e.detail }
+
+func notFound(detail string) error      { return problem{http.StatusNotFound, detail} }
+func conflict(detail string) error      { return problem{http.StatusConflict, detail} }
+func unprocessable(detail string) error { return problem{http.StatusUnprocessableEntity, detail} }
 
 func check(ok bool, msg string) error {
 	if ok {
@@ -469,10 +502,16 @@ func (Server) PutBrand(_ context.Context, req PutBrandRequestObject) (PutBrandRe
 	return nil, notImplemented(check(b.Font.Valid(), "font must be system, helvetica, georgia or ibm_plex_sans"))
 }
 
-// New returns the API handler, with RFC 9457 problem details for
+// New returns the API handler over d, with RFC 9457 problem details for
 // malformed requests, handler errors and paths the API does not define.
-func New() http.Handler {
-	api := HandlerWithOptions(NewStrictHandlerWithOptions(Server{}, nil, StrictHTTPServerOptions{
+func New(d Deps) http.Handler {
+	log := d.Log
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	srv := Server{pool: d.Pool, aws: d.AWS, principal: d.Principal,
+		checker: &connection.Checker{Pool: d.Pool, AWS: d.AWS, Principal: d.Principal, Log: log}}
+	api := HandlerWithOptions(NewStrictHandlerWithOptions(srv, nil, StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			WriteProblem(w, r, http.StatusBadRequest, err.Error())
 		},
@@ -481,10 +520,15 @@ func New() http.Handler {
 				WriteProblem(w, r, http.StatusBadRequest, msg.Error())
 				return
 			}
+			if p, ok := errors.AsType[problem](err); ok {
+				WriteProblem(w, r, p.status, p.detail)
+				return
+			}
 			if errors.Is(err, errNotImplemented) {
 				WriteProblem(w, r, http.StatusNotImplemented, err.Error())
 				return
 			}
+			log.ErrorContext(r.Context(), "request failed", "method", r.Method, "path", r.URL.Path, "error", err)
 			WriteProblem(w, r, http.StatusInternalServerError, "")
 		},
 	}), StdHTTPServerOptions{

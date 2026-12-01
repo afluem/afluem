@@ -38,7 +38,16 @@ tools without shell activation; call tools directly only inside
   `Queue`, and `SQSQueue`, which assumes the connection's role with its
   external ID. Observe writes only `sqs:DeleteMessage`, after the event
   is stored; `Sender` (`sesv2` `SendEmail`, raw, with the connection's
-  configuration set) runs only for a connection in send mode.
+  configuration set) runs only for a connection in send mode. `AWS` and
+  its `Reader` (`account.go`) are the read-only clients of the checks,
+  discovery and the event stream, one assumed-role session per role and
+  external ID.
+- `internal/connection`: the permission checks of a connection (`Probe`,
+  shared by Verify access, Verify now and the 15-minute `Checker` of the
+  worker), the stored check runs and the account health of each region,
+  the `AWS` interface the API and the checker read through (faked by
+  `connectiontest`), and the `Principal` (`AFLUEM_AWS_PRINCIPAL_ARN`, or
+  `sts:GetCallerIdentity` once).
 - `internal/provider/smtp`: the send-only SMTP relay transport (587,
   STARTTLS required, AUTH PLAIN, a small session pool, per-command
   timeouts; replies classified with `bounce`).
@@ -60,7 +69,9 @@ tools without shell activation; call tools directly only inside
 - `internal/config`: the `Config` struct; its tags are the only definition
   of each `AFLUEM_*` variable.
 - `internal/httpapi`: the API. `api.gen.go` is generated; `httpapi.go`
-  implements `StrictServerInterface`.
+  implements `StrictServerInterface`, with the Providers operations in
+  `providers.go`; `New` takes its `Deps` (the pool, the `connection.AWS`
+  and the principal).
 - `internal/database`, `db/migrations`, `db/queries`, `internal/store`:
   the pool, goose migrations (embedded), sqlc queries and their generated
   code.
@@ -101,6 +112,9 @@ tools without shell activation; call tools directly only inside
   501 until it is built, and the operation stays out of the API reference
   navigation in `docs/docs.json`. Remove the marker and add the page to
   that navigation once the server implements it.
+- A paged list takes the `PageLimit` and `Cursor` parameters and answers
+  `next_cursor`; `TopLimit` is for ranked stats. A parameter or enum two
+  operations share is one component, so the generated code has one type.
 - No Redis, broker or second service: PostgreSQL holds all state.
 - Code outside `ee/` is Apache-2.0 and never checks plans or license keys.
 - Dependencies: exact versions, published at least 14 days before they are

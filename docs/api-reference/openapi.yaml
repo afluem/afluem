@@ -81,7 +81,7 @@ paths:
       x-stability-level: alpha
       parameters:
         - $ref: "#/components/parameters/Window"
-        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/TopLimit"
       responses:
         "200":
           description: The sources, the most messages first.
@@ -106,7 +106,7 @@ paths:
         - $ref: "#/components/parameters/Window"
         - $ref: "#/components/parameters/Start"
         - $ref: "#/components/parameters/End"
-        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/TopLimit"
         - name: class
           in: query
           description: Keep 4xx replies (deferred) or 5xx replies and expiries (returned).
@@ -169,23 +169,8 @@ paths:
       x-stability-level: alpha
       parameters:
         - $ref: "#/components/parameters/Window"
-        - name: q
-          in: query
-          description: >-
-            Words that must all appear in the recipient, the subject or the
-            message id, in any case.
-          schema:
-            type: string
-            maxLength: 200
-        - name: status
-          in: query
-          description: Keep messages in any of these states.
-          style: form
-          explode: true
-          schema:
-            type: array
-            items:
-              $ref: "#/components/schemas/MessageStatus"
+        - $ref: "#/components/parameters/MessageSearch"
+        - $ref: "#/components/parameters/MessageStatusFilter"
         - $ref: "#/components/parameters/SourceFilter"
         - $ref: "#/components/parameters/ProviderFilter"
         - $ref: "#/components/parameters/SendingDomainFilter"
@@ -195,26 +180,9 @@ paths:
         - $ref: "#/components/parameters/JourneyFilter"
         - $ref: "#/components/parameters/Start"
         - $ref: "#/components/parameters/End"
-        - name: sort
-          in: query
-          description: By the time the message was accepted, newest first by default.
-          schema:
-            type: string
-            enum: [created_at, -created_at]
-            default: -created_at
-        - name: limit
-          in: query
-          description: The most messages to return.
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 100
-            default: 25
-        - name: cursor
-          in: query
-          description: The next_cursor of the previous page, with the same filters and sort.
-          schema:
-            type: string
+        - $ref: "#/components/parameters/MessageSort"
+        - $ref: "#/components/parameters/PageLimit"
+        - $ref: "#/components/parameters/Cursor"
       responses:
         "200":
           description: One page of messages.
@@ -244,31 +212,16 @@ paths:
         - $ref: "#/components/parameters/Window"
         - $ref: "#/components/parameters/Start"
         - $ref: "#/components/parameters/End"
-        - name: q
-          in: query
-          schema:
-            type: string
-            maxLength: 200
-        - name: status
-          in: query
-          style: form
-          explode: true
-          schema:
-            type: array
-            items:
-              $ref: "#/components/schemas/MessageStatus"
+        - $ref: "#/components/parameters/MessageSearch"
+        - $ref: "#/components/parameters/MessageStatusFilter"
         - $ref: "#/components/parameters/SourceFilter"
         - $ref: "#/components/parameters/ProviderFilter"
         - $ref: "#/components/parameters/SendingDomainFilter"
         - $ref: "#/components/parameters/IpPoolFilter"
+        - $ref: "#/components/parameters/IpFilter"
         - $ref: "#/components/parameters/NewsletterFilter"
         - $ref: "#/components/parameters/JourneyFilter"
-        - name: sort
-          in: query
-          schema:
-            type: string
-            enum: [created_at, -created_at]
-            default: -created_at
+        - $ref: "#/components/parameters/MessageSort"
       responses:
         "200":
           description: The message.
@@ -414,17 +367,8 @@ paths:
             type: array
             items:
               $ref: "#/components/schemas/SuppressionReason"
-        - name: limit
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 100
-            default: 25
-        - name: cursor
-          in: query
-          schema:
-            type: string
+        - $ref: "#/components/parameters/PageLimit"
+        - $ref: "#/components/parameters/Cursor"
       responses:
         "200":
           description: One page of records.
@@ -519,17 +463,8 @@ paths:
             type: array
             items:
               $ref: "#/components/schemas/WebhookDeliveryStatus"
-        - name: limit
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 100
-            default: 25
-        - name: cursor
-          in: query
-          schema:
-            type: string
+        - $ref: "#/components/parameters/PageLimit"
+        - $ref: "#/components/parameters/Cursor"
       responses:
         "200":
           description: One page of deliveries.
@@ -920,7 +855,7 @@ paths:
             minimum: 0
             maximum: 24
             default: 0
-        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/TopLimit"
         - $ref: "#/components/parameters/SourceFilter"
         - $ref: "#/components/parameters/ProviderFilter"
         - $ref: "#/components/parameters/SendingDomainFilter"
@@ -1174,17 +1109,8 @@ paths:
           schema:
             type: string
             maxLength: 200
-        - name: limit
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 100
-            default: 25
-        - name: cursor
-          in: query
-          schema:
-            type: string
+        - $ref: "#/components/parameters/PageLimit"
+        - $ref: "#/components/parameters/Cursor"
       responses:
         "200":
           description: One page of recipients and the counts.
@@ -1470,17 +1396,8 @@ paths:
           schema:
             type: string
             maxLength: 200
-        - name: limit
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 100
-            default: 25
-        - name: cursor
-          in: query
-          schema:
-            type: string
+        - $ref: "#/components/parameters/PageLimit"
+        - $ref: "#/components/parameters/Cursor"
       responses:
         "200":
           description: One page of contacts and the counts.
@@ -1554,17 +1471,8 @@ paths:
             maxItems: 5
             items:
               $ref: "#/components/schemas/SuppressionReason"
-        - name: limit
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 100
-            default: 25
-        - name: cursor
-          in: query
-          schema:
-            type: string
+        - $ref: "#/components/parameters/PageLimit"
+        - $ref: "#/components/parameters/Cursor"
       responses:
         "200":
           description: One page of contacts and the counts.
@@ -1756,8 +1664,224 @@ paths:
                 $ref: "#/components/schemas/Brand"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/providers:
+    get:
+      operationId: listProviderConnections
+      summary: List provider connections, one row per region
+      description: >-
+        Each region of each connected provider account: the mode, production
+        or sandbox, health (the role is assumable and every permission
+        passes), the event queue lag and the last event, and the account
+        health the provider reports: the 24-hour quota used, the max send
+        rate and the bounce and complaint rates.
+      tags: [Providers]
+      parameters:
+        - $ref: "#/components/parameters/PageLimit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: One page of regions.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderRegionList"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createProviderConnection
+      summary: Start a provider connection
+      description: >-
+        Creates a pending connection with its own external ID and returns it
+        with the principal that will assume the role. A new connection is
+        always observe; Amazon SES is the only provider that observes.
+      tags: [Providers]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProviderConnectionRequest"
+      responses:
+        "201":
+          description: The pending connection.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderConnection"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/providers/{id}:
+    get:
+      operationId: getProviderConnection
+      summary: Show a provider connection
+      description: >-
+        Its regions with their account health, the event stream, the
+        history of permission checks, the capabilities it has and what
+        sending through Afluem would need.
+      tags: [Providers]
+      parameters:
+        - $ref: "#/components/parameters/ProviderConnectionId"
+      responses:
+        "200":
+          description: The connection.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderConnectionDetail"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/providers/{id}/verify:
+    post:
+      operationId: verifyProviderAccess
+      summary: Verify the access of a pending connection
+      description: >-
+        Assumes the role with the external ID, tries it without, then calls
+        each read action once per region. The role ARN, the account and the
+        regions are stored only when every check passes, which needs the
+        role to refuse the call without the external ID; a failed check
+        blocks discovery. A connected connection, or an account another
+        connection already reads, answers 409.
+      tags: [Providers]
+      parameters:
+        - $ref: "#/components/parameters/ProviderConnectionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProviderAccessRequest"
+      responses:
+        "200":
+          description: Every check, passed or not.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderAccessCheck"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/providers/{id}/discovery:
+    get:
+      operationId: getProviderDiscovery
+      summary: Show what a connection found in the provider account
+      description: >-
+        Each region's account, the identities with their status and
+        default configuration set, and the configuration sets with their
+        enabled event destinations, read from the provider now. A verified
+        connection answers; a pending one answers 409.
+      tags: [Providers]
+      parameters:
+        - $ref: "#/components/parameters/ProviderConnectionId"
+      responses:
+        "200":
+          description: What was found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderDiscovery"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/providers/{id}/event-stream:
+    get:
+      operationId: getProviderEventStream
+      summary: Show the event stream of a connection
+      description: >-
+        The queue Afluem polls and how many messages wait in it, read from
+        the provider now, or as last read when the read fails; the lag, the
+        events of the last 24 hours and whether the first event arrived,
+        from the events Afluem stored, with the latest events newest first.
+        A connection without a stream answers 404.
+      tags: [Providers]
+      parameters:
+        - $ref: "#/components/parameters/ProviderConnectionId"
+      responses:
+        "200":
+          description: The event stream.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderEventStream"
+        default:
+          $ref: "#/components/responses/Problem"
+    put:
+      operationId: putProviderEventStream
+      summary: Set the event stream of a connection
+      description: >-
+        Names the queue the operator created and the configuration sets
+        that publish to it. Afluem reads the event destinations of each set
+        and the queue's message count, and starts polling the queue within
+        seconds; it creates and changes nothing in the provider account. A
+        pending connection, or one that already has a stream, answers 409;
+        a configuration set missing from every region of the connection, or
+        a queue the role cannot read, answers 422.
+      tags: [Providers]
+      parameters:
+        - $ref: "#/components/parameters/ProviderConnectionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProviderEventStreamRequest"
+      responses:
+        "200":
+          description: The event stream, polled.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderEventStream"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/providers/{id}/check:
+    post:
+      operationId: checkProviderConnection
+      summary: Run the permission checks of a connection now
+      description: >-
+        Runs every check Afluem also runs every 15 minutes, refreshes the
+        account health of each region, and adds the run to the history. A
+        pending connection answers 409.
+      tags: [Providers]
+      parameters:
+        - $ref: "#/components/parameters/ProviderConnectionId"
+      responses:
+        "200":
+          description: The connection with the new run.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderConnectionDetail"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/providers/{id}/disconnect:
+    post:
+      operationId: disconnectProviderConnection
+      summary: Disconnect a provider account
+      description: >-
+        Stops reading its events and account health within seconds. Nothing
+        changes in the provider account: the role, the queue and the event
+        destinations stay. The body repeats the account ID; another one,
+        or a connection whose access was never verified, answers 422.
+      tags: [Providers]
+      parameters:
+        - $ref: "#/components/parameters/ProviderConnectionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProviderDisconnect"
+      responses:
+        "204":
+          description: The connection is gone.
+        default:
+          $ref: "#/components/responses/Problem"
 components:
   parameters:
+    ProviderConnectionId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
     NewsletterId:
       name: id
       in: path
@@ -1877,16 +2001,60 @@ components:
         for 24h and 6 hours for 7d.
       schema:
         $ref: "#/components/schemas/StatsWindow"
-    Limit:
+    TopLimit:
       name: limit
       in: query
-      description: The most rows to return.
+      description: The most rows to return, largest first.
       schema:
         type: integer
         minimum: 1
         maximum: 100
         default: 10
+    PageLimit:
+      name: limit
+      in: query
+      description: The most rows in one page.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 25
+    Cursor:
+      name: cursor
+      in: query
+      description: The next_cursor of the previous page, with the same filters and sort.
+      schema:
+        type: string
+    MessageSearch:
+      name: q
+      in: query
+      description: >-
+        Words that must all appear in the recipient, the subject or the
+        message id, in any case.
+      schema:
+        type: string
+        maxLength: 200
+    MessageStatusFilter:
+      name: status
+      in: query
+      description: Keep messages in any of these states.
+      style: form
+      explode: true
+      schema:
+        type: array
+        items:
+          $ref: "#/components/schemas/MessageStatus"
+    MessageSort:
+      name: sort
+      in: query
+      description: By the time the message was accepted, newest first by default.
+      schema:
+        $ref: "#/components/schemas/MessageOrder"
   schemas:
+    MessageOrder:
+      type: string
+      enum: [created_at, -created_at]
+      default: -created_at
     Health:
       type: object
       required: [status, version]
@@ -4864,6 +5032,525 @@ components:
           type: string
           description: The address every footer carries.
           maxLength: 300
+    ProviderKind:
+      type: string
+      description: amazon_ses observes and sends; smtp only sends, so it has no observe mode.
+      enum: [amazon_ses, smtp]
+    ProviderMode:
+      type: string
+      description: observe reads events and account health and sends nothing; send also sends through the provider.
+      enum: [observe, send]
+    ProviderCredentials:
+      type: string
+      description: role is a role Afluem assumes with the external ID; instance is the instance's own role, in the same account.
+      enum: [role, instance]
+    ProviderEnforcement:
+      type: string
+      description: The provider's own standing of the account in the region.
+      enum: [healthy, probation, shutdown]
+    ProviderRegion:
+      type: object
+      description: One region of a connected account, since the provider keeps an account per region.
+      required:
+        - connection_id
+        - provider
+        - account_id
+        - region
+        - mode
+        - production
+        - sending_enabled
+        - enforcement_status
+        - health
+        - sent_last_24h
+        - max_24h_send
+        - max_send_rate
+      properties:
+        connection_id:
+          type: string
+          examples: [prv_01]
+        provider:
+          $ref: "#/components/schemas/ProviderKind"
+        account_id:
+          type: string
+          pattern: "^[0-9]{12}$"
+          examples: ["123456789012"]
+        region:
+          type: string
+          examples: [us-east-1]
+        mode:
+          $ref: "#/components/schemas/ProviderMode"
+        production:
+          type: boolean
+          description: False while the region is in the sandbox, which sends only to verified recipients.
+        sending_enabled:
+          type: boolean
+        enforcement_status:
+          $ref: "#/components/schemas/ProviderEnforcement"
+        health:
+          description: ok while the role is assumable and every permission passes in the region.
+          allOf:
+            - $ref: "#/components/schemas/CheckStatus"
+        sent_last_24h:
+          type: integer
+          minimum: 0
+        max_24h_send:
+          type: integer
+          minimum: 0
+          description: The 24-hour quota.
+        max_send_rate:
+          type: number
+          minimum: 0
+          description: Messages per second.
+        bounce_rate:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: >-
+            The share of the region's messages of the last 24 hours with a
+            permanent bounce, 0 to 1, from the events Afluem stored, as of
+            the last check; absent until the first check stores it.
+        complaint_rate:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: >-
+            The share of the region's messages of the last 24 hours with a
+            complaint, 0 to 1, from the events Afluem stored, as of the last
+            check; absent until the first check stores it.
+        queue_lag_seconds:
+          type: integer
+          minimum: 0
+          description: >-
+            How long the latest stored event took from the provider to
+            Afluem; absent without an event stream.
+        last_event_at:
+          type: string
+          format: date-time
+    ProviderRegionList:
+      type: object
+      required: [data, total, has_more]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProviderRegion"
+        total:
+          type: integer
+        has_more:
+          type: boolean
+        next_cursor:
+          type: string
+    ProviderConnectionRequest:
+      type: object
+      required: [provider, mode]
+      properties:
+        provider:
+          $ref: "#/components/schemas/ProviderKind"
+        mode:
+          description: Always observe for a new connection.
+          allOf:
+            - $ref: "#/components/schemas/ProviderMode"
+    ProviderConnectionStatus:
+      type: string
+      description: pending until the access passes its checks and the event stream is set.
+      enum: [pending, connected]
+    ProviderConnection:
+      type: object
+      required: [id, provider, mode, status, external_id, principal_arn, created_at]
+      properties:
+        id:
+          type: string
+          examples: [prv_01]
+        provider:
+          $ref: "#/components/schemas/ProviderKind"
+        mode:
+          $ref: "#/components/schemas/ProviderMode"
+        status:
+          $ref: "#/components/schemas/ProviderConnectionStatus"
+        account_id:
+          type: string
+          pattern: "^[0-9]{12}$"
+          description: Known once the access is verified.
+        credentials:
+          $ref: "#/components/schemas/ProviderCredentials"
+        role_arn:
+          type: string
+        external_id:
+          type: string
+          description: Generated for this connection; the role's trust condition on sts:ExternalId.
+          examples: [afl-ext-4c1d9e7a2b6f]
+        principal_arn:
+          type: string
+          description: The principal that assumes the role.
+          examples: ["arn:aws:iam::111122223333:role/afluem"]
+        created_at:
+          type: string
+          format: date-time
+        created_by:
+          type: string
+          description: The person who connected it.
+    ProviderAccessRequest:
+      type: object
+      required: [credentials, regions]
+      properties:
+        credentials:
+          $ref: "#/components/schemas/ProviderCredentials"
+        role_arn:
+          type: string
+          maxLength: 2048
+          description: Required with role credentials.
+          examples: ["arn:aws:iam::123456789012:role/afluem-observe"]
+        regions:
+          type: array
+          minItems: 1
+          maxItems: 30
+          items:
+            type: string
+            maxLength: 30
+            examples: [us-east-1]
+    ProviderCheck:
+      type: object
+      required: [id, status, title]
+      properties:
+        id:
+          type: string
+        status:
+          $ref: "#/components/schemas/CheckStatus"
+        title:
+          type: string
+          description: What was checked, such as an action; for a failure, what is wrong.
+        detail:
+          type: string
+          description: For a failure, its consequence and the statement that fixes it.
+        value:
+          type: string
+          description: What the provider answered, or the regions it was checked in.
+    ProviderCheckGroup:
+      type: object
+      required: [id, title, checks]
+      properties:
+        id:
+          type: string
+          description: >-
+            role is the role or the instance credentials, account the SES
+            read actions, event_stream the queue once it is set.
+          enum: [role, account, event_stream, reputation, hosted_zones]
+        title:
+          type: string
+        checks:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProviderCheck"
+    ProviderAccessCheck:
+      type: object
+      required: [passed, checked_at, groups]
+      properties:
+        passed:
+          type: boolean
+          description: True when no check failed; discovery needs it.
+        checked_at:
+          type: string
+          format: date-time
+        account_id:
+          type: string
+          pattern: "^[0-9]{12}$"
+        role_arn:
+          type: string
+        groups:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProviderCheckGroup"
+    ProviderIdentity:
+      type: object
+      required: [name, kind, region, status]
+      properties:
+        name:
+          type: string
+          examples: [news.example.net]
+        kind:
+          type: string
+          enum: [domain, email_address]
+        region:
+          type: string
+        status:
+          type: string
+          enum: [verified, pending, failed]
+        default_configuration_set:
+          type: string
+          description: Absent when it has none, so its mail publishes no events.
+    ProviderConfigurationSet:
+      type: object
+      required: [name, region, default_for, event_destinations]
+      properties:
+        name:
+          type: string
+          examples: [prod-transactional]
+        region:
+          type: string
+        default_for:
+          type: integer
+          minimum: 0
+          description: How many identities take it as their default.
+        event_destinations:
+          type: array
+          items:
+            type: string
+            examples: [SNS ses-events-legacy]
+    ProviderDiscovery:
+      type: object
+      required: [regions, identities, configuration_sets]
+      properties:
+        regions:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProviderRegion"
+        identities:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProviderIdentity"
+        configuration_sets:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProviderConfigurationSet"
+    ProviderEventRoute:
+      type: string
+      description: sns is an SNS topic subscribed by the queue; eventbridge is a rule on the default bus that targets it.
+      enum: [sns, eventbridge]
+    ProviderEventType:
+      type: string
+      enum: [SEND, REJECT, BOUNCE, COMPLAINT, DELIVERY, OPEN, CLICK, RENDERING_FAILURE, DELIVERY_DELAY, SUBSCRIPTION]
+    ProviderEvent:
+      type: object
+      required: [id, type, at, recipient]
+      properties:
+        id:
+          type: string
+        type:
+          $ref: "#/components/schemas/ProviderEventType"
+        status:
+          description: The state Afluem gives the message; absent for an event that does not change it.
+          allOf:
+            - $ref: "#/components/schemas/MessageStatus"
+        at:
+          type: string
+          format: date-time
+        recipient:
+          type: string
+          description: The recipient, masked after its first letter.
+          examples: [l***@example.org]
+        identity:
+          type: string
+          description: The sending identity; absent when the event did not name one.
+        configuration_set:
+          type: string
+          description: Absent when the event did not name one.
+    ProviderEventPublishing:
+      type: object
+      description: Where one configuration set of one region publishes its events.
+      required: [configuration_set, region, routes, event_destinations]
+      properties:
+        configuration_set:
+          type: string
+        region:
+          type: string
+        routes:
+          type: array
+          description: >-
+            The routes its enabled event destinations take; empty when it
+            publishes to neither SNS nor EventBridge, so none of its events
+            reach the queue.
+          items:
+            $ref: "#/components/schemas/ProviderEventRoute"
+        event_destinations:
+          type: array
+          items:
+            type: string
+            examples: [SNS ses-events]
+    ProviderEventStreamRequest:
+      type: object
+      required: [route, queue_url, configuration_sets]
+      properties:
+        route:
+          $ref: "#/components/schemas/ProviderEventRoute"
+        queue_url:
+          type: string
+          format: uri
+          maxLength: 2048
+          examples: ["https://sqs.us-east-1.amazonaws.com/123456789012/afluem-ses-events"]
+        configuration_sets:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: string
+            maxLength: 64
+    ProviderEventStream:
+      type: object
+      required:
+        - route
+        - queue_url
+        - queue_name
+        - configuration_sets
+        - event_types
+        - messages_in_queue
+        - lag_seconds
+        - events_24h
+        - polled_at
+        - since_first_event
+        - events
+        - publishing
+      properties:
+        route:
+          $ref: "#/components/schemas/ProviderEventRoute"
+        queue_url:
+          type: string
+          format: uri
+        queue_name:
+          type: string
+          examples: [afluem-ses-events]
+        configuration_sets:
+          type: array
+          items:
+            type: string
+        event_types:
+          type: array
+          description: The event types the enabled SNS and EventBridge destinations of the sets publish.
+          items:
+            $ref: "#/components/schemas/ProviderEventType"
+        messages_in_queue:
+          type: integer
+          minimum: 0
+        lag_seconds:
+          type: integer
+          minimum: 0
+          description: How long the latest stored event took from the provider to Afluem; 0 before the first.
+        events_24h:
+          type: integer
+          minimum: 0
+        polled_at:
+          type: string
+          format: date-time
+        first_event_at:
+          type: string
+          format: date-time
+          description: Absent until the first event arrives.
+        since_first_event:
+          description: The messages its events reported since the first one, by outcome.
+          allOf:
+            - $ref: "#/components/schemas/OutcomeCounts"
+        events:
+          type: array
+          description: The latest events, newest first, at most 10.
+          items:
+            $ref: "#/components/schemas/ProviderEvent"
+        publishing:
+          type: array
+          description: Each configuration set in each region of the connection where it exists, as read when the stream was set.
+          items:
+            $ref: "#/components/schemas/ProviderEventPublishing"
+    ProviderCheckRun:
+      type: object
+      required: [id, checked_at, trigger, passed, total, failures]
+      properties:
+        id:
+          type: string
+        checked_at:
+          type: string
+          format: date-time
+        trigger:
+          type: string
+          description: connect when the access was verified, schedule every 15 minutes, verify_now on request.
+          enum: [connect, schedule, verify_now]
+        passed:
+          type: integer
+          minimum: 0
+        total:
+          type: integer
+          minimum: 0
+        failures:
+          type: array
+          items:
+            type: object
+            required: [action, detail]
+            properties:
+              action:
+                type: string
+                examples: ["cloudwatch:GetMetricData"]
+              detail:
+                type: string
+                description: What does not show while it fails.
+    ProviderCapabilityState:
+      type: string
+      description: >-
+        on works now; not_granted needs a permission the role lacks;
+        not_set_up needs its own setup, or is not built in this version.
+      enum: [on, not_granted, not_set_up]
+    ProviderCapability:
+      type: object
+      required: [id, state]
+      properties:
+        id:
+          type: string
+          enum: [events, account_health, identities, reputation, dns_automation, send, dedicated_ips]
+        state:
+          $ref: "#/components/schemas/ProviderCapabilityState"
+    ProviderConnectionDetail:
+      allOf:
+        - $ref: "#/components/schemas/ProviderConnection"
+        - type: object
+          required: [regions, checks, capabilities, send]
+          properties:
+            regions:
+              type: array
+              items:
+                $ref: "#/components/schemas/ProviderRegion"
+            event_stream:
+              $ref: "#/components/schemas/ProviderEventStream"
+            checks:
+              type: array
+              description: >-
+                The permission check runs whose result differed from the run
+                before, the runs of Verify now and the latest run, oldest first.
+              items:
+                $ref: "#/components/schemas/ProviderCheckRun"
+            capabilities:
+              type: array
+              description: Only the capabilities the provider has.
+              items:
+                $ref: "#/components/schemas/ProviderCapability"
+            send:
+              type: object
+              description: What sending through Afluem would grant and what it waits for.
+              required: [state, identities]
+              properties:
+                state:
+                  $ref: "#/components/schemas/ProviderCapabilityState"
+                blocked_by:
+                  type: string
+                  description: >-
+                    Why it cannot be set up yet: checks_failing while a
+                    permission check fails, sandbox while a region it would
+                    send from is in the sandbox.
+                  enum: [checks_failing, sandbox]
+                identities:
+                  type: array
+                  description: The verified identities it would send from, with their region.
+                  items:
+                    type: object
+                    required: [name, region]
+                    properties:
+                      name:
+                        type: string
+                      region:
+                        type: string
+    ProviderDisconnect:
+      type: object
+      required: [account_id]
+      properties:
+        account_id:
+          type: string
+          description: The account ID of the connection, typed by a person to confirm.
+          pattern: "^[0-9]{12}$"
     Problem:
       type: object
       description: An error, as RFC 9457 problem details.

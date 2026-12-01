@@ -22,11 +22,14 @@ client, the console, database migrations, and health and metrics
 endpoints. The first backend slice is Observe mode for Amazon SES: a
 `worker` role reads the events SES publishes to an SQS queue, classifies
 bounces, and stores each message's state and the suppressions they cause,
-without sending anything. The send layer exists without its approval
+without sending anything. The Providers API connects an SES account in
+Observe: it creates the connection with its own external ID, verifies
+the role refuses access without it, reads the account health, identities
+and configuration sets, sets the event stream, and checks the access
+again every 15 minutes. The send layer exists without its approval
 endpoint: an outbox in PostgreSQL that the worker sends through Amazon
-SES or an SMTP relay. The Providers API comes next, then templates,
-journeys and the agent workflow. Watch the repository if you want to
-follow along.
+SES or an SMTP relay. Then templates, journeys and the agent workflow. Watch the repository if you
+want to follow along.
 
 ## How it is built
 

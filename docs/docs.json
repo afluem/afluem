@@ -30,6 +30,7 @@
             "pages": [
               "self-hosting/configuration",
               "self-hosting/kubernetes",
+              "self-hosting/amazon-ses",
               "self-hosting/upgrading",
               "self-hosting/architecture"
             ]
@@ -50,6 +51,21 @@
             "openapi": "api-reference/openapi.yaml",
             "pages": [
               "GET /v1/health"
+            ]
+          },
+          {
+            "group": "Providers",
+            "openapi": "api-reference/openapi.yaml",
+            "pages": [
+              "GET /v1/providers",
+              "POST /v1/providers",
+              "GET /v1/providers/{id}",
+              "POST /v1/providers/{id}/verify",
+              "GET /v1/providers/{id}/discovery",
+              "GET /v1/providers/{id}/event-stream",
+              "PUT /v1/providers/{id}/event-stream",
+              "POST /v1/providers/{id}/check",
+              "POST /v1/providers/{id}/disconnect"
             ]
           }
         ]

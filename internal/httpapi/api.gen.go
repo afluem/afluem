@@ -918,6 +918,24 @@ func (e ListenerState) Valid() bool {
 	}
 }
 
+// Defines values for MessageOrder.
+const (
+	MessageOrderCreatedAt      MessageOrder = "created_at"
+	MessageOrderMinusCreatedAt MessageOrder = "-created_at"
+)
+
+// Valid indicates whether the value is a known member of the MessageOrder enum.
+func (e MessageOrder) Valid() bool {
+	switch e {
+	case MessageOrderCreatedAt:
+		return true
+	case MessageOrderMinusCreatedAt:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MessageStatus.
 const (
 	MessageStatusDeferred  MessageStatus = "deferred"
@@ -1170,6 +1188,318 @@ func (e NewsletterUpdateStatus) Valid() bool {
 	case NewsletterUpdateStatusDraft:
 		return true
 	case NewsletterUpdateStatusInReview:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProviderCapabilityId.
+const (
+	ProviderCapabilityIdAccountHealth ProviderCapabilityId = "account_health"
+	ProviderCapabilityIdDedicatedIps  ProviderCapabilityId = "dedicated_ips"
+	ProviderCapabilityIdDnsAutomation ProviderCapabilityId = "dns_automation"
+	ProviderCapabilityIdEvents        ProviderCapabilityId = "events"
+	ProviderCapabilityIdIdentities    ProviderCapabilityId = "identities"
+	ProviderCapabilityIdReputation    ProviderCapabilityId = "reputation"
+	ProviderCapabilityIdSend          ProviderCapabilityId = "send"
+)
+
+// Valid indicates whether the value is a known member of the ProviderCapabilityId enum.
+func (e ProviderCapabilityId) Valid() bool {
+	switch e {
+	case ProviderCapabilityIdAccountHealth:
+		return true
+	case ProviderCapabilityIdDedicatedIps:
+		return true
+	case ProviderCapabilityIdDnsAutomation:
+		return true
+	case ProviderCapabilityIdEvents:
+		return true
+	case ProviderCapabilityIdIdentities:
+		return true
+	case ProviderCapabilityIdReputation:
+		return true
+	case ProviderCapabilityIdSend:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProviderCapabilityState.
+const (
+	ProviderCapabilityStateNotGranted ProviderCapabilityState = "not_granted"
+	ProviderCapabilityStateNotSetUp   ProviderCapabilityState = "not_set_up"
+	ProviderCapabilityStateOn         ProviderCapabilityState = "on"
+)
+
+// Valid indicates whether the value is a known member of the ProviderCapabilityState enum.
+func (e ProviderCapabilityState) Valid() bool {
+	switch e {
+	case ProviderCapabilityStateNotGranted:
+		return true
+	case ProviderCapabilityStateNotSetUp:
+		return true
+	case ProviderCapabilityStateOn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProviderCheckGroupId.
+const (
+	ProviderCheckGroupIdAccount     ProviderCheckGroupId = "account"
+	ProviderCheckGroupIdEventStream ProviderCheckGroupId = "event_stream"
+	ProviderCheckGroupIdHostedZones ProviderCheckGroupId = "hosted_zones"
+	ProviderCheckGroupIdReputation  ProviderCheckGroupId = "reputation"
+	ProviderCheckGroupIdRole        ProviderCheckGroupId = "role"
+)
+
+// Valid indicates whether the value is a known member of the ProviderCheckGroupId enum.
+func (e ProviderCheckGroupId) Valid() bool {
+	switch e {
+	case ProviderCheckGroupIdAccount:
+		return true
+	case ProviderCheckGroupIdEventStream:
+		return true
+	case ProviderCheckGroupIdHostedZones:
+		return true
+	case ProviderCheckGroupIdReputation:
+		return true
+	case ProviderCheckGroupIdRole:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProviderCheckRunTrigger.
+const (
+	ProviderCheckRunTriggerConnect   ProviderCheckRunTrigger = "connect"
+	ProviderCheckRunTriggerSchedule  ProviderCheckRunTrigger = "schedule"
+	ProviderCheckRunTriggerVerifyNow ProviderCheckRunTrigger = "verify_now"
+)
+
+// Valid indicates whether the value is a known member of the ProviderCheckRunTrigger enum.
+func (e ProviderCheckRunTrigger) Valid() bool {
+	switch e {
+	case ProviderCheckRunTriggerConnect:
+		return true
+	case ProviderCheckRunTriggerSchedule:
+		return true
+	case ProviderCheckRunTriggerVerifyNow:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProviderConnectionDetailSendBlockedBy.
+const (
+	ProviderConnectionDetailSendBlockedByChecksFailing ProviderConnectionDetailSendBlockedBy = "checks_failing"
+	ProviderConnectionDetailSendBlockedBySandbox       ProviderConnectionDetailSendBlockedBy = "sandbox"
+)
+
+// Valid indicates whether the value is a known member of the ProviderConnectionDetailSendBlockedBy enum.
+func (e ProviderConnectionDetailSendBlockedBy) Valid() bool {
+	switch e {
+	case ProviderConnectionDetailSendBlockedByChecksFailing:
+		return true
+	case ProviderConnectionDetailSendBlockedBySandbox:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProviderConnectionStatus.
+const (
+	ProviderConnectionStatusConnected ProviderConnectionStatus = "connected"
+	ProviderConnectionStatusPending   ProviderConnectionStatus = "pending"
+)
+
+// Valid indicates whether the value is a known member of the ProviderConnectionStatus enum.
+func (e ProviderConnectionStatus) Valid() bool {
+	switch e {
+	case ProviderConnectionStatusConnected:
+		return true
+	case ProviderConnectionStatusPending:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProviderCredentials.
+const (
+	ProviderCredentialsInstance ProviderCredentials = "instance"
+	ProviderCredentialsRole     ProviderCredentials = "role"
+)
+
+// Valid indicates whether the value is a known member of the ProviderCredentials enum.
+func (e ProviderCredentials) Valid() bool {
+	switch e {
+	case ProviderCredentialsInstance:
+		return true
+	case ProviderCredentialsRole:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProviderEnforcement.
+const (
+	ProviderEnforcementHealthy   ProviderEnforcement = "healthy"
+	ProviderEnforcementProbation ProviderEnforcement = "probation"
+	ProviderEnforcementShutdown  ProviderEnforcement = "shutdown"
+)
+
+// Valid indicates whether the value is a known member of the ProviderEnforcement enum.
+func (e ProviderEnforcement) Valid() bool {
+	switch e {
+	case ProviderEnforcementHealthy:
+		return true
+	case ProviderEnforcementProbation:
+		return true
+	case ProviderEnforcementShutdown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProviderEventRoute.
+const (
+	ProviderEventRouteEventbridge ProviderEventRoute = "eventbridge"
+	ProviderEventRouteSns         ProviderEventRoute = "sns"
+)
+
+// Valid indicates whether the value is a known member of the ProviderEventRoute enum.
+func (e ProviderEventRoute) Valid() bool {
+	switch e {
+	case ProviderEventRouteEventbridge:
+		return true
+	case ProviderEventRouteSns:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProviderEventType.
+const (
+	ProviderEventTypeBOUNCE           ProviderEventType = "BOUNCE"
+	ProviderEventTypeCLICK            ProviderEventType = "CLICK"
+	ProviderEventTypeCOMPLAINT        ProviderEventType = "COMPLAINT"
+	ProviderEventTypeDELIVERY         ProviderEventType = "DELIVERY"
+	ProviderEventTypeDELIVERYDELAY    ProviderEventType = "DELIVERY_DELAY"
+	ProviderEventTypeOPEN             ProviderEventType = "OPEN"
+	ProviderEventTypeREJECT           ProviderEventType = "REJECT"
+	ProviderEventTypeRENDERINGFAILURE ProviderEventType = "RENDERING_FAILURE"
+	ProviderEventTypeSEND             ProviderEventType = "SEND"
+	ProviderEventTypeSUBSCRIPTION     ProviderEventType = "SUBSCRIPTION"
+)
+
+// Valid indicates whether the value is a known member of the ProviderEventType enum.
+func (e ProviderEventType) Valid() bool {
+	switch e {
+	case ProviderEventTypeBOUNCE:
+		return true
+	case ProviderEventTypeCLICK:
+		return true
+	case ProviderEventTypeCOMPLAINT:
+		return true
+	case ProviderEventTypeDELIVERY:
+		return true
+	case ProviderEventTypeDELIVERYDELAY:
+		return true
+	case ProviderEventTypeOPEN:
+		return true
+	case ProviderEventTypeREJECT:
+		return true
+	case ProviderEventTypeRENDERINGFAILURE:
+		return true
+	case ProviderEventTypeSEND:
+		return true
+	case ProviderEventTypeSUBSCRIPTION:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProviderIdentityKind.
+const (
+	ProviderIdentityKindDomain       ProviderIdentityKind = "domain"
+	ProviderIdentityKindEmailAddress ProviderIdentityKind = "email_address"
+)
+
+// Valid indicates whether the value is a known member of the ProviderIdentityKind enum.
+func (e ProviderIdentityKind) Valid() bool {
+	switch e {
+	case ProviderIdentityKindDomain:
+		return true
+	case ProviderIdentityKindEmailAddress:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProviderIdentityStatus.
+const (
+	ProviderIdentityStatusFailed   ProviderIdentityStatus = "failed"
+	ProviderIdentityStatusPending  ProviderIdentityStatus = "pending"
+	ProviderIdentityStatusVerified ProviderIdentityStatus = "verified"
+)
+
+// Valid indicates whether the value is a known member of the ProviderIdentityStatus enum.
+func (e ProviderIdentityStatus) Valid() bool {
+	switch e {
+	case ProviderIdentityStatusFailed:
+		return true
+	case ProviderIdentityStatusPending:
+		return true
+	case ProviderIdentityStatusVerified:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProviderKind.
+const (
+	ProviderKindAmazonSes ProviderKind = "amazon_ses"
+	ProviderKindSmtp      ProviderKind = "smtp"
+)
+
+// Valid indicates whether the value is a known member of the ProviderKind enum.
+func (e ProviderKind) Valid() bool {
+	switch e {
+	case ProviderKindAmazonSes:
+		return true
+	case ProviderKindSmtp:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProviderMode.
+const (
+	ProviderModeObserve ProviderMode = "observe"
+	ProviderModeSend    ProviderMode = "send"
+)
+
+// Valid indicates whether the value is a known member of the ProviderMode enum.
+func (e ProviderMode) Valid() bool {
+	switch e {
+	case ProviderModeObserve:
+		return true
+	case ProviderModeSend:
 		return true
 	default:
 		return false
@@ -1518,42 +1848,6 @@ func (e WebhookEventType) Valid() bool {
 	case WebhookEventTypeMessageReturned:
 		return true
 	case WebhookEventTypeMessageUnsubscribed:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ListMessagesParamsSort.
-const (
-	ListMessagesParamsSortCreatedAt      ListMessagesParamsSort = "created_at"
-	ListMessagesParamsSortMinusCreatedAt ListMessagesParamsSort = "-created_at"
-)
-
-// Valid indicates whether the value is a known member of the ListMessagesParamsSort enum.
-func (e ListMessagesParamsSort) Valid() bool {
-	switch e {
-	case ListMessagesParamsSortCreatedAt:
-		return true
-	case ListMessagesParamsSortMinusCreatedAt:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for GetMessageParamsSort.
-const (
-	GetMessageParamsSortCreatedAt      GetMessageParamsSort = "created_at"
-	GetMessageParamsSortMinusCreatedAt GetMessageParamsSort = "-created_at"
-)
-
-// Valid indicates whether the value is a known member of the GetMessageParamsSort enum.
-func (e GetMessageParamsSort) Valid() bool {
-	switch e {
-	case GetMessageParamsSortCreatedAt:
-		return true
-	case GetMessageParamsSortMinusCreatedAt:
 		return true
 	default:
 		return false
@@ -3035,6 +3329,9 @@ type MessageNeighbors struct {
 	Total      int     `json:"total"`
 }
 
+// MessageOrder defines model for MessageOrder.
+type MessageOrder string
+
 // MessageStatus delivered: a receiving server accepted it with a 2xx reply. deferred: still in the queue, after a 4xx reply or before the first attempt finished. returned: it will not be delivered, after a 5xx reply or when the queue lifetime ran out.
 type MessageStatus string
 
@@ -3587,6 +3884,334 @@ type Problem struct {
 	Type string `json:"type"`
 }
 
+// ProviderAccessCheck defines model for ProviderAccessCheck.
+type ProviderAccessCheck struct {
+	AccountId *string              `json:"account_id,omitempty"`
+	CheckedAt time.Time            `json:"checked_at"`
+	Groups    []ProviderCheckGroup `json:"groups"`
+
+	// Passed True when no check failed; discovery needs it.
+	Passed  bool    `json:"passed"`
+	RoleArn *string `json:"role_arn,omitempty"`
+}
+
+// ProviderAccessRequest defines model for ProviderAccessRequest.
+type ProviderAccessRequest struct {
+	// Credentials role is a role Afluem assumes with the external ID; instance is the instance's own role, in the same account.
+	Credentials ProviderCredentials `json:"credentials"`
+	Regions     []string            `json:"regions"`
+
+	// RoleArn Required with role credentials.
+	//
+	// Examples: arn:aws:iam::123456789012:role/afluem-observe
+	RoleArn *string `json:"role_arn,omitempty"`
+}
+
+// ProviderCapability defines model for ProviderCapability.
+type ProviderCapability struct {
+	Id ProviderCapabilityId `json:"id"`
+
+	// State on works now; not_granted needs a permission the role lacks; not_set_up needs its own setup, or is not built in this version.
+	State ProviderCapabilityState `json:"state"`
+}
+
+// ProviderCapabilityId defines model for ProviderCapability.Id.
+type ProviderCapabilityId string
+
+// ProviderCapabilityState on works now; not_granted needs a permission the role lacks; not_set_up needs its own setup, or is not built in this version.
+type ProviderCapabilityState string
+
+// ProviderCheck defines model for ProviderCheck.
+type ProviderCheck struct {
+	// Detail For a failure, its consequence and the statement that fixes it.
+	Detail *string `json:"detail,omitempty"`
+	Id     string  `json:"id"`
+
+	// Status ok, or warn and fail past the thresholds set for this instance.
+	Status CheckStatus `json:"status"`
+
+	// Title What was checked, such as an action; for a failure, what is wrong.
+	Title string `json:"title"`
+
+	// Value What the provider answered, or the regions it was checked in.
+	Value *string `json:"value,omitempty"`
+}
+
+// ProviderCheckGroup defines model for ProviderCheckGroup.
+type ProviderCheckGroup struct {
+	Checks []ProviderCheck `json:"checks"`
+
+	// Id role is the role or the instance credentials, account the SES read actions, event_stream the queue once it is set.
+	Id    ProviderCheckGroupId `json:"id"`
+	Title string               `json:"title"`
+}
+
+// ProviderCheckGroupId role is the role or the instance credentials, account the SES read actions, event_stream the queue once it is set.
+type ProviderCheckGroupId string
+
+// ProviderCheckRun defines model for ProviderCheckRun.
+type ProviderCheckRun struct {
+	CheckedAt time.Time `json:"checked_at"`
+	Failures  []struct {
+		// Action Examples: cloudwatch:GetMetricData
+		Action string `json:"action"`
+
+		// Detail What does not show while it fails.
+		Detail string `json:"detail"`
+	} `json:"failures"`
+	Id     string `json:"id"`
+	Passed int    `json:"passed"`
+	Total  int    `json:"total"`
+
+	// Trigger connect when the access was verified, schedule every 15 minutes, verify_now on request.
+	Trigger ProviderCheckRunTrigger `json:"trigger"`
+}
+
+// ProviderCheckRunTrigger connect when the access was verified, schedule every 15 minutes, verify_now on request.
+type ProviderCheckRunTrigger string
+
+// ProviderConfigurationSet defines model for ProviderConfigurationSet.
+type ProviderConfigurationSet struct {
+	// DefaultFor How many identities take it as their default.
+	DefaultFor        int      `json:"default_for"`
+	EventDestinations []string `json:"event_destinations"`
+
+	// Name Examples: prod-transactional
+	Name   string `json:"name"`
+	Region string `json:"region"`
+}
+
+// ProviderConnection defines model for ProviderConnection.
+type ProviderConnection struct {
+	// AccountId Known once the access is verified.
+	AccountId *string   `json:"account_id,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// CreatedBy The person who connected it.
+	CreatedBy *string `json:"created_by,omitempty"`
+
+	// Credentials role is a role Afluem assumes with the external ID; instance is the instance's own role, in the same account.
+	Credentials *ProviderCredentials `json:"credentials,omitempty"`
+
+	// ExternalId Generated for this connection; the role's trust condition on sts:ExternalId.
+	//
+	// Examples: afl-ext-4c1d9e7a2b6f
+	ExternalId string `json:"external_id"`
+
+	// Id Examples: prv_01
+	Id string `json:"id"`
+
+	// Mode observe reads events and account health and sends nothing; send also sends through the provider.
+	Mode ProviderMode `json:"mode"`
+
+	// PrincipalArn The principal that assumes the role.
+	//
+	// Examples: arn:aws:iam::111122223333:role/afluem
+	PrincipalArn string `json:"principal_arn"`
+
+	// Provider amazon_ses observes and sends; smtp only sends, so it has no observe mode.
+	Provider ProviderKind `json:"provider"`
+	RoleArn  *string      `json:"role_arn,omitempty"`
+
+	// Status pending until the access passes its checks and the event stream is set.
+	Status ProviderConnectionStatus `json:"status"`
+}
+
+// ProviderConnectionDetail defines model for ProviderConnectionDetail.
+type ProviderConnectionDetail struct {
+	// AccountId Known once the access is verified.
+	AccountId *string `json:"account_id,omitempty"`
+
+	// Capabilities Only the capabilities the provider has.
+	Capabilities []ProviderCapability `json:"capabilities"`
+
+	// Checks The permission check runs whose result differed from the run before, the runs of Verify now and the latest run, oldest first.
+	Checks    []ProviderCheckRun `json:"checks"`
+	CreatedAt time.Time          `json:"created_at"`
+
+	// CreatedBy The person who connected it.
+	CreatedBy *string `json:"created_by,omitempty"`
+
+	// Credentials role is a role Afluem assumes with the external ID; instance is the instance's own role, in the same account.
+	Credentials *ProviderCredentials `json:"credentials,omitempty"`
+	EventStream *ProviderEventStream `json:"event_stream,omitempty"`
+
+	// ExternalId Generated for this connection; the role's trust condition on sts:ExternalId.
+	//
+	// Examples: afl-ext-4c1d9e7a2b6f
+	ExternalId string `json:"external_id"`
+
+	// Id Examples: prv_01
+	Id string `json:"id"`
+
+	// Mode observe reads events and account health and sends nothing; send also sends through the provider.
+	Mode ProviderMode `json:"mode"`
+
+	// PrincipalArn The principal that assumes the role.
+	//
+	// Examples: arn:aws:iam::111122223333:role/afluem
+	PrincipalArn string `json:"principal_arn"`
+
+	// Provider amazon_ses observes and sends; smtp only sends, so it has no observe mode.
+	Provider ProviderKind     `json:"provider"`
+	Regions  []ProviderRegion `json:"regions"`
+	RoleArn  *string          `json:"role_arn,omitempty"`
+
+	// Send What sending through Afluem would grant and what it waits for.
+	Send struct {
+		// BlockedBy Why it cannot be set up yet: checks_failing while a permission check fails, sandbox while a region it would send from is in the sandbox.
+		BlockedBy *ProviderConnectionDetailSendBlockedBy `json:"blocked_by,omitempty"`
+
+		// Identities The verified identities it would send from, with their region.
+		Identities []struct {
+			Name   string `json:"name"`
+			Region string `json:"region"`
+		} `json:"identities"`
+
+		// State on works now; not_granted needs a permission the role lacks; not_set_up needs its own setup, or is not built in this version.
+		State ProviderCapabilityState `json:"state"`
+	} `json:"send"`
+
+	// Status pending until the access passes its checks and the event stream is set.
+	Status ProviderConnectionStatus `json:"status"`
+}
+
+// ProviderConnectionDetailSendBlockedBy Why it cannot be set up yet: checks_failing while a permission check fails, sandbox while a region it would send from is in the sandbox.
+type ProviderConnectionDetailSendBlockedBy string
+
+// ProviderConnectionRequest defines model for ProviderConnectionRequest.
+type ProviderConnectionRequest struct {
+	// Mode Always observe for a new connection.
+	Mode ProviderMode `json:"mode"`
+
+	// Provider amazon_ses observes and sends; smtp only sends, so it has no observe mode.
+	Provider ProviderKind `json:"provider"`
+}
+
+// ProviderConnectionStatus pending until the access passes its checks and the event stream is set.
+type ProviderConnectionStatus string
+
+// ProviderCredentials role is a role Afluem assumes with the external ID; instance is the instance's own role, in the same account.
+type ProviderCredentials string
+
+// ProviderDisconnect defines model for ProviderDisconnect.
+type ProviderDisconnect struct {
+	// AccountId The account ID of the connection, typed by a person to confirm.
+	AccountId string `json:"account_id"`
+}
+
+// ProviderDiscovery defines model for ProviderDiscovery.
+type ProviderDiscovery struct {
+	ConfigurationSets []ProviderConfigurationSet `json:"configuration_sets"`
+	Identities        []ProviderIdentity         `json:"identities"`
+	Regions           []ProviderRegion           `json:"regions"`
+}
+
+// ProviderEnforcement The provider's own standing of the account in the region.
+type ProviderEnforcement string
+
+// ProviderEvent defines model for ProviderEvent.
+type ProviderEvent struct {
+	At time.Time `json:"at"`
+
+	// ConfigurationSet Absent when the event did not name one.
+	ConfigurationSet *string `json:"configuration_set,omitempty"`
+	Id               string  `json:"id"`
+
+	// Identity The sending identity; absent when the event did not name one.
+	Identity *string `json:"identity,omitempty"`
+
+	// Recipient The recipient, masked after its first letter.
+	//
+	// Examples: l***@example.org
+	Recipient string `json:"recipient"`
+
+	// Status The state Afluem gives the message; absent for an event that does not change it.
+	Status *MessageStatus    `json:"status,omitempty"`
+	Type   ProviderEventType `json:"type"`
+}
+
+// ProviderEventPublishing Where one configuration set of one region publishes its events.
+type ProviderEventPublishing struct {
+	ConfigurationSet  string   `json:"configuration_set"`
+	EventDestinations []string `json:"event_destinations"`
+	Region            string   `json:"region"`
+
+	// Routes The routes its enabled event destinations take; empty when it publishes to neither SNS nor EventBridge, so none of its events reach the queue.
+	Routes []ProviderEventRoute `json:"routes"`
+}
+
+// ProviderEventRoute sns is an SNS topic subscribed by the queue; eventbridge is a rule on the default bus that targets it.
+type ProviderEventRoute string
+
+// ProviderEventStream defines model for ProviderEventStream.
+type ProviderEventStream struct {
+	ConfigurationSets []string `json:"configuration_sets"`
+
+	// EventTypes The event types the enabled SNS and EventBridge destinations of the sets publish.
+	EventTypes []ProviderEventType `json:"event_types"`
+
+	// Events The latest events, newest first, at most 10.
+	Events    []ProviderEvent `json:"events"`
+	Events24h int             `json:"events_24h"`
+
+	// FirstEventAt Absent until the first event arrives.
+	FirstEventAt *time.Time `json:"first_event_at,omitempty"`
+
+	// LagSeconds How long the latest stored event took from the provider to Afluem; 0 before the first.
+	LagSeconds      int       `json:"lag_seconds"`
+	MessagesInQueue int       `json:"messages_in_queue"`
+	PolledAt        time.Time `json:"polled_at"`
+
+	// Publishing Each configuration set in each region of the connection where it exists, as read when the stream was set.
+	Publishing []ProviderEventPublishing `json:"publishing"`
+
+	// QueueName Examples: afluem-ses-events
+	QueueName string `json:"queue_name"`
+	QueueUrl  string `json:"queue_url"`
+
+	// Route sns is an SNS topic subscribed by the queue; eventbridge is a rule on the default bus that targets it.
+	Route ProviderEventRoute `json:"route"`
+
+	// SinceFirstEvent The messages its events reported since the first one, by outcome.
+	SinceFirstEvent OutcomeCounts `json:"since_first_event"`
+}
+
+// ProviderEventStreamRequest defines model for ProviderEventStreamRequest.
+type ProviderEventStreamRequest struct {
+	ConfigurationSets []string `json:"configuration_sets"`
+
+	// QueueUrl Examples: https://sqs.us-east-1.amazonaws.com/123456789012/afluem-ses-events
+	QueueUrl string `json:"queue_url"`
+
+	// Route sns is an SNS topic subscribed by the queue; eventbridge is a rule on the default bus that targets it.
+	Route ProviderEventRoute `json:"route"`
+}
+
+// ProviderEventType defines model for ProviderEventType.
+type ProviderEventType string
+
+// ProviderIdentity defines model for ProviderIdentity.
+type ProviderIdentity struct {
+	// DefaultConfigurationSet Absent when it has none, so its mail publishes no events.
+	DefaultConfigurationSet *string              `json:"default_configuration_set,omitempty"`
+	Kind                    ProviderIdentityKind `json:"kind"`
+
+	// Name Examples: news.example.net
+	Name   string                 `json:"name"`
+	Region string                 `json:"region"`
+	Status ProviderIdentityStatus `json:"status"`
+}
+
+// ProviderIdentityKind defines model for ProviderIdentity.Kind.
+type ProviderIdentityKind string
+
+// ProviderIdentityStatus defines model for ProviderIdentity.Status.
+type ProviderIdentityStatus string
+
+// ProviderKind amazon_ses observes and sends; smtp only sends, so it has no observe mode.
+type ProviderKind string
+
 // ProviderLimit defines model for ProviderLimit.
 type ProviderLimit struct {
 	// Backoff Present while the provider asked the instance to slow down.
@@ -3605,6 +4230,62 @@ type ProviderLimit struct {
 	MessagesPerMinute *int           `json:"messages_per_minute,omitempty"`
 	Provider          DimensionValue `json:"provider"`
 	SentLastMinute    int            `json:"sent_last_minute"`
+}
+
+// ProviderMode observe reads events and account health and sends nothing; send also sends through the provider.
+type ProviderMode string
+
+// ProviderRegion One region of a connected account, since the provider keeps an account per region.
+type ProviderRegion struct {
+	// AccountId Examples: 123456789012
+	AccountId string `json:"account_id"`
+
+	// BounceRate The share of the region's messages of the last 24 hours with a permanent bounce, 0 to 1, from the events Afluem stored, as of the last check; absent until the first check stores it.
+	BounceRate *float32 `json:"bounce_rate,omitempty"`
+
+	// ComplaintRate The share of the region's messages of the last 24 hours with a complaint, 0 to 1, from the events Afluem stored, as of the last check; absent until the first check stores it.
+	ComplaintRate *float32 `json:"complaint_rate,omitempty"`
+
+	// ConnectionId Examples: prv_01
+	ConnectionId string `json:"connection_id"`
+
+	// EnforcementStatus The provider's own standing of the account in the region.
+	EnforcementStatus ProviderEnforcement `json:"enforcement_status"`
+
+	// Health ok while the role is assumable and every permission passes in the region.
+	Health      CheckStatus `json:"health"`
+	LastEventAt *time.Time  `json:"last_event_at,omitempty"`
+
+	// Max24hSend The 24-hour quota.
+	Max24hSend int `json:"max_24h_send"`
+
+	// MaxSendRate Messages per second.
+	MaxSendRate float32 `json:"max_send_rate"`
+
+	// Mode observe reads events and account health and sends nothing; send also sends through the provider.
+	Mode ProviderMode `json:"mode"`
+
+	// Production False while the region is in the sandbox, which sends only to verified recipients.
+	Production bool `json:"production"`
+
+	// Provider amazon_ses observes and sends; smtp only sends, so it has no observe mode.
+	Provider ProviderKind `json:"provider"`
+
+	// QueueLagSeconds How long the latest stored event took from the provider to Afluem; absent without an event stream.
+	QueueLagSeconds *int `json:"queue_lag_seconds,omitempty"`
+
+	// Region Examples: us-east-1
+	Region         string `json:"region"`
+	SendingEnabled bool   `json:"sending_enabled"`
+	SentLast24h    int    `json:"sent_last_24h"`
+}
+
+// ProviderRegionList defines model for ProviderRegionList.
+type ProviderRegionList struct {
+	Data       []ProviderRegion `json:"data"`
+	HasMore    bool             `json:"has_more"`
+	NextCursor *string          `json:"next_cursor,omitempty"`
+	Total      int              `json:"total"`
 }
 
 // QueueAgeBucket defines model for QueueAgeBucket.
@@ -4096,6 +4777,9 @@ type ContactId = string
 // ContactImportId defines model for ContactImportId.
 type ContactImportId = string
 
+// Cursor defines model for Cursor.
+type Cursor = string
+
 // End defines model for End.
 type End = time.Time
 
@@ -4111,14 +4795,26 @@ type JourneyFilter = string
 // JourneyId defines model for JourneyId.
 type JourneyId = string
 
-// Limit defines model for Limit.
-type Limit = int
+// MessageSearch defines model for MessageSearch.
+type MessageSearch = string
+
+// MessageSort defines model for MessageSort.
+type MessageSort = MessageOrder
+
+// MessageStatusFilter defines model for MessageStatusFilter.
+type MessageStatusFilter = []MessageStatus
 
 // NewsletterFilter defines model for NewsletterFilter.
 type NewsletterFilter = string
 
 // NewsletterId defines model for NewsletterId.
 type NewsletterId = string
+
+// PageLimit defines model for PageLimit.
+type PageLimit = int
+
+// ProviderConnectionId defines model for ProviderConnectionId.
+type ProviderConnectionId = string
 
 // ProviderFilter defines model for ProviderFilter.
 type ProviderFilter = []string
@@ -4131,6 +4827,9 @@ type SourceFilter = []string
 
 // Start defines model for Start.
 type Start = time.Time
+
+// TopLimit defines model for TopLimit.
+type TopLimit = int
 
 // Window defines model for Window.
 type Window = StatsWindow
@@ -4148,8 +4847,12 @@ type ListContactsParams struct {
 
 	// Reason Keep suppressed contacts whose record has any of these reasons.
 	Reason *[]SuppressionReason `form:"reason,omitempty" json:"reason,omitempty"`
-	Limit  *int                 `form:"limit,omitempty" json:"limit,omitempty"`
-	Cursor *string              `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit The most rows in one page.
+	Limit *PageLimit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The next_cursor of the previous page, with the same filters and sort.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
 // AddDomainJSONBody defines parameters for AddDomain.
@@ -4176,9 +4879,13 @@ type ListJourneyEnrollmentsParams struct {
 	Step *string `form:"step,omitempty" json:"step,omitempty"`
 
 	// Q Part of the name or the address.
-	Q      *string `form:"q,omitempty" json:"q,omitempty"`
-	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
-	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+
+	// Limit The most rows in one page.
+	Limit *PageLimit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The next_cursor of the previous page, with the same filters and sort.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
 // ListMessagesParams defines parameters for ListMessages.
@@ -4187,10 +4894,10 @@ type ListMessagesParams struct {
 	Window *Window `form:"window,omitempty" json:"window,omitempty"`
 
 	// Q Words that must all appear in the recipient, the subject or the message id, in any case.
-	Q *string `form:"q,omitempty" json:"q,omitempty"`
+	Q *MessageSearch `form:"q,omitempty" json:"q,omitempty"`
 
 	// Status Keep messages in any of these states.
-	Status *[]MessageStatus `form:"status,omitempty" json:"status,omitempty"`
+	Status *MessageStatusFilter `form:"status,omitempty" json:"status,omitempty"`
 
 	// Source Keep messages from any of these sources, by source id.
 	Source *SourceFilter `form:"source,omitempty" json:"source,omitempty"`
@@ -4220,17 +4927,14 @@ type ListMessagesParams struct {
 	End *End `form:"end,omitempty" json:"end,omitempty"`
 
 	// Sort By the time the message was accepted, newest first by default.
-	Sort *ListMessagesParamsSort `form:"sort,omitempty" json:"sort,omitempty"`
+	Sort *MessageSort `form:"sort,omitempty" json:"sort,omitempty"`
 
-	// Limit The most messages to return.
-	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+	// Limit The most rows in one page.
+	Limit *PageLimit `form:"limit,omitempty" json:"limit,omitempty"`
 
 	// Cursor The next_cursor of the previous page, with the same filters and sort.
-	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
-
-// ListMessagesParamsSort defines parameters for ListMessages.
-type ListMessagesParamsSort string
 
 // GetMessageParams defines parameters for GetMessage.
 type GetMessageParams struct {
@@ -4241,9 +4945,13 @@ type GetMessageParams struct {
 	Start *Start `form:"start,omitempty" json:"start,omitempty"`
 
 	// End The end of a fixed range, exclusive.
-	End    *End             `form:"end,omitempty" json:"end,omitempty"`
-	Q      *string          `form:"q,omitempty" json:"q,omitempty"`
-	Status *[]MessageStatus `form:"status,omitempty" json:"status,omitempty"`
+	End *End `form:"end,omitempty" json:"end,omitempty"`
+
+	// Q Words that must all appear in the recipient, the subject or the message id, in any case.
+	Q *MessageSearch `form:"q,omitempty" json:"q,omitempty"`
+
+	// Status Keep messages in any of these states.
+	Status *MessageStatusFilter `form:"status,omitempty" json:"status,omitempty"`
 
 	// Source Keep messages from any of these sources, by source id.
 	Source *SourceFilter `form:"source,omitempty" json:"source,omitempty"`
@@ -4257,16 +4965,18 @@ type GetMessageParams struct {
 	// IpPool Keep messages sent through any of these IP pools.
 	IpPool *IpPoolFilter `form:"ip_pool,omitempty" json:"ip_pool,omitempty"`
 
+	// Ip Keep messages sent from any of these addresses.
+	Ip *IpFilter `form:"ip,omitempty" json:"ip,omitempty"`
+
 	// Newsletter Keep the messages of one newsletter, by newsletter id. The window and the range do not apply: the list holds the whole send.
 	Newsletter *NewsletterFilter `form:"newsletter,omitempty" json:"newsletter,omitempty"`
 
 	// Journey Keep the messages of one journey, by journey id, from its first email. The window and the range do not apply.
-	Journey *JourneyFilter        `form:"journey,omitempty" json:"journey,omitempty"`
-	Sort    *GetMessageParamsSort `form:"sort,omitempty" json:"sort,omitempty"`
-}
+	Journey *JourneyFilter `form:"journey,omitempty" json:"journey,omitempty"`
 
-// GetMessageParamsSort defines parameters for GetMessage.
-type GetMessageParamsSort string
+	// Sort By the time the message was accepted, newest first by default.
+	Sort *MessageSort `form:"sort,omitempty" json:"sort,omitempty"`
+}
 
 // ListNewslettersParams defines parameters for ListNewsletters.
 type ListNewslettersParams struct {
@@ -4280,9 +4990,22 @@ type ListNewsletterRecipientsParams struct {
 	Outcome *ContactOutcome `form:"outcome,omitempty" json:"outcome,omitempty"`
 
 	// Q Part of the name or the address.
-	Q      *string `form:"q,omitempty" json:"q,omitempty"`
-	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
-	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+
+	// Limit The most rows in one page.
+	Limit *PageLimit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The next_cursor of the previous page, with the same filters and sort.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListProviderConnectionsParams defines parameters for ListProviderConnections.
+type ListProviderConnectionsParams struct {
+	// Limit The most rows in one page.
+	Limit *PageLimit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The next_cursor of the previous page, with the same filters and sort.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
 // GetDeliveryStatsParams defines parameters for GetDeliveryStats.
@@ -4312,8 +5035,8 @@ type GetStatsMetricsParams struct {
 	// TrendPoints With a dimension, the first metric over this many buckets for each row.
 	TrendPoints *int `form:"trend_points,omitempty" json:"trend_points,omitempty"`
 
-	// Limit The most rows to return.
-	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+	// Limit The most rows to return, largest first.
+	Limit *TopLimit `form:"limit,omitempty" json:"limit,omitempty"`
 
 	// Source Keep messages from any of these sources, by source id.
 	Source *SourceFilter `form:"source,omitempty" json:"source,omitempty"`
@@ -4357,8 +5080,8 @@ type ListReplyStatsParams struct {
 	// End The end of a fixed range, exclusive.
 	End *End `form:"end,omitempty" json:"end,omitempty"`
 
-	// Limit The most rows to return.
-	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+	// Limit The most rows to return, largest first.
+	Limit *TopLimit `form:"limit,omitempty" json:"limit,omitempty"`
 
 	// Class Keep 4xx replies (deferred) or 5xx replies and expiries (returned).
 	Class *ListReplyStatsParamsClass `form:"class,omitempty" json:"class,omitempty"`
@@ -4387,8 +5110,8 @@ type ListSourceStatsParams struct {
 	// Window How far back to count from now. Buckets are 5 minutes for 1h, 1 hour for 24h and 6 hours for 7d.
 	Window *Window `form:"window,omitempty" json:"window,omitempty"`
 
-	// Limit The most rows to return.
-	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+	// Limit The most rows to return, largest first.
+	Limit *TopLimit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // ListSuppressionsParams defines parameters for ListSuppressions.
@@ -4396,8 +5119,12 @@ type ListSuppressionsParams struct {
 	// Q Part of the recipient address.
 	Q      *string              `form:"q,omitempty" json:"q,omitempty"`
 	Reason *[]SuppressionReason `form:"reason,omitempty" json:"reason,omitempty"`
-	Limit  *int                 `form:"limit,omitempty" json:"limit,omitempty"`
-	Cursor *string              `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit The most rows in one page.
+	Limit *PageLimit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The next_cursor of the previous page, with the same filters and sort.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
 // RemoveSuppressionParams defines parameters for RemoveSuppression.
@@ -4408,8 +5135,12 @@ type RemoveSuppressionParams struct {
 // ListWebhookDeliveriesParams defines parameters for ListWebhookDeliveries.
 type ListWebhookDeliveriesParams struct {
 	Status *[]WebhookDeliveryStatus `form:"status,omitempty" json:"status,omitempty"`
-	Limit  *int                     `form:"limit,omitempty" json:"limit,omitempty"`
-	Cursor *string                  `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit The most rows in one page.
+	Limit *PageLimit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The next_cursor of the previous page, with the same filters and sort.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
 // CreateContactImportJSONRequestBody defines body for CreateContactImport for application/json ContentType.
@@ -4447,6 +5178,18 @@ type ApproveNewsletterJSONRequestBody = NewsletterApproval
 
 // SendNewsletterTestJSONRequestBody defines body for SendNewsletterTest for application/json ContentType.
 type SendNewsletterTestJSONRequestBody = NewsletterTestRequest
+
+// CreateProviderConnectionJSONRequestBody defines body for CreateProviderConnection for application/json ContentType.
+type CreateProviderConnectionJSONRequestBody = ProviderConnectionRequest
+
+// DisconnectProviderConnectionJSONRequestBody defines body for DisconnectProviderConnection for application/json ContentType.
+type DisconnectProviderConnectionJSONRequestBody = ProviderDisconnect
+
+// PutProviderEventStreamJSONRequestBody defines body for PutProviderEventStream for application/json ContentType.
+type PutProviderEventStreamJSONRequestBody = ProviderEventStreamRequest
+
+// VerifyProviderAccessJSONRequestBody defines body for VerifyProviderAccess for application/json ContentType.
+type VerifyProviderAccessJSONRequestBody = ProviderAccessRequest
 
 // PutBrandJSONRequestBody defines body for PutBrand for application/json ContentType.
 type PutBrandJSONRequestBody = Brand
@@ -4576,6 +5319,33 @@ type ServerInterface interface {
 	// SendNewsletterTest Send a test of a newsletter
 	// (POST /v1/newsletters/{id}/test-sends)
 	SendNewsletterTest(w http.ResponseWriter, r *http.Request, id NewsletterId)
+	// ListProviderConnections List provider connections, one row per region
+	// (GET /v1/providers)
+	ListProviderConnections(w http.ResponseWriter, r *http.Request, params ListProviderConnectionsParams)
+	// CreateProviderConnection Start a provider connection
+	// (POST /v1/providers)
+	CreateProviderConnection(w http.ResponseWriter, r *http.Request)
+	// GetProviderConnection Show a provider connection
+	// (GET /v1/providers/{id})
+	GetProviderConnection(w http.ResponseWriter, r *http.Request, id ProviderConnectionId)
+	// CheckProviderConnection Run the permission checks of a connection now
+	// (POST /v1/providers/{id}/check)
+	CheckProviderConnection(w http.ResponseWriter, r *http.Request, id ProviderConnectionId)
+	// DisconnectProviderConnection Disconnect a provider account
+	// (POST /v1/providers/{id}/disconnect)
+	DisconnectProviderConnection(w http.ResponseWriter, r *http.Request, id ProviderConnectionId)
+	// GetProviderDiscovery Show what a connection found in the provider account
+	// (GET /v1/providers/{id}/discovery)
+	GetProviderDiscovery(w http.ResponseWriter, r *http.Request, id ProviderConnectionId)
+	// GetProviderEventStream Show the event stream of a connection
+	// (GET /v1/providers/{id}/event-stream)
+	GetProviderEventStream(w http.ResponseWriter, r *http.Request, id ProviderConnectionId)
+	// PutProviderEventStream Set the event stream of a connection
+	// (PUT /v1/providers/{id}/event-stream)
+	PutProviderEventStream(w http.ResponseWriter, r *http.Request, id ProviderConnectionId)
+	// VerifyProviderAccess Verify the access of a pending connection
+	// (POST /v1/providers/{id}/verify)
+	VerifyProviderAccess(w http.ResponseWriter, r *http.Request, id ProviderConnectionId)
 	// PauseQueue Hold the mail for a provider
 	// (POST /v1/queues/{provider}/pause)
 	PauseQueue(w http.ResponseWriter, r *http.Request, provider string)
@@ -5766,6 +6536,19 @@ func (siw *ServerInterfaceWrapper) GetMessage(w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	// ------------- Optional query parameter "ip" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "ip", r.URL.Query(), &params.Ip, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "ip"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ip", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "newsletter" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "newsletter", r.URL.Query(), &params.Newsletter, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
@@ -6105,6 +6888,248 @@ func (siw *ServerInterfaceWrapper) SendNewsletterTest(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SendNewsletterTest(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListProviderConnections operation middleware
+func (siw *ServerInterfaceWrapper) ListProviderConnections(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListProviderConnectionsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListProviderConnections(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateProviderConnection operation middleware
+func (siw *ServerInterfaceWrapper) CreateProviderConnection(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateProviderConnection(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetProviderConnection operation middleware
+func (siw *ServerInterfaceWrapper) GetProviderConnection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ProviderConnectionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetProviderConnection(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CheckProviderConnection operation middleware
+func (siw *ServerInterfaceWrapper) CheckProviderConnection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ProviderConnectionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CheckProviderConnection(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DisconnectProviderConnection operation middleware
+func (siw *ServerInterfaceWrapper) DisconnectProviderConnection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ProviderConnectionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DisconnectProviderConnection(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetProviderDiscovery operation middleware
+func (siw *ServerInterfaceWrapper) GetProviderDiscovery(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ProviderConnectionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetProviderDiscovery(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetProviderEventStream operation middleware
+func (siw *ServerInterfaceWrapper) GetProviderEventStream(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ProviderConnectionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetProviderEventStream(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutProviderEventStream operation middleware
+func (siw *ServerInterfaceWrapper) PutProviderEventStream(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ProviderConnectionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutProviderEventStream(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// VerifyProviderAccess operation middleware
+func (siw *ServerInterfaceWrapper) VerifyProviderAccess(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ProviderConnectionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.VerifyProviderAccess(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -7321,6 +8346,15 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/contact-imports/{id}/confirm", wrapper.ConfirmContactImport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/settings/brand", wrapper.GetBrand)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/settings/brand", wrapper.PutBrand)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/providers", wrapper.ListProviderConnections)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/providers", wrapper.CreateProviderConnection)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/providers/{id}", wrapper.GetProviderConnection)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/providers/{id}/verify", wrapper.VerifyProviderAccess)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/providers/{id}/discovery", wrapper.GetProviderDiscovery)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/providers/{id}/event-stream", wrapper.GetProviderEventStream)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/providers/{id}/event-stream", wrapper.PutProviderEventStream)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/providers/{id}/check", wrapper.CheckProviderConnection)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/providers/{id}/disconnect", wrapper.DisconnectProviderConnection)
 
 	return m
 }
@@ -8852,6 +9886,354 @@ func (response SendNewsletterTestdefaultApplicationProblemPlusJSONResponse) Visi
 	return err
 }
 
+type ListProviderConnectionsRequestObject struct {
+	Params ListProviderConnectionsParams
+}
+
+type ListProviderConnectionsResponseObject interface {
+	VisitListProviderConnectionsResponse(w http.ResponseWriter) error
+}
+
+type ListProviderConnections200JSONResponse ProviderRegionList
+
+func (response ListProviderConnections200JSONResponse) VisitListProviderConnectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListProviderConnectionsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListProviderConnectionsdefaultApplicationProblemPlusJSONResponse) VisitListProviderConnectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateProviderConnectionRequestObject struct {
+	Body *CreateProviderConnectionJSONRequestBody
+}
+
+type CreateProviderConnectionResponseObject interface {
+	VisitCreateProviderConnectionResponse(w http.ResponseWriter) error
+}
+
+type CreateProviderConnection201JSONResponse ProviderConnection
+
+func (response CreateProviderConnection201JSONResponse) VisitCreateProviderConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateProviderConnectiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateProviderConnectiondefaultApplicationProblemPlusJSONResponse) VisitCreateProviderConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProviderConnectionRequestObject struct {
+	Id ProviderConnectionId `json:"id"`
+}
+
+type GetProviderConnectionResponseObject interface {
+	VisitGetProviderConnectionResponse(w http.ResponseWriter) error
+}
+
+type GetProviderConnection200JSONResponse ProviderConnectionDetail
+
+func (response GetProviderConnection200JSONResponse) VisitGetProviderConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProviderConnectiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetProviderConnectiondefaultApplicationProblemPlusJSONResponse) VisitGetProviderConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckProviderConnectionRequestObject struct {
+	Id ProviderConnectionId `json:"id"`
+}
+
+type CheckProviderConnectionResponseObject interface {
+	VisitCheckProviderConnectionResponse(w http.ResponseWriter) error
+}
+
+type CheckProviderConnection200JSONResponse ProviderConnectionDetail
+
+func (response CheckProviderConnection200JSONResponse) VisitCheckProviderConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckProviderConnectiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CheckProviderConnectiondefaultApplicationProblemPlusJSONResponse) VisitCheckProviderConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DisconnectProviderConnectionRequestObject struct {
+	Id   ProviderConnectionId `json:"id"`
+	Body *DisconnectProviderConnectionJSONRequestBody
+}
+
+type DisconnectProviderConnectionResponseObject interface {
+	VisitDisconnectProviderConnectionResponse(w http.ResponseWriter) error
+}
+
+type DisconnectProviderConnection204Response struct {
+}
+
+func (response DisconnectProviderConnection204Response) VisitDisconnectProviderConnectionResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DisconnectProviderConnectiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DisconnectProviderConnectiondefaultApplicationProblemPlusJSONResponse) VisitDisconnectProviderConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProviderDiscoveryRequestObject struct {
+	Id ProviderConnectionId `json:"id"`
+}
+
+type GetProviderDiscoveryResponseObject interface {
+	VisitGetProviderDiscoveryResponse(w http.ResponseWriter) error
+}
+
+type GetProviderDiscovery200JSONResponse ProviderDiscovery
+
+func (response GetProviderDiscovery200JSONResponse) VisitGetProviderDiscoveryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProviderDiscoverydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetProviderDiscoverydefaultApplicationProblemPlusJSONResponse) VisitGetProviderDiscoveryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProviderEventStreamRequestObject struct {
+	Id ProviderConnectionId `json:"id"`
+}
+
+type GetProviderEventStreamResponseObject interface {
+	VisitGetProviderEventStreamResponse(w http.ResponseWriter) error
+}
+
+type GetProviderEventStream200JSONResponse ProviderEventStream
+
+func (response GetProviderEventStream200JSONResponse) VisitGetProviderEventStreamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProviderEventStreamdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetProviderEventStreamdefaultApplicationProblemPlusJSONResponse) VisitGetProviderEventStreamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutProviderEventStreamRequestObject struct {
+	Id   ProviderConnectionId `json:"id"`
+	Body *PutProviderEventStreamJSONRequestBody
+}
+
+type PutProviderEventStreamResponseObject interface {
+	VisitPutProviderEventStreamResponse(w http.ResponseWriter) error
+}
+
+type PutProviderEventStream200JSONResponse ProviderEventStream
+
+func (response PutProviderEventStream200JSONResponse) VisitPutProviderEventStreamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutProviderEventStreamdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response PutProviderEventStreamdefaultApplicationProblemPlusJSONResponse) VisitPutProviderEventStreamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerifyProviderAccessRequestObject struct {
+	Id   ProviderConnectionId `json:"id"`
+	Body *VerifyProviderAccessJSONRequestBody
+}
+
+type VerifyProviderAccessResponseObject interface {
+	VisitVerifyProviderAccessResponse(w http.ResponseWriter) error
+}
+
+type VerifyProviderAccess200JSONResponse ProviderAccessCheck
+
+func (response VerifyProviderAccess200JSONResponse) VisitVerifyProviderAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerifyProviderAccessdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response VerifyProviderAccessdefaultApplicationProblemPlusJSONResponse) VisitVerifyProviderAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PauseQueueRequestObject struct {
 	Provider string `json:"provider"`
 }
@@ -9939,6 +11321,33 @@ type StrictServerInterface interface {
 	// SendNewsletterTest Send a test of a newsletter
 	// (POST /v1/newsletters/{id}/test-sends)
 	SendNewsletterTest(ctx context.Context, request SendNewsletterTestRequestObject) (SendNewsletterTestResponseObject, error)
+	// ListProviderConnections List provider connections, one row per region
+	// (GET /v1/providers)
+	ListProviderConnections(ctx context.Context, request ListProviderConnectionsRequestObject) (ListProviderConnectionsResponseObject, error)
+	// CreateProviderConnection Start a provider connection
+	// (POST /v1/providers)
+	CreateProviderConnection(ctx context.Context, request CreateProviderConnectionRequestObject) (CreateProviderConnectionResponseObject, error)
+	// GetProviderConnection Show a provider connection
+	// (GET /v1/providers/{id})
+	GetProviderConnection(ctx context.Context, request GetProviderConnectionRequestObject) (GetProviderConnectionResponseObject, error)
+	// CheckProviderConnection Run the permission checks of a connection now
+	// (POST /v1/providers/{id}/check)
+	CheckProviderConnection(ctx context.Context, request CheckProviderConnectionRequestObject) (CheckProviderConnectionResponseObject, error)
+	// DisconnectProviderConnection Disconnect a provider account
+	// (POST /v1/providers/{id}/disconnect)
+	DisconnectProviderConnection(ctx context.Context, request DisconnectProviderConnectionRequestObject) (DisconnectProviderConnectionResponseObject, error)
+	// GetProviderDiscovery Show what a connection found in the provider account
+	// (GET /v1/providers/{id}/discovery)
+	GetProviderDiscovery(ctx context.Context, request GetProviderDiscoveryRequestObject) (GetProviderDiscoveryResponseObject, error)
+	// GetProviderEventStream Show the event stream of a connection
+	// (GET /v1/providers/{id}/event-stream)
+	GetProviderEventStream(ctx context.Context, request GetProviderEventStreamRequestObject) (GetProviderEventStreamResponseObject, error)
+	// PutProviderEventStream Set the event stream of a connection
+	// (PUT /v1/providers/{id}/event-stream)
+	PutProviderEventStream(ctx context.Context, request PutProviderEventStreamRequestObject) (PutProviderEventStreamResponseObject, error)
+	// VerifyProviderAccess Verify the access of a pending connection
+	// (POST /v1/providers/{id}/verify)
+	VerifyProviderAccess(ctx context.Context, request VerifyProviderAccessRequestObject) (VerifyProviderAccessResponseObject, error)
 	// PauseQueue Hold the mail for a provider
 	// (POST /v1/queues/{provider}/pause)
 	PauseQueue(ctx context.Context, request PauseQueueRequestObject) (PauseQueueResponseObject, error)
@@ -11127,6 +12536,266 @@ func (sh *strictHandler) SendNewsletterTest(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SendNewsletterTestResponseObject); ok {
 		if err := validResponse.VisitSendNewsletterTestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListProviderConnections operation middleware
+func (sh *strictHandler) ListProviderConnections(w http.ResponseWriter, r *http.Request, params ListProviderConnectionsParams) {
+	var request ListProviderConnectionsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListProviderConnections(ctx, request.(ListProviderConnectionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListProviderConnections")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListProviderConnectionsResponseObject); ok {
+		if err := validResponse.VisitListProviderConnectionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateProviderConnection operation middleware
+func (sh *strictHandler) CreateProviderConnection(w http.ResponseWriter, r *http.Request) {
+	var request CreateProviderConnectionRequestObject
+
+	var body CreateProviderConnectionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateProviderConnection(ctx, request.(CreateProviderConnectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateProviderConnection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateProviderConnectionResponseObject); ok {
+		if err := validResponse.VisitCreateProviderConnectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetProviderConnection operation middleware
+func (sh *strictHandler) GetProviderConnection(w http.ResponseWriter, r *http.Request, id ProviderConnectionId) {
+	var request GetProviderConnectionRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetProviderConnection(ctx, request.(GetProviderConnectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetProviderConnection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetProviderConnectionResponseObject); ok {
+		if err := validResponse.VisitGetProviderConnectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CheckProviderConnection operation middleware
+func (sh *strictHandler) CheckProviderConnection(w http.ResponseWriter, r *http.Request, id ProviderConnectionId) {
+	var request CheckProviderConnectionRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CheckProviderConnection(ctx, request.(CheckProviderConnectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CheckProviderConnection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CheckProviderConnectionResponseObject); ok {
+		if err := validResponse.VisitCheckProviderConnectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DisconnectProviderConnection operation middleware
+func (sh *strictHandler) DisconnectProviderConnection(w http.ResponseWriter, r *http.Request, id ProviderConnectionId) {
+	var request DisconnectProviderConnectionRequestObject
+
+	request.Id = id
+
+	var body DisconnectProviderConnectionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DisconnectProviderConnection(ctx, request.(DisconnectProviderConnectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DisconnectProviderConnection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DisconnectProviderConnectionResponseObject); ok {
+		if err := validResponse.VisitDisconnectProviderConnectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetProviderDiscovery operation middleware
+func (sh *strictHandler) GetProviderDiscovery(w http.ResponseWriter, r *http.Request, id ProviderConnectionId) {
+	var request GetProviderDiscoveryRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetProviderDiscovery(ctx, request.(GetProviderDiscoveryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetProviderDiscovery")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetProviderDiscoveryResponseObject); ok {
+		if err := validResponse.VisitGetProviderDiscoveryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetProviderEventStream operation middleware
+func (sh *strictHandler) GetProviderEventStream(w http.ResponseWriter, r *http.Request, id ProviderConnectionId) {
+	var request GetProviderEventStreamRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetProviderEventStream(ctx, request.(GetProviderEventStreamRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetProviderEventStream")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetProviderEventStreamResponseObject); ok {
+		if err := validResponse.VisitGetProviderEventStreamResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutProviderEventStream operation middleware
+func (sh *strictHandler) PutProviderEventStream(w http.ResponseWriter, r *http.Request, id ProviderConnectionId) {
+	var request PutProviderEventStreamRequestObject
+
+	request.Id = id
+
+	var body PutProviderEventStreamJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutProviderEventStream(ctx, request.(PutProviderEventStreamRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutProviderEventStream")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutProviderEventStreamResponseObject); ok {
+		if err := validResponse.VisitPutProviderEventStreamResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// VerifyProviderAccess operation middleware
+func (sh *strictHandler) VerifyProviderAccess(w http.ResponseWriter, r *http.Request, id ProviderConnectionId) {
+	var request VerifyProviderAccessRequestObject
+
+	request.Id = id
+
+	var body VerifyProviderAccessJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.VerifyProviderAccess(ctx, request.(VerifyProviderAccessRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "VerifyProviderAccess")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(VerifyProviderAccessResponseObject); ok {
+		if err := validResponse.VisitVerifyProviderAccessResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

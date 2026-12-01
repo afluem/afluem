@@ -122,3 +122,19 @@ func TestLoadSendSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestAWSPrincipalARN(t *testing.T) {
+	for v, ok := range map[string]bool{
+		"":                                      true,
+		"arn:aws:iam::111122223333:role/afluem": true,
+		"arn:aws:iam::111122223333:role/ops/afluem":         true,
+		"arn:aws:iam::111122223333:user/afluem":             true,
+		"arn:aws:sts::111122223333:assumed-role/afluem/i-1": false,
+		"afluem": false,
+	} {
+		_, err := Load(env(map[string]string{"AFLUEM_DATABASE_URL": "postgres://u:p@db/afluem", "AFLUEM_AWS_PRINCIPAL_ARN": v}))
+		if (err == nil) != ok {
+			t.Errorf("%q: err = %v", v, err)
+		}
+	}
+}

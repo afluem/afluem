@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -29,6 +30,7 @@ type Config struct {
 	LogFormat       string        `env:"AFLUEM_LOG_FORMAT" default:"json" doc:"Log format: json or text."`
 	OTelEndpoint    string        `env:"AFLUEM_OTEL_ENDPOINT" doc:"OTLP/HTTP endpoint for traces, such as http://otel-collector:4318. Empty disables tracing."`
 	ShutdownTimeout time.Duration `env:"AFLUEM_SHUTDOWN_TIMEOUT" default:"30s" doc:"How long to wait for in-flight requests when stopping."`
+	AWSPrincipalARN string        `env:"AFLUEM_AWS_PRINCIPAL_ARN" doc:"ARN of the IAM role or user whose credentials the instance uses to assume the roles of provider connections, as their trust policies name it, such as arn:aws:iam::111122223333:role/afluem. Empty asks sts:GetCallerIdentity once and turns an assumed-role session into its role, which drops a role path."`
 
 	SendBatchSize          int           `env:"AFLUEM_SEND_BATCH_SIZE" default:"50" doc:"Outbox messages a worker claims for one connection at a time."`
 	SendPollInterval       time.Duration `env:"AFLUEM_SEND_POLL_INTERVAL" default:"1s" doc:"How often a worker looks for outbox messages that are due."`
@@ -52,6 +54,8 @@ const (
 )
 
 var knownModes = []string{ModeAPI, ModeWorker}
+
+var principalARN = regexp.MustCompile(`^arn:aws[a-z-]*:iam::[0-9]{12}:(role|user)/[\w+=,.@/-]{1,512}$`)
 
 // ErrInvalid wraps every configuration error.
 var ErrInvalid = errors.New("invalid configuration")
@@ -196,6 +200,9 @@ func (c Config) validate() []error {
 	}
 	if c.SendRetryMax < c.SendRetryBase {
 		errs = append(errs, errors.New("AFLUEM_SEND_RETRY_MAX must be at least AFLUEM_SEND_RETRY_BASE"))
+	}
+	if c.AWSPrincipalARN != "" && !principalARN.MatchString(c.AWSPrincipalARN) {
+		errs = append(errs, errors.New("AFLUEM_AWS_PRINCIPAL_ARN is not an IAM role or user ARN, such as arn:aws:iam::111122223333:role/afluem"))
 	}
 	if c.OTelEndpoint != "" {
 		if u, err := url.Parse(c.OTelEndpoint); err != nil || u.Host == "" {

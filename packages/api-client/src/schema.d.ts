@@ -1106,10 +1106,163 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List provider connections, one row per region
+         * @description Each region of each connected provider account: the mode, production or sandbox, health (the role is assumable and every permission passes), the event queue lag and the last event, and the account health the provider reports: the 24-hour quota used, the max send rate and the bounce and complaint rates.
+         */
+        get: operations["listProviderConnections"];
+        put?: never;
+        /**
+         * Start a provider connection
+         * @description Creates a pending connection with its own external ID and returns it with the principal that will assume the role. A new connection is always observe; Amazon SES is the only provider that observes.
+         */
+        post: operations["createProviderConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/providers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show a provider connection
+         * @description Its regions with their account health, the event stream, the history of permission checks, the capabilities it has and what sending through Afluem would need.
+         */
+        get: operations["getProviderConnection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/providers/{id}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify the access of a pending connection
+         * @description Assumes the role with the external ID, tries it without, then calls each read action once per region. The role ARN, the account and the regions are stored only when every check passes, which needs the role to refuse the call without the external ID; a failed check blocks discovery. A connected connection, or an account another connection already reads, answers 409.
+         */
+        post: operations["verifyProviderAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/providers/{id}/discovery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show what a connection found in the provider account
+         * @description Each region's account, the identities with their status and default configuration set, and the configuration sets with their enabled event destinations, read from the provider now. A verified connection answers; a pending one answers 409.
+         */
+        get: operations["getProviderDiscovery"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/providers/{id}/event-stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show the event stream of a connection
+         * @description The queue Afluem polls and how many messages wait in it, read from the provider now, or as last read when the read fails; the lag, the events of the last 24 hours and whether the first event arrived, from the events Afluem stored, with the latest events newest first. A connection without a stream answers 404.
+         */
+        get: operations["getProviderEventStream"];
+        /**
+         * Set the event stream of a connection
+         * @description Names the queue the operator created and the configuration sets that publish to it. Afluem reads the event destinations of each set and the queue's message count, and starts polling the queue within seconds; it creates and changes nothing in the provider account. A pending connection, or one that already has a stream, answers 409; a configuration set missing from every region of the connection, or a queue the role cannot read, answers 422.
+         */
+        put: operations["putProviderEventStream"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/providers/{id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run the permission checks of a connection now
+         * @description Runs every check Afluem also runs every 15 minutes, refreshes the account health of each region, and adds the run to the history. A pending connection answers 409.
+         */
+        post: operations["checkProviderConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/providers/{id}/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Disconnect a provider account
+         * @description Stops reading its events and account health within seconds. Nothing changes in the provider account: the role, the queue and the event destinations stay. The body repeats the account ID; another one, or a connection whose access was never verified, answers 422.
+         */
+        post: operations["disconnectProviderConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * @default -created_at
+         * @enum {string}
+         */
+        MessageOrder: "created_at" | "-created_at";
         Health: {
             /** @enum {string} */
             status: "ok";
@@ -2866,6 +3019,280 @@ export interface components {
             /** @description The address every footer carries. */
             postal_address: string;
         };
+        /**
+         * @description amazon_ses observes and sends; smtp only sends, so it has no observe mode.
+         * @enum {string}
+         */
+        ProviderKind: "amazon_ses" | "smtp";
+        /**
+         * @description observe reads events and account health and sends nothing; send also sends through the provider.
+         * @enum {string}
+         */
+        ProviderMode: "observe" | "send";
+        /**
+         * @description role is a role Afluem assumes with the external ID; instance is the instance's own role, in the same account.
+         * @enum {string}
+         */
+        ProviderCredentials: "role" | "instance";
+        /**
+         * @description The provider's own standing of the account in the region.
+         * @enum {string}
+         */
+        ProviderEnforcement: "healthy" | "probation" | "shutdown";
+        /** @description One region of a connected account, since the provider keeps an account per region. */
+        ProviderRegion: {
+            /** @example prv_01 */
+            connection_id: string;
+            provider: components["schemas"]["ProviderKind"];
+            /** @example 123456789012 */
+            account_id: string;
+            /** @example us-east-1 */
+            region: string;
+            mode: components["schemas"]["ProviderMode"];
+            /** @description False while the region is in the sandbox, which sends only to verified recipients. */
+            production: boolean;
+            sending_enabled: boolean;
+            enforcement_status: components["schemas"]["ProviderEnforcement"];
+            /** @description ok while the role is assumable and every permission passes in the region. */
+            health: components["schemas"]["CheckStatus"];
+            sent_last_24h: number;
+            /** @description The 24-hour quota. */
+            max_24h_send: number;
+            /** @description Messages per second. */
+            max_send_rate: number;
+            /** @description The share of the region's messages of the last 24 hours with a permanent bounce, 0 to 1, from the events Afluem stored, as of the last check; absent until the first check stores it. */
+            bounce_rate?: number;
+            /** @description The share of the region's messages of the last 24 hours with a complaint, 0 to 1, from the events Afluem stored, as of the last check; absent until the first check stores it. */
+            complaint_rate?: number;
+            /** @description How long the latest stored event took from the provider to Afluem; absent without an event stream. */
+            queue_lag_seconds?: number;
+            /** Format: date-time */
+            last_event_at?: string;
+        };
+        ProviderRegionList: {
+            data: components["schemas"]["ProviderRegion"][];
+            total: number;
+            has_more: boolean;
+            next_cursor?: string;
+        };
+        ProviderConnectionRequest: {
+            provider: components["schemas"]["ProviderKind"];
+            /** @description Always observe for a new connection. */
+            mode: components["schemas"]["ProviderMode"];
+        };
+        /**
+         * @description pending until the access passes its checks and the event stream is set.
+         * @enum {string}
+         */
+        ProviderConnectionStatus: "pending" | "connected";
+        ProviderConnection: {
+            /** @example prv_01 */
+            id: string;
+            provider: components["schemas"]["ProviderKind"];
+            mode: components["schemas"]["ProviderMode"];
+            status: components["schemas"]["ProviderConnectionStatus"];
+            /** @description Known once the access is verified. */
+            account_id?: string;
+            credentials?: components["schemas"]["ProviderCredentials"];
+            role_arn?: string;
+            /**
+             * @description Generated for this connection; the role's trust condition on sts:ExternalId.
+             * @example afl-ext-4c1d9e7a2b6f
+             */
+            external_id: string;
+            /**
+             * @description The principal that assumes the role.
+             * @example arn:aws:iam::111122223333:role/afluem
+             */
+            principal_arn: string;
+            /** Format: date-time */
+            created_at: string;
+            /** @description The person who connected it. */
+            created_by?: string;
+        };
+        ProviderAccessRequest: {
+            credentials: components["schemas"]["ProviderCredentials"];
+            /**
+             * @description Required with role credentials.
+             * @example arn:aws:iam::123456789012:role/afluem-observe
+             */
+            role_arn?: string;
+            regions: string[];
+        };
+        ProviderCheck: {
+            id: string;
+            status: components["schemas"]["CheckStatus"];
+            /** @description What was checked, such as an action; for a failure, what is wrong. */
+            title: string;
+            /** @description For a failure, its consequence and the statement that fixes it. */
+            detail?: string;
+            /** @description What the provider answered, or the regions it was checked in. */
+            value?: string;
+        };
+        ProviderCheckGroup: {
+            /**
+             * @description role is the role or the instance credentials, account the SES read actions, event_stream the queue once it is set.
+             * @enum {string}
+             */
+            id: "role" | "account" | "event_stream" | "reputation" | "hosted_zones";
+            title: string;
+            checks: components["schemas"]["ProviderCheck"][];
+        };
+        ProviderAccessCheck: {
+            /** @description True when no check failed; discovery needs it. */
+            passed: boolean;
+            /** Format: date-time */
+            checked_at: string;
+            account_id?: string;
+            role_arn?: string;
+            groups: components["schemas"]["ProviderCheckGroup"][];
+        };
+        ProviderIdentity: {
+            /** @example news.example.net */
+            name: string;
+            /** @enum {string} */
+            kind: "domain" | "email_address";
+            region: string;
+            /** @enum {string} */
+            status: "verified" | "pending" | "failed";
+            /** @description Absent when it has none, so its mail publishes no events. */
+            default_configuration_set?: string;
+        };
+        ProviderConfigurationSet: {
+            /** @example prod-transactional */
+            name: string;
+            region: string;
+            /** @description How many identities take it as their default. */
+            default_for: number;
+            event_destinations: string[];
+        };
+        ProviderDiscovery: {
+            regions: components["schemas"]["ProviderRegion"][];
+            identities: components["schemas"]["ProviderIdentity"][];
+            configuration_sets: components["schemas"]["ProviderConfigurationSet"][];
+        };
+        /**
+         * @description sns is an SNS topic subscribed by the queue; eventbridge is a rule on the default bus that targets it.
+         * @enum {string}
+         */
+        ProviderEventRoute: "sns" | "eventbridge";
+        /** @enum {string} */
+        ProviderEventType: "SEND" | "REJECT" | "BOUNCE" | "COMPLAINT" | "DELIVERY" | "OPEN" | "CLICK" | "RENDERING_FAILURE" | "DELIVERY_DELAY" | "SUBSCRIPTION";
+        ProviderEvent: {
+            id: string;
+            type: components["schemas"]["ProviderEventType"];
+            /** @description The state Afluem gives the message; absent for an event that does not change it. */
+            status?: components["schemas"]["MessageStatus"];
+            /** Format: date-time */
+            at: string;
+            /**
+             * @description The recipient, masked after its first letter.
+             * @example l***@example.org
+             */
+            recipient: string;
+            /** @description The sending identity; absent when the event did not name one. */
+            identity?: string;
+            /** @description Absent when the event did not name one. */
+            configuration_set?: string;
+        };
+        /** @description Where one configuration set of one region publishes its events. */
+        ProviderEventPublishing: {
+            configuration_set: string;
+            region: string;
+            /** @description The routes its enabled event destinations take; empty when it publishes to neither SNS nor EventBridge, so none of its events reach the queue. */
+            routes: components["schemas"]["ProviderEventRoute"][];
+            event_destinations: string[];
+        };
+        ProviderEventStreamRequest: {
+            route: components["schemas"]["ProviderEventRoute"];
+            /**
+             * Format: uri
+             * @example https://sqs.us-east-1.amazonaws.com/123456789012/afluem-ses-events
+             */
+            queue_url: string;
+            configuration_sets: string[];
+        };
+        ProviderEventStream: {
+            route: components["schemas"]["ProviderEventRoute"];
+            /** Format: uri */
+            queue_url: string;
+            /** @example afluem-ses-events */
+            queue_name: string;
+            configuration_sets: string[];
+            /** @description The event types the enabled SNS and EventBridge destinations of the sets publish. */
+            event_types: components["schemas"]["ProviderEventType"][];
+            messages_in_queue: number;
+            /** @description How long the latest stored event took from the provider to Afluem; 0 before the first. */
+            lag_seconds: number;
+            events_24h: number;
+            /** Format: date-time */
+            polled_at: string;
+            /**
+             * Format: date-time
+             * @description Absent until the first event arrives.
+             */
+            first_event_at?: string;
+            /** @description The messages its events reported since the first one, by outcome. */
+            since_first_event: components["schemas"]["OutcomeCounts"];
+            /** @description The latest events, newest first, at most 10. */
+            events: components["schemas"]["ProviderEvent"][];
+            /** @description Each configuration set in each region of the connection where it exists, as read when the stream was set. */
+            publishing: components["schemas"]["ProviderEventPublishing"][];
+        };
+        ProviderCheckRun: {
+            id: string;
+            /** Format: date-time */
+            checked_at: string;
+            /**
+             * @description connect when the access was verified, schedule every 15 minutes, verify_now on request.
+             * @enum {string}
+             */
+            trigger: "connect" | "schedule" | "verify_now";
+            passed: number;
+            total: number;
+            failures: {
+                /** @example cloudwatch:GetMetricData */
+                action: string;
+                /** @description What does not show while it fails. */
+                detail: string;
+            }[];
+        };
+        /**
+         * @description on works now; not_granted needs a permission the role lacks; not_set_up needs its own setup, or is not built in this version.
+         * @enum {string}
+         */
+        ProviderCapabilityState: "on" | "not_granted" | "not_set_up";
+        ProviderCapability: {
+            /** @enum {string} */
+            id: "events" | "account_health" | "identities" | "reputation" | "dns_automation" | "send" | "dedicated_ips";
+            state: components["schemas"]["ProviderCapabilityState"];
+        };
+        ProviderConnectionDetail: components["schemas"]["ProviderConnection"] & {
+            regions: components["schemas"]["ProviderRegion"][];
+            event_stream?: components["schemas"]["ProviderEventStream"];
+            /** @description The permission check runs whose result differed from the run before, the runs of Verify now and the latest run, oldest first. */
+            checks: components["schemas"]["ProviderCheckRun"][];
+            /** @description Only the capabilities the provider has. */
+            capabilities: components["schemas"]["ProviderCapability"][];
+            /** @description What sending through Afluem would grant and what it waits for. */
+            send: {
+                state: components["schemas"]["ProviderCapabilityState"];
+                /**
+                 * @description Why it cannot be set up yet: checks_failing while a permission check fails, sandbox while a region it would send from is in the sandbox.
+                 * @enum {string}
+                 */
+                blocked_by?: "checks_failing" | "sandbox";
+                /** @description The verified identities it would send from, with their region. */
+                identities: {
+                    name: string;
+                    region: string;
+                }[];
+            };
+        };
+        ProviderDisconnect: {
+            /** @description The account ID of the connection, typed by a person to confirm. */
+            account_id: string;
+        };
         /** @description An error, as RFC 9457 problem details. */
         Problem: {
             /** @description A URI that identifies the problem type. */
@@ -2892,6 +3319,7 @@ export interface components {
         };
     };
     parameters: {
+        ProviderConnectionId: string;
         NewsletterId: string;
         ContactId: string;
         JourneyId: string;
@@ -2916,8 +3344,18 @@ export interface components {
         IpPoolFilter: string[];
         /** @description How far back to count from now. Buckets are 5 minutes for 1h, 1 hour for 24h and 6 hours for 7d. */
         Window: components["schemas"]["StatsWindow"];
-        /** @description The most rows to return. */
-        Limit: number;
+        /** @description The most rows to return, largest first. */
+        TopLimit: number;
+        /** @description The most rows in one page. */
+        PageLimit: number;
+        /** @description The next_cursor of the previous page, with the same filters and sort. */
+        Cursor: string;
+        /** @description Words that must all appear in the recipient, the subject or the message id, in any case. */
+        MessageSearch: string;
+        /** @description Keep messages in any of these states. */
+        MessageStatusFilter: components["schemas"]["MessageStatus"][];
+        /** @description By the time the message was accepted, newest first by default. */
+        MessageSort: components["schemas"]["MessageOrder"];
     };
     requestBodies: never;
     headers: never;
@@ -2996,8 +3434,8 @@ export interface operations {
             query?: {
                 /** @description How far back to count from now. Buckets are 5 minutes for 1h, 1 hour for 24h and 6 hours for 7d. */
                 window?: components["parameters"]["Window"];
-                /** @description The most rows to return. */
-                limit?: components["parameters"]["Limit"];
+                /** @description The most rows to return, largest first. */
+                limit?: components["parameters"]["TopLimit"];
             };
             header?: never;
             path?: never;
@@ -3026,8 +3464,8 @@ export interface operations {
                 start?: components["parameters"]["Start"];
                 /** @description The end of a fixed range, exclusive. */
                 end?: components["parameters"]["End"];
-                /** @description The most rows to return. */
-                limit?: components["parameters"]["Limit"];
+                /** @description The most rows to return, largest first. */
+                limit?: components["parameters"]["TopLimit"];
                 /** @description Keep 4xx replies (deferred) or 5xx replies and expiries (returned). */
                 class?: "deferred" | "returned";
                 /** @description How many reply texts to return with each row, the most frequent first. */
@@ -3086,9 +3524,9 @@ export interface operations {
                 /** @description How far back to count from now. Buckets are 5 minutes for 1h, 1 hour for 24h and 6 hours for 7d. */
                 window?: components["parameters"]["Window"];
                 /** @description Words that must all appear in the recipient, the subject or the message id, in any case. */
-                q?: string;
+                q?: components["parameters"]["MessageSearch"];
                 /** @description Keep messages in any of these states. */
-                status?: components["schemas"]["MessageStatus"][];
+                status?: components["parameters"]["MessageStatusFilter"];
                 /** @description Keep messages from any of these sources, by source id. */
                 source?: components["parameters"]["SourceFilter"];
                 /** @description Keep messages to any of these mailbox providers, by provider id. */
@@ -3108,11 +3546,11 @@ export interface operations {
                 /** @description The end of a fixed range, exclusive. */
                 end?: components["parameters"]["End"];
                 /** @description By the time the message was accepted, newest first by default. */
-                sort?: "created_at" | "-created_at";
-                /** @description The most messages to return. */
-                limit?: number;
+                sort?: components["parameters"]["MessageSort"];
+                /** @description The most rows in one page. */
+                limit?: components["parameters"]["PageLimit"];
                 /** @description The next_cursor of the previous page, with the same filters and sort. */
-                cursor?: string;
+                cursor?: components["parameters"]["Cursor"];
             };
             header?: never;
             path?: never;
@@ -3141,8 +3579,10 @@ export interface operations {
                 start?: components["parameters"]["Start"];
                 /** @description The end of a fixed range, exclusive. */
                 end?: components["parameters"]["End"];
-                q?: string;
-                status?: components["schemas"]["MessageStatus"][];
+                /** @description Words that must all appear in the recipient, the subject or the message id, in any case. */
+                q?: components["parameters"]["MessageSearch"];
+                /** @description Keep messages in any of these states. */
+                status?: components["parameters"]["MessageStatusFilter"];
                 /** @description Keep messages from any of these sources, by source id. */
                 source?: components["parameters"]["SourceFilter"];
                 /** @description Keep messages to any of these mailbox providers, by provider id. */
@@ -3151,11 +3591,14 @@ export interface operations {
                 sending_domain?: components["parameters"]["SendingDomainFilter"];
                 /** @description Keep messages sent through any of these IP pools. */
                 ip_pool?: components["parameters"]["IpPoolFilter"];
+                /** @description Keep messages sent from any of these addresses. */
+                ip?: components["parameters"]["IpFilter"];
                 /** @description Keep the messages of one newsletter, by newsletter id. The window and the range do not apply: the list holds the whole send. */
                 newsletter?: components["parameters"]["NewsletterFilter"];
                 /** @description Keep the messages of one journey, by journey id, from its first email. The window and the range do not apply. */
                 journey?: components["parameters"]["JourneyFilter"];
-                sort?: "created_at" | "-created_at";
+                /** @description By the time the message was accepted, newest first by default. */
+                sort?: components["parameters"]["MessageSort"];
             };
             header?: never;
             path: {
@@ -3299,8 +3742,10 @@ export interface operations {
                 /** @description Part of the recipient address. */
                 q?: string;
                 reason?: components["schemas"]["SuppressionReason"][];
-                limit?: number;
-                cursor?: string;
+                /** @description The most rows in one page. */
+                limit?: components["parameters"]["PageLimit"];
+                /** @description The next_cursor of the previous page, with the same filters and sort. */
+                cursor?: components["parameters"]["Cursor"];
             };
             header?: never;
             path?: never;
@@ -3393,8 +3838,10 @@ export interface operations {
         parameters: {
             query?: {
                 status?: components["schemas"]["WebhookDeliveryStatus"][];
-                limit?: number;
-                cursor?: string;
+                /** @description The most rows in one page. */
+                limit?: components["parameters"]["PageLimit"];
+                /** @description The next_cursor of the previous page, with the same filters and sort. */
+                cursor?: components["parameters"]["Cursor"];
             };
             header?: never;
             path: {
@@ -3754,8 +4201,8 @@ export interface operations {
                 compare?: "none" | "previous_period";
                 /** @description With a dimension, the first metric over this many buckets for each row. */
                 trend_points?: number;
-                /** @description The most rows to return. */
-                limit?: components["parameters"]["Limit"];
+                /** @description The most rows to return, largest first. */
+                limit?: components["parameters"]["TopLimit"];
                 /** @description Keep messages from any of these sources, by source id. */
                 source?: components["parameters"]["SourceFilter"];
                 /** @description Keep messages to any of these mailbox providers, by provider id. */
@@ -4019,8 +4466,10 @@ export interface operations {
                 outcome?: components["schemas"]["ContactOutcome"];
                 /** @description Part of the name or the address. */
                 q?: string;
-                limit?: number;
-                cursor?: string;
+                /** @description The most rows in one page. */
+                limit?: components["parameters"]["PageLimit"];
+                /** @description The next_cursor of the previous page, with the same filters and sort. */
+                cursor?: components["parameters"]["Cursor"];
             };
             header?: never;
             path: {
@@ -4292,8 +4741,10 @@ export interface operations {
                 step?: string;
                 /** @description Part of the name or the address. */
                 q?: string;
-                limit?: number;
-                cursor?: string;
+                /** @description The most rows in one page. */
+                limit?: components["parameters"]["PageLimit"];
+                /** @description The next_cursor of the previous page, with the same filters and sort. */
+                cursor?: components["parameters"]["Cursor"];
             };
             header?: never;
             path: {
@@ -4347,8 +4798,10 @@ export interface operations {
                 status?: components["schemas"]["ContactStatus"][];
                 /** @description Keep suppressed contacts whose record has any of these reasons. */
                 reason?: components["schemas"]["SuppressionReason"][];
-                limit?: number;
-                cursor?: string;
+                /** @description The most rows in one page. */
+                limit?: components["parameters"]["PageLimit"];
+                /** @description The next_cursor of the previous page, with the same filters and sort. */
+                cursor?: components["parameters"]["Cursor"];
             };
             header?: never;
             path?: never;
@@ -4560,6 +5013,228 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Brand"];
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listProviderConnections: {
+        parameters: {
+            query?: {
+                /** @description The most rows in one page. */
+                limit?: components["parameters"]["PageLimit"];
+                /** @description The next_cursor of the previous page, with the same filters and sort. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of regions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderRegionList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createProviderConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderConnectionRequest"];
+            };
+        };
+        responses: {
+            /** @description The pending connection. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderConnection"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getProviderConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ProviderConnectionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderConnectionDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    verifyProviderAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ProviderConnectionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderAccessRequest"];
+            };
+        };
+        responses: {
+            /** @description Every check, passed or not. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderAccessCheck"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getProviderDiscovery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ProviderConnectionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was found. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderDiscovery"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getProviderEventStream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ProviderConnectionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The event stream. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderEventStream"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    putProviderEventStream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ProviderConnectionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderEventStreamRequest"];
+            };
+        };
+        responses: {
+            /** @description The event stream, polled. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderEventStream"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    checkProviderConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ProviderConnectionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connection with the new run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderConnectionDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    disconnectProviderConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ProviderConnectionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderDisconnect"];
+            };
+        };
+        responses: {
+            /** @description The connection is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };

@@ -18,10 +18,12 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/afluem/afluem/internal/config"
+	"github.com/afluem/afluem/internal/connection"
 	"github.com/afluem/afluem/internal/database"
 	"github.com/afluem/afluem/internal/health"
 	"github.com/afluem/afluem/internal/httpapi"
 	"github.com/afluem/afluem/internal/ingest"
+	"github.com/afluem/afluem/internal/provider/ses"
 	"github.com/afluem/afluem/internal/send"
 	"github.com/afluem/afluem/internal/store"
 	"github.com/afluem/afluem/internal/telemetry"
@@ -58,6 +60,9 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		return err
 	}
 
+	awsClients := connection.SES{AWS: ses.NewAWS()}
+	principal := &connection.Principal{ARN: cfg.AWSPrincipalARN, AWS: awsClients}
+
 	servers := []*http.Server{{
 		Addr:              cfg.AdminAddr,
 		Handler:           health.Handler(map[string]health.Check{"database": databaseReady(pool)}),
@@ -66,7 +71,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	if cfg.Has(config.ModeAPI) {
 		servers = append(servers, &http.Server{
 			Addr: cfg.HTTPAddr,
-			Handler: otelhttp.NewHandler(publicHandler(cfg), "afluem",
+			Handler: otelhttp.NewHandler(publicHandler(cfg, httpapi.Deps{Pool: pool, AWS: awsClients, Principal: principal, Log: log}), "afluem",
 				otelhttp.WithSpanNameFormatter(func(_ string, r *http.Request) string { return r.Method })),
 			ReadHeaderTimeout: 10 * time.Second,
 			ReadTimeout:       30 * time.Second,
@@ -86,6 +91,8 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 			return err
 		}
 		workers = append(workers, worker.NewDispatcher(pool, log, sendConfig(cfg), sendMetrics).Run)
+		checker := &connection.Checker{Pool: pool, AWS: awsClients, Principal: principal, Log: log, Interval: time.Minute}
+		workers = append(workers, checker.Run)
 	}
 	return serve(ctx, cfg.ShutdownTimeout, log, servers, workers)
 }
@@ -108,9 +115,9 @@ func sendConfig(cfg config.Config) send.Config {
 	}
 }
 
-func publicHandler(cfg config.Config) http.Handler {
+func publicHandler(cfg config.Config, deps httpapi.Deps) http.Handler {
 	mux := http.NewServeMux()
-	mux.Handle("/v1/", httpapi.New())
+	mux.Handle("/v1/", httpapi.New(deps))
 	mux.Handle("/", web.Handler(web.RuntimeConfig{Version: version.String(), PublicURL: cfg.PublicURL}))
 	return mux
 }
