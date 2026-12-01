@@ -107,12 +107,19 @@ UPDATE outbox SET state = 'retry', claimed_at = NULL, next_attempt_at = sqlc.arg
 WHERE state = 'sending' AND claimed_at < sqlc.arg(before);
 
 -- name: UpsertSentMessage :exec
-INSERT INTO messages (connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at, outbox_id)
-VALUES ($1, $2, $3, 'accepted', false, sqlc.arg(at), sqlc.arg(at), sqlc.arg(outbox_id))
+INSERT INTO messages (connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at, outbox_id,
+    from_address, subject, header_message_id, sent_at, headers)
+VALUES ($1, $2, $3, 'accepted', false, sqlc.arg(at), sqlc.arg(at), sqlc.arg(outbox_id),
+    sqlc.narg(from_address), sqlc.narg(subject), sqlc.narg(header_message_id), sqlc.arg(at), sqlc.narg(headers))
 ON CONFLICT (connection_id, provider_message_id, recipient) DO UPDATE SET
     external = false,
     outbox_id = EXCLUDED.outbox_id,
-    first_event_at = LEAST(messages.first_event_at, EXCLUDED.first_event_at);
+    first_event_at = LEAST(messages.first_event_at, EXCLUDED.first_event_at),
+    from_address = EXCLUDED.from_address,
+    subject = EXCLUDED.subject,
+    header_message_id = EXCLUDED.header_message_id,
+    sent_at = EXCLUDED.sent_at,
+    headers = EXCLUDED.headers;
 
 -- name: ConnectionRates :one
 SELECT

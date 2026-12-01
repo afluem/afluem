@@ -283,7 +283,7 @@ func (d *Dispatcher) deliver(ctx context.Context, conn store.ProviderConnection,
 
 	reply, err := t.Send(ctx, msg)
 	if err == nil {
-		d.accept(wctx, log, conn, r, it, reply)
+		d.accept(wctx, log, conn, r, it, msg, reply)
 		return
 	}
 	var se *delivery.SendError
@@ -311,7 +311,7 @@ func (d *Dispatcher) deliver(ctx context.Context, conn store.ProviderConnection,
 	}
 }
 
-func (d *Dispatcher) accept(ctx context.Context, log *slog.Logger, conn store.ProviderConnection, r store.Outbox, it Item, reply delivery.Reply) {
+func (d *Dispatcher) accept(ctx context.Context, log *slog.Logger, conn store.ProviderConnection, r store.Outbox, it Item, msg delivery.Message, reply delivery.Reply) {
 	id := reply.ProviderMessageID
 	if id == "" {
 		id = r.ID.String()
@@ -322,6 +322,7 @@ func (d *Dispatcher) accept(ctx context.Context, log *slog.Logger, conn store.Pr
 	}
 	now := d.Now()
 	code, enhanced, text := replyColumns(reply)
+	sent := sentMail(msg)
 	err := pgx.BeginFunc(ctx, d.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		if _, err := q.MarkAccepted(ctx, store.MarkAcceptedParams{
@@ -331,6 +332,7 @@ func (d *Dispatcher) accept(ctx context.Context, log *slog.Logger, conn store.Pr
 		}
 		return q.UpsertSentMessage(ctx, store.UpsertSentMessageParams{
 			ConnectionID: conn.ID, ProviderMessageID: id, Recipient: r.Recipient, At: ts(now), OutboxID: r.ID,
+			FromAddress: optional(sent.From), Subject: optional(sent.Subject), HeaderMessageID: optional(sent.HeaderMessageID), Headers: sent.headers,
 		})
 	})
 	if err != nil {

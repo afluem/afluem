@@ -530,12 +530,19 @@ func (q *Queries) SetSendTokens(ctx context.Context, arg SetSendTokensParams) er
 }
 
 const upsertSentMessage = `-- name: UpsertSentMessage :exec
-INSERT INTO messages (connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at, outbox_id)
-VALUES ($1, $2, $3, 'accepted', false, $4, $4, $5)
+INSERT INTO messages (connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at, outbox_id,
+    from_address, subject, header_message_id, sent_at, headers)
+VALUES ($1, $2, $3, 'accepted', false, $4, $4, $5,
+    $6, $7, $8, $4, $9)
 ON CONFLICT (connection_id, provider_message_id, recipient) DO UPDATE SET
     external = false,
     outbox_id = EXCLUDED.outbox_id,
-    first_event_at = LEAST(messages.first_event_at, EXCLUDED.first_event_at)
+    first_event_at = LEAST(messages.first_event_at, EXCLUDED.first_event_at),
+    from_address = EXCLUDED.from_address,
+    subject = EXCLUDED.subject,
+    header_message_id = EXCLUDED.header_message_id,
+    sent_at = EXCLUDED.sent_at,
+    headers = EXCLUDED.headers
 `
 
 type UpsertSentMessageParams struct {
@@ -544,6 +551,10 @@ type UpsertSentMessageParams struct {
 	Recipient         string
 	At                pgtype.Timestamptz
 	OutboxID          pgtype.UUID
+	FromAddress       *string
+	Subject           *string
+	HeaderMessageID   *string
+	Headers           []byte
 }
 
 func (q *Queries) UpsertSentMessage(ctx context.Context, arg UpsertSentMessageParams) error {
@@ -553,6 +564,10 @@ func (q *Queries) UpsertSentMessage(ctx context.Context, arg UpsertSentMessagePa
 		arg.Recipient,
 		arg.At,
 		arg.OutboxID,
+		arg.FromAddress,
+		arg.Subject,
+		arg.HeaderMessageID,
+		arg.Headers,
 	)
 	return err
 }

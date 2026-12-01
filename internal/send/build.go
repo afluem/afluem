@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"html"
@@ -264,4 +265,52 @@ func randomBoundary() (string, error) {
 		return "", fmt.Errorf("send: boundary: %w", err)
 	}
 	return "afluem-" + hex.EncodeToString(b[:]), nil
+}
+
+type sent struct {
+	delivery.Mail
+	headers []byte
+}
+
+// sentMail reads what a built message says about itself: the envelope
+// sender, the decoded Subject, the Message-ID and the header fields in
+// order, unfolded.
+func sentMail(m delivery.Message) sent {
+	out := sent{Mail: delivery.Mail{From: m.From}}
+	head, _, _ := bytes.Cut(m.Raw, []byte("\r\n\r\n"))
+	var fields []delivery.Header
+	for _, line := range strings.Split(string(head), "\r\n") {
+		if line == "" {
+			continue
+		}
+		if (line[0] == ' ' || line[0] == '\t') && len(fields) > 0 {
+			fields[len(fields)-1].Value += " " + strings.TrimSpace(line)
+			continue
+		}
+		name, value, ok := strings.Cut(line, ":")
+		if !ok {
+			continue
+		}
+		fields = append(fields, delivery.Header{Name: name, Value: strings.TrimSpace(value)})
+	}
+	dec := new(mime.WordDecoder)
+	for _, f := range fields {
+		switch strings.ToLower(f.Name) {
+		case "subject":
+			if s, err := dec.DecodeHeader(f.Value); err == nil {
+				out.Subject = s
+			} else {
+				out.Subject = f.Value
+			}
+		case "message-id":
+			out.HeaderMessageID = f.Value
+		}
+	}
+	out.Headers = fields
+	if len(fields) > 0 {
+		if b, err := json.Marshal(fields); err == nil {
+			out.headers = b
+		}
+	}
+	return out
 }

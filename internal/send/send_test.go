@@ -308,6 +308,15 @@ func TestDispatchRecordsEachOutcome(t *testing.T) {
 	if external || msgState != "accepted" || linked != outboxID {
 		t.Errorf("message external=%v state=%s outbox=%s", external, msgState, linked)
 	}
+	var from, subject, mid, headers string
+	if err := pool.QueryRow(t.Context(), `SELECT from_address, subject, header_message_id, headers::text FROM messages WHERE provider_message_id = $1`, pm).
+		Scan(&from, &subject, &mid, &headers); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(from, "@") || !strings.HasPrefix(subject, "Hello") || strings.Contains(subject, "=?") ||
+		mid != "<"+outboxID+"@example.com>" || !strings.Contains(headers, `"Feedback-ID"`) {
+		t.Errorf("sent mail from=%q subject=%q message-id=%q headers=%s", from, subject, mid, headers)
+	}
 
 	var attempts int
 	var next time.Time

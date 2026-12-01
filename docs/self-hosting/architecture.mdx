@@ -132,7 +132,8 @@ connection names).
    with the merge fields filled in. The relay or SES signs with DKIM.
 4. Transport. A 2xx reply marks the row accepted with the provider's
    message ID (the SES message ID, or the relay's queue ID from "queued
-   as") and records the message as sent by Afluem. A 4xx reply, a
+   as") and records the message as sent by Afluem, with the envelope
+   sender, subject, Message-ID and header fields it was sent with. A 4xx reply, a
    timeout, throttling or an unreachable relay schedules a retry with
    exponential backoff and jitter (`AFLUEM_SEND_RETRY_BASE` up to
    `AFLUEM_SEND_RETRY_MAX`) until the message is `AFLUEM_SEND_GIVE_UP_AFTER`
