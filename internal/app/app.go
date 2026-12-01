@@ -36,6 +36,7 @@ import (
 // cfg.ShutdownTimeout and stops the workers. Listeners are opened before Run
 // returns an error for a busy address.
 func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
+	started := time.Now()
 	stopTracing, err := telemetry.StartTracing(ctx, cfg.OTelEndpoint, version.String())
 	if err != nil {
 		return fmt.Errorf("tracing: %w", err)
@@ -71,7 +72,10 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	if cfg.Has(config.ModeAPI) {
 		servers = append(servers, &http.Server{
 			Addr: cfg.HTTPAddr,
-			Handler: otelhttp.NewHandler(publicHandler(cfg, httpapi.Deps{Pool: pool, AWS: awsClients, Principal: principal, Log: log, GiveUpAfter: cfg.SendGiveUpAfter}), "afluem",
+			Handler: otelhttp.NewHandler(publicHandler(cfg, httpapi.Deps{
+				Pool: pool, AWS: awsClients, Principal: principal, Log: log, Hostname: cfg.Hostname, StartedAt: started,
+				GiveUpAfter: cfg.SendGiveUpAfter, RetryBase: cfg.SendRetryBase, RetryMax: cfg.SendRetryMax,
+			}), "afluem",
 				otelhttp.WithSpanNameFormatter(func(_ string, r *http.Request) string { return r.Method })),
 			ReadHeaderTimeout: 10 * time.Second,
 			ReadTimeout:       30 * time.Second,

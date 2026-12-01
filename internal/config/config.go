@@ -30,6 +30,7 @@ type Config struct {
 	LogFormat       string        `env:"AFLUEM_LOG_FORMAT" default:"json" doc:"Log format: json or text."`
 	OTelEndpoint    string        `env:"AFLUEM_OTEL_ENDPOINT" doc:"OTLP/HTTP endpoint for traces, such as http://otel-collector:4318. Empty disables tracing."`
 	ShutdownTimeout time.Duration `env:"AFLUEM_SHUTDOWN_TIMEOUT" default:"30s" doc:"How long to wait for in-flight requests when stopping."`
+	Hostname        string        `env:"AFLUEM_HOSTNAME" doc:"The instance's fully qualified name, such as mail.example.com: the name in HELO and EHLO, the name under which the instance keeps the SPF record every domain includes (_spf.mail.example.com), and the target of each domain's bounce CNAME. Its A record and the PTR of each sending address should name it."`
 	AWSPrincipalARN string        `env:"AFLUEM_AWS_PRINCIPAL_ARN" doc:"ARN of the IAM role or user whose credentials the instance uses to assume the roles of provider connections, as their trust policies name it, such as arn:aws:iam::111122223333:role/afluem. Empty asks sts:GetCallerIdentity once and turns an assumed-role session into its role, which drops a role path."`
 
 	SendBatchSize          int           `env:"AFLUEM_SEND_BATCH_SIZE" default:"50" doc:"Outbox messages a worker claims for one connection at a time."`
@@ -54,6 +55,8 @@ const (
 )
 
 var knownModes = []string{ModeAPI, ModeWorker}
+
+var hostnamePattern = regexp.MustCompile(`^(?i)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
 
 var principalARN = regexp.MustCompile(`^arn:aws[a-z-]*:iam::[0-9]{12}:(role|user)/[\w+=,.@/-]{1,512}$`)
 
@@ -200,6 +203,9 @@ func (c Config) validate() []error {
 	}
 	if c.SendRetryMax < c.SendRetryBase {
 		errs = append(errs, errors.New("AFLUEM_SEND_RETRY_MAX must be at least AFLUEM_SEND_RETRY_BASE"))
+	}
+	if c.Hostname != "" && (len(c.Hostname) > 253 || !hostnamePattern.MatchString(c.Hostname)) {
+		errs = append(errs, errors.New("AFLUEM_HOSTNAME is not a fully qualified name, such as mail.example.com"))
 	}
 	if c.AWSPrincipalARN != "" && !principalARN.MatchString(c.AWSPrincipalARN) {
 		errs = append(errs, errors.New("AFLUEM_AWS_PRINCIPAL_ARN is not an IAM role or user ARN, such as arn:aws:iam::111122223333:role/afluem"))

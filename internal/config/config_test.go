@@ -138,3 +138,21 @@ func TestAWSPrincipalARN(t *testing.T) {
 		}
 	}
 }
+
+func TestHostname(t *testing.T) {
+	for v, ok := range map[string]bool{
+		"":                   true,
+		"mail.example.com":   true,
+		"MX1.Example.co.uk":  true,
+		"localhost":          false,
+		"mail_1.example.com": false,
+		"-mail.example.com":  false,
+		"mail.example.com.":  false,
+		"203.0.113.25":       false,
+	} {
+		_, err := Load(env(map[string]string{"AFLUEM_DATABASE_URL": "postgres://u:p@db/afluem", "AFLUEM_HOSTNAME": v}))
+		if (err == nil) != ok {
+			t.Errorf("%q: err = %v", v, err)
+		}
+	}
+}

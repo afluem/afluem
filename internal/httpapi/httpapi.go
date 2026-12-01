@@ -30,6 +30,13 @@ type Deps struct {
 	// GiveUpAfter is how long the instance retries a message it sends
 	// before it fails; zero means 72 hours.
 	GiveUpAfter time.Duration
+	// RetryBase and RetryMax are the first and the longest wait between
+	// two tries of a message.
+	RetryBase, RetryMax time.Duration
+	// Hostname is AFLUEM_HOSTNAME, empty when it is not set.
+	Hostname string
+	// StartedAt is when the process started.
+	StartedAt time.Time
 }
 
 // Server implements the generated StrictServerInterface.
@@ -39,6 +46,7 @@ type Server struct {
 	principal *connection.Principal
 	checker   *connection.Checker
 	giveUp    time.Duration
+	instance  Deps
 }
 
 var _ StrictServerInterface = Server{}
@@ -191,10 +199,6 @@ func (Server) ListWebhookDeliveries(_ context.Context, req ListWebhookDeliveries
 }
 
 func (Server) GetWebhookDelivery(context.Context, GetWebhookDeliveryRequestObject) (GetWebhookDeliveryResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (Server) GetInstanceSettings(context.Context, GetInstanceSettingsRequestObject) (GetInstanceSettingsResponseObject, error) {
 	return nil, errNotImplemented
 }
 
@@ -436,7 +440,7 @@ func New(d Deps) http.Handler {
 	if giveUp == 0 {
 		giveUp = 72 * time.Hour
 	}
-	srv := Server{pool: d.Pool, aws: d.AWS, principal: d.Principal, giveUp: giveUp,
+	srv := Server{pool: d.Pool, aws: d.AWS, principal: d.Principal, giveUp: giveUp, instance: d,
 		checker: &connection.Checker{Pool: d.Pool, AWS: d.AWS, Principal: d.Principal, Log: log}}
 	api := HandlerWithOptions(NewStrictHandlerWithOptions(srv, nil, StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {

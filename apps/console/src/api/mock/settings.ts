@@ -60,7 +60,7 @@ export function instanceSettings(log: Log, update: boolean, now = log.now): Inst
         .join(" ")} -all`,
       status: "ok",
     },
-    storage: { path: "/var/lib/afluem", used_ratio: 0.38, status: "ok" },
+    database: { name: "afluem", size_bytes: 1_840_000_000, status: "ok" },
   };
 }
 

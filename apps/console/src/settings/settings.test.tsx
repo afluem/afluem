@@ -15,6 +15,9 @@ test("Instance shows each listener with its TLS and authentication", async () =>
   expect(row?.textContent).toContain("STARTTLS required");
   expect(row?.textContent).toContain("Required");
   expect(screen.getAllByText("mail.example.com")).toHaveLength(2);
+  expect(screen.getByText("Database")).toBeTruthy();
+  expect(screen.getByText("afluem")).toBeTruthy();
+  expect(screen.getByText("1840 MB")).toBeTruthy();
 });
 
 test("Sending limits marks the provider that is backing off", async () => {

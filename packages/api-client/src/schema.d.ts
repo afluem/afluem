@@ -352,7 +352,7 @@ export interface paths {
         };
         /**
          * Show how this instance is set up
-         * @description The name it gives in HELO, each SMTP listener with its TLS and authentication, the certificate it presents, how long the queue keeps a message and how it retries, and where it stores mail.
+         * @description The name it gives in HELO, each SMTP listener with its TLS and authentication, the certificate it presents, how long the queue keeps a message and how it retries, and its database.
          */
         get: operations["getInstanceSettings"];
         put?: never;
@@ -1978,7 +1978,7 @@ export interface components {
                 /** @description The longest wait between two tries; waits double up to it. */
                 max_retry_seconds: number;
             };
-            /** @description The SPF record the instance keeps with every sending address. Each domain's SPF includes it, so adding an address changes no domain's record. */
+            /** @description The SPF record the instance keeps with every sending address. Each domain's SPF includes it, so adding an address changes no domain's record. status is fail while AFLUEM_HOSTNAME is not set and warn while the instance has no sending address. */
             spf: {
                 /** @example _spf.mail.example.com */
                 host: string;
@@ -1986,10 +1986,11 @@ export interface components {
                 value: string;
                 status: components["schemas"]["CheckStatus"];
             };
-            storage: {
-                /** @example /var/lib/afluem */
-                path: string;
-                used_ratio: number;
+            /** @description The PostgreSQL database that holds the queue and every record. */
+            database: {
+                /** @example afluem */
+                name: string;
+                size_bytes: number;
                 status: components["schemas"]["CheckStatus"];
             };
         };

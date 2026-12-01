@@ -2465,6 +2465,16 @@ type InstanceSettings struct {
 		Status CheckStatus `json:"status"`
 	} `json:"certificate,omitempty"`
 
+	// Database The PostgreSQL database that holds the queue and every record.
+	Database struct {
+		// Name Examples: afluem
+		Name      string `json:"name"`
+		SizeBytes int    `json:"size_bytes"`
+
+		// Status ok, or warn and fail past the thresholds set for this instance.
+		Status CheckStatus `json:"status"`
+	} `json:"database"`
+
 	// Hostname The name the instance gives in HELO and EHLO.
 	Hostname      string             `json:"hostname"`
 	LatestVersion *string            `json:"latest_version,omitempty"`
@@ -2479,7 +2489,7 @@ type InstanceSettings struct {
 		MaxRetrySeconds int `json:"max_retry_seconds"`
 	} `json:"queue"`
 
-	// Spf The SPF record the instance keeps with every sending address. Each domain's SPF includes it, so adding an address changes no domain's record.
+	// Spf The SPF record the instance keeps with every sending address. Each domain's SPF includes it, so adding an address changes no domain's record. status is fail while AFLUEM_HOSTNAME is not set and warn while the instance has no sending address.
 	Spf struct {
 		// Host Examples: _spf.mail.example.com
 		Host string `json:"host"`
@@ -2491,15 +2501,7 @@ type InstanceSettings struct {
 		Value string `json:"value"`
 	} `json:"spf"`
 	StartedAt time.Time `json:"started_at"`
-	Storage   struct {
-		// Path Examples: /var/lib/afluem
-		Path string `json:"path"`
-
-		// Status ok, or warn and fail past the thresholds set for this instance.
-		Status    CheckStatus `json:"status"`
-		UsedRatio float32     `json:"used_ratio"`
-	} `json:"storage"`
-	Version string `json:"version"`
+	Version   string    `json:"version"`
 }
 
 // IpAddress defines model for IpAddress.

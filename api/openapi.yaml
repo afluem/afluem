@@ -512,7 +512,7 @@ paths:
       description: >-
         The name it gives in HELO, each SMTP listener with its TLS and
         authentication, the certificate it presents, how long the queue
-        keeps a message and how it retries, and where it stores mail.
+        keeps a message and how it retries, and its database.
       tags: [Settings]
       x-stability-level: alpha
       responses:
@@ -3245,7 +3245,7 @@ components:
           $ref: "#/components/schemas/ListenerState"
     InstanceSettings:
       type: object
-      required: [hostname, version, started_at, listeners, queue, spf, storage]
+      required: [hostname, version, started_at, listeners, queue, spf, database]
       properties:
         hostname:
           type: string
@@ -3294,7 +3294,8 @@ components:
           description: >-
             The SPF record the instance keeps with every sending address.
             Each domain's SPF includes it, so adding an address changes no
-            domain's record.
+            domain's record. status is fail while AFLUEM_HOSTNAME is not set
+            and warn while the instance has no sending address.
           required: [host, value, status]
           properties:
             host:
@@ -3305,17 +3306,17 @@ components:
               examples: ["v=spf1 ip4:203.0.113.24 ip4:203.0.113.25 -all"]
             status:
               $ref: "#/components/schemas/CheckStatus"
-        storage:
+        database:
           type: object
-          required: [path, used_ratio, status]
+          description: The PostgreSQL database that holds the queue and every record.
+          required: [name, size_bytes, status]
           properties:
-            path:
+            name:
               type: string
-              examples: [/var/lib/afluem]
-            used_ratio:
-              type: number
+              examples: [afluem]
+            size_bytes:
+              type: integer
               minimum: 0
-              maximum: 1
             status:
               $ref: "#/components/schemas/CheckStatus"
     ProviderLimit:

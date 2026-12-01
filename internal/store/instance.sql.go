@@ -11,6 +11,22 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const databaseSize = `-- name: DatabaseSize :one
+SELECT current_database()::text AS name, pg_database_size(current_database())::bigint AS size_bytes
+`
+
+type DatabaseSizeRow struct {
+	Name      string
+	SizeBytes int64
+}
+
+func (q *Queries) DatabaseSize(ctx context.Context) (DatabaseSizeRow, error) {
+	row := q.db.QueryRow(ctx, databaseSize)
+	var i DatabaseSizeRow
+	err := row.Scan(&i.Name, &i.SizeBytes)
+	return i, err
+}
+
 const getInstance = `-- name: GetInstance :one
 SELECT id, created_at FROM instance
 `

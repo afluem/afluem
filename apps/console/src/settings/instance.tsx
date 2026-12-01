@@ -13,7 +13,6 @@ import { CloudOff } from "lucide-react";
 import type { ListenerSettings } from "../api/index.ts";
 import { failure } from "../infrastructure/copy.ts";
 import { stamp } from "../infrastructure/messages-model.ts";
-import { formatPercent } from "../infrastructure/metric-model.ts";
 import { placeholder } from "../infrastructure/placeholder.tsx";
 import { instanceSettingsQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
@@ -68,7 +67,7 @@ const COLUMNS: Column<ListenerSettings>[] = [
   },
 ];
 
-/** How this instance is set up: its name, listeners, certificate, queue and storage. */
+/** How this instance is set up: its name, listeners, certificate, queue and database. */
 export function InstanceSettingsPage() {
   const settings = useQuery(instanceSettingsQuery());
   const s = settings.data;
@@ -203,17 +202,15 @@ export function InstanceSettingsPage() {
           />
         </Card>
         <Card
-          title="Storage"
+          title="Database"
           aside={
             s ? (
-              <Status
-                status={s.storage.status}
-              >{`${formatPercent(s.storage.used_ratio)}% used`}</Status>
+              <Status status={s.database.status}>{megabytes(s.database.size_bytes)}</Status>
             ) : undefined
           }
           padded
         >
-          <KeyValue wide items={[{ label: "Path", value: s?.storage.path ?? "-", mono: true }]} />
+          <KeyValue wide items={[{ label: "Name", value: s?.database.name ?? "-", mono: true }]} />
         </Card>
       </div>
     </>
