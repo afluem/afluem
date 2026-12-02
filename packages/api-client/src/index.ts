@@ -70,6 +70,7 @@ export type SignUpSettingsUpdate = Schemas["SignUpSettingsUpdate"];
 export type ApiKey = Schemas["ApiKey"];
 export type ApiKeyCreated = Schemas["ApiKeyCreated"];
 export type ApiKeyUpdate = Schemas["ApiKeyUpdate"];
+export type ApiKeyPermission = Schemas["ApiKeyPermission"];
 export type ApiKeyList = Schemas["ApiKeyList"];
 export type DomainList = Schemas["DomainList"];
 export type DomainDetail = Schemas["DomainDetail"];

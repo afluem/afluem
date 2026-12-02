@@ -9,6 +9,7 @@ import {
   Input,
   PageHeader,
   SecretDialog,
+  Select,
   Status,
   Toolbar,
   useToast,
@@ -16,7 +17,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CloudOff, Plus } from "lucide-react";
 import { useRef, useState } from "react";
-import { type ApiKey, type ApiKeyCreated, api } from "../api/index.ts";
+import { type ApiKey, type ApiKeyCreated, type ApiKeyPermission, api } from "../api/index.ts";
 import { failure } from "../infrastructure/copy.ts";
 import { stamp } from "../infrastructure/messages-model.ts";
 import { formatCount } from "../infrastructure/metric-model.ts";
@@ -129,15 +130,17 @@ function CreateApiKey() {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [limit, setLimit] = useState("");
+  const [permission, setPermission] = useState<ApiKeyPermission>("sending_access");
   const [shown, setShown] = useState<ApiKeyCreated | null>(null);
   const first = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
   const create = useMutation({
-    mutationFn: () => api.createApiKey(name, limit ? Number(limit) : undefined),
+    mutationFn: () => api.createApiKey(name, permission, limit ? Number(limit) : undefined),
     onSuccess: (k) => {
       setOpen(false);
       setName("");
       setLimit("");
+      setPermission("sending_access");
       setShown(k);
       return queryClient.invalidateQueries({ queryKey: ["api-keys"] });
     },
@@ -182,6 +185,18 @@ function CreateApiKey() {
                 />
               </Field>
               <Field
+                label="Permission"
+                help="Sending access sends mail only. Full access also reads and operates the instance through the MCP server. It cannot change later."
+              >
+                <Select
+                  value={permission}
+                  onChange={(event) => setPermission(event.currentTarget.value as ApiKeyPermission)}
+                >
+                  <option value="sending_access">Sending access</option>
+                  <option value="full_access">Full access</option>
+                </Select>
+              </Field>
+              <Field
                 label="Messages per hour"
                 help="Optional. Each recipient counts as one; a send past it gets 429."
               >
@@ -210,8 +225,10 @@ function CreateApiKey() {
         title={`API key ${shown?.name ?? ""} created`}
         secret={shown?.key ?? ""}
       >
-        Send it as Authorization: Bearer to POST /v1/emails. The instance keeps only its hash, so
-        this is the only time it is shown.
+        {shown?.permission === "full_access"
+          ? "Send it as Authorization: Bearer to POST /v1/emails, as the password of SMTP submission, or to the MCP server at /mcp."
+          : "Send it as Authorization: Bearer to POST /v1/emails, or as the password of SMTP submission."}{" "}
+        The instance keeps only its hash, so this is the only time it is shown.
       </SecretDialog>
     </>
   );
@@ -230,6 +247,12 @@ const COLUMNS: Column<ApiKey>[] = [
       ) : (
         <Status status="ok">Active</Status>
       ),
+  },
+  {
+    id: "permission",
+    header: "Permission",
+    width: 130,
+    cell: (k) => (k.permission === "full_access" ? "Full access" : "Sending access"),
   },
   {
     id: "limit",

@@ -23,6 +23,7 @@ type ApiKey struct {
 	LastUsedAt      pgtype.Timestamptz
 	RevokedAt       pgtype.Timestamptz
 	MessagesPerHour *int32
+	Permission      string
 }
 
 type DeliveryEvent struct {

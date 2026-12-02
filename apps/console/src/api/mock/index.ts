@@ -251,8 +251,8 @@ export const mockApi: Api = {
   logOut: () => answer(() => logOut()),
   getMe: () => answer(() => me()),
   listApiKeys: () => answer(() => listApiKeys()),
-  createApiKey: (name, messagesPerHour) =>
-    answer(() => createApiKey(name, seconds(), messagesPerHour)),
+  createApiKey: (name, permission, messagesPerHour) =>
+    answer(() => createApiKey(name, permission, seconds(), messagesPerHour)),
   updateApiKey: (id, update) => answer(() => updateApiKey(id, update)),
   revokeApiKey: (id) => answer(() => revokeApiKey(id, seconds())),
   listDomains: () => answer(() => listDomains(mockNow())),

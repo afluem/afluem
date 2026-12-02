@@ -755,14 +755,18 @@ outside it.
   hour).
 - API keys (`settings/api-keys.tsx`, `/settings/api-keys`, from
   `/v1/api-keys`, served): each key by name and prefix (`afl_<8>_...`),
-  active or revoked, its hourly limit, created and last used; Create key
-  takes an optional messages per hour and shows the whole key once in a
-  `SecretDialog`, Limit sets it (`updateApiKey`; empty sends 0, which
+  its permission, active or revoked, its hourly limit, created and last
+  used; Create key takes a permission (`sending_access` by default, or
+  `full_access`) and an optional messages per hour and shows the whole
+  key once in a `SecretDialog`, Limit sets it (`updateApiKey`; empty sends 0, which
   removes it), and Revoke asks first. The server
   (`internal/apikeys`, `internal/httpapi/apikeys.go`) stores only the
-  SHA-256 of the key (`api_keys.secret_hash`); keys authenticate only
-  `POST /v1/emails` and SMTP submission (`internal/submission`), where
-  `last_used_at` is set; the rest of `/v1` needs a console session.
+  SHA-256 of the key (`api_keys.secret_hash`) and its `permission`, fixed
+  at creation (`apikeys.Create` refuses any other value, as does the
+  column's CHECK); keys authenticate only `POST /v1/emails` and SMTP
+  submission (`internal/submission`), where `last_used_at` is set, and
+  `full_access` keys will also authenticate the MCP server; the rest of
+  `/v1` needs a console session.
 - Sign up settings (`settings/sign-up.tsx`, `/settings/sign-up`, from
   `/v1/settings/sign-up`, served): the allowed domains, comma separated,
   and the address codes come from, with the reason the instance cannot
