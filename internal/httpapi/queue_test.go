@@ -70,3 +70,69 @@ func TestStatsQueue(t *testing.T) {
 		}
 	}
 }
+
+func TestQueueActionsOnTheInstanceQueue(t *testing.T) {
+	pool := connectiontest.Database(t)
+	a := newAPI(t, pool)
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(t.Context(), sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO provider_connections (provider) VALUES ('afluem')`)
+	row := func(rcpt, mailbox string, attempts int, next time.Duration) {
+		exec(`INSERT INTO mta_queue (recipient, recipient_domain, mailbox, mail_from, sending_domain, pool_id, raw, attempts, next_attempt_at)
+			SELECT $1, split_part($1, '@', 2), $2, 'b+x@bounce.example.com', 'example.com', id, 'x', $3, now() + make_interval(secs => $4) FROM ip_pools WHERE name = 'default'`,
+			rcpt, mailbox, attempts, next.Seconds())
+	}
+	row("ana@gmail.com", "gmail", 2, time.Hour)
+	row("bia@gmail.com", "gmail", 1, 10*time.Minute)
+	row("cid@gmail.com", "gmail", 0, 0)
+	row("dan@yahoo.com", "yahoo", 3, time.Hour)
+
+	var snap QueueSnapshot
+	a.do(http.MethodGet, "/v1/stats/queue", "", http.StatusOK, &snap)
+	if snap.Total != 4 || snap.Retrying != 3 || snap.NeverAttempted != 1 {
+		t.Fatalf("snapshot %d retrying %d never %d", snap.Total, snap.Retrying, snap.NeverAttempted)
+	}
+
+	var state QueueState
+	a.do(http.MethodPost, "/v1/queues/outlook/pause", "", http.StatusOK, &state)
+	if state.PausedAt == nil || state.Provider.Id != "outlook" {
+		t.Fatalf("paused %+v", state)
+	}
+	first := *state.PausedAt
+	a.do(http.MethodPost, "/v1/queues/outlook/pause", "", http.StatusOK, &state)
+	if !state.PausedAt.Equal(first) {
+		t.Errorf("pausing again moved paused_at")
+	}
+	a.do(http.MethodGet, "/v1/stats/queue", "", http.StatusOK, &snap)
+	var outlook *QueueProviderRow
+	for i := range snap.Providers {
+		if snap.Providers[i].Provider.Id == "outlook" {
+			outlook = &snap.Providers[i]
+		}
+	}
+	if outlook == nil || outlook.PausedAt == nil || outlook.Total != 0 {
+		t.Fatalf("a paused provider with nothing waiting: %+v", snap.Providers)
+	}
+	a.do(http.MethodPost, "/v1/queues/outlook/retry", "", http.StatusConflict, nil)
+	var resumed QueueState
+	a.do(http.MethodPost, "/v1/queues/outlook/resume", "", http.StatusOK, &resumed)
+	if resumed.PausedAt != nil || resumed.Provider.Id != "outlook" {
+		t.Errorf("resumed %+v", resumed)
+	}
+
+	var retried QueueRetry
+	a.do(http.MethodPost, "/v1/queues/gmail/retry", "", http.StatusOK, &retried)
+	if retried.Retried != 2 || retried.Provider.Label == "" {
+		t.Fatalf("retried %+v, want the two deferred gmail messages", retried)
+	}
+	var due int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM mta_queue WHERE mailbox = 'gmail' AND next_attempt_at <= $1`, time.Now().Add(time.Second)).Scan(&due); err != nil || due != 3 {
+		t.Errorf("%d gmail rows due, want 3", due)
+	}
+	a.do(http.MethodPost, "/v1/queues/nobody/pause", "", http.StatusNotFound, nil)
+	a.do(http.MethodPost, "/v1/queues/nobody/retry", "", http.StatusNotFound, nil)
+}

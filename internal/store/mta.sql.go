@@ -16,11 +16,12 @@ UPDATE mta_queue SET state = 'sending', attempts = attempts + 1, next_attempt_at
 WHERE id IN (
     SELECT id FROM mta_queue
     WHERE state = 'queued' AND next_attempt_at <= $2::timestamptz
+        AND NOT EXISTS (SELECT 1 FROM mta_pauses p WHERE p.mailbox = mta_queue.mailbox)
     ORDER BY next_attempt_at
     LIMIT $3
     FOR UPDATE SKIP LOCKED
 )
-RETURNING id, recipient, recipient_domain, mail_from, sending_domain, pool_id, raw, state, attempts, next_attempt_at, last_error, created_at
+RETURNING id, recipient, recipient_domain, mail_from, sending_domain, pool_id, raw, state, attempts, next_attempt_at, last_error, created_at, mailbox
 `
 
 type ClaimMTAQueueParams struct {
@@ -51,6 +52,7 @@ func (q *Queries) ClaimMTAQueue(ctx context.Context, arg ClaimMTAQueueParams) ([
 			&i.NextAttemptAt,
 			&i.LastError,
 			&i.CreatedAt,
+			&i.Mailbox,
 		); err != nil {
 			return nil, err
 		}
@@ -105,7 +107,7 @@ func (q *Queries) GetDefaultIPPool(ctx context.Context) (IpPool, error) {
 }
 
 const getMTAQueue = `-- name: GetMTAQueue :one
-SELECT id, recipient, recipient_domain, mail_from, sending_domain, pool_id, raw, state, attempts, next_attempt_at, last_error, created_at FROM mta_queue WHERE id = $1
+SELECT id, recipient, recipient_domain, mail_from, sending_domain, pool_id, raw, state, attempts, next_attempt_at, last_error, created_at, mailbox FROM mta_queue WHERE id = $1
 `
 
 func (q *Queries) GetMTAQueue(ctx context.Context, id pgtype.UUID) (MtaQueue, error) {
@@ -124,13 +126,25 @@ func (q *Queries) GetMTAQueue(ctx context.Context, id pgtype.UUID) (MtaQueue, er
 		&i.NextAttemptAt,
 		&i.LastError,
 		&i.CreatedAt,
+		&i.Mailbox,
 	)
 	return i, err
 }
 
+const getMailboxPause = `-- name: GetMailboxPause :one
+SELECT mailbox, paused_at FROM mta_pauses WHERE mailbox = $1
+`
+
+func (q *Queries) GetMailboxPause(ctx context.Context, mailbox string) (MtaPause, error) {
+	row := q.db.QueryRow(ctx, getMailboxPause, mailbox)
+	var i MtaPause
+	err := row.Scan(&i.Mailbox, &i.PausedAt)
+	return i, err
+}
+
 const insertMTAQueue = `-- name: InsertMTAQueue :one
-INSERT INTO mta_queue (id, recipient, recipient_domain, mail_from, sending_domain, pool_id, raw, next_attempt_at, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
+INSERT INTO mta_queue (id, recipient, recipient_domain, mailbox, mail_from, sending_domain, pool_id, raw, next_attempt_at, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)
 RETURNING id, recipient, recipient_domain, mail_from, sending_domain, pool_id, state, attempts, next_attempt_at, created_at
 `
 
@@ -138,6 +152,7 @@ type InsertMTAQueueParams struct {
 	ID              pgtype.UUID
 	Recipient       string
 	RecipientDomain string
+	Mailbox         string
 	MailFrom        string
 	SendingDomain   string
 	PoolID          pgtype.UUID
@@ -163,6 +178,7 @@ func (q *Queries) InsertMTAQueue(ctx context.Context, arg InsertMTAQueueParams) 
 		arg.ID,
 		arg.Recipient,
 		arg.RecipientDomain,
+		arg.Mailbox,
 		arg.MailFrom,
 		arg.SendingDomain,
 		arg.PoolID,
@@ -183,6 +199,30 @@ func (q *Queries) InsertMTAQueue(ctx context.Context, arg InsertMTAQueueParams) 
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const listMailboxPauses = `-- name: ListMailboxPauses :many
+SELECT mailbox, paused_at FROM mta_pauses ORDER BY mailbox
+`
+
+func (q *Queries) ListMailboxPauses(ctx context.Context) ([]MtaPause, error) {
+	rows, err := q.db.Query(ctx, listMailboxPauses)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MtaPause
+	for rows.Next() {
+		var i MtaPause
+		if err := rows.Scan(&i.Mailbox, &i.PausedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listSendingIPs = `-- name: ListSendingIPs :many
@@ -236,6 +276,24 @@ func (q *Queries) ListSendingIPs(ctx context.Context, poolID pgtype.UUID) ([]Ip,
 	return items, nil
 }
 
+const pauseMailbox = `-- name: PauseMailbox :one
+INSERT INTO mta_pauses (mailbox, paused_at) VALUES ($1, $2)
+ON CONFLICT (mailbox) DO UPDATE SET paused_at = mta_pauses.paused_at
+RETURNING mailbox, paused_at
+`
+
+type PauseMailboxParams struct {
+	Mailbox string
+	At      pgtype.Timestamptz
+}
+
+func (q *Queries) PauseMailbox(ctx context.Context, arg PauseMailboxParams) (MtaPause, error) {
+	row := q.db.QueryRow(ctx, pauseMailbox, arg.Mailbox, arg.At)
+	var i MtaPause
+	err := row.Scan(&i.Mailbox, &i.PausedAt)
+	return i, err
+}
+
 const reapMTAQueue = `-- name: ReapMTAQueue :execrows
 UPDATE mta_queue SET state = 'queued'
 WHERE state = 'sending' AND next_attempt_at < $1::timestamptz
@@ -263,4 +321,31 @@ type RescheduleMTAQueueParams struct {
 func (q *Queries) RescheduleMTAQueue(ctx context.Context, arg RescheduleMTAQueueParams) error {
 	_, err := q.db.Exec(ctx, rescheduleMTAQueue, arg.ID, arg.NextAttemptAt, arg.LastError)
 	return err
+}
+
+const resumeMailbox = `-- name: ResumeMailbox :exec
+DELETE FROM mta_pauses WHERE mailbox = $1
+`
+
+func (q *Queries) ResumeMailbox(ctx context.Context, mailbox string) error {
+	_, err := q.db.Exec(ctx, resumeMailbox, mailbox)
+	return err
+}
+
+const retryMailbox = `-- name: RetryMailbox :execrows
+UPDATE mta_queue SET next_attempt_at = $1
+WHERE state = 'queued' AND mailbox = $2 AND attempts > 0 AND next_attempt_at > $1
+`
+
+type RetryMailboxParams struct {
+	Now     pgtype.Timestamptz
+	Mailbox string
+}
+
+func (q *Queries) RetryMailbox(ctx context.Context, arg RetryMailboxParams) (int64, error) {
+	result, err := q.db.Exec(ctx, retryMailbox, arg.Now, arg.Mailbox)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

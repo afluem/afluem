@@ -163,6 +163,11 @@ type Message struct {
 	SearchText        *string
 }
 
+type MtaPause struct {
+	Mailbox  string
+	PausedAt pgtype.Timestamptz
+}
+
 type MtaQueue struct {
 	ID              pgtype.UUID
 	Recipient       string
@@ -176,6 +181,7 @@ type MtaQueue struct {
 	NextAttemptAt   pgtype.Timestamptz
 	LastError       *string
 	CreatedAt       pgtype.Timestamptz
+	Mailbox         string
 }
 
 type Outbox struct {

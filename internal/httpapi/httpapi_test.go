@@ -145,9 +145,6 @@ func TestWritesCheckTheirBody(t *testing.T) {
 	}{
 		{http.MethodPost, "/v1/test-sends", `{"to":"ops@example.org","from":"postmaster@mail.example.com","ip_pool":"transactional"}`, http.StatusNotImplemented},
 		{http.MethodPost, "/v1/test-sends", `{"to":"ops@example.org","from":"postmaster@mail.example.com","ip_pool":""}`, http.StatusBadRequest},
-		{http.MethodPost, "/v1/queues/microsoft_365/retry", ``, http.StatusNotImplemented},
-		{http.MethodPost, "/v1/queues/microsoft_365/pause", ``, http.StatusNotImplemented},
-		{http.MethodPost, "/v1/queues/microsoft_365/resume", ``, http.StatusNotImplemented},
 		{http.MethodPost, "/v1/webhooks/wh_01/disable", ``, http.StatusNotImplemented},
 		{http.MethodPost, "/v1/webhooks/wh_01/enable", ``, http.StatusNotImplemented},
 		{http.MethodPost, "/v1/webhooks/wh_01/deliveries/whd_01/redeliver", ``, http.StatusNotImplemented},

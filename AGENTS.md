@@ -148,7 +148,8 @@ tools without shell activation; call tools directly only inside
   doubling from `AFLUEM_SEND_RETRY_BASE` to `AFLUEM_SEND_RETRY_MAX`); a
   pool with no address ready waits the same, without an event; past
   `AFLUEM_SEND_GIVE_UP_AFTER` either bounces as expired (category
-  `expired`, 4.4.7) with the last reply. IPv6 MX addresses are skipped, since the sending
+  `expired`, 4.4.7) with the last reply. A row whose `mailbox` is in
+  `mta_pauses` is not claimed. IPv6 MX addresses are skipped, since the sending
   addresses are IPv4.
 - `internal/suppressions`: the suppression records of the instance
   (`suppression_records`, tenant `default`) behind the
@@ -391,7 +392,10 @@ action, on the Overview and under `C`.
   list. Retry now (`/v1/queues/{provider}/retry`) moves the next try of
   each to now; Pause and Resume (`/pause`, `/resume`) hold and release the
   provider. A paused provider has no next try, refuses Retry now and shows
-  as paused in Queues.
+  as paused in Queues. The three actions are served: they act on the
+  instance's own delivery queue (`mta_queue.mailbox`, `mta_pauses`), not
+  on the outbox of Messaging; the snapshot counts `mta_queue` rows in
+  place of the local connection's deferred messages.
 - Domains (`domains.tsx`, `domain.tsx`, from `/v1/domains`, read from the
   server; a record kind no domain carries has no column): each sending
   domain with the state of its SPF, DKIM, DMARC and Return-Path records; a

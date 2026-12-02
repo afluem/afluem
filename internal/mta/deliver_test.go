@@ -395,3 +395,24 @@ func TestSessionsPerDomainAreLimited(t *testing.T) {
 		t.Fatalf("delivered %d with %d sessions at once, want 6 with 2", len(server.got), server.peak)
 	}
 }
+
+func TestAPausedProviderWaits(t *testing.T) {
+	server := newMX(t, nil)
+	now := time.Now()
+	pool, e, d := setup(t, server, localMX, &now)
+	if _, err := e.Enqueue(t.Context(), mta.Message{Raw: signedFrom(), To: []string{"ana@example.org"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO mta_pauses (mailbox, paused_at) VALUES ('other', now())`); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := d.Once(t.Context()); n != 0 || err != nil {
+		t.Fatalf("a paused provider's mail was claimed: %d %v", n, err)
+	}
+	if _, err := pool.Exec(t.Context(), `DELETE FROM mta_pauses`); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := d.Once(t.Context()); n != 1 {
+		t.Fatal("the mail did not go after the resume")
+	}
+}

@@ -1,6 +1,6 @@
 -- name: InsertMTAQueue :one
-INSERT INTO mta_queue (id, recipient, recipient_domain, mail_from, sending_domain, pool_id, raw, next_attempt_at, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, sqlc.arg(at), sqlc.arg(at))
+INSERT INTO mta_queue (id, recipient, recipient_domain, mailbox, mail_from, sending_domain, pool_id, raw, next_attempt_at, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, sqlc.arg(at), sqlc.arg(at))
 RETURNING id, recipient, recipient_domain, mail_from, sending_domain, pool_id, state, attempts, next_attempt_at, created_at;
 
 -- name: GetMTAQueue :one
@@ -23,6 +23,7 @@ UPDATE mta_queue SET state = 'sending', attempts = attempts + 1, next_attempt_at
 WHERE id IN (
     SELECT id FROM mta_queue
     WHERE state = 'queued' AND next_attempt_at <= sqlc.arg(now)::timestamptz
+        AND NOT EXISTS (SELECT 1 FROM mta_pauses p WHERE p.mailbox = mta_queue.mailbox)
     ORDER BY next_attempt_at
     LIMIT sqlc.arg(max)
     FOR UPDATE SKIP LOCKED
@@ -40,3 +41,21 @@ DELETE FROM mta_queue WHERE id = $1;
 SELECT * FROM ips
 WHERE pool_id = $1 AND reverse_dns_at IS NOT NULL AND paused_at IS NULL AND private_address IS NOT NULL
 ORDER BY public_address;
+
+-- name: PauseMailbox :one
+INSERT INTO mta_pauses (mailbox, paused_at) VALUES ($1, sqlc.arg(at))
+ON CONFLICT (mailbox) DO UPDATE SET paused_at = mta_pauses.paused_at
+RETURNING *;
+
+-- name: ResumeMailbox :exec
+DELETE FROM mta_pauses WHERE mailbox = $1;
+
+-- name: GetMailboxPause :one
+SELECT * FROM mta_pauses WHERE mailbox = $1;
+
+-- name: ListMailboxPauses :many
+SELECT * FROM mta_pauses ORDER BY mailbox;
+
+-- name: RetryMailbox :execrows
+UPDATE mta_queue SET next_attempt_at = sqlc.arg(now)
+WHERE state = 'queued' AND mailbox = sqlc.arg(mailbox) AND attempts > 0 AND next_attempt_at > sqlc.arg(now);

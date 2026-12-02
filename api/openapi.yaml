@@ -812,10 +812,11 @@ paths:
       operationId: retryQueue
       summary: Try every message waiting for a provider now
       description: >-
-        Moves the next attempt of each deferred message for the provider to
-        now. A paused provider answers 409.
+        Moves the next attempt of each message the instance delivers
+        itself that waits for the provider after a deferral to now, and
+        answers how many. A paused provider answers 409; a provider that
+        is not a mailbox provider, such as gmail or other, answers 404.
       tags: [Stats]
-      x-stability-level: alpha
       parameters:
         - name: provider
           in: path
@@ -836,10 +837,10 @@ paths:
       operationId: pauseQueue
       summary: Hold the mail for a provider
       description: >-
-        No attempt goes to the provider until it is resumed; its messages
-        keep waiting and keep their queue lifetime.
+        The instance makes no delivery attempt to the provider until it
+        is resumed; its messages keep waiting and keep their queue
+        lifetime. Pausing a paused provider keeps when it was paused.
       tags: [Stats]
-      x-stability-level: alpha
       parameters:
         - name: provider
           in: path
@@ -860,7 +861,6 @@ paths:
       operationId: resumeQueue
       summary: Send to a paused provider again
       tags: [Stats]
-      x-stability-level: alpha
       parameters:
         - name: provider
           in: path

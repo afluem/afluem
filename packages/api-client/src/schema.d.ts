@@ -559,7 +559,7 @@ export interface paths {
         put?: never;
         /**
          * Try every message waiting for a provider now
-         * @description Moves the next attempt of each deferred message for the provider to now. A paused provider answers 409.
+         * @description Moves the next attempt of each message the instance delivers itself that waits for the provider after a deferral to now, and answers how many. A paused provider answers 409; a provider that is not a mailbox provider, such as gmail or other, answers 404.
          */
         post: operations["retryQueue"];
         delete?: never;
@@ -579,7 +579,7 @@ export interface paths {
         put?: never;
         /**
          * Hold the mail for a provider
-         * @description No attempt goes to the provider until it is resumed; its messages keep waiting and keep their queue lifetime.
+         * @description The instance makes no delivery attempt to the provider until it is resumed; its messages keep waiting and keep their queue lifetime. Pausing a paused provider keeps when it was paused.
          */
         post: operations["pauseQueue"];
         delete?: never;

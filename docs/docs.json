@@ -78,7 +78,10 @@
             "pages": [
               "GET /v1/stats/metrics",
               "GET /v1/stats/replies",
-              "GET /v1/stats/queue"
+              "GET /v1/stats/queue",
+              "POST /v1/queues/{provider}/retry",
+              "POST /v1/queues/{provider}/pause",
+              "POST /v1/queues/{provider}/resume"
             ]
           },
           {

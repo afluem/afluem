@@ -205,18 +205,6 @@ func (Server) SendTest(_ context.Context, req SendTestRequestObject) (SendTestRe
 	return nil, notImplemented(check(b != nil && b.To != "" && b.From != "" && b.IpPool != "", "to, from and ip_pool are required"))
 }
 
-func (Server) RetryQueue(context.Context, RetryQueueRequestObject) (RetryQueueResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (Server) PauseQueue(context.Context, PauseQueueRequestObject) (PauseQueueResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (Server) ResumeQueue(context.Context, ResumeQueueRequestObject) (ResumeQueueResponseObject, error) {
-	return nil, errNotImplemented
-}
-
 func (Server) DisableWebhook(context.Context, DisableWebhookRequestObject) (DisableWebhookResponseObject, error) {
 	return nil, errNotImplemented
 }
