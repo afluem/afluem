@@ -137,7 +137,12 @@ tools without shell activation; call tools directly only inside
   address of the row's pool whose reverse DNS is confirmed and that is
   not paused (`ListSendingIPs`), and sends from its private address with
   its own name in EHLO through `provider/smtp` (`Dial`, `LocalAddr`,
-  `NoTLS` until STARTTLS lands). MX hosts go by preference, shuffled
+  `StartTLS: TLSOpportunistic`: TLS when the MX offers it, without
+  authenticating it (RFC 7435), recording whether the chain verifies;
+  a broken handshake (`smtp.ErrTLSHandshake`) is tried once more on the
+  same address with `TLSOff`). `smtp.Config.Trace` and `OnTLS` expose
+  each line and the TLS state; AUTH credentials and the body are not
+  traced. MX hosts go by preference, shuffled
   within one; no MX falls back to the domain's address; a null MX or a
   domain with neither bounces at once (556 5.1.10, 550 5.1.2). A failure
   without a reply, or before MAIL (`SendError.Session`: connect,

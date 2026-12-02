@@ -33,6 +33,9 @@ type mx struct {
 	busy         int
 	active, peak int
 	hold         time.Duration
+	// badTLS offers STARTTLS and breaks the handshake.
+	badTLS bool
+	starts int
 }
 
 type received struct {
@@ -94,7 +97,17 @@ func (m *mx) session(c net.Conn) {
 		case strings.HasPrefix(up, "EHLO"):
 			cur.helo = strings.TrimSpace(cmd[4:])
 			say("250-mx.example.org")
+			if m.badTLS {
+				say("250-STARTTLS")
+			}
 			say("250 8BITMIME")
+		case up == "STARTTLS":
+			m.mu.Lock()
+			m.starts++
+			m.mu.Unlock()
+			say("220 2.0.0 go ahead")
+			_, _ = io.WriteString(c, "not a TLS record\r\n")
+			return
 		case strings.HasPrefix(up, "MAIL FROM:"):
 			cur.from = strings.Trim(cmd[10:], "<> ")
 			say("250 2.1.0 ok")
@@ -414,5 +427,27 @@ func TestAPausedProviderWaits(t *testing.T) {
 	}
 	if n, _ := d.Once(t.Context()); n != 1 {
 		t.Fatal("the mail did not go after the resume")
+	}
+}
+
+func TestABrokenHandshakeFallsBackToClearText(t *testing.T) {
+	server := newMX(t, nil)
+	server.badTLS = true
+	now := time.Now()
+	pool, e, d := setup(t, server, localMX, &now)
+	queued, err := e.Enqueue(t.Context(), mta.Message{Raw: signedFrom(), To: []string{"ana@example.org"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Once(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if state, _ := messageState(t, pool, queued[0].ID); state != "delivered" {
+		t.Fatalf("after a broken handshake: %s", state)
+	}
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	if server.starts != 1 || len(server.got) != 1 {
+		t.Errorf("%d STARTTLS and %d messages, want 1 and 1", server.starts, len(server.got))
 	}
 }

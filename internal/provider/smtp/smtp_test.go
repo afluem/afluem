@@ -30,6 +30,7 @@ type relay struct {
 	ln       net.Listener
 	cert     tls.Certificate
 	noTLS    bool
+	badTLS   bool
 	mu       sync.Mutex
 	conns    int
 	auth     []string
@@ -109,6 +110,10 @@ func (r *relay) session(c net.Conn) {
 			default:
 				w("250-relay.test\r\n250 STARTTLS")
 			}
+		case verb == "STARTTLS" && r.badTLS:
+			w("220 2.0.0 Ready to start TLS")
+			_, _ = c.Write([]byte("not a TLS record\r\n"))
+			return
 		case verb == "STARTTLS" && !r.noTLS:
 			w("220 2.0.0 Ready to start TLS")
 			tc := tls.Server(c, &tls.Config{Certificates: []tls.Certificate{r.cert}, MinVersion: tls.VersionTLS12})
@@ -333,5 +338,77 @@ func TestNewValidates(t *testing.T) {
 	tr, err := New(Config{Host: "relay.example.com"})
 	if err != nil || tr.cfg.Port != DefaultPort || tr.cfg.TLS.ServerName != "relay.example.com" || tr.cfg.TLS.MinVersion != tls.VersionTLS12 {
 		t.Fatalf("defaults %+v, err %v", tr, err)
+	}
+}
+
+func TestOpportunisticTLSRecordsTheSessionAndWhetherTheCertificateHolds(t *testing.T) {
+	for _, trusted := range []bool{true, false} {
+		r, roots := newRelay(t, false)
+		var lines []string
+		var version string
+		var verified bool
+		tr := r.transport(t, roots, func(c *Config) {
+			c.Username, c.Password, c.StartTLS = "", "", TLSOpportunistic
+			if !trusted {
+				c.TLS = nil
+			}
+			c.Trace = func(from, text string, _ time.Duration) { lines = append(lines, from+" "+text) }
+			c.OnTLS = func(state tls.ConnectionState, ok bool) { version, verified = TLSVersion(state), ok }
+		})
+		if _, err := tr.Send(t.Context(), message("ana@example.net")); err != nil {
+			t.Fatal(err)
+		}
+		if !r.tlsAt[0] || version != "TLS 1.3" || verified != trusted {
+			t.Errorf("trusted=%v: tls %v %s verified %v", trusted, r.tlsAt, version, verified)
+		}
+		joined := strings.Join(lines, "\n")
+		for _, want := range []string{"S 220 relay.test ESMTP", "C EHLO afluem.test", "C STARTTLS", "S TLS 1.3 ", "C MAIL FROM:<b+0193-outbox@bounce.example.com>", "C <message, ", "S 250 2.0.0 Ok: queued as 4ZK1x52VZ3z9tN"} {
+			if !strings.Contains(joined, want) {
+				t.Errorf("trusted=%v: the trace lacks %q:\n%s", trusted, want, joined)
+			}
+		}
+	}
+}
+
+func TestOpportunisticTLSGoesOnInClearWithoutSTARTTLS(t *testing.T) {
+	r, roots := newRelay(t, true)
+	tr := r.transport(t, roots, func(c *Config) { c.Username, c.Password, c.StartTLS = "", "", TLSOpportunistic })
+	if _, err := tr.Send(t.Context(), message("ana@example.net")); err != nil {
+		t.Fatal(err)
+	}
+	if r.tlsAt[0] {
+		t.Error("TLS without STARTTLS")
+	}
+}
+
+func TestAFailedHandshakeIsMarked(t *testing.T) {
+	r, roots := newRelay(t, false)
+	r.badTLS = true
+	tr := r.transport(t, roots, func(c *Config) { c.Username, c.Password, c.StartTLS = "", "", TLSOpportunistic })
+	_, err := tr.Send(t.Context(), message("ana@example.net"))
+	var se *delivery.SendError
+	if !errors.Is(err, ErrTLSHandshake) || !errors.As(err, &se) || !se.Temporary || !se.Session {
+		t.Fatalf("a broken handshake: %v", err)
+	}
+}
+
+func TestAuthenticationNeedsRequiredTLS(t *testing.T) {
+	if _, err := New(Config{Host: "relay.example.com", Username: "afluem", Password: "x", StartTLS: TLSOpportunistic}); err == nil {
+		t.Error("credentials over opportunistic TLS")
+	}
+}
+
+func TestTraceHidesCredentials(t *testing.T) {
+	r, roots := newRelay(t, false)
+	var lines []string
+	tr := r.transport(t, roots, func(c *Config) {
+		c.Trace = func(from, text string, _ time.Duration) { lines = append(lines, from+" "+text) }
+	})
+	if _, err := tr.Send(t.Context(), message("ana@example.net")); err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(lines, "\n")
+	if strings.Contains(joined, base64.StdEncoding.EncodeToString([]byte("\x00afluem\x00secret-example"))) || !strings.Contains(joined, "C AUTH PLAIN <credentials>") {
+		t.Errorf("trace %s", joined)
 	}
 }

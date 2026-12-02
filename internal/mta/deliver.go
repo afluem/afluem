@@ -229,7 +229,7 @@ func (d *Deliverer) attempt(ctx context.Context, row store.MtaQueue) outcome {
 			if a.IP.To4() == nil {
 				continue
 			}
-			o, final := d.session(ctx, row, host, a.IP.String(), helo, local)
+			o, final := d.session(ctx, row, host, a.IP.String(), helo, local, smtp.TLSOpportunistic)
 			if final {
 				return o
 			}
@@ -285,13 +285,13 @@ func bounced(code int, msg string) *outcome {
 
 // session runs the transaction with one address of one host. final means
 // the outcome stands; otherwise the next address or host is tried.
-func (d *Deliverer) session(ctx context.Context, row store.MtaQueue, host, addr, helo string, local net.Addr) (outcome, bool) {
+func (d *Deliverer) session(ctx context.Context, row store.MtaQueue, host, addr, helo string, local net.Addr, mode smtp.StartTLS) (outcome, bool) {
 	port := d.Port
 	if port == 0 {
 		port = 25
 	}
 	t, err := smtp.New(smtp.Config{
-		Host: host, Port: port, Dial: net.JoinHostPort(addr, strconv.Itoa(port)), LocalAddr: local, HELO: helo, PoolSize: 1, NoTLS: true,
+		Host: host, Port: port, Dial: net.JoinHostPort(addr, strconv.Itoa(port)), LocalAddr: local, HELO: helo, PoolSize: 1, StartTLS: mode,
 	})
 	if err != nil {
 		return outcome{typ: delivery.TypeDeferred, reply: delivery.Reply{Text: err.Error()}}, true
@@ -303,6 +303,9 @@ func (d *Deliverer) session(ctx context.Context, row store.MtaQueue, host, addr,
 			reply.RemoteMTA = host
 		}
 		return outcome{typ: delivery.TypeDelivered, reply: reply}, true
+	}
+	if mode == smtp.TLSOpportunistic && errors.Is(err, smtp.ErrTLSHandshake) {
+		return d.session(ctx, row, host, addr, helo, local, smtp.TLSOff)
 	}
 	var se *delivery.SendError
 	if !errors.As(err, &se) {

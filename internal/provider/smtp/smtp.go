@@ -7,6 +7,7 @@ package smtp
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -69,11 +70,39 @@ type Config struct {
 	// LocalAddr, when set, is the local address the connection leaves
 	// from, such as the private address of a sending address.
 	LocalAddr net.Addr
-	// NoTLS skips STARTTLS. Only the instance's own delivery to an MX uses
-	// it, until it starts TLS where the server offers it; a relay always
-	// needs TLS, and a username needs TLS.
-	NoTLS bool
+	// StartTLS is when the session starts TLS: always, for a relay
+	// (the zero value); where the server offers it, for delivery to an MX;
+	// or never.
+	StartTLS StartTLS
+	// Trace, when set, receives each line of the session as it happens:
+	// "C" for what the client sent, "S" for what the server replied, and
+	// how long the step took. AUTH credentials and the message body are
+	// not traced.
+	Trace func(from, text string, took time.Duration)
+	// OnTLS, when set, receives the TLS state once the handshake is done,
+	// and whether the certificate chain is valid for Host.
+	OnTLS func(state tls.ConnectionState, verified bool)
 }
+
+// StartTLS is when a session starts TLS.
+type StartTLS int
+
+// When a session starts TLS.
+const (
+	// TLSRequired fails the session when the server does not offer
+	// STARTTLS or the certificate does not verify.
+	TLSRequired StartTLS = iota
+	// TLSOpportunistic starts TLS when the server offers it, without
+	// authenticating the server (RFC 7435), and goes on in clear text
+	// when it does not offer it.
+	TLSOpportunistic
+	// TLSOff never starts TLS.
+	TLSOff
+)
+
+// ErrTLSHandshake wraps a failed TLS handshake; with TLSOpportunistic the
+// caller may try the same server again with TLSOff, as MTAs do.
+var ErrTLSHandshake = errors.New("smtp: TLS handshake failed")
 
 // Transport implements delivery.Transport over a pool of SMTP sessions.
 type Transport struct {
@@ -102,7 +131,7 @@ func New(cfg Config) (*Transport, error) {
 	if cfg.Username != "" && cfg.Password == "" {
 		return nil, errors.New("smtp: a username needs a password")
 	}
-	if cfg.Username != "" && cfg.NoTLS {
+	if cfg.Username != "" && cfg.StartTLS != TLSRequired {
 		return nil, errors.New("smtp: authentication needs TLS")
 	}
 	if cfg.PoolSize <= 0 {
@@ -122,6 +151,10 @@ func New(cfg Config) (*Transport, error) {
 	}
 	if cfg.TLS == nil {
 		cfg.TLS = &tls.Config{ServerName: cfg.Host, MinVersion: tls.VersionTLS12}
+	}
+	if cfg.StartTLS == TLSOpportunistic {
+		cfg.TLS = cfg.TLS.Clone()
+		cfg.TLS.InsecureSkipVerify = true //nolint:gosec // G402: opportunistic TLS (RFC 7435) encrypts without authenticating; verify records whether the chain holds
 	}
 	if cfg.HELO == "" {
 		cfg.HELO = "localhost"
@@ -225,10 +258,29 @@ func (t *Transport) put(s *session) {
 }
 
 type session struct {
-	conn net.Conn
-	text *textproto.Conn
-	ext  map[string]string
-	used time.Time
+	conn  net.Conn
+	text  *textproto.Conn
+	ext   map[string]string
+	used  time.Time
+	trace func(from, text string, took time.Duration)
+}
+
+func (s *session) traceLine(from, text string, took time.Duration) {
+	if s.trace != nil {
+		s.trace(from, text, took)
+	}
+}
+
+func (s *session) traceReply(code int, msg string, err error, took time.Duration) {
+	var te *textproto.Error
+	switch {
+	case err == nil:
+		s.traceLine("S", strconv.Itoa(code)+" "+msg, took)
+	case errors.As(err, &te):
+		s.traceLine("S", strconv.Itoa(te.Code)+" "+te.Msg, took)
+	default:
+		s.traceLine("S", err.Error(), took)
+	}
 }
 
 func (t *Transport) dial(ctx context.Context) (*session, error) {
@@ -237,7 +289,7 @@ func (t *Transport) dial(ctx context.Context) (*session, error) {
 	if err != nil {
 		return nil, &delivery.SendError{Temporary: true, Session: true, Err: fmt.Errorf("smtp: connect to %s: %w", t.addr, err)}
 	}
-	s := &session{conn: conn, text: textproto.NewConn(conn)}
+	s := &session{conn: conn, text: textproto.NewConn(conn), trace: t.cfg.Trace}
 	if err := s.setup(ctx, t.cfg); err != nil {
 		s.close()
 		return nil, err
@@ -260,10 +312,13 @@ func (s *session) setup(ctx context.Context, cfg Config) error {
 	if err := s.ehlo(ctx, cfg); err != nil {
 		return temporary(bounce.StageHELO, err)
 	}
-	if cfg.NoTLS {
+	if cfg.StartTLS == TLSOff {
 		return nil
 	}
 	if _, ok := s.ext["STARTTLS"]; !ok {
+		if cfg.StartTLS == TLSOpportunistic {
+			return nil
+		}
 		return &delivery.SendError{Temporary: true, Session: true, Err: errors.New("smtp: the relay does not offer STARTTLS, which is required")}
 	}
 	if _, _, err := s.cmd(ctx, cfg.CommandTimeout, 220, "STARTTLS"); err != nil {
@@ -272,8 +327,16 @@ func (s *session) setup(ctx context.Context, cfg Config) error {
 	tlsConn := tls.Client(s.conn, cfg.TLS)
 	hctx, cancel := context.WithTimeout(ctx, cfg.CommandTimeout)
 	defer cancel()
+	start := time.Now()
 	if err := tlsConn.HandshakeContext(hctx); err != nil {
-		return &delivery.SendError{Temporary: true, Session: true, Err: fmt.Errorf("smtp: TLS handshake: %w", err)}
+		s.traceLine("S", "TLS handshake failed: "+err.Error(), time.Since(start))
+		return &delivery.SendError{Temporary: true, Session: true, Err: fmt.Errorf("%w: %w", ErrTLSHandshake, err)}
+	}
+	state := tlsConn.ConnectionState()
+	ok := verify(state, cfg.Host, cfg.TLS.RootCAs)
+	s.traceLine("S", fmt.Sprintf("TLS %s %s, certificate %s", tlsVersion(state.Version), tls.CipherSuiteName(state.CipherSuite), map[bool]string{true: "verified", false: "not verified"}[ok]), time.Since(start))
+	if cfg.OnTLS != nil {
+		cfg.OnTLS(state, ok)
 	}
 	s.conn = tlsConn
 	s.text = textproto.NewConn(tlsConn)
@@ -332,12 +395,14 @@ func (s *session) transaction(ctx context.Context, cfg Config, m delivery.Messag
 		return se.Reply, se
 	}
 	stop := s.deadline(ctx, cfg.DataTimeout)
+	start := time.Now()
 	w := s.text.DotWriter()
 	_, err := w.Write(m.Raw)
 	if err == nil {
 		err = w.Close()
 	}
 	stop()
+	s.traceLine("C", fmt.Sprintf("<message, %d bytes>", len(m.Raw)), time.Since(start))
 	if err != nil {
 		se := sendError(bounce.StageMessage, remote, err)
 		return se.Reply, se
@@ -371,17 +436,52 @@ func (s *session) close() { _ = s.conn.Close() }
 func (s *session) cmd(ctx context.Context, timeout time.Duration, expect int, format string, args ...any) (int, string, error) {
 	stop := s.deadline(ctx, timeout)
 	defer stop()
-	if err := s.text.PrintfLine(format, args...); err != nil {
+	start := time.Now()
+	line := fmt.Sprintf(format, args...)
+	shown := line
+	if strings.HasPrefix(strings.ToUpper(line), "AUTH ") {
+		shown = "AUTH PLAIN <credentials>"
+	}
+	if err := s.text.PrintfLine("%s", line); err != nil {
+		s.traceLine("C", shown, time.Since(start))
 		return 0, "", err
 	}
-	return s.text.ReadResponse(expect)
+	s.traceLine("C", shown, 0)
+	code, msg, err := s.text.ReadResponse(expect)
+	s.traceReply(code, msg, err, time.Since(start))
+	return code, msg, err
 }
 
 func (s *session) read(ctx context.Context, timeout time.Duration, expect int) (int, string, error) {
 	stop := s.deadline(ctx, timeout)
 	defer stop()
-	return s.text.ReadResponse(expect)
+	start := time.Now()
+	code, msg, err := s.text.ReadResponse(expect)
+	s.traceReply(code, msg, err, time.Since(start))
+	return code, msg, err
 }
+
+// verify reports whether the server's chain is valid for host under roots
+// (the system's when nil).
+func verify(state tls.ConnectionState, host string, roots *x509.CertPool) bool {
+	if len(state.PeerCertificates) == 0 {
+		return false
+	}
+	inter := x509.NewCertPool()
+	for _, c := range state.PeerCertificates[1:] {
+		inter.AddCert(c)
+	}
+	_, err := state.PeerCertificates[0].Verify(x509.VerifyOptions{DNSName: host, Intermediates: inter, Roots: roots})
+	return err == nil
+}
+
+// tlsVersion names a TLS version as the console shows it, such as 1.3.
+func tlsVersion(v uint16) string {
+	return strings.TrimPrefix(tls.VersionName(v), "TLS ")
+}
+
+// TLSVersion is the version of state as shown, such as "TLS 1.3".
+func TLSVersion(state tls.ConnectionState) string { return "TLS " + tlsVersion(state.Version) }
 
 // deadline bounds the next command by timeout and ends it when ctx is
 // done; the returned function lifts both.
