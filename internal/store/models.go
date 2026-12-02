@@ -8,6 +8,12 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AcmeCache struct {
+	Key       string
+	Sealed    []byte
+	UpdatedAt pgtype.Timestamptz
+}
+
 type ApiKey struct {
 	ID              pgtype.UUID
 	Name            string
@@ -176,6 +182,16 @@ type IpSend struct {
 	IpID pgtype.UUID
 	Hour pgtype.Timestamptz
 	Sent int32
+}
+
+type Listener struct {
+	Name            string
+	Address         string
+	Port            int32
+	Tls             string
+	Auth            string
+	MaxMessageBytes int64
+	SeenAt          pgtype.Timestamptz
 }
 
 type Message struct {

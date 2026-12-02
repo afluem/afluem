@@ -2,6 +2,7 @@ package submission_test
 
 import (
 	"bytes"
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -13,6 +14,7 @@ import (
 	"log/slog"
 	"math/big"
 	"net"
+	"strconv"
 	"testing"
 	"time"
 
@@ -75,7 +77,7 @@ func start(t *testing.T) *listener {
 	s := &submission.Server{
 		Pool: pool, Enqueuer: &mta.Enqueuer{Pool: pool, Secrets: box, Now: time.Now}, Hostname: "mail.example.com",
 		Certificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return cert, nil },
-		Log:         slog.New(slog.DiscardHandler), Now: time.Now,
+		Log:         slog.New(slog.DiscardHandler), Now: time.Now, Heartbeat: time.Minute,
 	}
 	done := make(chan error, 1)
 	go func() { done <- s.Serve(t.Context(), l) }()
@@ -145,6 +147,14 @@ func TestAuthNeedsTLSAndAnActiveKey(t *testing.T) {
 	plain := l.dial(false)
 	if ok, _ := plain.Extension("AUTH"); ok {
 		t.Fatal("AUTH offered before STARTTLS")
+	}
+	var port int32
+	var tls, auth string
+	if err := l.pool.QueryRow(t.Context(), `SELECT port, tls, auth FROM listeners WHERE name = 'submission' AND seen_at > now() - interval '1 minute'`).Scan(&port, &tls, &auth); err != nil {
+		t.Fatalf("no heartbeat: %v", err)
+	}
+	if _, p, _ := net.SplitHostPort(l.addr); p != strconv.Itoa(int(port)) || tls != "starttls_required" || auth != "required" {
+		t.Fatalf("listener %d %s %s", port, tls, auth)
 	}
 	if c, _ := code(plain.Mail("billing@example.com", nil)); c != 530 {
 		t.Fatalf("MAIL without AUTH: %d", c)
@@ -230,5 +240,26 @@ func TestSubmissionQueuesAsTheKey(t *testing.T) {
 	}
 	if n, _ := code(login.Mail("billing@example.com", nil)); n != 530 {
 		t.Fatalf("MAIL after revocation: %d", n)
+	}
+}
+
+func TestServeReturnsWhenCanceledBeforeItStarts(t *testing.T) {
+	pool := connectiontest.Database(t)
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	s := &submission.Server{Pool: pool, Hostname: "mail.example.com", Log: slog.New(slog.DiscardHandler), Now: time.Now, Heartbeat: time.Minute}
+	done := make(chan error, 1)
+	go func() { done <- s.Serve(ctx, l) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Serve kept running after its context ended")
 	}
 }

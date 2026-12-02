@@ -194,3 +194,33 @@ func TestOAuthAppsNeedIDAndSecret(t *testing.T) {
 		}
 	}
 }
+
+func TestSubmissionMode(t *testing.T) {
+	key := "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+	base := func(extra map[string]string) map[string]string {
+		m := map[string]string{"AFLUEM_DATABASE_URL": "postgres://u:p@db/afluem", "AFLUEM_MODES": "submission"}
+		for k, v := range extra {
+			m[k] = v
+		}
+		return m
+	}
+	cfg, err := Load(env(base(map[string]string{"AFLUEM_HOSTNAME": "mail.example.com", "AFLUEM_SECRET_KEY": key})))
+	if err != nil || !cfg.Has(ModeSubmission) || cfg.Has(ModeAPI) {
+		t.Fatalf("submission: %v %v", cfg.Modes, err)
+	}
+	if cfg.SubmissionAddr != ":587" || cfg.ACMEHTTPAddr != ":80" || cfg.ACMEDirectory != "https://acme-v02.api.letsencrypt.org/directory" || cfg.ACMEEmail != "" {
+		t.Fatalf("defaults %+v", cfg)
+	}
+	for name, extra := range map[string]map[string]string{
+		"no hostname":    {"AFLUEM_SECRET_KEY": key},
+		"no secret key":  {"AFLUEM_HOSTNAME": "mail.example.com"},
+		"http directory": {"AFLUEM_HOSTNAME": "mail.example.com", "AFLUEM_SECRET_KEY": key, "AFLUEM_ACME_DIRECTORY": "http://ca.example.com/dir"},
+	} {
+		if _, err := Load(env(base(extra))); err == nil {
+			t.Errorf("%s: loaded", name)
+		}
+	}
+	if _, err := Load(env(map[string]string{"AFLUEM_DATABASE_URL": "postgres://u:p@db/afluem"})); err != nil {
+		t.Errorf("api without a hostname: %v", err)
+	}
+}

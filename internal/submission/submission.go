@@ -20,6 +20,7 @@ import (
 	"github.com/emersion/go-sasl"
 	"github.com/emersion/go-smtp"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/afluem/afluem/internal/apikeys"
@@ -41,6 +42,31 @@ type Server struct {
 	Certificate func(*tls.ClientHelloInfo) (*tls.Certificate, error)
 	Log         *slog.Logger
 	Now         func() time.Time
+	// Heartbeat is how often the listener records that it listens, for
+	// GET /v1/settings/instance.
+	Heartbeat time.Duration
+}
+
+// Stale is how long after its last heartbeat a listener counts as
+// stopped.
+const Stale = 90 * time.Second
+
+func (s *Server) see(ctx context.Context, l net.Listener) {
+	address, port := "0.0.0.0", 0
+	if a, ok := l.Addr().(*net.TCPAddr); ok {
+		port = a.Port
+		if !a.IP.IsUnspecified() {
+			address = a.IP.String()
+		}
+	}
+	err := store.New(s.Pool).SeeListener(ctx, store.SeeListenerParams{
+		Name: "submission", Address: address, Port: int32(port), //nolint:gosec // G115: a TCP port fits in int32
+		Tls: "starttls_required", Auth: "required", MaxMessageBytes: mta.MaxSize,
+		SeenAt: pgtype.Timestamptz{Time: s.Now(), Valid: true},
+	})
+	if err != nil && ctx.Err() == nil {
+		s.Log.Warn("submission: heartbeat", "error", err)
+	}
 }
 
 // Serve accepts connections on l until ctx ends.
@@ -53,8 +79,24 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 	srv.ReadTimeout = 5 * time.Minute
 	srv.WriteTimeout = time.Minute
 	srv.ErrorLog = logger{s.Log}
-	stop := context.AfterFunc(ctx, func() { _ = srv.Close() })
+	stop := context.AfterFunc(ctx, func() {
+		_ = l.Close()
+		_ = srv.Close()
+	})
 	defer stop()
+	s.see(ctx, l)
+	go func() {
+		t := time.NewTicker(s.Heartbeat)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				s.see(ctx, l)
+			}
+		}
+	}()
 	err := srv.Serve(l)
 	if ctx.Err() != nil || errors.Is(err, smtp.ErrServerClosed) {
 		return nil

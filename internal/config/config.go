@@ -22,7 +22,7 @@ import (
 
 // Config is the configuration of one afluem process.
 type Config struct {
-	Modes              []string      `env:"AFLUEM_MODES" default:"api" doc:"Comma-separated roles this process runs. Available: api (the public API and the console), worker (reads the events of every provider connection into the database and sends the outbox through the connections in send mode)."`
+	Modes              []string      `env:"AFLUEM_MODES" default:"api" doc:"Comma-separated roles this process runs. Available: api (the public API and the console), worker (reads the events of every provider connection into the database and sends the outbox through the connections in send mode), submission (takes mail over SMTP on AFLUEM_SUBMISSION_ADDR, with an ACME certificate for AFLUEM_HOSTNAME; needs AFLUEM_HOSTNAME and AFLUEM_SECRET_KEY)."`
 	HTTPAddr           string        `env:"AFLUEM_HTTP_ADDR" default:":8080" doc:"Address of the public server: the API under /v1 and the console."`
 	AdminAddr          string        `env:"AFLUEM_ADMIN_ADDR" default:":9090" doc:"Address of the admin server: /livez, /readyz and /metrics. Do not expose it publicly."`
 	PublicURL          string        `env:"AFLUEM_PUBLIC_URL" default:"http://localhost:8080" doc:"URL where users reach this instance, used in links the instance generates."`
@@ -35,6 +35,10 @@ type Config struct {
 	Hostname           string        `env:"AFLUEM_HOSTNAME" doc:"The instance's fully qualified name, such as mail.example.com: the name in HELO and EHLO, the name under which the instance keeps the SPF record every domain includes (_spf.mail.example.com), and the target of each domain's bounce CNAME. Each sending address is named under it (o1.mail.example.com), and that name is its reverse DNS and its HELO."`
 	EC2Interface       string        `env:"AFLUEM_EC2_NETWORK_INTERFACE" doc:"The Amazon EC2 network interface Add IP gives sending addresses to, such as eni-0123456789abcdef0. Empty reads the instance's primary interface from the instance metadata."`
 	SecretKey          string        `env:"AFLUEM_SECRET_KEY" secret:"true" doc:"32 random bytes in base64, such as the output of openssl rand -base64 32. The instance seals DKIM private keys with it before storing them, so a copy of the database alone does not reveal them; adding a domain needs it. Keep it apart from database backups: losing it loses every domain's signing key."`
+	SubmissionAddr     string        `env:"AFLUEM_SUBMISSION_ADDR" default:":587" doc:"Address of the SMTP submission listener of the submission mode. Clients send STARTTLS, then AUTH PLAIN or LOGIN with any username and an API key as the password."`
+	ACMEHTTPAddr       string        `env:"AFLUEM_ACME_HTTP_ADDR" default:":80" doc:"Address where the submission mode answers ACME HTTP-01 challenges. The CA connects to port 80 of AFLUEM_HOSTNAME, so it must reach this address; the CA tries TLS-ALPN-01 on port 443 first, which fails unless the instance answers there."`
+	ACMEEmail          string        `env:"AFLUEM_ACME_EMAIL" doc:"Email address of the ACME account, for the CA's notices. Empty registers the account without one."`
+	ACMEDirectory      string        `env:"AFLUEM_ACME_DIRECTORY" default:"https://acme-v02.api.letsencrypt.org/directory" doc:"Directory URL of the ACME CA. The default is Let's Encrypt; its staging directory is https://acme-staging-v02.api.letsencrypt.org/directory."`
 	SpamhausDQSKey     string        `env:"AFLUEM_SPAMHAUS_DQS_KEY" doc:"Key of the Spamhaus Data Query Service. Spamhaus answers no data to queries from Amazon's resolvers, so without the key sending addresses are checked against SpamCop, Barracuda and PSBL only."`
 	GitHubClientID     string        `env:"AFLUEM_GITHUB_CLIENT_ID" doc:"Client ID of the GitHub OAuth app that signs people in to the console. Its callback URL is AFLUEM_PUBLIC_URL followed by /v1/auth/github/callback. Empty hides Continue with GitHub."`
 	GitHubClientSecret string        `env:"AFLUEM_GITHUB_CLIENT_SECRET" secret:"true" doc:"Client secret of the GitHub OAuth app."`
@@ -61,11 +65,12 @@ type Config struct {
 
 // Modes a process can run.
 const (
-	ModeAPI    = "api"
-	ModeWorker = "worker"
+	ModeAPI        = "api"
+	ModeWorker     = "worker"
+	ModeSubmission = "submission"
 )
 
-var knownModes = []string{ModeAPI, ModeWorker}
+var knownModes = []string{ModeAPI, ModeWorker, ModeSubmission}
 
 var hostnamePattern = regexp.MustCompile(`^(?i)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
 
@@ -240,6 +245,14 @@ func (c Config) validate() []error {
 	if c.SecretKey != "" {
 		if _, err := secrets.ParseKey(c.SecretKey); err != nil {
 			errs = append(errs, errors.New("AFLUEM_SECRET_KEY must be 32 bytes in base64, such as the output of openssl rand -base64 32"))
+		}
+	}
+	if c.Has(ModeSubmission) && (c.Hostname == "" || c.SecretKey == "") {
+		errs = append(errs, errors.New("the submission mode needs AFLUEM_HOSTNAME, the name of its certificate, and AFLUEM_SECRET_KEY, which seals it"))
+	}
+	if c.ACMEDirectory != "" {
+		if u, err := url.Parse(c.ACMEDirectory); err != nil || u.Scheme != "https" || u.Host == "" {
+			errs = append(errs, fmt.Errorf("AFLUEM_ACME_DIRECTORY: %q is not an https URL", c.ACMEDirectory))
 		}
 	}
 	if c.AWSPrincipalARN != "" && !principalARN.MatchString(c.AWSPrincipalARN) {

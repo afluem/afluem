@@ -2539,8 +2539,9 @@ export interface components {
             latest_version?: string;
             /** Format: date-time */
             started_at: string;
+            /** @description The listeners a process in the submission mode ran. state is stopped when none reported for 90 seconds. */
             listeners: components["schemas"]["ListenerSettings"][];
-            /** @description The certificate the listeners present, when TLS is set up. */
+            /** @description The ACME certificate of the hostname the listeners present, once the CA issued it. status is warn once its renewal, due 30 days before not_after, is 10 days late, and fail once it expired. */
             certificate?: {
                 names: string[];
                 issuer: string;

@@ -15,8 +15,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"golang.org/x/crypto/acme"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/afluem/afluem/internal/certs"
 	"github.com/afluem/afluem/internal/config"
 	"github.com/afluem/afluem/internal/connection"
 	"github.com/afluem/afluem/internal/database"
@@ -31,6 +33,7 @@ import (
 	"github.com/afluem/afluem/internal/secrets"
 	"github.com/afluem/afluem/internal/send"
 	"github.com/afluem/afluem/internal/store"
+	"github.com/afluem/afluem/internal/submission"
 	"github.com/afluem/afluem/internal/telemetry"
 	"github.com/afluem/afluem/internal/version"
 	"github.com/afluem/afluem/internal/web"
@@ -132,6 +135,29 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		workers = append(workers, deliverer.Run)
 		hooks := &webhooks.Sender{Pool: pool, Secrets: box, Log: log, Interval: time.Second, Batch: 50, Concurrency: 8, Lease: 2 * time.Minute, Now: time.Now}
 		workers = append(workers, hooks.Run)
+	}
+	if cfg.Has(config.ModeSubmission) {
+		manager := certs.New(certs.Cache{Pool: pool, Box: box}, cfg.Hostname, cfg.ACMEEmail, &acme.Client{DirectoryURL: cfg.ACMEDirectory})
+		servers = append(servers, &http.Server{Addr: cfg.ACMEHTTPAddr, Handler: manager.HTTPHandler(http.NotFoundHandler()), ReadHeaderTimeout: 5 * time.Second})
+		listener := &submission.Server{
+			Pool: pool, Enqueuer: enqueuer, Hostname: cfg.Hostname, Certificate: manager.GetCertificate,
+			Log: log, Now: time.Now, Heartbeat: 30 * time.Second,
+		}
+		workers = append(workers, func(ctx context.Context) error {
+			l, err := new(net.ListenConfig).Listen(ctx, "tcp", cfg.SubmissionAddr)
+			if err != nil {
+				return fmt.Errorf("submission: %w", err)
+			}
+			log.InfoContext(ctx, "listening", "addr", l.Addr().String(), "protocol", "smtp submission")
+			return listener.Serve(ctx, l)
+		}, func(ctx context.Context) error {
+			go func() {
+				if _, err := manager.GetCertificate(certs.Hello(cfg.Hostname)); err != nil {
+					log.ErrorContext(ctx, "certificate", "hostname", cfg.Hostname, "error", err)
+				}
+			}()
+			return nil
+		})
 	}
 	return serve(ctx, cfg.ShutdownTimeout, log, servers, workers)
 }

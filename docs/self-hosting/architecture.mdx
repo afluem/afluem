@@ -11,11 +11,14 @@ one runs API and workers as separate processes of the same image.
 |---|---|
 | `api` | Serves the API under `/v1` and the console |
 | `worker` | Reads the events of every provider connection and stores them, runs the permission checks of each connection every 15 minutes, and sends the outbox through the connections in send mode |
+| `submission` | Takes mail over SMTP on port 587 and gets the certificate of `AFLUEM_HOSTNAME` from Let's Encrypt |
 
 | Port | Serves |
 |---|---|
 | 8080 | The API under `/v1` and the console at `/`; only in the `api` role |
 | 9090 | `/livez`, `/readyz` and Prometheus `/metrics`; keep it private |
+| 587 | SMTP submission; only in the `submission` role (`AFLUEM_SUBMISSION_ADDR`) |
+| 80 | ACME HTTP-01 challenges; only in the `submission` role (`AFLUEM_ACME_HTTP_ADDR`) |
 
 PostgreSQL holds all state, the send queue included: a message is either
 in the database or accepted by the provider, never only in memory or in a
@@ -160,6 +163,41 @@ the worker computes each connection's bounce and complaint rates over
 a person resumes it, and the log says why. `afluem_send_accepted_total`,
 `afluem_send_failed_total`, `afluem_send_retried_total` and
 `afluem_send_paused_total` count by provider.
+
+## SMTP submission
+
+The `submission` role takes mail from applications that speak SMTP. It
+needs `AFLUEM_HOSTNAME` and `AFLUEM_SECRET_KEY`.
+
+- Connect to port 587 and send STARTTLS; AUTH is offered only after it,
+  with TLS 1.2 or later.
+- AUTH PLAIN or LOGIN takes any username and an active API key as the
+  password. A message counts against the key's hourly limit, records the
+  key as its source and sets the key's last use, as `POST /v1/emails`
+  does.
+- The From header picks the sending domain and its DKIM key; the domain
+  must be verified. MAIL FROM is not checked.
+- RCPT refuses a recipient suppressed on all mail with `550 5.7.1`. A
+  message over the key's hourly limit gets `451 4.7.1` with the seconds
+  to wait, and a revoked key `535`, even in a session that authenticated
+  before the revocation.
+
+The certificate comes from Let's Encrypt (`AFLUEM_ACME_DIRECTORY`) for
+`AFLUEM_HOSTNAME` only, at the first start, and is renewed 30 days before
+it expires. The CA validates the name over HTTP on port 80, so port 80 of
+`AFLUEM_HOSTNAME` must reach `AFLUEM_ACME_HTTP_ADDR` of a process in the
+`submission` role. The CA tries TLS-ALPN-01 on port 443 first; that
+attempt fails unless the instance answers on 443, and counts against the
+CA's failed validation limit of 5 per hour, so one issuance or renewal
+uses one of them. The account key, the certificate with its private key
+and the challenge tokens are kept in the database, sealed by
+`AFLUEM_SECRET_KEY`, so every process presents the same certificate and
+any of them answers a challenge another one asked for.
+
+Each `submission` process records its listener every 30 seconds.
+`GET /v1/settings/instance` lists it, stopped when no process recorded it
+for 90 seconds, and the certificate with its expiry: warn once its renewal
+is 10 days late, fail once it expired.
 
 ## Webhooks
 

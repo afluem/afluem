@@ -210,9 +210,10 @@ tools without shell activation; call tools directly only inside
   transaction and, when the event is the fact the record holds, sets its
   `message_id` (a column the library does not write). The `suppressions` table of `00002` is no longer read or
   written and goes in a later release.
-- `internal/submission`: the SMTP submission listener (`go-smtp`), not
-  started by any mode yet; the ACME certificate and the wiring come next.
-  `Server.Serve` offers AUTH PLAIN and LOGIN only after STARTTLS, with
+- `internal/submission`: the SMTP submission listener (`go-smtp`) of the
+  `submission` mode, on `AFLUEM_SUBMISSION_ADDR`. `Server.Serve` records
+  the listener in `listeners` at start and every `Heartbeat`, closes the
+  `net.Listener` itself when its context ends, and offers AUTH PLAIN and LOGIN only after STARTTLS, with
   the certificate from `Server.Certificate`; the password is an API key
   (`apikeys.Verify`), the username is ignored. Before AUTH, MAIL answers
   `530 5.7.0`. RCPT refuses a recipient suppressed on `*` with `550 5.7.1`,
@@ -223,6 +224,16 @@ tools without shell activation; call tools directly only inside
   wait, an unknown or unverified From domain `550 5.7.1`, any other
   failure `451 4.3.0`. MAIL FROM is not checked; the From header picks
   the domain, as in `POST /v1/emails`.
+- `internal/certs`: the ACME certificate of `AFLUEM_HOSTNAME`
+  (`golang.org/x/crypto/acme/autocert`). `Cache` keeps the account key,
+  the certificates and the HTTP-01 tokens in `acme_cache`, each sealed by
+  `AFLUEM_SECRET_KEY` with the label `acme:<key>`; `New` allows only the
+  hostname and renews 30 days before expiry; `Hello` asks for the ECDSA
+  certificate (key `<hostname>`; autocert keeps an RSA one under
+  `<hostname>+rsa` for clients without ECDSA); `Current` reads the stored
+  one for `/v1/settings/instance`. The submission mode serves
+  `HTTPHandler` on `AFLUEM_ACME_HTTP_ADDR` and asks for the certificate at
+  start. The test issues one from Pebble (`PEBBLE_VA_ALWAYS_VALID`).
 - `internal/worker`: the `worker` mode: a supervisor that reads the active
   `provider_connections` every minute and keeps one event source running
   per connection (every 5 seconds it also stops a disconnected one and

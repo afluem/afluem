@@ -4220,11 +4220,18 @@ components:
           format: date-time
         listeners:
           type: array
+          description: >-
+            The listeners a process in the submission mode ran. state is
+            stopped when none reported for 90 seconds.
           items:
             $ref: "#/components/schemas/ListenerSettings"
         certificate:
           type: object
-          description: The certificate the listeners present, when TLS is set up.
+          description: >-
+            The ACME certificate of the hostname the listeners present,
+            once the CA issued it. status is warn once its renewal, due 30
+            days before not_after, is 10 days late, and fail once it
+            expired.
           required: [names, issuer, not_after, status]
           properties:
             names:

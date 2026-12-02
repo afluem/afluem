@@ -2736,7 +2736,7 @@ type Instance struct {
 
 // InstanceSettings defines model for InstanceSettings.
 type InstanceSettings struct {
-	// Certificate The certificate the listeners present, when TLS is set up.
+	// Certificate The ACME certificate of the hostname the listeners present, once the CA issued it. status is warn once its renewal, due 30 days before not_after, is 10 days late, and fail once it expired.
 	Certificate *struct {
 		Issuer   string    `json:"issuer"`
 		Names    []string  `json:"names"`
@@ -2757,10 +2757,12 @@ type InstanceSettings struct {
 	} `json:"database"`
 
 	// Hostname The name the instance gives in HELO and EHLO.
-	Hostname      string             `json:"hostname"`
-	LatestVersion *string            `json:"latest_version,omitempty"`
-	Listeners     []ListenerSettings `json:"listeners"`
-	Queue         struct {
+	Hostname      string  `json:"hostname"`
+	LatestVersion *string `json:"latest_version,omitempty"`
+
+	// Listeners The listeners a process in the submission mode ran. state is stopped when none reported for 90 seconds.
+	Listeners []ListenerSettings `json:"listeners"`
+	Queue     struct {
 		FirstRetrySeconds int `json:"first_retry_seconds"`
 
 		// LifetimeSeconds How long a message may wait before it is returned.

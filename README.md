@@ -42,8 +42,9 @@ receiving server's last answer.
   bodies, a choice of IP pool, suppressed recipients left out and listed,
   and an `Idempotency-Key` that queues a retried send once within 24
   hours. Works today.
-- **SMTP submission**: port 587 with authentication, for applications that
-  speak SMTP. Planned.
+- **SMTP submission**: port 587 with STARTTLS and an API key as the
+  password, for applications that speak SMTP, with a Let's Encrypt
+  certificate the instance gets and renews. Works today.
 
 ### IPs and reputation
 
