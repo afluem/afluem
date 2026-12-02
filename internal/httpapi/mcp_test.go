@@ -129,13 +129,17 @@ func TestMCPTools(t *testing.T) {
 			t.Errorf("%s: no description or input schema", tl.Name)
 		}
 		readOnly := tl.Annotations != nil && tl.Annotations.ReadOnlyHint
-		if readOnly == (tl.Name == "send_email" || tl.Name == "check_domain") {
-			t.Errorf("%s: read only %v", tl.Name, readOnly)
+		destructive := tl.Annotations != nil && tl.Annotations.DestructiveHint != nil && *tl.Annotations.DestructiveHint
+		writes := slices.Contains([]string{"send_email", "check_domain", "add_domain", "add_suppression", "resume_queue", "retry_queue", "resume_ip"}, tl.Name)
+		stops := slices.Contains([]string{"remove_suppression", "pause_queue", "pause_ip"}, tl.Name)
+		if readOnly == (writes || stops) || destructive != stops {
+			t.Errorf("%s: read only %v, destructive %v", tl.Name, readOnly, destructive)
 		}
 	}
 	slices.Sort(names)
-	want := []string{"check_domain", "get_delivery_stats", "get_domain", "get_instance", "get_ip", "get_message", "get_queue", "get_sending_limits", "get_suppression",
-		"list_dmarc_reports", "list_dmarc_sources", "list_domains", "list_findings", "list_ip_pools", "list_messages", "list_reply_stats", "list_source_stats", "list_suppressions", "send_email"}
+	want := []string{"add_domain", "add_suppression", "check_domain", "get_delivery_stats", "get_domain", "get_instance", "get_ip", "get_message", "get_queue", "get_sending_limits", "get_suppression",
+		"list_dmarc_reports", "list_dmarc_sources", "list_domains", "list_findings", "list_ip_pools", "list_messages", "list_reply_stats", "list_source_stats", "list_suppressions",
+		"pause_ip", "pause_queue", "remove_suppression", "resume_ip", "resume_queue", "retry_queue", "send_email"}
 	if !slices.Equal(names, want) {
 		t.Fatalf("tools %v", names)
 	}
@@ -228,5 +232,60 @@ func TestMCPTools(t *testing.T) {
 	}
 	if text, isErr := call(t, cs, "get_suppression", map[string]any{"recipient": "ana@example.org"}); !isErr || !strings.Contains(text, "not suppressed") {
 		t.Errorf("get_suppression: %v %s", isErr, text)
+	}
+}
+
+func TestMCPWriteTools(t *testing.T) {
+	m := startMCP(t)
+	cs, err := m.connect(m.full.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cs.Close()
+	ok := func(name string, args map[string]any, want string) {
+		t.Helper()
+		if text, isErr := call(t, cs, name, args); isErr || !strings.Contains(text, want) {
+			t.Errorf("%s %v: %v %s", name, args, isErr, text)
+		}
+	}
+	fails := func(name string, args map[string]any, want string) {
+		t.Helper()
+		if text, isErr := call(t, cs, name, args); !isErr || !strings.Contains(text, want) {
+			t.Errorf("%s %v should fail with %q: %v %s", name, args, want, isErr, text)
+		}
+	}
+
+	ok("add_domain", map[string]any{"name": "example.net"}, `"name":"example.net"`)
+	fails("add_domain", map[string]any{"name": "example.net"}, "already on this instance")
+	ok("list_domains", map[string]any{}, "example.net")
+
+	ok("add_suppression", map[string]any{"recipient": "ana@Example.org", "note": "asked by phone"}, `"recipient":"ana@example.org"`)
+	fails("add_suppression", map[string]any{"recipient": "ana@example.org"}, "already has a record")
+	ok("get_suppression", map[string]any{"recipient": "ana@example.org"}, "asked by phone")
+	ok("add_suppression", map[string]any{"recipient": "bia@example.org", "topic": "*marketing"}, `"topic":"*marketing"`)
+	ok("remove_suppression", map[string]any{"recipient": "ana@example.org", "topic": "*"}, "{}")
+	ok("get_suppression", map[string]any{"recipient": "ana@example.org"}, `"transactional":"not_suppressed"`)
+	fails("remove_suppression", map[string]any{"recipient": "ana@example.org", "topic": "*"}, "ana@example.org")
+	ok("get_suppression", map[string]any{"recipient": "bia@example.org"}, "*marketing")
+
+	ok("pause_queue", map[string]any{"provider": "gmail"}, `"paused_at"`)
+	fails("retry_queue", map[string]any{"provider": "gmail"}, "is paused")
+	ok("get_queue", map[string]any{"provider": []string{"gmail"}}, `"paused_at"`)
+	ok("resume_queue", map[string]any{"provider": "gmail"}, `"id":"gmail"`)
+	ok("retry_queue", map[string]any{"provider": "gmail"}, `"retried":0`)
+	if text, _ := call(t, cs, "get_queue", map[string]any{"provider": []string{"gmail"}}); strings.Contains(text, `"paused_at"`) {
+		t.Errorf("gmail still paused: %s", text)
+	}
+	fails("pause_queue", map[string]any{"provider": "aol"}, "no mailbox provider aol")
+
+	fails("pause_ip", map[string]any{"address": "203.0.113.9"}, "no sending address 203.0.113.9")
+	if _, err := m.a.pool.Exec(t.Context(), `INSERT INTO ips (pool_id, network_interface_id, public_address) SELECT id, 'eni-1', '203.0.113.9' FROM ip_pools WHERE name = 'default'`); err != nil {
+		t.Fatal(err)
+	}
+	ok("pause_ip", map[string]any{"address": "203.0.113.9", "reason": "Listed on zen.spamhaus.org"}, `"reason":"Listed on zen.spamhaus.org"`)
+	ok("get_ip", map[string]any{"address": "203.0.113.9"}, `"state":"paused"`)
+	ok("resume_ip", map[string]any{"address": "203.0.113.9"}, "203.0.113.9")
+	if text, _ := call(t, cs, "get_ip", map[string]any{"address": "203.0.113.9"}); strings.Contains(text, `"paused"`) {
+		t.Errorf("address still paused: %s", text)
 	}
 }

@@ -283,7 +283,11 @@ tools without shell activation; call tools directly only inside
   (`apikeys.Verify`) with its permission as the scope, and the scope
   `full_access` is required, so a `sending_access` key gets 403. Each
   tool calls the `Server` operation of the same name with the key in the
-  context and answers its JSON body; a `badRequest`, `problem`,
+  context and answers its JSON body. Writes are limited to reversible
+  operations (add a domain, add or remove a suppression, pause, resume
+  or retry a provider's queue, pause or resume an address); removing or
+  pausing carries `destructiveHint` (`stops`), and IP move, replace,
+  adopt and add, pools, webhooks, keys and providers have no tool; a `badRequest`, `problem`,
   `tooMany` or not implemented error is a tool error with its detail,
   any other is logged and answered without it. The Providers operations are in
   `providers.go`, the Messages operations in `messages.go`,

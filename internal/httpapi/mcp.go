@@ -12,6 +12,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/afluem/afluem/internal/apikeys"
 	"github.com/afluem/afluem/internal/store"
@@ -49,6 +50,8 @@ var (
 	readOnly = &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: new(false)}
 	checks   = &mcp.ToolAnnotations{IdempotentHint: true, DestructiveHint: new(false), OpenWorldHint: new(true)}
 	sends    = &mcp.ToolAnnotations{DestructiveHint: new(false), OpenWorldHint: new(true)}
+	changes  = &mcp.ToolAnnotations{DestructiveHint: new(false), OpenWorldHint: new(false)}
+	stops    = &mcp.ToolAnnotations{IdempotentHint: true, DestructiveHint: new(true), OpenWorldHint: new(false)}
 )
 
 // tool adds a tool whose handler calls one operation and answers its JSON
@@ -156,6 +159,25 @@ type (
 		Limit   int    `json:"limit,omitempty" jsonschema:"the most rows to answer, largest first, 1 to 100"`
 		Samples int    `json:"samples,omitempty" jsonschema:"how many reply texts to answer with each row, 0 to 5"`
 	}
+	providerInput struct {
+		Provider string `json:"provider" jsonschema:"the mailbox provider id get_queue answered: gmail, outlook, yahoo, icloud, proton or other"`
+	}
+	pauseIPInput struct {
+		Address string `json:"address" jsonschema:"the public IPv4 address"`
+		Reason  string `json:"reason,omitempty" jsonschema:"why, shown with the pause"`
+	}
+	suppressInput struct {
+		Recipient string `json:"recipient" jsonschema:"the email address"`
+		Topic     string `json:"topic,omitempty" jsonschema:"* for all mail (the default), *marketing for every marketing message, or a topic name"`
+		Note      string `json:"note,omitempty" jsonschema:"why, kept as the record's evidence"`
+	}
+	unsuppressInput struct {
+		Recipient string `json:"recipient" jsonschema:"the email address"`
+		Topic     string `json:"topic" jsonschema:"the topic of the record to revoke: *, *marketing or a topic name"`
+	}
+	domainInput struct {
+		Name string `json:"name" jsonschema:"the domain to send from, such as example.com"`
+	}
 	sendInput struct {
 		EmailRequest
 		IdempotencyKey string `json:"idempotency_key,omitempty" jsonschema:"a value unique to this send; a retry with it within 24 hours queues nothing and answers the same ids"`
@@ -253,6 +275,38 @@ func (s Server) tools(m *mcp.Server, log *slog.Logger) {
 	tool(m, log, "get_sending_limits", "Shows the instance's sending rate, each provider's limits and backoff, and the API keys' hourly limits with what they sent.", readOnly,
 		func(ctx context.Context, _ noInput) (any, error) {
 			return s.GetSendingLimits(ctx, GetSendingLimitsRequestObject{})
+		})
+	tool(m, log, "add_domain", "Adds a sending domain with a new DKIM key and answers the DNS records to publish; check_domain verifies them once published.", changes,
+		func(ctx context.Context, in domainInput) (any, error) {
+			return s.AddDomain(ctx, AddDomainRequestObject{Body: &AddDomainJSONRequestBody{Name: in.Name}})
+		})
+	tool(m, log, "add_suppression", "Suppresses an address so the instance sends it no more mail on the topic, as a manual record.", changes,
+		func(ctx context.Context, in suppressInput) (any, error) {
+			return s.AddSuppression(ctx, AddSuppressionRequestObject{Body: &SuppressionRequest{Recipient: openapi_types.Email(in.Recipient), Topic: in.Topic, Note: optional(in.Note)}})
+		})
+	tool(m, log, "remove_suppression", "Revokes the active suppression records of an address on a topic, so mail to it is sent again.", stops,
+		func(ctx context.Context, in unsuppressInput) (any, error) {
+			return s.RemoveSuppression(ctx, RemoveSuppressionRequestObject{Recipient: in.Recipient, Params: RemoveSuppressionParams{Topic: in.Topic}})
+		})
+	tool(m, log, "pause_queue", "Holds the instance's delivery to a mailbox provider until resume_queue; its mail waits in the queue.", stops,
+		func(ctx context.Context, in providerInput) (any, error) {
+			return s.PauseQueue(ctx, PauseQueueRequestObject(in))
+		})
+	tool(m, log, "resume_queue", "Resumes delivery to a paused mailbox provider.", changes,
+		func(ctx context.Context, in providerInput) (any, error) {
+			return s.ResumeQueue(ctx, ResumeQueueRequestObject(in))
+		})
+	tool(m, log, "retry_queue", "Moves the next attempt of the mail the instance delivers itself and that waits for a mailbox provider after a deferral to now; refused while the provider is paused.", changes,
+		func(ctx context.Context, in providerInput) (any, error) {
+			return s.RetryQueue(ctx, RetryQueueRequestObject(in))
+		})
+	tool(m, log, "pause_ip", "Stops sending from an address until resume_ip; pausing a paused address keeps when it was paused and replaces the reason.", stops,
+		func(ctx context.Context, in pauseIPInput) (any, error) {
+			return s.PauseIp(ctx, PauseIpRequestObject{Address: in.Address, Body: &PauseIpJSONRequestBody{Reason: optional(in.Reason)}})
+		})
+	tool(m, log, "resume_ip", "Resumes a paused sending address.", changes,
+		func(ctx context.Context, in ipInput) (any, error) {
+			return s.ResumeIp(ctx, ResumeIpRequestObject(in))
 		})
 	tool(m, log, "send_email", "Queues an email from a verified sending domain to up to 50 recipients, as POST /v1/emails does with this key: suppressed recipients are left out and listed, and the key's hourly limit applies.", sends,
 		func(ctx context.Context, in sendInput) (any, error) {

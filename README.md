@@ -89,7 +89,8 @@ receiving server's last answer.
 - **MCP server**: the same operations as tools for coding agents at
   `/mcp`, with a full access API key, so an agent can check a domain,
   read why a message bounced, see what waits in the queue and what
-  needs attention, watch a warm-up or send. Works today.
+  needs attention, watch a warm-up, pause a provider or an address,
+  manage suppressions or send. Works today.
 - **Webhooks**: delivery, deferral, bounce and complaint events, signed
   under Standard Webhooks and retried for 24 hours, with each endpoint's
   delivery log and Redeliver in the console. Works today.
