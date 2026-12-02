@@ -93,6 +93,17 @@ export type ListReplyStatsQuery = NonNullable<
   paths["/v1/stats/replies"]["get"]["parameters"]["query"]
 >;
 export type StatsMetricsQuery = paths["/v1/stats/metrics"]["get"]["parameters"]["query"];
+export type DmarcWindow = Schemas["DmarcWindow"];
+export type DmarcSource = Schemas["DmarcSource"];
+export type DmarcSourceList = Schemas["DmarcSourceList"];
+export type DmarcReport = Schemas["DmarcReport"];
+export type DmarcReportList = Schemas["DmarcReportList"];
+export type ListDmarcSourcesQuery = NonNullable<
+  paths["/v1/dmarc/sources"]["get"]["parameters"]["query"]
+>;
+export type ListDmarcReportsQuery = NonNullable<
+  paths["/v1/dmarc/reports"]["get"]["parameters"]["query"]
+>;
 export type StatsQueueQuery = NonNullable<paths["/v1/stats/queue"]["get"]["parameters"]["query"]>;
 export type MetricName = Schemas["MetricName"];
 export type MetricDimension = Schemas["MetricDimension"];

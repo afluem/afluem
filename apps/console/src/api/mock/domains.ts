@@ -23,7 +23,7 @@ interface MockDomain {
 const DOMAINS: MockDomain[] = [
   { id: "dom_01", name: "example.com", ageDays: 210, found: { return_path: "bounce.example.net" } },
   { id: "dom_02", name: "example.org", ageDays: 96, found: { dmarc: null } },
-  { id: "dom_03", name: "example.net", ageDays: 41, found: { dmarc_report: null } },
+  { id: "dom_03", name: "example.net", ageDays: 41, found: {} },
   { id: "dom_04", name: "news.example.com", ageDays: 0, found: {}, pending: true },
 ];
 

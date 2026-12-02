@@ -18,6 +18,7 @@ import { domainQuery, domainsQuery, metricsQuery } from "../queries.ts";
 import { stringifySearch } from "../search.ts";
 import { useTitle } from "../title.ts";
 import { failure } from "./copy.ts";
+import { dmarcHref } from "./dmarc-model.ts";
 import { RECORD_LABEL, RECORD_WORD } from "./domains-model.ts";
 import { MESSAGES_PATH } from "./messages-model.ts";
 import { formatCount, formatPercent, metricPath, value } from "./metric-model.ts";
@@ -101,6 +102,10 @@ export function DomainPage({ id }: { id: string }) {
                 {d.checked_at ? `Checked ${time(d.checked_at)}` : "Not checked yet"}
               </span>
             ) : null}
+            <Button render={<a href={dmarcHref({ domain: id })} />}>
+              DMARC
+              <ArrowRight size={16} aria-hidden />
+            </Button>
             <Button render={<a href={`${MESSAGES_PATH}${range}`} />}>
               Messages
               <ArrowRight size={16} aria-hidden />

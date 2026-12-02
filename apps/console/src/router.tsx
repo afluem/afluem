@@ -31,6 +31,8 @@ import { AuthPage } from "./auth/auth-page.tsx";
 import { MESSAGING } from "./features.ts";
 import { Deferred } from "./infrastructure/deferred.tsx";
 import { Delivered } from "./infrastructure/delivered.tsx";
+import { Dmarc } from "./infrastructure/dmarc.tsx";
+import { DMARC_PATH, parseDmarcSearch } from "./infrastructure/dmarc-model.ts";
 import { DomainPage } from "./infrastructure/domain.tsx";
 import { Domains } from "./infrastructure/domains.tsx";
 import { DOMAINS_PATH, domainPath } from "./infrastructure/domains-model.ts";
@@ -228,6 +230,13 @@ function allViews(queued?: number, inReview?: number): ShellView[] {
           href: METRICS_PATH,
           key: "e",
           icon: <PageIcon name="bars" />,
+        },
+        {
+          id: "dmarc",
+          label: "DMARC",
+          href: DMARC_PATH,
+          key: "a",
+          icon: <PageIcon name="receipt" />,
         },
         { group: "Setup" },
         {
@@ -738,6 +747,23 @@ const suppressions = createRoute({
   },
 });
 
+const dmarc = createRoute({
+  getParentRoute: () => root,
+  path: DMARC_PATH,
+  validateSearch: withScenario(parseDmarcSearch),
+  component: function DmarcRoute() {
+    const raw: Record<string, unknown> = dmarc.useSearch();
+    const navigate = dmarc.useNavigate();
+    const scenario = scenarioOf(raw);
+    return (
+      <Dmarc
+        search={parseDmarcSearch(raw)}
+        onSearchChange={(next) => navigate({ search: { ...next, scenario }, replace: true })}
+      />
+    );
+  },
+});
+
 const messaging = createRoute({
   getParentRoute: () => root,
   path: MESSAGING_PATH,
@@ -1036,6 +1062,7 @@ export const router = createRouter({
     queues,
     domains,
     domain,
+    dmarc,
     ips,
     settings,
     login,

@@ -22,6 +22,7 @@ import {
   listContacts,
   updateContact,
 } from "./contacts.ts";
+import { listDmarcReports, listDmarcSources } from "./dmarc.ts";
 import { addDomain, checkDomain, getDomain, listDomains } from "./domains.ts";
 import { logAt } from "./engine.ts";
 import { findings } from "./findings.ts";
@@ -256,6 +257,8 @@ export const mockApi: Api = {
   updateApiKey: (id, update) => answer(() => updateApiKey(id, update)),
   revokeApiKey: (id) => answer(() => revokeApiKey(id, seconds())),
   listDomains: () => answer(() => listDomains(mockNow())),
+  listDmarcSources: (query) => answer(() => listDmarcSources(query, seconds(), fresh())),
+  listDmarcReports: (query) => answer(() => listDmarcReports(query, seconds(), fresh())),
   getDomain: (id) => answer(() => getDomain(id, mockNow())),
   checkDomain: (id) => answer(() => checkDomain(id, mockNow())),
   listNewsletters: (status) => answer(() => listNewsletters(log(), status, fresh())),

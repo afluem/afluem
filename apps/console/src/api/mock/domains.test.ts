@@ -8,9 +8,9 @@ test("lists failing domains first, then attention, pending and verified", () => 
   const { data } = listDomains(NOW);
   expect(data.map((d) => [d.name, d.status])).toEqual([
     ["example.com", "failing"],
-    ["example.net", "attention"],
     ["example.org", "attention"],
     ["news.example.com", "pending"],
+    ["example.net", "verified"],
   ]);
   expect(data[0]).not.toHaveProperty("dns_records");
 });
@@ -36,8 +36,8 @@ test("a record that differs shows what DNS returned, and a missing DMARC only wa
 test("a domain outside the hostname's organization authorizes its DMARC reports", () => {
   const net = getDomain("dom_03", NOW);
   expect(net.dns_records.find((r) => r.kind === "dmarc_report")).toMatchObject({
-    state: "missing",
-    severity: "warn",
+    state: "verified",
+    severity: "ok",
     type: "TXT",
     host: "example.net._report._dmarc.mail.example.com.",
     expected: "v=DMARC1",

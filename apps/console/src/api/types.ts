@@ -15,6 +15,9 @@ import type {
   ContactUpdate,
   DeliveryStats,
   DiscoveredIpList,
+  DmarcReportList,
+  DmarcSourceList,
+  DmarcWindow,
   DomainDetail,
   DomainList,
   FindingList,
@@ -34,6 +37,8 @@ import type {
   JourneyRequest,
   JourneyUpdate,
   ListContactsQuery,
+  ListDmarcReportsQuery,
+  ListDmarcSourcesQuery,
   ListJourneyEnrollmentsQuery,
   ListJourneysQuery,
   ListMessagesQuery,
@@ -137,6 +142,11 @@ export type {
   DimensionValue,
   DiscoveredIp,
   DiscoveredIpList,
+  DmarcReport,
+  DmarcReportList,
+  DmarcSource,
+  DmarcSourceList,
+  DmarcWindow,
   DnsRecordCheck,
   DnsRecordSummary,
   Domain,
@@ -181,6 +191,8 @@ export type {
   JourneyTriggerKind,
   JourneyUpdate,
   ListContactsQuery,
+  ListDmarcReportsQuery,
+  ListDmarcSourcesQuery,
   Listener,
   ListenerSettings,
   ListenerState,
@@ -306,6 +318,8 @@ export type {
 
 export const STATS_WINDOWS: StatsWindow[] = ["1h", "24h", "7d"];
 
+export const DMARC_WINDOWS: DmarcWindow[] = ["7d", "30d"];
+
 export const MESSAGE_STATUSES: MessageStatus[] = ["sent", "delivered", "deferred", "returned"];
 
 /** The operations the console calls, one method per operationId of api/openapi.yaml. */
@@ -335,6 +349,8 @@ export interface Api {
   updateApiKey(id: string, update: ApiKeyUpdate): Promise<ApiKey>;
   revokeApiKey(id: string): Promise<void>;
   listDomains(): Promise<DomainList>;
+  listDmarcSources(query: ListDmarcSourcesQuery): Promise<DmarcSourceList>;
+  listDmarcReports(query: ListDmarcReportsQuery): Promise<DmarcReportList>;
   addDomain(name: string): Promise<DomainDetail>;
   listIpPools(): Promise<IpPoolList>;
   getIp(address: string): Promise<IpDetail>;

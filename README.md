@@ -67,8 +67,7 @@ receiving server's last answer.
 - **SPF**: one `_spf.<hostname>` record that covers every sending
   address. Works today.
 - **DMARC monitoring**: aggregate (RUA) reports parsed per domain and
-  source, to see who sends as you and whether it passes. Works today
-  through the API and MCP; the console page is next.
+  source, to see who sends as you and whether it passes. Works today.
 
 ### Bounces and suppressions
 

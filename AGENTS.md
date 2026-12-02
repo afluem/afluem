@@ -484,7 +484,7 @@ tools without shell activation; call tools directly only inside
 ### Infrastructure view
 
 The sidebar (`views()` in `src/router.tsx`) is three groups (`{ group }`
-entries): Now (Overview, Messages, Queues), Delivery (Metrics) and Setup
+entries): Now (Overview, Messages, Queues), Delivery (Metrics, DMARC under `A`) and Setup
 (Domains, IPs and pools, Suppressions, Webhooks). Send test is the primary
 action, on the Overview and under `C`.
 
@@ -568,6 +568,15 @@ action, on the Overview and under `C`.
   the server has none until click tracking exists.
   Add domain (`POST /v1/domains`) takes a domain or a subdomain such as
   `news.example.net`, creates it pending and opens it.
+- DMARC (`dmarc.tsx`, `dmarc-model.ts`, from `/v1/dmarc/sources` and
+  `/v1/dmarc/reports`, read from the server): the sources by domain and IP
+  with the window (`7d` default, `30d`) and a domain filter in the URL; a
+  source passes from `PASSING` (98%) of its messages, and fails as `fail`
+  when it is the instance's and `warn` when it is another sender; the
+  totals count the other sources that fail. A domain's page links to it
+  (`dmarcHref`). The mock (`api/mock/dmarc.ts`) builds daily reports from
+  three reporters for example.com and example.net (example.org publishes
+  no DMARC record), with a provider that passes and spoofers that fail.
 - IPs and pools (`ips.tsx`, from `/v1/ip-pools`): each pool with its
   sources and warm-up, each address with its PTR, 24-hour sent count and
   deferral rate. The page and every IP operation are served: the

@@ -29,6 +29,10 @@ test("calls each operation at its path with its query", async () => {
   expect(last()).toBe("GET /v1/stats/replies?window=24h&limit=5");
   await api.listFindings();
   expect(last()).toBe("GET /v1/findings");
+  await api.listDmarcSources({ window: "30d", domain: "dom_01", limit: 500 });
+  expect(last()).toBe("GET /v1/dmarc/sources?window=30d&domain=dom_01&limit=500");
+  await api.listDmarcReports({ window: "7d", limit: 100 });
+  expect(last()).toBe("GET /v1/dmarc/reports?window=7d&limit=100");
   await api.listMessages({
     window: "24h",
     q: "lena",

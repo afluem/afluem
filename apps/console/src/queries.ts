@@ -11,6 +11,8 @@ import {
   currentScenario,
   type GetMessageQuery,
   type ListContactsQuery,
+  type ListDmarcReportsQuery,
+  type ListDmarcSourcesQuery,
   type ListJourneyEnrollmentsQuery,
   type ListJourneysQuery,
   type ListMessagesQuery,
@@ -160,6 +162,20 @@ export const domainsQuery = () =>
 
 export const domainQuery = (id: string) =>
   queryOptions({ queryKey: key("domains", id), queryFn: () => api.getDomain(id) });
+
+export const dmarcSourcesQuery = (query: ListDmarcSourcesQuery) =>
+  queryOptions({
+    queryKey: key("dmarc-sources", query),
+    queryFn: () => api.listDmarcSources(query),
+    placeholderData: keepPreviousData,
+  });
+
+export const dmarcReportsQuery = (query: ListDmarcReportsQuery) =>
+  queryOptions({
+    queryKey: key("dmarc-reports", query),
+    queryFn: () => api.listDmarcReports(query),
+    placeholderData: keepPreviousData,
+  });
 
 export const ipPoolsQuery = () =>
   queryOptions({
