@@ -1,7 +1,13 @@
 import { RouterProvider } from "@tanstack/react-router";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
-import { logOut, MOCK_CODE, resetAuth, updateSignUpSettings } from "../api/mock/auth.ts";
+import {
+  logOut,
+  MOCK_CODE,
+  resetAuth,
+  setProviders,
+  updateSignUpSettings,
+} from "../api/mock/auth.ts";
 import { router } from "../router.tsx";
 import { fixClock, providers, wrap } from "../testing.tsx";
 import { AuthPage } from "./auth-page.tsx";
@@ -118,4 +124,41 @@ test("without a session the console opens Log in", async () => {
   render(providers(<RouterProvider router={router} />));
   expect(await screen.findByRole("heading", { name: "Log in" })).toBeTruthy();
   await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
+});
+
+test("Log in offers the configured providers, each a link to its start", async () => {
+  setProviders(["github", "google"]);
+  wrap(<AuthPage mode="login" onSignedIn={vi.fn()} onNavigate={vi.fn()} />);
+  const github = await screen.findByRole("link", { name: "Continue with GitHub" });
+  expect(github.getAttribute("href")).toBe("/v1/auth/github/start");
+  expect(screen.getByRole("link", { name: "Continue with Google" }).getAttribute("href")).toBe(
+    "/v1/auth/google/start",
+  );
+});
+
+test("without providers, Log in shows only the email form", async () => {
+  wrap(<AuthPage mode="login" onSignedIn={vi.fn()} onNavigate={vi.fn()} />);
+  expect(await screen.findByRole("button", { name: "Continue with Email" })).toBeTruthy();
+  expect(screen.queryByRole("link", { name: /Continue with/ })).toBeNull();
+});
+
+test("Log in says why a sign-in with a provider failed", async () => {
+  wrap(<AuthPage mode="login" error="signup_closed" onSignedIn={vi.fn()} onNavigate={vi.fn()} />);
+  expect(
+    await screen.findByText(
+      "Your email's domain cannot sign up on this instance. Ask its admin to allow it.",
+    ),
+  ).toBeTruthy();
+  cleanup();
+  wrap(<AuthPage mode="login" error="something_else" onSignedIn={vi.fn()} onNavigate={vi.fn()} />);
+  expect(
+    await screen.findByText("The sign-in with the provider did not finish. Try again."),
+  ).toBeTruthy();
+});
+
+test("the error of a provider sign-in reaches Log in through the URL", async () => {
+  logOut();
+  render(providers(<RouterProvider router={router} />));
+  await act(() => router.navigate({ to: "/login", search: { error: "no_verified_email" } }));
+  expect(await screen.findByText(/has no verified email for your account/)).toBeTruthy();
 });

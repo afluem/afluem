@@ -76,6 +76,32 @@ func (q *Queries) DeleteSignupCode(ctx context.Context, email string) error {
 	return err
 }
 
+const getIdentityUser = `-- name: GetIdentityUser :one
+SELECT u.id, u.email, u.name, u.role, u.password_hash, u.failed_logins, u.failed_since, u.created_at FROM identities i JOIN users u ON u.id = i.user_id
+WHERE i.provider = $1 AND i.subject = $2
+`
+
+type GetIdentityUserParams struct {
+	Provider string
+	Subject  string
+}
+
+func (q *Queries) GetIdentityUser(ctx context.Context, arg GetIdentityUserParams) (User, error) {
+	row := q.db.QueryRow(ctx, getIdentityUser, arg.Provider, arg.Subject)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Name,
+		&i.Role,
+		&i.PasswordHash,
+		&i.FailedLogins,
+		&i.FailedSince,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getSessionUser = `-- name: GetSessionUser :one
 SELECT s.token_hash, s.last_seen_at, s.expires_at, s.created_at AS session_created_at, u.id, u.email, u.name, u.role, u.password_hash, u.failed_logins, u.failed_since, u.created_at
 FROM sessions s JOIN users u ON u.id = s.user_id
@@ -213,6 +239,31 @@ func (q *Queries) InsertFirstAdmin(ctx context.Context, arg InsertFirstAdminPara
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const insertIdentity = `-- name: InsertIdentity :exec
+INSERT INTO identities (provider, subject, user_id, email, created_at)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (provider, subject) DO NOTHING
+`
+
+type InsertIdentityParams struct {
+	Provider string
+	Subject  string
+	UserID   pgtype.UUID
+	Email    string
+	At       pgtype.Timestamptz
+}
+
+func (q *Queries) InsertIdentity(ctx context.Context, arg InsertIdentityParams) error {
+	_, err := q.db.Exec(ctx, insertIdentity,
+		arg.Provider,
+		arg.Subject,
+		arg.UserID,
+		arg.Email,
+		arg.At,
+	)
+	return err
 }
 
 const insertMember = `-- name: InsertMember :one

@@ -697,7 +697,17 @@ outside it.
   address in the default pool; `verifySignUp` creates the member and
   the session. When sign up is past the first admin, the page shows the
   code step, and `/v1/auth/state` `signup_open` decides whether Log in
-  offers Sign up. `logIn` answers 429 after 10 failures in 15 minutes
+  offers Sign up. GitHub and Google (`internal/oauth`, `Deps.OAuth` from
+  `AFLUEM_{GITHUB,GOOGLE}_CLIENT_{ID,SECRET}`;
+  `internal/httpapi/oauth.go`): `startOAuth` redirects with a state and
+  a PKCE S256 challenge kept in the `afluem_oauth` cookie (path
+  `/v1/auth/`, 10 minutes); `finishOAuth` checks the provider and the
+  state, exchanges the code, reads the verified email, and signs in by
+  `identities` (provider, subject), else by email, linking, else creates
+  the first admin or a member of an allowed domain; it redirects to `/`
+  or to `/login?error=` `oauth_failed`, `no_verified_email` or
+  `signup_closed`, which Log in shows (`OAUTH_ERROR`). Tests point the
+  providers at a fake `httptest` server. `logIn` answers 429 after 10 failures in 15 minutes
   (`users.failed_logins`, `failed_since`). Tests without a database pass
   `Deps.Session`; `api.do` signs up the first admin, or logs in as it,
   and sends the cookie and `Origin`.

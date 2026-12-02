@@ -1825,6 +1825,60 @@ func (e WebhookEventType) Valid() bool {
 	}
 }
 
+// Defines values for OAuthProvider.
+const (
+	OAuthProviderGithub OAuthProvider = "github"
+	OAuthProviderGoogle OAuthProvider = "google"
+)
+
+// Valid indicates whether the value is a known member of the OAuthProvider enum.
+func (e OAuthProvider) Valid() bool {
+	switch e {
+	case OAuthProviderGithub:
+		return true
+	case OAuthProviderGoogle:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FinishOAuthParamsProvider.
+const (
+	FinishOAuthParamsProviderGithub FinishOAuthParamsProvider = "github"
+	FinishOAuthParamsProviderGoogle FinishOAuthParamsProvider = "google"
+)
+
+// Valid indicates whether the value is a known member of the FinishOAuthParamsProvider enum.
+func (e FinishOAuthParamsProvider) Valid() bool {
+	switch e {
+	case FinishOAuthParamsProviderGithub:
+		return true
+	case FinishOAuthParamsProviderGoogle:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StartOAuthParamsProvider.
+const (
+	StartOAuthParamsProviderGithub StartOAuthParamsProvider = "github"
+	StartOAuthParamsProviderGoogle StartOAuthParamsProvider = "google"
+)
+
+// Valid indicates whether the value is a known member of the StartOAuthParamsProvider enum.
+func (e StartOAuthParamsProvider) Valid() bool {
+	switch e {
+	case StartOAuthParamsProviderGithub:
+		return true
+	case StartOAuthParamsProviderGoogle:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetStatsMetricsParamsCompare.
 const (
 	GetStatsMetricsParamsCompareNone           GetStatsMetricsParamsCompare = "none"
@@ -5055,6 +5109,9 @@ type NewsletterFilter = string
 // NewsletterId defines model for NewsletterId.
 type NewsletterId = string
 
+// OAuthProvider defines model for OAuthProvider.
+type OAuthProvider string
+
 // PageLimit defines model for PageLimit.
 type PageLimit = int
 
@@ -5078,6 +5135,19 @@ type TopLimit = int
 
 // Window defines model for Window.
 type Window = StatsWindow
+
+// FinishOAuthParams defines parameters for FinishOAuth.
+type FinishOAuthParams struct {
+	Code  *string `form:"code,omitempty" json:"code,omitempty"`
+	State *string `form:"state,omitempty" json:"state,omitempty"`
+	Error *string `form:"error,omitempty" json:"error,omitempty"`
+}
+
+// FinishOAuthParamsProvider defines parameters for FinishOAuth.
+type FinishOAuthParamsProvider string
+
+// StartOAuthParamsProvider defines parameters for StartOAuth.
+type StartOAuthParamsProvider string
 
 // ListContactsParams defines parameters for ListContacts.
 type ListContactsParams struct {
@@ -5533,6 +5603,12 @@ type ServerInterface interface {
 	// GetAuthState Read how people sign in
 	// (GET /v1/auth/state)
 	GetAuthState(w http.ResponseWriter, r *http.Request)
+	// FinishOAuth Finish a sign-in with GitHub or Google
+	// (GET /v1/auth/{provider}/callback)
+	FinishOAuth(w http.ResponseWriter, r *http.Request, provider FinishOAuthParamsProvider, params FinishOAuthParams)
+	// StartOAuth Sign in with GitHub or Google
+	// (GET /v1/auth/{provider}/start)
+	StartOAuth(w http.ResponseWriter, r *http.Request, provider StartOAuthParamsProvider)
 	// CreateContactImport Read a CSV file of contacts
 	// (POST /v1/contact-imports)
 	CreateContactImport(w http.ResponseWriter, r *http.Request)
@@ -5914,6 +5990,100 @@ func (siw *ServerInterfaceWrapper) GetAuthState(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetAuthState(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// FinishOAuth operation middleware
+func (siw *ServerInterfaceWrapper) FinishOAuth(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "provider" -------------
+	var provider FinishOAuthParamsProvider
+
+	err = runtime.BindStyledParameterWithOptions("simple", "provider", r.PathValue("provider"), &provider, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params FinishOAuthParams
+
+	// ------------- Optional query parameter "code" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "code", r.URL.Query(), &params.Code, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "code"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "code", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "error" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "error", r.URL.Query(), &params.Error, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "error"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "error", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.FinishOAuth(w, r, provider, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartOAuth operation middleware
+func (siw *ServerInterfaceWrapper) StartOAuth(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "provider" -------------
+	var provider StartOAuthParamsProvider
+
+	err = runtime.BindStyledParameterWithOptions("simple", "provider", r.PathValue("provider"), &provider, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartOAuth(w, r, provider)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -9051,6 +9221,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/auth/state", wrapper.GetAuthState)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/signup", wrapper.SignUp)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/signup/verify", wrapper.VerifySignUp)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/auth/{provider}/start", wrapper.StartOAuth)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/auth/{provider}/callback", wrapper.FinishOAuth)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/login", wrapper.LogIn)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/logout", wrapper.LogOut)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me", wrapper.GetMe)
@@ -9439,6 +9611,85 @@ type GetAuthStatedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetAuthStatedefaultApplicationProblemPlusJSONResponse) VisitGetAuthStateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishOAuthRequestObject struct {
+	Provider FinishOAuthParamsProvider `json:"provider"`
+	Params   FinishOAuthParams
+}
+
+type FinishOAuthResponseObject interface {
+	VisitFinishOAuthResponse(w http.ResponseWriter) error
+}
+
+type FinishOAuth302ResponseHeaders struct {
+	Location string
+}
+
+type FinishOAuth302Response struct {
+	Headers FinishOAuth302ResponseHeaders
+}
+
+func (response FinishOAuth302Response) VisitFinishOAuthResponse(w http.ResponseWriter) error {
+	w.Header().Set("Location", fmt.Sprint(response.Headers.Location))
+	w.WriteHeader(302)
+	return nil
+}
+
+type FinishOAuthdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response FinishOAuthdefaultApplicationProblemPlusJSONResponse) VisitFinishOAuthResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartOAuthRequestObject struct {
+	Provider StartOAuthParamsProvider `json:"provider"`
+}
+
+type StartOAuthResponseObject interface {
+	VisitStartOAuthResponse(w http.ResponseWriter) error
+}
+
+type StartOAuth302ResponseHeaders struct {
+	Location string
+}
+
+type StartOAuth302Response struct {
+	Headers StartOAuth302ResponseHeaders
+}
+
+func (response StartOAuth302Response) VisitStartOAuthResponse(w http.ResponseWriter) error {
+	w.Header().Set("Location", fmt.Sprint(response.Headers.Location))
+	w.WriteHeader(302)
+	return nil
+}
+
+type StartOAuthdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response StartOAuthdefaultApplicationProblemPlusJSONResponse) VisitStartOAuthResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -12790,6 +13041,12 @@ type StrictServerInterface interface {
 	// GetAuthState Read how people sign in
 	// (GET /v1/auth/state)
 	GetAuthState(ctx context.Context, request GetAuthStateRequestObject) (GetAuthStateResponseObject, error)
+	// FinishOAuth Finish a sign-in with GitHub or Google
+	// (GET /v1/auth/{provider}/callback)
+	FinishOAuth(ctx context.Context, request FinishOAuthRequestObject) (FinishOAuthResponseObject, error)
+	// StartOAuth Sign in with GitHub or Google
+	// (GET /v1/auth/{provider}/start)
+	StartOAuth(ctx context.Context, request StartOAuthRequestObject) (StartOAuthResponseObject, error)
 	// CreateContactImport Read a CSV file of contacts
 	// (POST /v1/contact-imports)
 	CreateContactImport(ctx context.Context, request CreateContactImportRequestObject) (CreateContactImportResponseObject, error)
@@ -13301,6 +13558,59 @@ func (sh *strictHandler) GetAuthState(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetAuthStateResponseObject); ok {
 		if err := validResponse.VisitGetAuthStateResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// FinishOAuth operation middleware
+func (sh *strictHandler) FinishOAuth(w http.ResponseWriter, r *http.Request, provider FinishOAuthParamsProvider, params FinishOAuthParams) {
+	var request FinishOAuthRequestObject
+
+	request.Provider = provider
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.FinishOAuth(ctx, request.(FinishOAuthRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "FinishOAuth")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(FinishOAuthResponseObject); ok {
+		if err := validResponse.VisitFinishOAuthResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartOAuth operation middleware
+func (sh *strictHandler) StartOAuth(w http.ResponseWriter, r *http.Request, provider StartOAuthParamsProvider) {
+	var request StartOAuthRequestObject
+
+	request.Provider = provider
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.StartOAuth(ctx, request.(StartOAuthRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartOAuth")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartOAuthResponseObject); ok {
+		if err := validResponse.VisitStartOAuthResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

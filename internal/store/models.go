@@ -99,6 +99,14 @@ type IdempotencyKey struct {
 	CreatedAt   pgtype.Timestamptz
 }
 
+type Identity struct {
+	Provider  string
+	Subject   string
+	UserID    pgtype.UUID
+	Email     string
+	CreatedAt pgtype.Timestamptz
+}
+
 type Instance struct {
 	ID        pgtype.UUID
 	Singleton bool

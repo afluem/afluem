@@ -321,6 +321,65 @@ paths:
                 $ref: "#/components/schemas/User"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/auth/{provider}/start:
+    get:
+      operationId: startOAuth
+      summary: Sign in with GitHub or Google
+      description: >-
+        Sends the browser to the provider to sign in, with a state and a
+        PKCE challenge kept in a 10-minute cookie. The provider returns it
+        to the callback. 404 when the provider is not configured.
+      tags: [Auth]
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/OAuthProvider"
+      responses:
+        "302":
+          description: To the provider's sign-in page.
+          headers:
+            Location:
+              required: true
+              schema:
+                type: string
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/auth/{provider}/callback:
+    get:
+      operationId: finishOAuth
+      summary: Finish a sign-in with GitHub or Google
+      description: >-
+        Where the provider returns the browser. Signs in the account linked
+        to the provider account, or the account with the same verified
+        email, linking it; otherwise creates the first admin, or a member
+        when the email's domain is allowed. Redirects to the console, or
+        to Log in with an error code: oauth_failed, no_verified_email or
+        signup_closed.
+      tags: [Auth]
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/OAuthProvider"
+        - name: code
+          in: query
+          schema:
+            type: string
+        - name: state
+          in: query
+          schema:
+            type: string
+        - name: error
+          in: query
+          schema:
+            type: string
+      responses:
+        "302":
+          description: To the console, signed in, or to Log in with an error.
+          headers:
+            Location:
+              required: true
+              schema:
+                type: string
+        default:
+          $ref: "#/components/responses/Problem"
   /v1/auth/login:
     post:
       operationId: logIn
@@ -2444,6 +2503,13 @@ components:
         maxItems: 20
         items:
           type: string
+    OAuthProvider:
+      name: provider
+      in: path
+      required: true
+      schema:
+        type: string
+        enum: [github, google]
     ProviderFilter:
       name: provider
       in: query

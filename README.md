@@ -100,8 +100,8 @@ receiving server's last answer.
   traces.
 - **Console sign-in**: email and password, hashed with Argon2id; the
   first account is the admin, and people of the email domains the admin
-  allows sign up with a 6-digit code the instance emails. Works today.
-  Sign-in with GitHub and Google is planned.
+  allows sign up with a 6-digit code the instance emails, or with GitHub
+  or Google. Works today.
 
 ## Getting started
 

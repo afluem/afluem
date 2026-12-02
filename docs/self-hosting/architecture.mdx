@@ -175,7 +175,22 @@ code from the sender address set there, through the default IP pool; the
 code lasts 15 minutes, 5 wrong codes end the attempt, and a new code
 goes out at most once a minute. An email that already has an account
 gets the same answer and no code. Members use the whole console except
-changing who may sign up. Passwords are hashed with
+changing who may sign up.
+
+Sign-in with GitHub and Google appears on Log in once the operator sets
+the OAuth app of each: `AFLUEM_GITHUB_CLIENT_ID` and
+`AFLUEM_GITHUB_CLIENT_SECRET` for a GitHub OAuth app whose callback URL
+is `AFLUEM_PUBLIC_URL` followed by `/v1/auth/github/callback`, and
+`AFLUEM_GOOGLE_CLIENT_ID` and `AFLUEM_GOOGLE_CLIENT_SECRET` for a Google
+OAuth client of type web application with the redirect URI
+`/v1/auth/google/callback` under the same URL. The flow carries a state
+and a PKCE S256 challenge in a 10-minute cookie. The instance reads only
+the provider's verified email: GitHub's primary verified address, or
+Google's `email` when `email_verified` is true. A provider account
+signs in to the account it was linked to; the first time, it links to
+the account with the same email, or creates the first admin, or a
+member when the email's domain is allowed. A provider sign-in needs no
+code, since the provider verified the email. Passwords are hashed with
 Argon2id (64 MiB, 3 passes, 4 lanes); a session is a random cookie,
 `afluem_session` (HttpOnly, SameSite=Lax, Secure when `AFLUEM_PUBLIC_URL`
 is `https://`), of which the database keeps the SHA-256; it ends after 7

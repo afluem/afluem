@@ -26,6 +26,7 @@ export const MOCK_CODE = "246810";
 const SENDING_DOMAINS = ["example.com", "news.example.com"];
 
 let signedIn = true;
+let providers: AuthState["providers"] = [];
 let user = ANA;
 let domains = ["example.com"];
 let sender = "accounts@example.com";
@@ -36,8 +37,13 @@ const domainOf = (email: string) => email.slice(email.lastIndexOf("@") + 1);
 export const authState = (): AuthState => ({
   setup_required: false,
   signup_open: domains.length > 0 && sender !== "",
-  providers: [],
+  providers,
 });
+
+/** Shows the provider buttons, as on an instance with OAuth apps configured. */
+export function setProviders(next: AuthState["providers"]) {
+  providers = next;
+}
 
 export function me(): User {
   if (!signedIn) throw new ApiError(401, "sign in to use the API");
@@ -116,6 +122,7 @@ export function logOut(): void {
 
 export function resetAuth() {
   signedIn = true;
+  providers = [];
   user = ANA;
   domains = ["example.com"];
   sender = "accounts@example.com";

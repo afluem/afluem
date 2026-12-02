@@ -1,2 +1,1 @@
-api-security-anonymous-access-removed INFO
 response-property-enum-value-added INFO

@@ -172,3 +172,25 @@ func TestWarmupSchedule(t *testing.T) {
 		}
 	}
 }
+
+func TestOAuthAppsNeedIDAndSecret(t *testing.T) {
+	for _, c := range []struct {
+		vars map[string]string
+		ok   bool
+	}{
+		{map[string]string{}, true},
+		{map[string]string{"AFLUEM_GITHUB_CLIENT_ID": "Iv1.a", "AFLUEM_GITHUB_CLIENT_SECRET": "s"}, true},
+		{map[string]string{"AFLUEM_GITHUB_CLIENT_ID": "Iv1.a"}, false},
+		{map[string]string{"AFLUEM_GOOGLE_CLIENT_SECRET": "s"}, false},
+		{map[string]string{"AFLUEM_GOOGLE_CLIENT_ID": "1.apps.googleusercontent.com", "AFLUEM_GOOGLE_CLIENT_SECRET": "s"}, true},
+	} {
+		c.vars["AFLUEM_DATABASE_URL"] = "postgres://u:p@db/afluem"
+		cfg, err := Load(env(c.vars))
+		if (err == nil) != c.ok {
+			t.Errorf("%v: err = %v", c.vars, err)
+		}
+		if err == nil && cfg.GitHubClientSecret != c.vars["AFLUEM_GITHUB_CLIENT_SECRET"] {
+			t.Errorf("%v: secret %q", c.vars, cfg.GitHubClientSecret)
+		}
+	}
+}

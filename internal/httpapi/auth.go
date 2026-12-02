@@ -30,11 +30,13 @@ type cookieContext struct{}
 
 type cookieJar struct {
 	token string
-	set   *http.Cookie
+	oauth string
+	set   []*http.Cookie
 }
 
 var publicOperations = map[string]bool{
 	"GetHealth": true, "GetAuthState": true, "SignUp": true, "VerifySignUp": true, "LogIn": true, "LogOut": true,
+	"StartOAuth": true, "FinishOAuth": true,
 }
 
 // sessions turns away a request that changes something from another
@@ -58,6 +60,9 @@ func sessions(srv Server) StrictMiddlewareFunc {
 			if c, err := r.Cookie(auth.CookieName); err == nil {
 				jar.token = c.Value
 			}
+			if c, err := r.Cookie(oauthCookie); err == nil {
+				jar.oauth = c.Value
+			}
 			ctx = context.WithValue(ctx, cookieContext{}, jar)
 			if !publicOperations[operationID] {
 				user, err := srv.session(ctx, r, jar.token)
@@ -70,8 +75,8 @@ func sessions(srv Server) StrictMiddlewareFunc {
 				ctx = context.WithValue(ctx, userContext{}, user)
 			}
 			resp, err := f(ctx, w, r, request)
-			if jar.set != nil {
-				http.SetCookie(w, jar.set)
+			for _, c := range jar.set {
+				http.SetCookie(w, c)
 			}
 			return resp, err
 		}
@@ -132,7 +137,7 @@ func (s Server) startSession(ctx context.Context, q *store.Queries, user store.U
 		return err
 	}
 	if jar, ok := ctx.Value(cookieContext{}).(*cookieJar); ok {
-		jar.set = s.cookie(token, int(auth.MaxAge/time.Second))
+		jar.set = append(jar.set, s.cookie(token, int(auth.MaxAge/time.Second)))
 	}
 	return nil
 }
@@ -155,7 +160,13 @@ func (s Server) GetAuthState(ctx context.Context, _ GetAuthStateRequestObject) (
 			return nil, fmt.Errorf("auth state: %w", err)
 		}
 	}
-	return GetAuthState200JSONResponse{SetupRequired: n == 0, SignupOpen: open, Providers: []AuthStateProviders{}}, nil
+	providers := []AuthStateProviders{}
+	for _, p := range []AuthStateProviders{AuthStateProvidersGithub, AuthStateProvidersGoogle} {
+		if _, ok := s.instance.OAuth[string(p)]; ok {
+			providers = append(providers, p)
+		}
+	}
+	return GetAuthState200JSONResponse{SetupRequired: n == 0, SignupOpen: open, Providers: providers}, nil
 }
 
 // SignUp creates the first admin and signs them in; once a user exists,
@@ -262,7 +273,7 @@ func (s Server) LogOut(ctx context.Context, _ LogOutRequestObject) (LogOutRespon
 		}
 	}
 	if jar != nil {
-		jar.set = s.cookie("", -1)
+		jar.set = append(jar.set, s.cookie("", -1))
 	}
 	return LogOut204Response{}, nil
 }

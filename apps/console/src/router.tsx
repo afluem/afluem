@@ -20,12 +20,13 @@ import {
   redirect,
   useNavigate,
   useRouterState,
+  useSearch,
 } from "@tanstack/react-router";
 import { CloudOff } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { ApiError } from "./api/errors.ts";
 import { api, type User } from "./api/index.ts";
-import { isAuthPath, LOGIN_PATH, SIGNUP_PATH } from "./auth/auth-model.ts";
+import { isAuthPath, LOGIN_PATH, parseAuthSearch, SIGNUP_PATH } from "./auth/auth-model.ts";
 import { AuthPage } from "./auth/auth-page.tsx";
 import { MESSAGING } from "./features.ts";
 import { Deferred } from "./infrastructure/deferred.tsx";
@@ -472,11 +473,14 @@ function authRoute<P extends string>(path: P, mode: "login" | "signup") {
   return createRoute({
     getParentRoute: () => root,
     path,
+    validateSearch: parseAuthSearch,
     component: function AuthRoute() {
       const navigate = useNavigate();
+      const { error } = useSearch({ strict: false });
       return (
         <AuthPage
           mode={mode}
+          error={error}
           onSignedIn={() => navigate({ to: "/", replace: true })}
           onNavigate={(href) => navigate({ to: href })}
         />

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/afluem/afluem/internal/mta"
+	"github.com/afluem/afluem/internal/oauth"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -59,6 +60,8 @@ type Deps struct {
 	// PublicURL is AFLUEM_PUBLIC_URL; its scheme decides whether the
 	// session cookie is Secure and its host is an allowed Origin.
 	PublicURL string
+	// OAuth are the configured sign-in providers by name: github, google.
+	OAuth map[string]oauth.Provider
 	// Session resolves the signed-in user of a request; nil reads the
 	// session cookie from the database.
 	Session func(*http.Request) (store.User, error)

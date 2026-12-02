@@ -26,6 +26,7 @@ import (
 	"github.com/afluem/afluem/internal/ingest"
 	"github.com/afluem/afluem/internal/ips"
 	"github.com/afluem/afluem/internal/mta"
+	"github.com/afluem/afluem/internal/oauth"
 	"github.com/afluem/afluem/internal/provider/ses"
 	"github.com/afluem/afluem/internal/secrets"
 	"github.com/afluem/afluem/internal/send"
@@ -94,6 +95,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 				Pool: pool, AWS: awsClients, Principal: principal, Log: log, Hostname: cfg.Hostname, StartedAt: started, IPs: cloud, Secrets: box,
 				GiveUpAfter: cfg.SendGiveUpAfter, RetryBase: cfg.SendRetryBase, RetryMax: cfg.SendRetryMax,
 				Enqueuer: enqueuer, Deliverer: deliverer, Warmup: ips.Warmup(cfg.WarmupSchedule), PublicURL: cfg.PublicURL,
+				OAuth: oauthProviders(cfg),
 			}), "afluem",
 				otelhttp.WithSpanNameFormatter(func(_ string, r *http.Request) string { return r.Method })),
 			ReadHeaderTimeout: 10 * time.Second,
@@ -212,4 +214,16 @@ func serve(ctx context.Context, timeout time.Duration, log *slog.Logger, servers
 		return errors.Join(errs...)
 	})
 	return g.Wait()
+}
+
+// oauthProviders are the sign-in providers whose app the operator configured.
+func oauthProviders(cfg config.Config) map[string]oauth.Provider {
+	out := map[string]oauth.Provider{}
+	if cfg.GitHubClientID != "" {
+		out[oauth.GitHub] = oauth.NewGitHub(cfg.GitHubClientID, cfg.GitHubClientSecret)
+	}
+	if cfg.GoogleClientID != "" {
+		out[oauth.Google] = oauth.NewGoogle(cfg.GoogleClientID, cfg.GoogleClientSecret)
+	}
+	return out
 }

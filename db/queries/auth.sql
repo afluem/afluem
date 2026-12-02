@@ -89,3 +89,12 @@ DELETE FROM signup_codes WHERE email = $1;
 DELETE FROM signup_codes WHERE email IN (
     SELECT x.email FROM signup_codes x WHERE x.expires_at <= sqlc.arg(at) LIMIT 100
 );
+
+-- name: GetIdentityUser :one
+SELECT u.* FROM identities i JOIN users u ON u.id = i.user_id
+WHERE i.provider = $1 AND i.subject = $2;
+
+-- name: InsertIdentity :exec
+INSERT INTO identities (provider, subject, user_id, email, created_at)
+VALUES ($1, $2, $3, $4, sqlc.arg(at))
+ON CONFLICT (provider, subject) DO NOTHING;

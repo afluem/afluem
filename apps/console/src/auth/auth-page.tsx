@@ -4,7 +4,7 @@ import { type ReactNode, useRef, useState } from "react";
 import { api, type SignUpPending, type User } from "../api/index.ts";
 import { authStateQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
-import { LOGIN_PATH, PROVIDER_LABEL, SIGNUP_PATH } from "./auth-model.ts";
+import { LOGIN_PATH, OAUTH_ERROR, PROVIDER_LABEL, SIGNUP_PATH } from "./auth-model.ts";
 
 type Mode = "login" | "signup";
 
@@ -69,10 +69,13 @@ const isUser = (result: User | SignUpPending): result is User => "id" in result;
  */
 export function AuthPage({
   mode,
+  error,
   onSignedIn,
   onNavigate,
 }: {
   mode: Mode;
+  /** The error code a sign-in with a provider came back with. */
+  error?: string;
   onSignedIn: (user: User) => void;
   onNavigate: (href: string) => void;
 }) {
@@ -179,6 +182,11 @@ export function AuthPage({
 
   return (
     <Frame title={title} subtitle={subtitle}>
+      {error && !submit.isError ? (
+        <Alert tone="fail" title="You were not signed in.">
+          {OAUTH_ERROR[error] ?? OAUTH_ERROR.oauth_failed}
+        </Alert>
+      ) : null}
       {providers.length > 0 ? (
         <div className="flex flex-col gap-3">
           {providers.map((p) => (

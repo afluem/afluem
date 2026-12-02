@@ -22,21 +22,25 @@ import (
 
 // Config is the configuration of one afluem process.
 type Config struct {
-	Modes           []string      `env:"AFLUEM_MODES" default:"api" doc:"Comma-separated roles this process runs. Available: api (the public API and the console), worker (reads the events of every provider connection into the database and sends the outbox through the connections in send mode)."`
-	HTTPAddr        string        `env:"AFLUEM_HTTP_ADDR" default:":8080" doc:"Address of the public server: the API under /v1 and the console."`
-	AdminAddr       string        `env:"AFLUEM_ADMIN_ADDR" default:":9090" doc:"Address of the admin server: /livez, /readyz and /metrics. Do not expose it publicly."`
-	PublicURL       string        `env:"AFLUEM_PUBLIC_URL" default:"http://localhost:8080" doc:"URL where users reach this instance, used in links the instance generates."`
-	DatabaseURL     string        `env:"AFLUEM_DATABASE_URL" required:"true" secret:"true" doc:"PostgreSQL connection URL, such as postgres://afluem:secret@db:5432/afluem."`
-	Migrate         bool          `env:"AFLUEM_MIGRATE" default:"true" doc:"Apply pending database migrations at boot. Set false when a separate job runs afluem migrate."`
-	LogLevel        string        `env:"AFLUEM_LOG_LEVEL" default:"info" doc:"Minimum log level: debug, info, warn or error."`
-	LogFormat       string        `env:"AFLUEM_LOG_FORMAT" default:"json" doc:"Log format: json or text."`
-	OTelEndpoint    string        `env:"AFLUEM_OTEL_ENDPOINT" doc:"OTLP/HTTP endpoint for traces, such as http://otel-collector:4318. Empty disables tracing."`
-	ShutdownTimeout time.Duration `env:"AFLUEM_SHUTDOWN_TIMEOUT" default:"30s" doc:"How long to wait for in-flight requests when stopping."`
-	Hostname        string        `env:"AFLUEM_HOSTNAME" doc:"The instance's fully qualified name, such as mail.example.com: the name in HELO and EHLO, the name under which the instance keeps the SPF record every domain includes (_spf.mail.example.com), and the target of each domain's bounce CNAME. Each sending address is named under it (o1.mail.example.com), and that name is its reverse DNS and its HELO."`
-	EC2Interface    string        `env:"AFLUEM_EC2_NETWORK_INTERFACE" doc:"The Amazon EC2 network interface Add IP gives sending addresses to, such as eni-0123456789abcdef0. Empty reads the instance's primary interface from the instance metadata."`
-	SecretKey       string        `env:"AFLUEM_SECRET_KEY" secret:"true" doc:"32 random bytes in base64, such as the output of openssl rand -base64 32. The instance seals DKIM private keys with it before storing them, so a copy of the database alone does not reveal them; adding a domain needs it. Keep it apart from database backups: losing it loses every domain's signing key."`
-	SpamhausDQSKey  string        `env:"AFLUEM_SPAMHAUS_DQS_KEY" doc:"Key of the Spamhaus Data Query Service. Spamhaus answers no data to queries from Amazon's resolvers, so without the key sending addresses are checked against SpamCop, Barracuda and PSBL only."`
-	AWSPrincipalARN string        `env:"AFLUEM_AWS_PRINCIPAL_ARN" doc:"ARN of the IAM role or user whose credentials the instance uses to assume the roles of provider connections, as their trust policies name it, such as arn:aws:iam::111122223333:role/afluem. Empty asks sts:GetCallerIdentity once and turns an assumed-role session into its role, which drops a role path."`
+	Modes              []string      `env:"AFLUEM_MODES" default:"api" doc:"Comma-separated roles this process runs. Available: api (the public API and the console), worker (reads the events of every provider connection into the database and sends the outbox through the connections in send mode)."`
+	HTTPAddr           string        `env:"AFLUEM_HTTP_ADDR" default:":8080" doc:"Address of the public server: the API under /v1 and the console."`
+	AdminAddr          string        `env:"AFLUEM_ADMIN_ADDR" default:":9090" doc:"Address of the admin server: /livez, /readyz and /metrics. Do not expose it publicly."`
+	PublicURL          string        `env:"AFLUEM_PUBLIC_URL" default:"http://localhost:8080" doc:"URL where users reach this instance, used in links the instance generates."`
+	DatabaseURL        string        `env:"AFLUEM_DATABASE_URL" required:"true" secret:"true" doc:"PostgreSQL connection URL, such as postgres://afluem:secret@db:5432/afluem."`
+	Migrate            bool          `env:"AFLUEM_MIGRATE" default:"true" doc:"Apply pending database migrations at boot. Set false when a separate job runs afluem migrate."`
+	LogLevel           string        `env:"AFLUEM_LOG_LEVEL" default:"info" doc:"Minimum log level: debug, info, warn or error."`
+	LogFormat          string        `env:"AFLUEM_LOG_FORMAT" default:"json" doc:"Log format: json or text."`
+	OTelEndpoint       string        `env:"AFLUEM_OTEL_ENDPOINT" doc:"OTLP/HTTP endpoint for traces, such as http://otel-collector:4318. Empty disables tracing."`
+	ShutdownTimeout    time.Duration `env:"AFLUEM_SHUTDOWN_TIMEOUT" default:"30s" doc:"How long to wait for in-flight requests when stopping."`
+	Hostname           string        `env:"AFLUEM_HOSTNAME" doc:"The instance's fully qualified name, such as mail.example.com: the name in HELO and EHLO, the name under which the instance keeps the SPF record every domain includes (_spf.mail.example.com), and the target of each domain's bounce CNAME. Each sending address is named under it (o1.mail.example.com), and that name is its reverse DNS and its HELO."`
+	EC2Interface       string        `env:"AFLUEM_EC2_NETWORK_INTERFACE" doc:"The Amazon EC2 network interface Add IP gives sending addresses to, such as eni-0123456789abcdef0. Empty reads the instance's primary interface from the instance metadata."`
+	SecretKey          string        `env:"AFLUEM_SECRET_KEY" secret:"true" doc:"32 random bytes in base64, such as the output of openssl rand -base64 32. The instance seals DKIM private keys with it before storing them, so a copy of the database alone does not reveal them; adding a domain needs it. Keep it apart from database backups: losing it loses every domain's signing key."`
+	SpamhausDQSKey     string        `env:"AFLUEM_SPAMHAUS_DQS_KEY" doc:"Key of the Spamhaus Data Query Service. Spamhaus answers no data to queries from Amazon's resolvers, so without the key sending addresses are checked against SpamCop, Barracuda and PSBL only."`
+	GitHubClientID     string        `env:"AFLUEM_GITHUB_CLIENT_ID" doc:"Client ID of the GitHub OAuth app that signs people in to the console. Its callback URL is AFLUEM_PUBLIC_URL followed by /v1/auth/github/callback. Empty hides Continue with GitHub."`
+	GitHubClientSecret string        `env:"AFLUEM_GITHUB_CLIENT_SECRET" secret:"true" doc:"Client secret of the GitHub OAuth app."`
+	GoogleClientID     string        `env:"AFLUEM_GOOGLE_CLIENT_ID" doc:"Client ID of the Google OAuth client, of type web application, that signs people in to the console. Its authorized redirect URI is AFLUEM_PUBLIC_URL followed by /v1/auth/google/callback. Empty hides Continue with Google."`
+	GoogleClientSecret string        `env:"AFLUEM_GOOGLE_CLIENT_SECRET" secret:"true" doc:"Client secret of the Google OAuth client."`
+	AWSPrincipalARN    string        `env:"AFLUEM_AWS_PRINCIPAL_ARN" doc:"ARN of the IAM role or user whose credentials the instance uses to assume the roles of provider connections, as their trust policies name it, such as arn:aws:iam::111122223333:role/afluem. Empty asks sts:GetCallerIdentity once and turns an assumed-role session into its role, which drops a role path."`
 
 	SendBatchSize          int           `env:"AFLUEM_SEND_BATCH_SIZE" default:"50" doc:"Outbox messages a worker claims for one connection at a time, and queued messages it delivers to MX hosts at once."`
 	SendPollInterval       time.Duration `env:"AFLUEM_SEND_POLL_INTERVAL" default:"1s" doc:"How often a worker looks for outbox and queued messages that are due."`
@@ -222,6 +226,12 @@ func (c Config) validate() []error {
 	}
 	if c.Hostname != "" && (len(c.Hostname) > 253 || !hostnamePattern.MatchString(c.Hostname)) {
 		errs = append(errs, errors.New("AFLUEM_HOSTNAME is not a fully qualified name, such as mail.example.com"))
+	}
+	if (c.GitHubClientID == "") != (c.GitHubClientSecret == "") {
+		errs = append(errs, errors.New("AFLUEM_GITHUB_CLIENT_ID and AFLUEM_GITHUB_CLIENT_SECRET go together"))
+	}
+	if (c.GoogleClientID == "") != (c.GoogleClientSecret == "") {
+		errs = append(errs, errors.New("AFLUEM_GOOGLE_CLIENT_ID and AFLUEM_GOOGLE_CLIENT_SECRET go together"))
 	}
 	if c.SecretKey != "" {
 		if _, err := secrets.ParseKey(c.SecretKey); err != nil {
