@@ -154,7 +154,7 @@ func (q *Queries) GetDefaultIPPool(ctx context.Context) (IpPool, error) {
 }
 
 const getLocalMessage = `-- name: GetLocalMessage :one
-SELECT m.id, m.connection_id, m.provider_message_id, m.recipient, m.state, m.external, m.first_event_at, m.last_event_at, m.outbox_id, m.from_address, m.subject, m.header_message_id, m.sent_at, m.headers, m.region, m.identity, m.configuration_set, m.mailbox, m.sending_domain, m.last_reply_code, m.last_reply_enhanced, m.last_reply_category, m.last_reply_at, m.created_at, m.search_text, m.source_type, m.source_id FROM messages m
+SELECT m.id, m.connection_id, m.provider_message_id, m.recipient, m.state, m.external, m.first_event_at, m.last_event_at, m.outbox_id, m.from_address, m.subject, m.header_message_id, m.sent_at, m.headers, m.region, m.identity, m.configuration_set, m.mailbox, m.sending_domain, m.last_reply_code, m.last_reply_enhanced, m.last_reply_category, m.last_reply_at, m.created_at, m.search_text, m.source_type, m.source_id, m.ip_pool_id FROM messages m
 JOIN provider_connections c ON c.id = m.connection_id
 WHERE c.provider = 'afluem' AND m.provider_message_id = $1
 `
@@ -190,6 +190,7 @@ func (q *Queries) GetLocalMessage(ctx context.Context, providerMessageID string)
 		&i.SearchText,
 		&i.SourceType,
 		&i.SourceID,
+		&i.IpPoolID,
 	)
 	return i, err
 }
@@ -405,6 +406,46 @@ func (q *Queries) ListMailboxPauses(ctx context.Context) ([]MtaPause, error) {
 	return items, nil
 }
 
+const listPoolSources = `-- name: ListPoolSources :many
+SELECT s.pool_id, s.source_type, s.source_id, coalesce(k.name, '') AS name
+FROM pool_sources s
+LEFT JOIN api_keys k ON s.source_type = 'api_key' AND k.id::text = s.source_id
+WHERE s.last_sent_at >= $1
+ORDER BY s.pool_id, s.source_type, name, s.source_id
+`
+
+type ListPoolSourcesRow struct {
+	PoolID     pgtype.UUID
+	SourceType string
+	SourceID   string
+	Name       string
+}
+
+func (q *Queries) ListPoolSources(ctx context.Context, since pgtype.Timestamptz) ([]ListPoolSourcesRow, error) {
+	rows, err := q.db.Query(ctx, listPoolSources, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPoolSourcesRow
+	for rows.Next() {
+		var i ListPoolSourcesRow
+		if err := rows.Scan(
+			&i.PoolID,
+			&i.SourceType,
+			&i.SourceID,
+			&i.Name,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSendingIPs = `-- name: ListSendingIPs :many
 SELECT id, pool_id, public_address, private_address, network_interface_id, allocation_id, association_id, state, allocated_at, reverse_dns_at, spf_at, blocklists_at, warmup_started_at, ptr, ptr_checked_at, next_attempt_at, last_error, created_at, number, hostname, ptr_requested_at, managed_by, paused_at, paused_reason, warmed FROM ips
 WHERE pool_id = $1 AND state IN ('warming', 'active') AND reverse_dns_at IS NOT NULL AND paused_at IS NULL AND private_address IS NOT NULL
@@ -542,24 +583,49 @@ func (q *Queries) RetryMailbox(ctx context.Context, arg RetryMailboxParams) (int
 	return result.RowsAffected(), nil
 }
 
-const setMessageSource = `-- name: SetMessageSource :exec
-UPDATE messages SET source_type = $3, source_id = $4
+const setMessageOrigin = `-- name: SetMessageOrigin :exec
+UPDATE messages SET source_type = $3, source_id = $4, ip_pool_id = $5
 WHERE connection_id = $1 AND provider_message_id = $2
 `
 
-type SetMessageSourceParams struct {
+type SetMessageOriginParams struct {
 	ConnectionID      pgtype.UUID
 	ProviderMessageID string
 	SourceType        *string
 	SourceID          *string
+	IpPoolID          pgtype.UUID
 }
 
-func (q *Queries) SetMessageSource(ctx context.Context, arg SetMessageSourceParams) error {
-	_, err := q.db.Exec(ctx, setMessageSource,
+func (q *Queries) SetMessageOrigin(ctx context.Context, arg SetMessageOriginParams) error {
+	_, err := q.db.Exec(ctx, setMessageOrigin,
 		arg.ConnectionID,
 		arg.ProviderMessageID,
 		arg.SourceType,
 		arg.SourceID,
+		arg.IpPoolID,
+	)
+	return err
+}
+
+const touchPoolSource = `-- name: TouchPoolSource :exec
+INSERT INTO pool_sources (pool_id, source_type, source_id, last_sent_at) VALUES ($1, $2, $3, $4)
+ON CONFLICT (pool_id, source_type, source_id) DO UPDATE SET last_sent_at = EXCLUDED.last_sent_at
+WHERE pool_sources.last_sent_at < EXCLUDED.last_sent_at - interval '1 minute'
+`
+
+type TouchPoolSourceParams struct {
+	PoolID     pgtype.UUID
+	SourceType string
+	SourceID   string
+	At         pgtype.Timestamptz
+}
+
+func (q *Queries) TouchPoolSource(ctx context.Context, arg TouchPoolSourceParams) error {
+	_, err := q.db.Exec(ctx, touchPoolSource,
+		arg.PoolID,
+		arg.SourceType,
+		arg.SourceID,
+		arg.At,
 	)
 	return err
 }

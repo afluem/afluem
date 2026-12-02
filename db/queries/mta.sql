@@ -87,6 +87,18 @@ SELECT coalesce(sum(sent), 0)::bigint FROM ip_sends WHERE ip_id = $1 AND hour >=
 INSERT INTO ip_sends (ip_id, hour, sent) VALUES ($1, sqlc.arg(hour), 1)
 ON CONFLICT (ip_id, hour) DO UPDATE SET sent = ip_sends.sent + 1;
 
--- name: SetMessageSource :exec
-UPDATE messages SET source_type = sqlc.arg(source_type), source_id = sqlc.arg(source_id)
+-- name: SetMessageOrigin :exec
+UPDATE messages SET source_type = sqlc.narg(source_type), source_id = sqlc.narg(source_id), ip_pool_id = sqlc.arg(ip_pool_id)
 WHERE connection_id = $1 AND provider_message_id = $2;
+
+-- name: TouchPoolSource :exec
+INSERT INTO pool_sources (pool_id, source_type, source_id, last_sent_at) VALUES ($1, $2, $3, sqlc.arg(at))
+ON CONFLICT (pool_id, source_type, source_id) DO UPDATE SET last_sent_at = EXCLUDED.last_sent_at
+WHERE pool_sources.last_sent_at < EXCLUDED.last_sent_at - interval '1 minute';
+
+-- name: ListPoolSources :many
+SELECT s.pool_id, s.source_type, s.source_id, coalesce(k.name, '') AS name
+FROM pool_sources s
+LEFT JOIN api_keys k ON s.source_type = 'api_key' AND k.id::text = s.source_id
+WHERE s.last_sent_at >= sqlc.arg(since)
+ORDER BY s.pool_id, s.source_type, name, s.source_id;

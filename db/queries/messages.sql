@@ -1,60 +1,66 @@
 -- name: ListMessagesNewest :many
-SELECT m.*, c.provider AS connection_provider, o.attempts AS outbox_attempts
-FROM messages_matching(sqlc.arg(range_from)::timestamptz, sqlc.arg(range_to)::timestamptz, sqlc.arg(states)::text[], sqlc.arg(mailboxes)::text[], sqlc.arg(sending_domains)::text[], sqlc.arg(patterns)::text[]) m
+SELECT m.*, c.provider AS connection_provider, o.attempts AS outbox_attempts, k.name AS source_name, ipp.name AS ip_pool_name
+FROM messages_matching(sqlc.arg(range_from)::timestamptz, sqlc.arg(range_to)::timestamptz, sqlc.arg(states)::text[], sqlc.arg(mailboxes)::text[], sqlc.arg(sending_domains)::text[], sqlc.arg(patterns)::text[], sqlc.arg(sources)::text[], sqlc.arg(pools)::text[]) m
 JOIN provider_connections c ON c.id = m.connection_id
 LEFT JOIN outbox o ON o.id = m.outbox_id
+LEFT JOIN api_keys k ON m.source_type = 'api_key' AND k.id::text = m.source_id
+LEFT JOIN ip_pools ipp ON ipp.id = m.ip_pool_id
 ORDER BY m.created_at DESC, m.id DESC
 LIMIT sqlc.arg(row_limit) OFFSET sqlc.arg(row_offset);
 
 -- name: ListMessagesOldest :many
-SELECT m.*, c.provider AS connection_provider, o.attempts AS outbox_attempts
-FROM messages_matching(sqlc.arg(range_from)::timestamptz, sqlc.arg(range_to)::timestamptz, sqlc.arg(states)::text[], sqlc.arg(mailboxes)::text[], sqlc.arg(sending_domains)::text[], sqlc.arg(patterns)::text[]) m
+SELECT m.*, c.provider AS connection_provider, o.attempts AS outbox_attempts, k.name AS source_name, ipp.name AS ip_pool_name
+FROM messages_matching(sqlc.arg(range_from)::timestamptz, sqlc.arg(range_to)::timestamptz, sqlc.arg(states)::text[], sqlc.arg(mailboxes)::text[], sqlc.arg(sending_domains)::text[], sqlc.arg(patterns)::text[], sqlc.arg(sources)::text[], sqlc.arg(pools)::text[]) m
 JOIN provider_connections c ON c.id = m.connection_id
 LEFT JOIN outbox o ON o.id = m.outbox_id
+LEFT JOIN api_keys k ON m.source_type = 'api_key' AND k.id::text = m.source_id
+LEFT JOIN ip_pools ipp ON ipp.id = m.ip_pool_id
 ORDER BY m.created_at, m.id
 LIMIT sqlc.arg(row_limit) OFFSET sqlc.arg(row_offset);
 
 -- name: CountMessages :one
 SELECT count(*) FROM (
-    SELECT 1 FROM messages_matching(sqlc.arg(range_from)::timestamptz, sqlc.arg(range_to)::timestamptz, sqlc.arg(states)::text[], sqlc.arg(mailboxes)::text[], sqlc.arg(sending_domains)::text[], sqlc.arg(patterns)::text[])
+    SELECT 1 FROM messages_matching(sqlc.arg(range_from)::timestamptz, sqlc.arg(range_to)::timestamptz, sqlc.arg(states)::text[], sqlc.arg(mailboxes)::text[], sqlc.arg(sending_domains)::text[], sqlc.arg(patterns)::text[], sqlc.arg(sources)::text[], sqlc.arg(pools)::text[])
     LIMIT sqlc.arg(cap)
 ) capped;
 
 -- name: CountMessagesNewer :one
 SELECT count(*) FROM (
-    SELECT 1 FROM messages_matching(sqlc.arg(range_from)::timestamptz, sqlc.arg(range_to)::timestamptz, sqlc.arg(states)::text[], sqlc.arg(mailboxes)::text[], sqlc.arg(sending_domains)::text[], sqlc.arg(patterns)::text[]) m
+    SELECT 1 FROM messages_matching(sqlc.arg(range_from)::timestamptz, sqlc.arg(range_to)::timestamptz, sqlc.arg(states)::text[], sqlc.arg(mailboxes)::text[], sqlc.arg(sending_domains)::text[], sqlc.arg(patterns)::text[], sqlc.arg(sources)::text[], sqlc.arg(pools)::text[]) m
     WHERE (m.created_at, m.id) > (sqlc.arg(created_at)::timestamptz, sqlc.arg(id)::uuid)
     LIMIT sqlc.arg(cap)
 ) capped;
 
 -- name: CountMessagesOlder :one
 SELECT count(*) FROM (
-    SELECT 1 FROM messages_matching(sqlc.arg(range_from)::timestamptz, sqlc.arg(range_to)::timestamptz, sqlc.arg(states)::text[], sqlc.arg(mailboxes)::text[], sqlc.arg(sending_domains)::text[], sqlc.arg(patterns)::text[]) m
+    SELECT 1 FROM messages_matching(sqlc.arg(range_from)::timestamptz, sqlc.arg(range_to)::timestamptz, sqlc.arg(states)::text[], sqlc.arg(mailboxes)::text[], sqlc.arg(sending_domains)::text[], sqlc.arg(patterns)::text[], sqlc.arg(sources)::text[], sqlc.arg(pools)::text[]) m
     WHERE (m.created_at, m.id) < (sqlc.arg(created_at)::timestamptz, sqlc.arg(id)::uuid)
     LIMIT sqlc.arg(cap)
 ) capped;
 
 -- name: NextNewerMessage :one
-SELECT m.id FROM messages_matching(sqlc.arg(range_from)::timestamptz, sqlc.arg(range_to)::timestamptz, sqlc.arg(states)::text[], sqlc.arg(mailboxes)::text[], sqlc.arg(sending_domains)::text[], sqlc.arg(patterns)::text[]) m
+SELECT m.id FROM messages_matching(sqlc.arg(range_from)::timestamptz, sqlc.arg(range_to)::timestamptz, sqlc.arg(states)::text[], sqlc.arg(mailboxes)::text[], sqlc.arg(sending_domains)::text[], sqlc.arg(patterns)::text[], sqlc.arg(sources)::text[], sqlc.arg(pools)::text[]) m
 WHERE (m.created_at, m.id) > (sqlc.arg(created_at)::timestamptz, sqlc.arg(id)::uuid)
 ORDER BY m.created_at, m.id
 LIMIT 1;
 
 -- name: NextOlderMessage :one
-SELECT m.id FROM messages_matching(sqlc.arg(range_from)::timestamptz, sqlc.arg(range_to)::timestamptz, sqlc.arg(states)::text[], sqlc.arg(mailboxes)::text[], sqlc.arg(sending_domains)::text[], sqlc.arg(patterns)::text[]) m
+SELECT m.id FROM messages_matching(sqlc.arg(range_from)::timestamptz, sqlc.arg(range_to)::timestamptz, sqlc.arg(states)::text[], sqlc.arg(mailboxes)::text[], sqlc.arg(sending_domains)::text[], sqlc.arg(patterns)::text[], sqlc.arg(sources)::text[], sqlc.arg(pools)::text[]) m
 WHERE (m.created_at, m.id) < (sqlc.arg(created_at)::timestamptz, sqlc.arg(id)::uuid)
 ORDER BY m.created_at DESC, m.id DESC
 LIMIT 1;
 
 -- name: GetMessageRow :one
-SELECT m.*, c.provider AS connection_provider, o.attempts AS outbox_attempts
+SELECT m.*, c.provider AS connection_provider, o.attempts AS outbox_attempts, k.name AS source_name, ipp.name AS ip_pool_name
 FROM messages m
 JOIN provider_connections c ON c.id = m.connection_id
 LEFT JOIN outbox o ON o.id = m.outbox_id
+LEFT JOIN api_keys k ON m.source_type = 'api_key' AND k.id::text = m.source_id
+LEFT JOIN ip_pools ipp ON ipp.id = m.ip_pool_id
 WHERE m.id = $1;
 
 -- name: MessageMatches :one
 SELECT EXISTS (
-    SELECT 1 FROM messages_matching(sqlc.arg(range_from)::timestamptz, sqlc.arg(range_to)::timestamptz, sqlc.arg(states)::text[], sqlc.arg(mailboxes)::text[], sqlc.arg(sending_domains)::text[], sqlc.arg(patterns)::text[]) m
+    SELECT 1 FROM messages_matching(sqlc.arg(range_from)::timestamptz, sqlc.arg(range_to)::timestamptz, sqlc.arg(states)::text[], sqlc.arg(mailboxes)::text[], sqlc.arg(sending_domains)::text[], sqlc.arg(patterns)::text[], sqlc.arg(sources)::text[], sqlc.arg(pools)::text[]) m
     WHERE m.id = sqlc.arg(id)::uuid
 );

@@ -79,7 +79,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	}
 	var enqueuer *mta.Enqueuer
 	if box != nil {
-		enqueuer = &mta.Enqueuer{Pool: pool, Secrets: box, Now: time.Now}
+		enqueuer = &mta.Enqueuer{Pool: pool, Secrets: box, Now: time.Now, Log: log}
 	}
 
 	servers := []*http.Server{{

@@ -197,6 +197,7 @@ type Message struct {
 	SearchText        *string
 	SourceType        *string
 	SourceID          *string
+	IpPoolID          pgtype.UUID
 }
 
 type MtaPause struct {
@@ -255,6 +256,13 @@ type Outbox struct {
 	ProviderMessageID *string
 	CreatedAt         pgtype.Timestamptz
 	FinishedAt        pgtype.Timestamptz
+}
+
+type PoolSource struct {
+	PoolID     pgtype.UUID
+	SourceType string
+	SourceID   string
+	LastSentAt pgtype.Timestamptz
 }
 
 type ProviderCheckRun struct {

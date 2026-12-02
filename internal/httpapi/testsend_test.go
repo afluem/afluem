@@ -124,6 +124,9 @@ func TestSendTestDeliversAtOnce(t *testing.T) {
 	if m.Subject != "Afluem test message" || m.To != "ops@example.org" || len(m.Sessions) != 1 || m.Sessions[0].Reply.Code != 250 {
 		t.Fatalf("the message of the test %+v", m)
 	}
+	if m.Source == nil || *m.Source != (Source{Type: SourceTypeTest, Id: "test", Name: "Send test"}) || m.IpPool == nil || *m.IpPool != "default" {
+		t.Fatalf("the test message's source %+v and pool %v", m.Source, m.IpPool)
+	}
 	var left int
 	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM mta_queue`).Scan(&left); err != nil || left != 0 {
 		t.Fatalf("%d rows left in the queue: %v", left, err)

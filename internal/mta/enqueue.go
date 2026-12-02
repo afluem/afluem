@@ -10,6 +10,7 @@ import (
 	"crypto"
 	"errors"
 	"fmt"
+	"log/slog"
 	"mime"
 	"net/mail"
 	"strings"
@@ -78,6 +79,7 @@ type Enqueuer struct {
 	Pool    *pgxpool.Pool
 	Secrets *secrets.Box
 	Now     func() time.Time
+	Log     *slog.Logger
 }
 
 // Enqueue signs m with the DKIM key of its From domain (or the closest
@@ -170,13 +172,12 @@ func (e *Enqueuer) Enqueue(ctx context.Context, m Message) ([]Queued, error) {
 			}); err != nil {
 				return err
 			}
+			origin := store.SetMessageOriginParams{ConnectionID: conn, ProviderMessageID: id.String(), IpPoolID: poolID}
 			if m.Origin.Type != "" {
-				if err := tq.SetMessageSource(ctx, store.SetMessageSourceParams{
-					ConnectionID: conn, ProviderMessageID: id.String(),
-					SourceType: &m.Origin.Type, SourceID: &m.Origin.ID,
-				}); err != nil {
-					return fmt.Errorf("mta: source: %w", err)
-				}
+				origin.SourceType, origin.SourceID = &m.Origin.Type, &m.Origin.ID
+			}
+			if err := tq.SetMessageOrigin(ctx, origin); err != nil {
+				return fmt.Errorf("mta: origin: %w", err)
 			}
 			out = append(out, Queued{ID: id.String(), Recipient: rcpt, MailFrom: envelope})
 		}
@@ -185,6 +186,13 @@ func (e *Enqueuer) Enqueue(ctx context.Context, m Message) ([]Queued, error) {
 		}
 		return nil
 	})
+	if err == nil && m.Origin.Type != "" {
+		if terr := q.TouchPoolSource(ctx, store.TouchPoolSourceParams{
+			PoolID: poolID, SourceType: m.Origin.Type, SourceID: m.Origin.ID, At: pgtype.Timestamptz{Time: now, Valid: true},
+		}); terr != nil && e.Log != nil {
+			e.Log.WarnContext(ctx, "pool source not recorded", "pool", poolID.String(), "source", m.Origin.ID, "error", terr)
+		}
+	}
 	return out, err
 }
 

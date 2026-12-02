@@ -69,6 +69,8 @@ type messageQuery struct {
 	mailboxes   []string
 	domains     []string
 	patterns    []string
+	sources     []string
+	pools       []string
 	oldestFirst bool
 	none        bool
 }
@@ -100,7 +102,7 @@ func messageQueryOf(p listParams, now time.Time) (messageQuery, error) {
 			return messageQuery{}, err
 		}
 	}
-	mq := messageQuery{states: []string{}, mailboxes: []string{}, domains: []string{}, patterns: []string{}}
+	mq := messageQuery{states: []string{}, mailboxes: []string{}, domains: []string{}, patterns: []string{}, sources: []string{}, pools: []string{}}
 	mq.window, mq.from, mq.to = bounds(p.window, p.start, p.end, now)
 	mq.oldestFirst = p.sort != nil && *p.sort == MessageOrderCreatedAt
 	if p.status != nil {
@@ -121,7 +123,13 @@ func messageQueryOf(p listParams, now time.Time) (messageQuery, error) {
 			mq.patterns = append(mq.patterns, "%"+likeEscaper.Replace(term)+"%")
 		}
 	}
-	mq.none = nonEmpty(p.source) || nonEmpty(p.ipPool) || nonEmpty(p.ip) || p.newsletter != nil || p.journey != nil
+	if p.source != nil {
+		mq.sources = append(mq.sources, *p.source...)
+	}
+	if p.ipPool != nil {
+		mq.pools = append(mq.pools, *p.ipPool...)
+	}
+	mq.none = nonEmpty(p.ip) || p.newsletter != nil || p.journey != nil
 	return mq, nil
 }
 
@@ -138,7 +146,7 @@ func (mq messageQuery) count(ctx context.Context, q *store.Queries) (int, bool, 
 		return 0, false, nil
 	}
 	n, err := q.CountMessages(ctx, store.CountMessagesParams{
-		RangeFrom: ts(mq.from), RangeTo: ts(mq.to), States: mq.states, Mailboxes: mq.mailboxes, SendingDomains: mq.domains, Patterns: mq.patterns,
+		RangeFrom: ts(mq.from), RangeTo: ts(mq.to), States: mq.states, Mailboxes: mq.mailboxes, SendingDomains: mq.domains, Patterns: mq.patterns, Sources: mq.sources, Pools: mq.pools,
 		Cap: countCap + 1,
 	})
 	if err != nil {
@@ -154,7 +162,7 @@ func (mq messageQuery) page(ctx context.Context, q *store.Queries, offset, limit
 		return nil, false, nil
 	}
 	args := store.ListMessagesNewestParams{
-		RangeFrom: ts(mq.from), RangeTo: ts(mq.to), States: mq.states, Mailboxes: mq.mailboxes, SendingDomains: mq.domains, Patterns: mq.patterns,
+		RangeFrom: ts(mq.from), RangeTo: ts(mq.to), States: mq.states, Mailboxes: mq.mailboxes, SendingDomains: mq.domains, Patterns: mq.patterns, Sources: mq.sources, Pools: mq.pools,
 		RowOffset: int32(offset), RowLimit: int32(limit + 1), //nolint:gosec // G115: limit is at most 100; offsets come from next_cursor
 	}
 	var rows []store.ListMessagesNewestRow
@@ -185,19 +193,19 @@ func (mq messageQuery) neighbors(ctx context.Context, q *store.Queries, m store.
 		return nil, nil
 	}
 	in, err := q.MessageMatches(ctx, store.MessageMatchesParams{
-		RangeFrom: ts(mq.from), RangeTo: ts(mq.to), States: mq.states, Mailboxes: mq.mailboxes, SendingDomains: mq.domains, Patterns: mq.patterns, ID: m.ID,
+		RangeFrom: ts(mq.from), RangeTo: ts(mq.to), States: mq.states, Mailboxes: mq.mailboxes, SendingDomains: mq.domains, Patterns: mq.patterns, Sources: mq.sources, Pools: mq.pools, ID: m.ID,
 	})
 	if err != nil || !in {
 		return nil, wrap("message neighbors", err)
 	}
 	newer, err := q.NextNewerMessage(ctx, store.NextNewerMessageParams{
-		RangeFrom: ts(mq.from), RangeTo: ts(mq.to), States: mq.states, Mailboxes: mq.mailboxes, SendingDomains: mq.domains, Patterns: mq.patterns, CreatedAt: m.CreatedAt, ID: m.ID,
+		RangeFrom: ts(mq.from), RangeTo: ts(mq.to), States: mq.states, Mailboxes: mq.mailboxes, SendingDomains: mq.domains, Patterns: mq.patterns, Sources: mq.sources, Pools: mq.pools, CreatedAt: m.CreatedAt, ID: m.ID,
 	})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, wrap("message neighbors", err)
 	}
 	older, err := q.NextOlderMessage(ctx, store.NextOlderMessageParams{
-		RangeFrom: ts(mq.from), RangeTo: ts(mq.to), States: mq.states, Mailboxes: mq.mailboxes, SendingDomains: mq.domains, Patterns: mq.patterns, CreatedAt: m.CreatedAt, ID: m.ID,
+		RangeFrom: ts(mq.from), RangeTo: ts(mq.to), States: mq.states, Mailboxes: mq.mailboxes, SendingDomains: mq.domains, Patterns: mq.patterns, Sources: mq.sources, Pools: mq.pools, CreatedAt: m.CreatedAt, ID: m.ID,
 	})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, wrap("message neighbors", err)
@@ -205,12 +213,12 @@ func (mq messageQuery) neighbors(ctx context.Context, q *store.Queries, m store.
 	var before int64
 	if mq.oldestFirst {
 		before, err = q.CountMessagesOlder(ctx, store.CountMessagesOlderParams{
-			RangeFrom: ts(mq.from), RangeTo: ts(mq.to), States: mq.states, Mailboxes: mq.mailboxes, SendingDomains: mq.domains, Patterns: mq.patterns, CreatedAt: m.CreatedAt, ID: m.ID, Cap: countCap + 1,
+			RangeFrom: ts(mq.from), RangeTo: ts(mq.to), States: mq.states, Mailboxes: mq.mailboxes, SendingDomains: mq.domains, Patterns: mq.patterns, Sources: mq.sources, Pools: mq.pools, CreatedAt: m.CreatedAt, ID: m.ID, Cap: countCap + 1,
 		})
 		newer, older = older, newer
 	} else {
 		before, err = q.CountMessagesNewer(ctx, store.CountMessagesNewerParams{
-			RangeFrom: ts(mq.from), RangeTo: ts(mq.to), States: mq.states, Mailboxes: mq.mailboxes, SendingDomains: mq.domains, Patterns: mq.patterns, CreatedAt: m.CreatedAt, ID: m.ID, Cap: countCap + 1,
+			RangeFrom: ts(mq.from), RangeTo: ts(mq.to), States: mq.states, Mailboxes: mq.mailboxes, SendingDomains: mq.domains, Patterns: mq.patterns, Sources: mq.sources, Pools: mq.pools, CreatedAt: m.CreatedAt, ID: m.ID, Cap: countCap + 1,
 		})
 	}
 	if err != nil {
@@ -251,8 +259,8 @@ func statusOf(state string) MessageStatus {
 }
 
 // ListMessages answers the stored messages of the window or range that
-// match the search and the filters. Source, IP pool, IP, newsletter and
-// journey filters match no message until sends record them.
+// match the search and the filters. IP, newsletter and journey filters
+// match no message until sends record them.
 func (s Server) ListMessages(ctx context.Context, req ListMessagesRequestObject) (ListMessagesResponseObject, error) {
 	p := req.Params
 	offset, limit, err := page(p.Limit, p.Cursor)
@@ -282,7 +290,8 @@ func (s Server) ListMessages(ctx context.Context, req ListMessagesRequestObject)
 			ID: r.ID, Recipient: r.Recipient, State: r.State, External: r.External, CreatedAt: r.CreatedAt,
 			FromAddress: r.FromAddress, Subject: r.Subject, Region: r.Region, Identity: r.Identity, ConfigurationSet: r.ConfigurationSet,
 			Mailbox: r.Mailbox, LastReplyCode: r.LastReplyCode, LastReplyEnhanced: r.LastReplyEnhanced, LastReplyCategory: r.LastReplyCategory,
-		}, r.ConnectionProvider, r.OutboxAttempts))
+			SourceType: r.SourceType, SourceID: r.SourceID,
+		}, r.ConnectionProvider, r.OutboxAttempts, r.SourceName, r.IpPoolName))
 	}
 	if more {
 		out.HasMore, out.NextCursor = true, nextCursor(offset+len(rows))
@@ -318,10 +327,11 @@ func (s Server) GetMessage(ctx context.Context, req GetMessageRequestObject) (Ge
 		ID: r.ID, Recipient: r.Recipient, State: r.State, External: r.External, CreatedAt: r.CreatedAt,
 		FromAddress: r.FromAddress, Subject: r.Subject, Region: r.Region, Identity: r.Identity, ConfigurationSet: r.ConfigurationSet,
 		Mailbox: r.Mailbox, LastReplyCode: r.LastReplyCode, LastReplyEnhanced: r.LastReplyEnhanced, LastReplyCategory: r.LastReplyCategory,
-	}, r.ConnectionProvider, r.OutboxAttempts)
+		SourceType: r.SourceType, SourceID: r.SourceID,
+	}, r.ConnectionProvider, r.OutboxAttempts, r.SourceName, r.IpPoolName)
 	out := GetMessage200JSONResponse{
 		Id: m.Id, CreatedAt: m.CreatedAt, From: m.From, To: m.To, Subject: m.Subject, Provider: m.Provider,
-		Status: m.Status, Observed: m.Observed, Attempts: m.Attempts, LastReply: m.LastReply,
+		Status: m.Status, Observed: m.Observed, Attempts: m.Attempts, LastReply: m.LastReply, Source: m.Source, IpPool: m.IpPool,
 		MessageId: cmp.Or(deref(r.HeaderMessageID), r.ProviderMessageID),
 		Headers:   []MessageHeader{},
 		Sessions:  []Session{},
@@ -358,7 +368,7 @@ func (s Server) GetMessage(ctx context.Context, req GetMessageRequestObject) (Ge
 
 // messageOf answers a stored message, with the provider of its connection
 // and the attempts of its outbox row when the instance sent it.
-func messageOf(r store.Message, connection string, attempts *int32) Message {
+func messageOf(r store.Message, connection string, attempts *int32, sourceName, pool *string) Message {
 	m := Message{
 		Id:        r.ID.String(),
 		CreatedAt: r.CreatedAt.Time.UTC(),
@@ -381,7 +391,20 @@ func messageOf(r store.Message, connection string, attempts *int32) Message {
 		}
 		m.LastReply = &reply
 	}
+	if r.SourceType != nil && r.SourceID != nil {
+		m.Source = new(sourceOf(*r.SourceType, *r.SourceID, deref(sourceName)))
+	}
+	m.IpPool = pool
 	return m
+}
+
+// sourceOf names a recorded source: an API key by its name, a test send
+// as Send test, anything unnamed by its id.
+func sourceOf(typ, id, name string) Source {
+	if typ == string(SourceTypeTest) {
+		name = "Send test"
+	}
+	return Source{Type: SourceType(typ), Id: id, Name: cmp.Or(name, id)}
 }
 
 // sessionsOf reads the SMTP sessions the instance opened for a message,

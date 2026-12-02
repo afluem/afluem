@@ -54,7 +54,7 @@ func (s Server) SendTest(ctx context.Context, req SendTestRequestObject) (SendTe
 		return nil, conflict("the pool " + pool.Name + " has no address ready to send: an address sends once its reverse DNS is confirmed and it is not paused")
 	}
 
-	queued, err := s.instance.Enqueuer.Enqueue(ctx, mta.Message{Raw: testMessage(from, to, pool.Name, s.instance.Enqueuer.Now()), To: []string{to.Address}, PoolID: pool.ID})
+	queued, err := s.instance.Enqueuer.Enqueue(ctx, mta.Message{Raw: testMessage(from, to, pool.Name, s.instance.Enqueuer.Now()), To: []string{to.Address}, PoolID: pool.ID, Origin: mta.Origin{Type: string(SourceTypeTest), ID: "test"}})
 	if errors.Is(err, mta.ErrUnknownDomain) {
 		return nil, unprocessable(err.Error())
 	}

@@ -79,8 +79,8 @@ func (s Server) ipOf(ip store.Ip) IpAddress {
 }
 
 // ListIpPools answers each pool with its addresses, their warm-up and the
-// attempts each made over the last 24 hours, counted by the hour. Sources
-// are empty until sends record them.
+// attempts each made over the last 24 hours, counted by the hour, and
+// the sources that sent through it in that time.
 func (s Server) ListIpPools(ctx context.Context, _ ListIpPoolsRequestObject) (ListIpPoolsResponseObject, error) {
 	q := store.New(s.pool)
 	pools, err := q.ListIPPools(ctx)
@@ -108,9 +108,20 @@ func (s Server) ListIpPools(ctx context.Context, _ ListIpPoolsRequestObject) (Li
 	for _, o := range outcomes {
 		rates[o.IpID.Bytes] = rate(o.Deferred, o.Attempts)
 	}
+	rows, err := q.ListPoolSources(ctx, since)
+	if err != nil {
+		return nil, fmt.Errorf("ip pools: sources: %w", err)
+	}
+	sources := map[[16]byte][]Source{}
+	for _, r := range rows {
+		sources[r.PoolID.Bytes] = append(sources[r.PoolID.Bytes], sourceOf(r.SourceType, r.SourceID, r.Name))
+	}
 	out := ListIpPools200JSONResponse{Data: []IpPool{}}
 	for _, p := range pools {
 		pool := IpPool{Id: p.ID.String(), Name: p.Name, Sources: []Source{}, Ips: []IpAddress{}}
+		if found := sources[p.ID.Bytes]; found != nil {
+			pool.Sources = found
+		}
 		for _, ip := range addrs {
 			if ip.PoolID == p.ID {
 				a := s.ipOf(ip)

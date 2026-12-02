@@ -431,8 +431,12 @@ action, on the Overview and under `C`.
   message page as "N of 10,000+"; the neighbors come from the
   `created_at` index around the message. With 5 million messages in 24 hours the
   count takes about 3 ms and a search about 25 ms (EXPLAIN ANALYZE on
-  2026-12-01). The source, IP pool, IP, newsletter
-  and journey filters match no message until sends record them.
+  2026-12-01). A sent message carries its source (`messages.source_type`
+  and `source_id`: an API key by its name, a test send as Send test) and
+  IP pool (`ip_pool_id`), which `messages_matching` filters by source id
+  and pool name (indexes `messages_source`, `messages_ip_pool`); the IP,
+  newsletter and journey filters match no message until sends record
+  them.
 - Queues (`queues.tsx`, from `/v1/stats/queue`), whose count the sidebar
   shows: a provider in its age matrix or rate table opens its queue
   (`queue.tsx`, `/infrastructure/queues/<provider>`): its findings,
@@ -461,8 +465,10 @@ action, on the Overview and under `C`.
   deferral rate. The page and every IP operation are served: the
   warm-up of a `warming` address, `sent_24h` from `ip_sends`,
   `deferred_rate_24h` and an address's providers from `ip_rollups`, its
-  last 7 warm-up days (`warmup_days`), and no sources until sends record
-  them. An address opens `ip.tsx` (`/infrastructure/ips/<address>`,
+  last 7 warm-up days (`warmup_days`), and the sources that sent through
+  a pool in the last 24 hours from `pool_sources` (written by the
+  Enqueuer after its transaction, at most once a minute per pool and
+  source, so concurrent sends do not wait on one row). An address opens `ip.tsx` (`/infrastructure/ips/<address>`,
   from `/v1/ips/{address}`): PTR and HELO, the blocklists, the warm-up by
   day, what each provider did with its mail, and Messages filtered by
   `ip`. Add IP (`POST /v1/ip-pools/{id}/ips`) asks only for the pool: the

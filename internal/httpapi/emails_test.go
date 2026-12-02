@@ -247,3 +247,74 @@ func TestSendEmailIdempotencyKeyQueuesOnceUnderConcurrency(t *testing.T) {
 		t.Fatalf("%d messages queued for one Idempotency-Key", n)
 	}
 }
+
+func TestSentMessagesShowTheirSourceAndPool(t *testing.T) {
+	s := newSender(t, true)
+	s.do(http.MethodPost, "/v1/ip-pools", `{"name":"bulk"}`, http.StatusCreated, nil)
+	s.send(s.bearer(), "", `{"from":"billing@example.com","to":["ana@example.org"],"subject":"Bulk","text":"x","ip_pool":"bulk"}`, http.StatusAccepted)
+	s.send(s.bearer(), "", simple, http.StatusAccepted)
+
+	var list MessageList
+	s.do(http.MethodGet, "/v1/messages?window=24h", "", http.StatusOK, &list)
+	if len(list.Data) != 2 {
+		t.Fatalf("%d messages", len(list.Data))
+	}
+	want := Source{Type: SourceTypeApiKey, Id: s.key.Id, Name: "billing"}
+	pools := map[string]string{}
+	for _, m := range list.Data {
+		if m.Source == nil || *m.Source != want || m.IpPool == nil {
+			t.Fatalf("message %+v", m)
+		}
+		pools[m.Subject] = *m.IpPool
+	}
+	if pools["Bulk"] != "bulk" || pools["Receipt"] != "default" {
+		t.Fatalf("pools %v", pools)
+	}
+	var one MessageDetail
+	s.do(http.MethodGet, "/v1/messages/"+list.Data[0].Id, "", http.StatusOK, &one)
+	if one.Source == nil || *one.Source != want || one.IpPool == nil {
+		t.Fatalf("detail %+v", one)
+	}
+
+	for _, c := range []struct {
+		query string
+		want  int
+	}{
+		{"source=" + s.key.Id, 2},
+		{"source=key_01", 0},
+		{"ip_pool=bulk", 1},
+		{"ip_pool=bulk&ip_pool=default", 2},
+		{"ip_pool=nope", 0},
+		{"source=" + s.key.Id + "&ip_pool=default", 1},
+	} {
+		s.do(http.MethodGet, "/v1/messages?window=24h&"+c.query, "", http.StatusOK, &list)
+		if len(list.Data) != c.want || list.Total != c.want {
+			t.Errorf("%s: %d messages, total %d, want %d", c.query, len(list.Data), list.Total, c.want)
+		}
+	}
+
+	var pl IpPoolList
+	s.do(http.MethodGet, "/v1/ip-pools", "", http.StatusOK, &pl)
+	for _, p := range pl.Data {
+		if len(p.Sources) != 1 || p.Sources[0] != want {
+			t.Fatalf("pool %s sources %+v", p.Name, p.Sources)
+		}
+	}
+	var first time.Time
+	_ = s.pool.QueryRow(t.Context(), `SELECT max(last_sent_at) FROM pool_sources WHERE source_id = $1`, s.key.Id).Scan(&first)
+	s.send(s.bearer(), "", simple, http.StatusAccepted)
+	var again time.Time
+	_ = s.pool.QueryRow(t.Context(), `SELECT max(last_sent_at) FROM pool_sources WHERE source_id = $1`, s.key.Id).Scan(&again)
+	if !again.Equal(first) {
+		t.Error("a send within a minute moved last_sent_at")
+	}
+	if _, err := s.pool.Exec(t.Context(), `UPDATE pool_sources SET last_sent_at = last_sent_at - interval '25 hours'`); err != nil {
+		t.Fatal(err)
+	}
+	s.do(http.MethodGet, "/v1/ip-pools", "", http.StatusOK, &pl)
+	for _, p := range pl.Data {
+		if len(p.Sources) != 0 {
+			t.Fatalf("pool %s keeps a source older than 24 hours: %+v", p.Name, p.Sources)
+		}
+	}
+}
