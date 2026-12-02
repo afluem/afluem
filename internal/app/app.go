@@ -37,6 +37,7 @@ import (
 	"github.com/afluem/afluem/internal/store"
 	"github.com/afluem/afluem/internal/submission"
 	"github.com/afluem/afluem/internal/telemetry"
+	"github.com/afluem/afluem/internal/tlsrpt"
 	"github.com/afluem/afluem/internal/version"
 	"github.com/afluem/afluem/internal/web"
 	"github.com/afluem/afluem/internal/webhooks"
@@ -83,8 +84,9 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		Pool: pool, Resolver: net.DefaultResolver, Hostname: cfg.Hostname, Port: 25, Log: log,
 		Interval: cfg.SendPollInterval, Batch: cfg.SendBatchSize, RetryBase: cfg.SendRetryBase, RetryMax: cfg.SendRetryMax,
 		GiveUpAfter: cfg.SendGiveUpAfter, Lease: cfg.SendSendingTimeout, Warmup: ips.Warmup(cfg.WarmupSchedule), Now: time.Now,
-		Rate:     cfg.SendMXRate,
-		Policies: &mtasts.Policies{Pool: pool, Resolver: net.DefaultResolver, Client: webhooks.SafeClient(false), Now: time.Now},
+		Rate:       cfg.SendMXRate,
+		Policies:   &mtasts.Policies{Pool: pool, Resolver: net.DefaultResolver, Client: webhooks.SafeClient(false), Now: time.Now},
+		TLSReports: cfg.TLSReportFrom != "",
 	}
 	var enqueuer *mta.Enqueuer
 	if box != nil {
@@ -138,6 +140,16 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		workers = append(workers, deliverer.Run)
 		hooks := &webhooks.Sender{Pool: pool, Secrets: box, Log: log, AllowPrivate: cfg.WebhookAllowPrivate, Interval: time.Second, Batch: 50, Concurrency: 8, Lease: 2 * time.Minute, Now: time.Now}
 		workers = append(workers, hooks.Run)
+		if cfg.TLSReportFrom != "" {
+			reporter := &tlsrpt.Reporter{
+				Pool: pool, Resolver: net.DefaultResolver, Client: webhooks.SafeClient(false), Hostname: cfg.Hostname, From: cfg.TLSReportFrom,
+				Interval: time.Minute, Batch: 100, Now: time.Now, Log: log,
+			}
+			if enqueuer != nil {
+				reporter.Enqueuer = enqueuer
+			}
+			workers = append(workers, reporter.Run)
+		}
 	}
 	if cfg.Has(config.ModeSubmission) {
 		manager := certs.New(certs.Cache{Pool: pool, Box: box}, cfg.Hostname, cfg.ACMEEmail, &acme.Client{DirectoryURL: cfg.ACMEDirectory})

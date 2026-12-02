@@ -81,7 +81,9 @@ type Deliverer struct {
 	// RootCAs verifies an MX certificate under an enforced MTA-STS policy;
 	// nil uses the system's roots.
 	RootCAs *x509.CertPool
-	Now     func() time.Time
+	// TLSReports counts each session's TLS result for TLS reporting.
+	TLSReports bool
+	Now        func() time.Time
 }
 
 // Run delivers until ctx is done.
@@ -565,7 +567,9 @@ func (d *Deliverer) session(ctx context.Context, row store.MtaQueue, r route, mo
 	out, final, clear := d.exchange(ctx, row, r, port, mode, l)
 	l.took, l.out = time.Since(start), out
 	*logs = append(*logs, l)
-	d.countTLS(ctx, row.RecipientDomain, r, l)
+	if d.TLSReports {
+		d.countTLS(ctx, row.RecipientDomain, r, l)
+	}
 	if clear {
 		return d.session(ctx, row, r, smtp.TLSOff, logs)
 	}

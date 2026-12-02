@@ -690,6 +690,9 @@ func TestAnEnforcedMTASTSPolicy(t *testing.T) {
 			t.Fatal(err)
 		}
 		state, _ := messageState(t, pool, queued[0].ID)
+		if got := tlsResults(t, pool); len(got) != 0 {
+			t.Errorf("counted without TLS reports: %v", got)
+		}
 		return state, sessions(t, pool, queued[0].ID)
 	}
 
@@ -847,7 +850,7 @@ func TestTLSResultsAreCounted(t *testing.T) {
 				mx:   map[string][]*net.MX{"example.org": {{Host: "mxa.example.org", Pref: 5}, {Host: "mxb.example.org", Pref: 10}}},
 				addr: localMX.addr,
 			}, &now)
-			d.RootCAs = x509.NewCertPool()
+			d.RootCAs, d.TLSReports = x509.NewCertPool(), true
 			if c.roots {
 				d.RootCAs = roots
 			}

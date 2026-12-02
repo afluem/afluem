@@ -510,6 +510,15 @@ type SuppressionRecord struct {
 	MessageID  pgtype.UUID
 }
 
+type TlsrptReport struct {
+	Day        pgtype.Date
+	Domain     string
+	Status     string
+	Detail     string
+	ClaimedAt  pgtype.Timestamptz
+	FinishedAt pgtype.Timestamptz
+}
+
 type TlsrptResult struct {
 	Day        pgtype.Date
 	Domain     string

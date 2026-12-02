@@ -250,6 +250,15 @@ tools without shell activation; call tools directly only inside
   missing or the fetch fails, and fetches with `webhooks.SafeClient`
   (no private addresses, no redirects). `ststest.Certificate` issues a
   test CA and server certificate.
+- `internal/tlsrpt`: SMTP TLS Reporting (RFC 8460), on when
+  `AFLUEM_TLSRPT_FROM` is set (`Deliverer.TLSReports` counts; the worker
+  runs `Reporter`). `Reporter.Once` claims finished days per domain into
+  `tlsrpt_reports` (`ClaimTLSReports`, `ON CONFLICT DO NOTHING`, so
+  workers share it), reads `RUA` from `_smtp._tls.<domain>`, `Build`s the
+  JSON (the `sts` policy string from `mta_sts_policies` when its id is
+  still cached), queues `Message` through the `Enqueuer` with origin
+  `account`/`tlsrpt` and posts to `https:` destinations, then records
+  `sent`, `no_rua` or `failed` and deletes the day's counts.
 - `internal/inbound`: the port 25 listener (`smtp`, `starttls_optional`,
   no AUTH, `MaxMessageBytes` 10 MiB) of the `submission` mode, on
   `AFLUEM_INBOUND_ADDR`. RCPT takes only `ReturnPath`

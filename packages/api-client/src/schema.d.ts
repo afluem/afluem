@@ -1839,7 +1839,7 @@ export interface components {
             buckets: components["schemas"]["DeliveryBucket"][];
         };
         /**
-         * @description test is a message sent from the console with Send test; newsletter is one message of a newsletter send, and its source id is the newsletter id; journey is one email of a journey step to one contact, and its source id is the journey id. account is an email the instance sends about an account, such as a sign-up code.
+         * @description test is a message sent from the console with Send test; newsletter is one message of a newsletter send, and its source id is the newsletter id; journey is one email of a journey step to one contact, and its source id is the journey id. account is an email the instance sends itself: a sign-up code (source id signup) or an SMTP TLS report (source id tlsrpt).
          * @enum {string}
          */
         SourceType: "api_key" | "smtp_credential" | "journey" | "newsletter" | "test" | "account";

@@ -4959,7 +4959,7 @@ type Source struct {
 	// Name The name of the API key, the username of the SMTP credential, or the name of the journey or the newsletter.
 	Name string `json:"name"`
 
-	// Type test is a message sent from the console with Send test; newsletter is one message of a newsletter send, and its source id is the newsletter id; journey is one email of a journey step to one contact, and its source id is the journey id. account is an email the instance sends about an account, such as a sign-up code.
+	// Type test is a message sent from the console with Send test; newsletter is one message of a newsletter send, and its source id is the newsletter id; journey is one email of a journey step to one contact, and its source id is the journey id. account is an email the instance sends itself: a sign-up code (source id signup) or an SMTP TLS report (source id tlsrpt).
 	Type SourceType `json:"type"`
 }
 
@@ -4999,7 +4999,7 @@ type SourceStatsList struct {
 	Window StatsWindow `json:"window"`
 }
 
-// SourceType test is a message sent from the console with Send test; newsletter is one message of a newsletter send, and its source id is the newsletter id; journey is one email of a journey step to one contact, and its source id is the journey id. account is an email the instance sends about an account, such as a sign-up code.
+// SourceType test is a message sent from the console with Send test; newsletter is one message of a newsletter send, and its source id is the newsletter id; journey is one email of a journey step to one contact, and its source id is the journey id. account is an email the instance sends itself: a sign-up code (source id signup) or an SMTP TLS report (source id tlsrpt).
 type SourceType string
 
 // StatsWindow defines model for StatsWindow.

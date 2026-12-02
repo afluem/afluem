@@ -192,14 +192,31 @@ A recipient domain that publishes an MTA-STS policy (RFC 8461) in
   `MTA-STS policy <id> of <domain> enforced`.
 - A policy in `testing` or `none` mode changes nothing for delivery.
 
-Each session that reaches STARTTLS is counted per UTC day and recipient
-domain for SMTP TLS Reporting (RFC 8460), in the result types of its
-section 4.3. Without a policy a session succeeds once TLS starts; under
-a policy in `enforce` or `testing` mode the host must also match the
-policy and present a certificate valid for its name. A failure keeps
-the sending address and the MX host; the clear-text retry after a
-broken handshake is not counted. The reports themselves are not sent
-yet.
+### TLS reports
+
+With `AFLUEM_TLSRPT_FROM` set, such as `tlsrpt@example.com` on a sending
+domain, the instance sends SMTP TLS Reporting (RFC 8460) reports.
+
+- Each session that reaches STARTTLS is counted per UTC day and
+  recipient domain, in the result types of RFC 8460 section 4.3.
+  Without a policy a session succeeds once TLS starts; under a policy in
+  `enforce` or `testing` mode the host must also match the policy and
+  present a certificate valid for its name. A failure keeps the sending
+  address and the MX host; the clear-text retry after a broken
+  handshake is not counted.
+- After each UTC day, a worker reads the `_smtp._tls` record of every
+  domain counted that day. A domain whose record names a `rua` gets the
+  day's report as gzipped JSON: by email (`multipart/report`,
+  report-type `tlsrpt`) to each `mailto:` address, queued like any other
+  message and signed with the sender domain's DKIM key, and by HTTPS
+  POST to each `https:` URL, without reaching private addresses. The
+  report names `AFLUEM_HOSTNAME` as the organization and
+  `AFLUEM_TLSRPT_FROM` as the contact.
+- A report counts as sent once one destination takes it. A domain
+  without a record, or one whose lookup or every destination fails, gets
+  no other try. The day's counts are deleted either way; the outcome of
+  each domain and day stays for 30 days.
+- Messages lists a report email with the source TLS report.
 
 ## SMTP submission
 

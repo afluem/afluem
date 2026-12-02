@@ -399,13 +399,14 @@ func messageOf(r store.Message, connection string, attempts *int32, sourceName, 
 }
 
 // sourceOf names a recorded source: an API key by its name, a test send
-// as Send test, anything unnamed by its id.
+// as Send test, an account email by what it is, anything unnamed by its
+// id.
 func sourceOf(typ, id, name string) Source {
 	switch typ {
 	case string(SourceTypeTest):
 		name = "Send test"
 	case string(SourceTypeAccount):
-		name = "Sign-up code"
+		name = map[string]string{"signup": "Sign-up code", "tlsrpt": "TLS report"}[id]
 	}
 	return Source{Type: SourceType(typ), Id: id, Name: cmp.Or(name, id)}
 }

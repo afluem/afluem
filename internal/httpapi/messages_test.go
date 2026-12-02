@@ -210,3 +210,18 @@ func TestMessagesCountUpToTheCap(t *testing.T) {
 		t.Fatalf("the oldest message, oldest first: %+v", oldest.Neighbors)
 	}
 }
+
+func TestSourceOf(t *testing.T) {
+	for _, c := range []struct{ typ, id, name, want string }{
+		{"api_key", "k1", "billing", "billing"},
+		{"test", "test", "", "Send test"},
+		{"account", "signup", "", "Sign-up code"},
+		{"account", "tlsrpt", "", "TLS report"},
+		{"account", "other", "", "other"},
+		{"journey", "jrn_01", "", "jrn_01"},
+	} {
+		if got := sourceOf(c.typ, c.id, c.name); got.Name != c.want || got.Id != c.id || string(got.Type) != c.typ {
+			t.Errorf("%s %s: %+v, want %s", c.typ, c.id, got, c.want)
+		}
+	}
+}

@@ -40,3 +40,162 @@ func (q *Queries) AddTLSResult(ctx context.Context, arg AddTLSResultParams) erro
 	)
 	return err
 }
+
+const claimTLSReports = `-- name: ClaimTLSReports :many
+INSERT INTO tlsrpt_reports (day, domain, status, claimed_at)
+SELECT r.day, r.domain, 'sending', $1::timestamptz
+FROM (SELECT DISTINCT day, domain FROM tlsrpt_results WHERE day < $2::date) r
+WHERE NOT EXISTS (SELECT 1 FROM tlsrpt_reports p WHERE p.day = r.day AND p.domain = r.domain)
+ORDER BY r.day, r.domain
+LIMIT $3::integer
+ON CONFLICT DO NOTHING
+RETURNING day, domain
+`
+
+type ClaimTLSReportsParams struct {
+	Now   pgtype.Timestamptz
+	Today pgtype.Date
+	Batch int32
+}
+
+type ClaimTLSReportsRow struct {
+	Day    pgtype.Date
+	Domain string
+}
+
+func (q *Queries) ClaimTLSReports(ctx context.Context, arg ClaimTLSReportsParams) ([]ClaimTLSReportsRow, error) {
+	rows, err := q.db.Query(ctx, claimTLSReports, arg.Now, arg.Today, arg.Batch)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ClaimTLSReportsRow
+	for rows.Next() {
+		var i ClaimTLSReportsRow
+		if err := rows.Scan(&i.Day, &i.Domain); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const deleteTLSResults = `-- name: DeleteTLSResults :exec
+DELETE FROM tlsrpt_results WHERE day = $1 AND domain = $2
+`
+
+type DeleteTLSResultsParams struct {
+	Day    pgtype.Date
+	Domain string
+}
+
+func (q *Queries) DeleteTLSResults(ctx context.Context, arg DeleteTLSResultsParams) error {
+	_, err := q.db.Exec(ctx, deleteTLSResults, arg.Day, arg.Domain)
+	return err
+}
+
+const finishTLSReport = `-- name: FinishTLSReport :exec
+UPDATE tlsrpt_reports SET status = $3, detail = $4, finished_at = $5::timestamptz WHERE day = $1 AND domain = $2
+`
+
+type FinishTLSReportParams struct {
+	Day    pgtype.Date
+	Domain string
+	Status string
+	Detail string
+	At     pgtype.Timestamptz
+}
+
+func (q *Queries) FinishTLSReport(ctx context.Context, arg FinishTLSReportParams) error {
+	_, err := q.db.Exec(ctx, finishTLSReport,
+		arg.Day,
+		arg.Domain,
+		arg.Status,
+		arg.Detail,
+		arg.At,
+	)
+	return err
+}
+
+const getMTASTSPolicyByID = `-- name: GetMTASTSPolicyByID :one
+SELECT domain, policy_id, mode, mx, max_age_seconds, fetched_at, expires_at FROM mta_sts_policies WHERE domain = $1 AND policy_id = $2
+`
+
+type GetMTASTSPolicyByIDParams struct {
+	Domain   string
+	PolicyID string
+}
+
+func (q *Queries) GetMTASTSPolicyByID(ctx context.Context, arg GetMTASTSPolicyByIDParams) (MtaStsPolicy, error) {
+	row := q.db.QueryRow(ctx, getMTASTSPolicyByID, arg.Domain, arg.PolicyID)
+	var i MtaStsPolicy
+	err := row.Scan(
+		&i.Domain,
+		&i.PolicyID,
+		&i.Mode,
+		&i.Mx,
+		&i.MaxAgeSeconds,
+		&i.FetchedAt,
+		&i.ExpiresAt,
+	)
+	return i, err
+}
+
+const listTLSResults = `-- name: ListTLSResults :many
+SELECT policy_type, policy_id, result, sending_ip, mx_host, sessions FROM tlsrpt_results
+WHERE day = $1 AND domain = $2
+ORDER BY policy_type, policy_id, result, sending_ip, mx_host
+`
+
+type ListTLSResultsParams struct {
+	Day    pgtype.Date
+	Domain string
+}
+
+type ListTLSResultsRow struct {
+	PolicyType string
+	PolicyID   string
+	Result     string
+	SendingIp  string
+	MxHost     string
+	Sessions   int64
+}
+
+func (q *Queries) ListTLSResults(ctx context.Context, arg ListTLSResultsParams) ([]ListTLSResultsRow, error) {
+	rows, err := q.db.Query(ctx, listTLSResults, arg.Day, arg.Domain)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTLSResultsRow
+	for rows.Next() {
+		var i ListTLSResultsRow
+		if err := rows.Scan(
+			&i.PolicyType,
+			&i.PolicyID,
+			&i.Result,
+			&i.SendingIp,
+			&i.MxHost,
+			&i.Sessions,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pruneTLSReports = `-- name: PruneTLSReports :exec
+DELETE FROM tlsrpt_reports WHERE day < $1::date
+`
+
+func (q *Queries) PruneTLSReports(ctx context.Context, before pgtype.Date) error {
+	_, err := q.db.Exec(ctx, pruneTLSReports, before)
+	return err
+}
