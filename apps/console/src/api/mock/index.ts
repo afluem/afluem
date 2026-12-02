@@ -2,7 +2,16 @@ import { ApiError } from "../errors.ts";
 import { currentScenario } from "../scenario.ts";
 import type { Api } from "../types.ts";
 import { createApiKey, listApiKeys, revokeApiKey } from "./api-keys.ts";
-import { authState, logIn, logOut, me, signUp } from "./auth.ts";
+import {
+  authState,
+  getSignUpSettings,
+  logIn,
+  logOut,
+  me,
+  signUp,
+  updateSignUpSettings,
+  verifySignUp,
+} from "./auth.ts";
 import { getBrand, putBrand } from "./brand.ts";
 import {
   confirmContactImport,
@@ -232,6 +241,9 @@ export const mockApi: Api = {
   getAuthState: () => answer(() => authState()),
   signUp: (request) => answer(() => signUp(request)),
   logIn: (request) => answer(() => logIn(request)),
+  verifySignUp: (request) => answer(() => verifySignUp(request)),
+  getSignUpSettings: () => answer(() => getSignUpSettings()),
+  updateSignUpSettings: (request) => answer(() => updateSignUpSettings(request)),
   logOut: () => answer(() => logOut()),
   getMe: () => answer(() => me()),
   listApiKeys: () => answer(() => listApiKeys()),

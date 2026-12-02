@@ -12,6 +12,9 @@ export * from "./types.ts";
 export const SERVED = [
   "getAuthState",
   "signUp",
+  "verifySignUp",
+  "getSignUpSettings",
+  "updateSignUpSettings",
   "logIn",
   "logOut",
   "getMe",

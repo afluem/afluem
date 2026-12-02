@@ -194,10 +194,30 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Create the first admin
-         * @description Public while the instance has no user: creates the first admin and signs them in with a session cookie. Once a user exists, sign up answers 403.
+         * Sign up
+         * @description While the instance has no user, creates the first admin and signs them in with a session cookie (201). After that, sign up is open only to emails in a domain the admin allowed, and only while the instance can send: it answers 202 and emails a 6-digit code, which verifySignUp exchanges for the account. An email that already has an account gets the same 202 and no code. A new code replaces the last one, at most once a minute. Sign up answers 403 while it is closed or the domain is not allowed.
          */
         post: operations["signUp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/signup/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm a sign up with the emailed code
+         * @description Creates the account of a pending sign up as a member and signs it in. A code lasts 15 minutes; after 5 wrong codes the sign up has to start again. A wrong, expired or unknown code answers 400 without saying which.
+         */
+        post: operations["verifySignUp"];
         delete?: never;
         options?: never;
         head?: never;
@@ -541,6 +561,30 @@ export interface paths {
          */
         get: operations["getInstanceSettings"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/settings/sign-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show who may sign up
+         * @description The email domains whose people may sign up after the first admin, the address the confirmation codes come from, and whether the instance can send them now.
+         */
+        get: operations["getSignUpSettings"];
+        /**
+         * Change who may sign up
+         * @description Replaces the allowed domains and the sender of the codes. Only an admin may change them; a member gets 403. The sender's domain must be a sending domain of the instance.
+         */
+        put: operations["updateSignUpSettings"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1623,10 +1667,10 @@ export interface components {
             buckets: components["schemas"]["DeliveryBucket"][];
         };
         /**
-         * @description test is a message sent from the console with Send test; newsletter is one message of a newsletter send, and its source id is the newsletter id; journey is one email of a journey step to one contact, and its source id is the journey id.
+         * @description test is a message sent from the console with Send test; newsletter is one message of a newsletter send, and its source id is the newsletter id; journey is one email of a journey step to one contact, and its source id is the journey id. account is an email the instance sends about an account, such as a sign-up code.
          * @enum {string}
          */
-        SourceType: "api_key" | "smtp_credential" | "journey" | "newsletter" | "test";
+        SourceType: "api_key" | "smtp_credential" | "journey" | "newsletter" | "test" | "account";
         Source: {
             type: components["schemas"]["SourceType"];
             id: string;
@@ -1996,6 +2040,8 @@ export interface components {
         AuthState: {
             /** @description True while the instance has no user; the first sign up creates its admin. */
             setup_required: boolean;
+            /** @description True when people of an allowed domain may sign up: the admin allowed a domain and the instance can send the code. */
+            signup_open: boolean;
             /** @description The external providers configured on this instance, in the order to show them. */
             providers: ("github" | "google")[];
         };
@@ -2004,6 +2050,33 @@ export interface components {
             email: string;
             password: string;
             name?: string;
+        };
+        SignUpPending: {
+            email: string;
+            /**
+             * Format: date-time
+             * @description When the code stops working.
+             */
+            expires_at: string;
+        };
+        SignUpCode: {
+            email: string;
+            code: string;
+        };
+        SignUpSettings: {
+            /** @description People whose email is in one of these domains, not their subdomains, may sign up. */
+            allowed_domains: string[];
+            /** @description The address the codes come from. */
+            sender?: string;
+            /** @description True when the instance can send a code now. */
+            can_send: boolean;
+            /** @description Why the instance cannot send a code, when it cannot. */
+            blocker?: string;
+        };
+        SignUpSettingsUpdate: {
+            allowed_domains: string[];
+            /** @description An address in a sending domain, or empty for none. */
+            sender: string;
         };
         LogInRequest: {
             email: string;
@@ -2014,8 +2087,11 @@ export interface components {
             email: string;
             /** @description The name the person gave, or the part of the email before @. */
             name: string;
-            /** @enum {string} */
-            role: "admin";
+            /**
+             * @description The first account is the admin; accounts that sign up later are members.
+             * @enum {string}
+             */
+            role: "admin" | "member";
             /** Format: date-time */
             created_at: string;
         };
@@ -4136,6 +4212,40 @@ export interface operations {
                     "application/json": components["schemas"]["User"];
                 };
             };
+            /** @description The code is on its way to the email. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignUpPending"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    verifySignUp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignUpCode"];
+            };
+        };
+        responses: {
+            /** @description The member, signed in. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
             default: components["responses"]["Problem"];
         };
     };
@@ -4633,6 +4743,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InstanceSettings"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getSignUpSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sign-up settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignUpSettings"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateSignUpSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignUpSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description The sign-up settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignUpSettings"];
                 };
             };
             default: components["responses"]["Problem"];

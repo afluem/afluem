@@ -262,8 +262,9 @@ tools without shell activation; call tools directly only inside
 - The public API lives under `/v1` and changes only by addition; the
   `api-breaking` recipe fails on a breaking change. Before the first
   release, an intended break is accepted by naming its oasdiff check in
-  `api/oasdiff-levels.txt` (`--severity-levels`) for one change, with a
-  `type(scope)!:` commit, and the line is removed in the next change.
+  `api/oasdiff-levels.txt` (`--severity-levels`), with a
+  `type(scope)!:` commit; the gate compares with `origin/main`, so the
+  line is removed once `origin/main` holds the change.
   Errors are RFC 9457 problem details.
 - Migrations are forward-only goose SQL files, never edited after release.
   A new file takes the next number. Each one must keep the previous
@@ -666,6 +667,11 @@ outside it.
   SHA-256 of the key (`api_keys.secret_hash`); keys authenticate only
   `POST /v1/emails`, where `last_used_at` is set; the rest of `/v1` needs
   a console session.
+- Sign up settings (`settings/sign-up.tsx`, `/settings/sign-up`, from
+  `/v1/settings/sign-up`, served): the allowed domains, comma separated,
+  and the address codes come from, with the reason the instance cannot
+  send a code; only the admin saves (`updateSignUpSettings` answers 403
+  to a member, 422 to a sender outside the sending domains).
 - Sign up and Log in (`auth/auth-page.tsx`, `/signup` and `/login`,
   outside the shell; `Root` renders them, and `SignedIn` reads `/v1/me`
   and sends a 401 to Log in, or to Sign up while `/v1/auth/state` says
@@ -682,8 +688,16 @@ outside it.
   a live session (7 days idle, 30 days at most; `last_seen_at` moves at
   most once a minute); handlers set the cookie through the `cookieJar`
   in the context. `signUp` creates the first admin under an advisory
-  lock (`InsertFirstAdmin` inserts only while `users` is empty);
-  `logIn` answers 429 after 10 failures in 15 minutes
+  lock (`InsertFirstAdmin` inserts only while `users` is empty); after
+  that (`internal/httpapi/signup.go`) it answers 202 and queues a
+  6-digit code (`signup_codes.code_hash`, the SHA-256 of email and code;
+  15 minutes, 5 attempts, one email a minute; source `account`, id
+  `signup`) when the domain is in `signup_domains` and `codeBlocker`
+  finds the sender of `signup_settings` in a sending domain and a ready
+  address in the default pool; `verifySignUp` creates the member and
+  the session. When sign up is past the first admin, the page shows the
+  code step, and `/v1/auth/state` `signup_open` decides whether Log in
+  offers Sign up. `logIn` answers 429 after 10 failures in 15 minutes
   (`users.failed_logins`, `failed_since`). Tests without a database pass
   `Deps.Session`; `api.do` signs up the first admin, or logs in as it,
   and sends the cookie and `Origin`.

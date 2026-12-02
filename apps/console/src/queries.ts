@@ -283,6 +283,9 @@ export const topicsQuery = () =>
 export const authStateQuery = () =>
   queryOptions({ queryKey: key("auth", "state"), queryFn: () => api.getAuthState() });
 
+export const signUpSettingsQuery = () =>
+  queryOptions({ queryKey: key("settings", "sign-up"), queryFn: () => api.getSignUpSettings() });
+
 export const meQuery = () =>
   queryOptions({ queryKey: key("auth", "me"), queryFn: () => api.getMe(), retry: false });
 

@@ -62,8 +62,10 @@ holds every migration of the running version.
 ## Create the admin
 
 Open http://localhost:8080. While the instance has no account, the
-console opens Sign up: the first account is the admin, and sign up closes
-after it. Later visits open Log in.
+console opens Sign up: the first account is the admin. After it, sign up
+is closed until the admin allows an email domain and a sender under
+Settings > Sign up; people of that domain then confirm their email with
+a 6-digit code the instance sends. Later visits open Log in.
 
 <Warning>
   Whoever signs up first owns the instance, so create the admin before

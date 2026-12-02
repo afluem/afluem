@@ -19,6 +19,7 @@ export const SOURCE_TYPE_LABEL: Record<SourceType, string> = {
   journey: "Journey",
   newsletter: "Newsletter",
   test: "Send test",
+  account: "Account email",
 };
 
 /** Journeys and newsletters are named by people, so their names stay in sans. */

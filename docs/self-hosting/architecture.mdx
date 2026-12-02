@@ -168,7 +168,14 @@ at runtime, such as the public URL, come from `/config.js`, so the same
 image works on any domain.
 
 The console signs in with email and password. The first account to sign
-up is the admin, and sign up closes after it. Passwords are hashed with
+up is the admin. Later accounts are members: sign up is open to the
+email domains the admin lists under Settings > Sign up, not their
+subdomains, and only while the instance can send. It emails a 6-digit
+code from the sender address set there, through the default IP pool; the
+code lasts 15 minutes, 5 wrong codes end the attempt, and a new code
+goes out at most once a minute. An email that already has an account
+gets the same answer and no code. Members use the whole console except
+changing who may sign up. Passwords are hashed with
 Argon2id (64 MiB, 3 passes, 4 lanes); a session is a random cookie,
 `afluem_session` (HttpOnly, SameSite=Lax, Secure when `AFLUEM_PUBLIC_URL`
 is `https://`), of which the database keeps the SHA-256; it ends after 7

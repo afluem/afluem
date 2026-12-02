@@ -1572,6 +1572,7 @@ func (e ReplyCategory) Valid() bool {
 
 // Defines values for SourceType.
 const (
+	SourceTypeAccount        SourceType = "account"
 	SourceTypeApiKey         SourceType = "api_key"
 	SourceTypeJourney        SourceType = "journey"
 	SourceTypeNewsletter     SourceType = "newsletter"
@@ -1582,6 +1583,8 @@ const (
 // Valid indicates whether the value is a known member of the SourceType enum.
 func (e SourceType) Valid() bool {
 	switch e {
+	case SourceTypeAccount:
+		return true
 	case SourceTypeApiKey:
 		return true
 	case SourceTypeJourney:
@@ -1701,13 +1704,16 @@ func (e TranscriptLineFrom) Valid() bool {
 
 // Defines values for UserRole.
 const (
-	UserRoleAdmin UserRole = "admin"
+	UserRoleAdmin  UserRole = "admin"
+	UserRoleMember UserRole = "member"
 )
 
 // Valid indicates whether the value is a known member of the UserRole enum.
 func (e UserRole) Valid() bool {
 	switch e {
 	case UserRoleAdmin:
+		return true
+	case UserRoleMember:
 		return true
 	default:
 		return false
@@ -1916,6 +1922,9 @@ type AuthState struct {
 
 	// SetupRequired True while the instance has no user; the first sign up creates its admin.
 	SetupRequired bool `json:"setup_required"`
+
+	// SignupOpen True when people of an allowed domain may sign up: the admin allowed a domain and the instance can send the code.
+	SignupOpen bool `json:"signup_open"`
 }
 
 // AuthStateProviders defines model for AuthState.Providers.
@@ -4628,12 +4637,49 @@ type Session struct {
 	Transcript []TranscriptLine `json:"transcript"`
 }
 
+// SignUpCode defines model for SignUpCode.
+type SignUpCode struct {
+	Code  string `json:"code"`
+	Email string `json:"email"`
+}
+
+// SignUpPending defines model for SignUpPending.
+type SignUpPending struct {
+	Email string `json:"email"`
+
+	// ExpiresAt When the code stops working.
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
 // SignUpRequest defines model for SignUpRequest.
 type SignUpRequest struct {
 	// Email Examples: ana@example.com
 	Email    string  `json:"email"`
 	Name     *string `json:"name,omitempty"`
 	Password string  `json:"password"`
+}
+
+// SignUpSettings defines model for SignUpSettings.
+type SignUpSettings struct {
+	// AllowedDomains People whose email is in one of these domains, not their subdomains, may sign up.
+	AllowedDomains []string `json:"allowed_domains"`
+
+	// Blocker Why the instance cannot send a code, when it cannot.
+	Blocker *string `json:"blocker,omitempty"`
+
+	// CanSend True when the instance can send a code now.
+	CanSend bool `json:"can_send"`
+
+	// Sender The address the codes come from.
+	Sender *string `json:"sender,omitempty"`
+}
+
+// SignUpSettingsUpdate defines model for SignUpSettingsUpdate.
+type SignUpSettingsUpdate struct {
+	AllowedDomains []string `json:"allowed_domains"`
+
+	// Sender An address in a sending domain, or empty for none.
+	Sender string `json:"sender"`
 }
 
 // Source defines model for Source.
@@ -4643,7 +4689,7 @@ type Source struct {
 	// Name The name of the API key, the username of the SMTP credential, or the name of the journey or the newsletter.
 	Name string `json:"name"`
 
-	// Type test is a message sent from the console with Send test; newsletter is one message of a newsletter send, and its source id is the newsletter id; journey is one email of a journey step to one contact, and its source id is the journey id.
+	// Type test is a message sent from the console with Send test; newsletter is one message of a newsletter send, and its source id is the newsletter id; journey is one email of a journey step to one contact, and its source id is the journey id. account is an email the instance sends about an account, such as a sign-up code.
 	Type SourceType `json:"type"`
 }
 
@@ -4683,7 +4729,7 @@ type SourceStatsList struct {
 	Window StatsWindow `json:"window"`
 }
 
-// SourceType test is a message sent from the console with Send test; newsletter is one message of a newsletter send, and its source id is the newsletter id; journey is one email of a journey step to one contact, and its source id is the journey id.
+// SourceType test is a message sent from the console with Send test; newsletter is one message of a newsletter send, and its source id is the newsletter id; journey is one email of a journey step to one contact, and its source id is the journey id. account is an email the instance sends about an account, such as a sign-up code.
 type SourceType string
 
 // StatsWindow defines model for StatsWindow.
@@ -4823,11 +4869,13 @@ type User struct {
 	Id        string    `json:"id"`
 
 	// Name The name the person gave, or the part of the email before @.
-	Name string   `json:"name"`
+	Name string `json:"name"`
+
+	// Role The first account is the admin; accounts that sign up later are members.
 	Role UserRole `json:"role"`
 }
 
-// UserRole defines model for User.Role.
+// UserRole The first account is the admin; accounts that sign up later are members.
 type UserRole string
 
 // Webhook defines model for Webhook.
@@ -5381,6 +5429,9 @@ type LogInJSONRequestBody = LogInRequest
 // SignUpJSONRequestBody defines body for SignUp for application/json ContentType.
 type SignUpJSONRequestBody = SignUpRequest
 
+// VerifySignUpJSONRequestBody defines body for VerifySignUp for application/json ContentType.
+type VerifySignUpJSONRequestBody = SignUpCode
+
 // CreateContactImportJSONRequestBody defines body for CreateContactImport for application/json ContentType.
 type CreateContactImportJSONRequestBody = ContactImportRequest
 
@@ -5447,6 +5498,9 @@ type VerifyProviderAccessJSONRequestBody = ProviderAccessRequest
 // PutBrandJSONRequestBody defines body for PutBrand for application/json ContentType.
 type PutBrandJSONRequestBody = Brand
 
+// UpdateSignUpSettingsJSONRequestBody defines body for UpdateSignUpSettings for application/json ContentType.
+type UpdateSignUpSettingsJSONRequestBody = SignUpSettingsUpdate
+
 // AddSuppressionJSONRequestBody defines body for AddSuppression for application/json ContentType.
 type AddSuppressionJSONRequestBody = SuppressionRequest
 
@@ -5470,9 +5524,12 @@ type ServerInterface interface {
 	// LogOut Log out
 	// (POST /v1/auth/logout)
 	LogOut(w http.ResponseWriter, r *http.Request)
-	// SignUp Create the first admin
+	// SignUp Sign up
 	// (POST /v1/auth/signup)
 	SignUp(w http.ResponseWriter, r *http.Request)
+	// VerifySignUp Confirm a sign up with the emailed code
+	// (POST /v1/auth/signup/verify)
+	VerifySignUp(w http.ResponseWriter, r *http.Request)
 	// GetAuthState Read how people sign in
 	// (GET /v1/auth/state)
 	GetAuthState(w http.ResponseWriter, r *http.Request)
@@ -5671,6 +5728,12 @@ type ServerInterface interface {
 	// GetSendingLimits Show the sending limits and how much of each is in use
 	// (GET /v1/settings/sending-limits)
 	GetSendingLimits(w http.ResponseWriter, r *http.Request)
+	// GetSignUpSettings Show who may sign up
+	// (GET /v1/settings/sign-up)
+	GetSignUpSettings(w http.ResponseWriter, r *http.Request)
+	// UpdateSignUpSettings Change who may sign up
+	// (PUT /v1/settings/sign-up)
+	UpdateSignUpSettings(w http.ResponseWriter, r *http.Request)
 	// GetDeliveryStats Count messages by outcome over a window
 	// (GET /v1/stats/delivery)
 	GetDeliveryStats(w http.ResponseWriter, r *http.Request, params GetDeliveryStatsParams)
@@ -5823,6 +5886,20 @@ func (siw *ServerInterfaceWrapper) SignUp(w http.ResponseWriter, r *http.Request
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SignUp(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// VerifySignUp operation middleware
+func (siw *ServerInterfaceWrapper) VerifySignUp(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.VerifySignUp(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -7926,6 +8003,34 @@ func (siw *ServerInterfaceWrapper) GetSendingLimits(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// GetSignUpSettings operation middleware
+func (siw *ServerInterfaceWrapper) GetSignUpSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSignUpSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateSignUpSettings operation middleware
+func (siw *ServerInterfaceWrapper) UpdateSignUpSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateSignUpSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetDeliveryStats operation middleware
 func (siw *ServerInterfaceWrapper) GetDeliveryStats(w http.ResponseWriter, r *http.Request) {
 
@@ -8945,6 +9050,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/messages/{id}", wrapper.GetMessage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/auth/state", wrapper.GetAuthState)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/signup", wrapper.SignUp)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/signup/verify", wrapper.VerifySignUp)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/login", wrapper.LogIn)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/logout", wrapper.LogOut)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me", wrapper.GetMe)
@@ -8966,6 +9072,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/webhooks/{id}/deliveries", wrapper.ListWebhookDeliveries)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/webhooks/{id}/deliveries/{delivery_id}", wrapper.GetWebhookDelivery)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/settings/instance", wrapper.GetInstanceSettings)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/settings/sign-up", wrapper.GetSignUpSettings)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/settings/sign-up", wrapper.UpdateSignUpSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/settings/sending-limits", wrapper.GetSendingLimits)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/test-sends", wrapper.SendTest)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/ips/{address}", wrapper.GetIp)
@@ -9234,12 +9342,65 @@ func (response SignUp201JSONResponse) VisitSignUpResponse(w http.ResponseWriter)
 	return err
 }
 
+type SignUp202JSONResponse SignUpPending
+
+func (response SignUp202JSONResponse) VisitSignUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SignUpdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
 }
 
 func (response SignUpdefaultApplicationProblemPlusJSONResponse) VisitSignUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerifySignUpRequestObject struct {
+	Body *VerifySignUpJSONRequestBody
+}
+
+type VerifySignUpResponseObject interface {
+	VisitVerifySignUpResponse(w http.ResponseWriter) error
+}
+
+type VerifySignUp201JSONResponse User
+
+func (response VerifySignUp201JSONResponse) VisitVerifySignUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerifySignUpdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response VerifySignUpdefaultApplicationProblemPlusJSONResponse) VisitVerifySignUpResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -11828,6 +11989,83 @@ func (response GetSendingLimitsdefaultApplicationProblemPlusJSONResponse) VisitG
 	return err
 }
 
+type GetSignUpSettingsRequestObject struct {
+}
+
+type GetSignUpSettingsResponseObject interface {
+	VisitGetSignUpSettingsResponse(w http.ResponseWriter) error
+}
+
+type GetSignUpSettings200JSONResponse SignUpSettings
+
+func (response GetSignUpSettings200JSONResponse) VisitGetSignUpSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSignUpSettingsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetSignUpSettingsdefaultApplicationProblemPlusJSONResponse) VisitGetSignUpSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSignUpSettingsRequestObject struct {
+	Body *UpdateSignUpSettingsJSONRequestBody
+}
+
+type UpdateSignUpSettingsResponseObject interface {
+	VisitUpdateSignUpSettingsResponse(w http.ResponseWriter) error
+}
+
+type UpdateSignUpSettings200JSONResponse SignUpSettings
+
+func (response UpdateSignUpSettings200JSONResponse) VisitUpdateSignUpSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSignUpSettingsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateSignUpSettingsdefaultApplicationProblemPlusJSONResponse) VisitUpdateSignUpSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetDeliveryStatsRequestObject struct {
 	Params GetDeliveryStatsParams
 }
@@ -12543,9 +12781,12 @@ type StrictServerInterface interface {
 	// LogOut Log out
 	// (POST /v1/auth/logout)
 	LogOut(ctx context.Context, request LogOutRequestObject) (LogOutResponseObject, error)
-	// SignUp Create the first admin
+	// SignUp Sign up
 	// (POST /v1/auth/signup)
 	SignUp(ctx context.Context, request SignUpRequestObject) (SignUpResponseObject, error)
+	// VerifySignUp Confirm a sign up with the emailed code
+	// (POST /v1/auth/signup/verify)
+	VerifySignUp(ctx context.Context, request VerifySignUpRequestObject) (VerifySignUpResponseObject, error)
 	// GetAuthState Read how people sign in
 	// (GET /v1/auth/state)
 	GetAuthState(ctx context.Context, request GetAuthStateRequestObject) (GetAuthStateResponseObject, error)
@@ -12744,6 +12985,12 @@ type StrictServerInterface interface {
 	// GetSendingLimits Show the sending limits and how much of each is in use
 	// (GET /v1/settings/sending-limits)
 	GetSendingLimits(ctx context.Context, request GetSendingLimitsRequestObject) (GetSendingLimitsResponseObject, error)
+	// GetSignUpSettings Show who may sign up
+	// (GET /v1/settings/sign-up)
+	GetSignUpSettings(ctx context.Context, request GetSignUpSettingsRequestObject) (GetSignUpSettingsResponseObject, error)
+	// UpdateSignUpSettings Change who may sign up
+	// (PUT /v1/settings/sign-up)
+	UpdateSignUpSettings(ctx context.Context, request UpdateSignUpSettingsRequestObject) (UpdateSignUpSettingsResponseObject, error)
 	// GetDeliveryStats Count messages by outcome over a window
 	// (GET /v1/stats/delivery)
 	GetDeliveryStats(ctx context.Context, request GetDeliveryStatsRequestObject) (GetDeliveryStatsResponseObject, error)
@@ -12999,6 +13246,37 @@ func (sh *strictHandler) SignUp(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SignUpResponseObject); ok {
 		if err := validResponse.VisitSignUpResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// VerifySignUp operation middleware
+func (sh *strictHandler) VerifySignUp(w http.ResponseWriter, r *http.Request) {
+	var request VerifySignUpRequestObject
+
+	var body VerifySignUpJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.VerifySignUp(ctx, request.(VerifySignUpRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "VerifySignUp")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(VerifySignUpResponseObject); ok {
+		if err := validResponse.VisitVerifySignUpResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -14835,6 +15113,61 @@ func (sh *strictHandler) GetSendingLimits(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetSendingLimitsResponseObject); ok {
 		if err := validResponse.VisitGetSendingLimitsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSignUpSettings operation middleware
+func (sh *strictHandler) GetSignUpSettings(w http.ResponseWriter, r *http.Request) {
+	var request GetSignUpSettingsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetSignUpSettings(ctx, request.(GetSignUpSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSignUpSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSignUpSettingsResponseObject); ok {
+		if err := validResponse.VisitGetSignUpSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateSignUpSettings operation middleware
+func (sh *strictHandler) UpdateSignUpSettings(w http.ResponseWriter, r *http.Request) {
+	var request UpdateSignUpSettingsRequestObject
+
+	var body UpdateSignUpSettingsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateSignUpSettings(ctx, request.(UpdateSignUpSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateSignUpSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateSignUpSettingsResponseObject); ok {
+		if err := validResponse.VisitUpdateSignUpSettingsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

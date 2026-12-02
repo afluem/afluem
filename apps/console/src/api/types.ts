@@ -71,7 +71,11 @@ import type {
   QueueState,
   ReplyStatsList,
   SendingLimits,
+  SignUpCode,
+  SignUpPending,
   SignUpRequest,
+  SignUpSettings,
+  SignUpSettingsUpdate,
   SourceStatsList,
   StatsMetricsQuery,
   StatsQueueQuery,
@@ -258,7 +262,11 @@ export type {
   ReplyStatsList,
   SendingLimits,
   Session,
+  SignUpCode,
+  SignUpPending,
   SignUpRequest,
+  SignUpSettings,
+  SignUpSettingsUpdate,
   SourceLimit,
   SourceStats,
   SourceStatsList,
@@ -301,7 +309,11 @@ export interface Api {
   getStatsQueue(query: StatsQueueQuery): Promise<QueueSnapshot>;
   listFindings(): Promise<FindingList>;
   getAuthState(): Promise<AuthState>;
-  signUp(request: SignUpRequest): Promise<User>;
+  /** The first admin, signed in; later, a pending sign up whose code went by email. */
+  signUp(request: SignUpRequest): Promise<User | SignUpPending>;
+  verifySignUp(request: SignUpCode): Promise<User>;
+  getSignUpSettings(): Promise<SignUpSettings>;
+  updateSignUpSettings(request: SignUpSettingsUpdate): Promise<SignUpSettings>;
   logIn(request: LogInRequest): Promise<User>;
   logOut(): Promise<void>;
   getMe(): Promise<User>;

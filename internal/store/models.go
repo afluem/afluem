@@ -372,6 +372,27 @@ type Session struct {
 	ExpiresAt  pgtype.Timestamptz
 }
 
+type SignupCode struct {
+	Email        string
+	Name         string
+	PasswordHash string
+	CodeHash     []byte
+	Attempts     int32
+	SentAt       pgtype.Timestamptz
+	ExpiresAt    pgtype.Timestamptz
+}
+
+type SignupDomain struct {
+	Name      string
+	CreatedAt pgtype.Timestamptz
+}
+
+type SignupSetting struct {
+	Singleton bool
+	Sender    string
+	UpdatedAt pgtype.Timestamptz
+}
+
 type Suppression struct {
 	ID        pgtype.UUID
 	Address   string

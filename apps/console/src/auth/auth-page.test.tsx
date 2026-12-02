@@ -1,7 +1,7 @@
 import { RouterProvider } from "@tanstack/react-router";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
-import { logOut, resetAuth } from "../api/mock/auth.ts";
+import { logOut, MOCK_CODE, resetAuth, updateSignUpSettings } from "../api/mock/auth.ts";
 import { router } from "../router.tsx";
 import { fixClock, providers, wrap } from "../testing.tsx";
 import { AuthPage } from "./auth-page.tsx";
@@ -42,6 +42,61 @@ test("Use another email goes back to the email step", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Use another email" }));
   expect(screen.queryByLabelText("Password")).toBeNull();
   expect(screen.getByRole("button", { name: "Continue with Email" })).toBeTruthy();
+});
+
+test("Sign up past the first admin emails a code and creates the account with it", async () => {
+  const onSignedIn = vi.fn();
+  wrap(<AuthPage mode="signup" onSignedIn={onSignedIn} onNavigate={vi.fn()} />);
+  expect(await screen.findByText("Create your account with your work email")).toBeTruthy();
+  continueWithEmail("bia@example.com");
+  fireEvent.change(await screen.findByLabelText(/Password/), {
+    target: { value: "correct horse battery" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+  expect(await screen.findByRole("heading", { name: "Check your email" })).toBeTruthy();
+  expect(screen.getByText(/We sent a 6-digit code to bia@example.com/)).toBeTruthy();
+  const code = screen.getByLabelText("Code");
+  expect(code.getAttribute("autocomplete")).toBe("one-time-code");
+
+  fireEvent.change(code, { target: { value: "000000" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+  expect(
+    await screen.findByText("the code is wrong or has expired; ask for a new one"),
+  ).toBeTruthy();
+  expect(onSignedIn).not.toHaveBeenCalled();
+
+  fireEvent.change(code, { target: { value: `${MOCK_CODE.slice(0, 3)}-${MOCK_CODE.slice(3)}` } });
+  expect((code as HTMLInputElement).value).toBe(MOCK_CODE);
+  fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+  await waitFor(() =>
+    expect(onSignedIn).toHaveBeenCalledWith(
+      expect.objectContaining({ email: "bia@example.com", role: "member" }),
+    ),
+  );
+});
+
+test("Sign up says when the domain is not allowed", async () => {
+  wrap(<AuthPage mode="signup" onSignedIn={vi.fn()} onNavigate={vi.fn()} />);
+  continueWithEmail("eve@other.org");
+  fireEvent.change(await screen.findByLabelText(/Password/), {
+    target: { value: "correct horse battery" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+  expect(await screen.findByText(/sign up is closed to other.org/)).toBeTruthy();
+  expect(screen.queryByLabelText("Code")).toBeNull();
+});
+
+test("Sign up is closed while no domain is allowed, and Log in offers it once one is", async () => {
+  updateSignUpSettings({ allowed_domains: [], sender: "accounts@example.com" });
+  wrap(<AuthPage mode="signup" onSignedIn={vi.fn()} onNavigate={vi.fn()} />);
+  expect(await screen.findByText("Sign up is closed.")).toBeTruthy();
+  expect(screen.queryByRole("textbox", { name: "Email" })).toBeNull();
+  cleanup();
+  updateSignUpSettings({ allowed_domains: ["example.com"], sender: "accounts@example.com" });
+  const onNavigate = vi.fn();
+  wrap(<AuthPage mode="login" onSignedIn={vi.fn()} onNavigate={onNavigate} />);
+  fireEvent.click(await screen.findByRole("link", { name: "Sign up" }));
+  expect(onNavigate).toHaveBeenCalledWith("/signup");
 });
 
 test("Sign up points to Log in once the instance has its admin, and asks for 12 characters", async () => {

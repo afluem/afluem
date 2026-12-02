@@ -11,6 +11,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"math/big"
 	"strings"
 	"time"
 
@@ -112,5 +113,22 @@ func NewToken() (string, []byte, error) {
 // TokenHash is what the database keeps of a token.
 func TokenHash(token string) []byte {
 	h := sha256.Sum256([]byte(token))
+	return h[:]
+}
+
+// NewCode returns a 6-digit sign-up code for email and the hash the
+// database keeps.
+func NewCode(email string) (string, []byte, error) {
+	n, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
+	if err != nil {
+		return "", nil, err
+	}
+	code := fmt.Sprintf("%06d", n.Int64())
+	return code, CodeHash(email, code), nil
+}
+
+// CodeHash is what the database keeps of the sign-up code of email.
+func CodeHash(email, code string) []byte {
+	h := sha256.Sum256([]byte(email + "\x00" + code))
 	return h[:]
 }

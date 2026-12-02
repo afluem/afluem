@@ -401,8 +401,11 @@ func messageOf(r store.Message, connection string, attempts *int32, sourceName, 
 // sourceOf names a recorded source: an API key by its name, a test send
 // as Send test, anything unnamed by its id.
 func sourceOf(typ, id, name string) Source {
-	if typ == string(SourceTypeTest) {
+	switch typ {
+	case string(SourceTypeTest):
 		name = "Send test"
+	case string(SourceTypeAccount):
+		name = "Sign-up code"
 	}
 	return Source{Type: SourceType(typ), Id: id, Name: cmp.Or(name, id)}
 }

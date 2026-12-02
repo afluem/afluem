@@ -4,6 +4,7 @@ export const SENDING_LIMITS_PATH = `${SETTINGS_PATH}/sending-limits`;
 export const BRAND_SETTINGS_PATH = `${SETTINGS_PATH}/brand`;
 export const PROVIDERS_SETTINGS_PATH = `${SETTINGS_PATH}/providers`;
 export const API_KEYS_SETTINGS_PATH = `${SETTINGS_PATH}/api-keys`;
+export const SIGN_UP_SETTINGS_PATH = `${SETTINGS_PATH}/sign-up`;
 
 export const duration = (seconds: number) => {
   if (seconds % 86_400 === 0) return `${seconds / 86_400} ${seconds === 86_400 ? "day" : "days"}`;

@@ -1,21 +1,14 @@
 import { Alert, Button, Field, Input } from "@afluem/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useRef, useState } from "react";
-import { api, type User } from "../api/index.ts";
+import { api, type SignUpPending, type User } from "../api/index.ts";
 import { authStateQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
 import { LOGIN_PATH, PROVIDER_LABEL, SIGNUP_PATH } from "./auth-model.ts";
 
 type Mode = "login" | "signup";
 
-const COPY: Record<Mode, { title: string; subtitle: string; submit: string }> = {
-  login: { title: "Log in", subtitle: "Log in to your afluem instance", submit: "Log in" },
-  signup: {
-    title: "Sign up",
-    subtitle: "Create the admin account of this instance",
-    submit: "Create account",
-  },
-};
+type Step = "email" | "password" | "code";
 
 function Frame({
   title,
@@ -40,7 +33,40 @@ function Frame({
   );
 }
 
-/** Sign up for the first admin, or log in; email first, then the password. */
+function Switch({
+  question,
+  label,
+  href,
+  onNavigate,
+}: {
+  question: string;
+  label: string;
+  href: string;
+  onNavigate: (href: string) => void;
+}) {
+  return (
+    <p className="text-center text-body text-ink-muted">
+      {`${question} `}
+      <a
+        className="af-link"
+        href={href}
+        onClick={(event) => {
+          event.preventDefault();
+          onNavigate(href);
+        }}
+      >
+        {label}
+      </a>
+    </p>
+  );
+}
+
+const isUser = (result: User | SignUpPending): result is User => "id" in result;
+
+/**
+ * Sign up or log in: email first, then the password. Past the first admin,
+ * sign up asks for the 6-digit code the instance emailed.
+ */
 export function AuthPage({
   mode,
   onSignedIn,
@@ -50,27 +76,109 @@ export function AuthPage({
   onSignedIn: (user: User) => void;
   onNavigate: (href: string) => void;
 }) {
-  const copy = COPY[mode];
-  useTitle(copy.title);
   const state = useQuery(authStateQuery());
   const queryClient = useQueryClient();
-  const [step, setStep] = useState<"email" | "password">("email");
+  const [step, setStep] = useState<Step>("email");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [sentTo, setSentTo] = useState("");
   const passwordRef = useRef<HTMLInputElement>(null);
+  const codeRef = useRef<HTMLInputElement>(null);
+  const setup = state.data?.setup_required === true;
+  const open = state.data?.signup_open === true;
+  const title = mode === "login" ? "Log in" : step === "code" ? "Check your email" : "Sign up";
+  useTitle(title);
+  const signedIn = (user: User) => {
+    queryClient.clear();
+    onSignedIn(user);
+  };
   const submit = useMutation({
     mutationFn: () =>
       mode === "signup" ? api.signUp({ email, password }) : api.logIn({ email, password }),
-    onSuccess: async (user) => {
-      queryClient.clear();
-      onSignedIn(user);
+    onSuccess: (result) => {
+      if (isUser(result)) return signedIn(result);
+      setSentTo(result.email);
+      setStep("code");
+      requestAnimationFrame(() => codeRef.current?.focus());
     },
   });
+  const verify = useMutation({
+    mutationFn: () => api.verifySignUp({ email: sentTo, code }),
+    onSuccess: signedIn,
+  });
   const providers = state.data?.providers ?? [];
-  const signupOpen = state.data?.setup_required === true;
+
+  const subtitle =
+    mode === "login"
+      ? "Log in to your afluem instance"
+      : step === "code"
+        ? `We sent a 6-digit code to ${sentTo}. It expires in 15 minutes.`
+        : setup
+          ? "Create the admin account of this instance"
+          : "Create your account with your work email";
+
+  if (mode === "signup" && state.data && !setup && !open) {
+    return (
+      <Frame title="Sign up" subtitle="Create your account with your work email">
+        <Alert tone="info" title="Sign up is closed.">
+          Ask the admin of this instance to allow your email's domain under Settings, Sign up.
+        </Alert>
+        <Switch
+          question="Already have an account?"
+          label="Log in"
+          href={LOGIN_PATH}
+          onNavigate={onNavigate}
+        />
+      </Frame>
+    );
+  }
+
+  if (step === "code") {
+    return (
+      <Frame title={title} subtitle={subtitle}>
+        <form
+          className="af-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            verify.mutate();
+          }}
+        >
+          {verify.isError ? (
+            <Alert tone="fail" title="The account was not created.">
+              {verify.error.message}
+            </Alert>
+          ) : null}
+          {submit.isError ? (
+            <Alert tone="fail" title="No new code was sent.">
+              {submit.error.message}
+            </Alert>
+          ) : null}
+          <Field label="Code">
+            <Input
+              ref={codeRef}
+              required
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern="[0-9]{6}"
+              maxLength={6}
+              value={code}
+              onChange={(event) => setCode(event.currentTarget.value.replace(/\D/g, ""))}
+            />
+          </Field>
+          <Button variant="primary" type="submit" loading={verify.isPending}>
+            Create account
+          </Button>
+          <Button variant="ghost" loading={submit.isPending} onClick={() => submit.mutate()}>
+            Send a new code
+          </Button>
+        </form>
+      </Frame>
+    );
+  }
 
   return (
-    <Frame title={copy.title} subtitle={copy.subtitle}>
+    <Frame title={title} subtitle={subtitle}>
       {providers.length > 0 ? (
         <div className="flex flex-col gap-3">
           {providers.map((p) => (
@@ -128,7 +236,11 @@ export function AuthPage({
           </Field>
         ) : null}
         <Button variant="primary" type="submit" loading={submit.isPending}>
-          {step === "email" ? "Continue with Email" : copy.submit}
+          {step === "email"
+            ? "Continue with Email"
+            : mode === "signup"
+              ? "Create account"
+              : "Log in"}
         </Button>
         {step === "password" ? (
           <Button
@@ -143,35 +255,21 @@ export function AuthPage({
           </Button>
         ) : null}
       </form>
-      {mode === "signup" && !signupOpen && state.data ? (
-        <p className="text-center text-body text-ink-muted">
-          Already have an account?{" "}
-          <a
-            className="af-link"
-            href={LOGIN_PATH}
-            onClick={(event) => {
-              event.preventDefault();
-              onNavigate(LOGIN_PATH);
-            }}
-          >
-            Log in
-          </a>
-        </p>
+      {mode === "signup" && state.data && !setup ? (
+        <Switch
+          question="Already have an account?"
+          label="Log in"
+          href={LOGIN_PATH}
+          onNavigate={onNavigate}
+        />
       ) : null}
-      {mode === "login" && signupOpen ? (
-        <p className="text-center text-body text-ink-muted">
-          No admin yet?{" "}
-          <a
-            className="af-link"
-            href={SIGNUP_PATH}
-            onClick={(event) => {
-              event.preventDefault();
-              onNavigate(SIGNUP_PATH);
-            }}
-          >
-            Sign up
-          </a>
-        </p>
+      {mode === "login" && (setup || open) ? (
+        <Switch
+          question={setup ? "No admin yet?" : "Don't have an account?"}
+          label="Sign up"
+          href={SIGNUP_PATH}
+          onNavigate={onNavigate}
+        />
       ) : null}
     </Frame>
   );

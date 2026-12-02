@@ -47,12 +47,32 @@ func (q *Queries) DeleteExpiredSessions(ctx context.Context, arg DeleteExpiredSe
 	return err
 }
 
+const deleteExpiredSignupCodes = `-- name: DeleteExpiredSignupCodes :exec
+DELETE FROM signup_codes WHERE email IN (
+    SELECT x.email FROM signup_codes x WHERE x.expires_at <= $1 LIMIT 100
+)
+`
+
+func (q *Queries) DeleteExpiredSignupCodes(ctx context.Context, at pgtype.Timestamptz) error {
+	_, err := q.db.Exec(ctx, deleteExpiredSignupCodes, at)
+	return err
+}
+
 const deleteSession = `-- name: DeleteSession :exec
 DELETE FROM sessions WHERE token_hash = $1
 `
 
 func (q *Queries) DeleteSession(ctx context.Context, tokenHash []byte) error {
 	_, err := q.db.Exec(ctx, deleteSession, tokenHash)
+	return err
+}
+
+const deleteSignupCode = `-- name: DeleteSignupCode :exec
+DELETE FROM signup_codes WHERE email = $1
+`
+
+func (q *Queries) DeleteSignupCode(ctx context.Context, email string) error {
+	_, err := q.db.Exec(ctx, deleteSignupCode, email)
 	return err
 }
 
@@ -88,6 +108,36 @@ func (q *Queries) GetSessionUser(ctx context.Context, tokenHash []byte) (GetSess
 		&i.User.CreatedAt,
 	)
 	return i, err
+}
+
+const getSignupCode = `-- name: GetSignupCode :one
+SELECT email, name, password_hash, code_hash, attempts, sent_at, expires_at FROM signup_codes WHERE email = $1 FOR UPDATE
+`
+
+func (q *Queries) GetSignupCode(ctx context.Context, email string) (SignupCode, error) {
+	row := q.db.QueryRow(ctx, getSignupCode, email)
+	var i SignupCode
+	err := row.Scan(
+		&i.Email,
+		&i.Name,
+		&i.PasswordHash,
+		&i.CodeHash,
+		&i.Attempts,
+		&i.SentAt,
+		&i.ExpiresAt,
+	)
+	return i, err
+}
+
+const getSignupSender = `-- name: GetSignupSender :one
+SELECT COALESCE((SELECT sender FROM signup_settings), '')::text
+`
+
+func (q *Queries) GetSignupSender(ctx context.Context) (string, error) {
+	row := q.db.QueryRow(ctx, getSignupSender)
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const getUser = `-- name: GetUser :one
@@ -165,6 +215,40 @@ func (q *Queries) InsertFirstAdmin(ctx context.Context, arg InsertFirstAdminPara
 	return i, err
 }
 
+const insertMember = `-- name: InsertMember :one
+INSERT INTO users (email, name, role, password_hash, created_at)
+VALUES ($1, $2, 'member', $3, $4)
+RETURNING id, email, name, role, password_hash, failed_logins, failed_since, created_at
+`
+
+type InsertMemberParams struct {
+	Email        string
+	Name         string
+	PasswordHash *string
+	At           pgtype.Timestamptz
+}
+
+func (q *Queries) InsertMember(ctx context.Context, arg InsertMemberParams) (User, error) {
+	row := q.db.QueryRow(ctx, insertMember,
+		arg.Email,
+		arg.Name,
+		arg.PasswordHash,
+		arg.At,
+	)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Name,
+		&i.Role,
+		&i.PasswordHash,
+		&i.FailedLogins,
+		&i.FailedSince,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const insertSession = `-- name: InsertSession :exec
 INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at) VALUES ($1, $2, $3, $3, $4)
 `
@@ -186,6 +270,30 @@ func (q *Queries) InsertSession(ctx context.Context, arg InsertSessionParams) er
 	return err
 }
 
+const listSignupDomains = `-- name: ListSignupDomains :many
+SELECT name FROM signup_domains ORDER BY name
+`
+
+func (q *Queries) ListSignupDomains(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, listSignupDomains)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		items = append(items, name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const recordFailedLogin = `-- name: RecordFailedLogin :exec
 UPDATE users SET
     failed_logins = CASE WHEN failed_since IS NULL OR failed_since <= $2 THEN 1 ELSE failed_logins + 1 END,
@@ -204,6 +312,60 @@ func (q *Queries) RecordFailedLogin(ctx context.Context, arg RecordFailedLoginPa
 	return err
 }
 
+const recordSignupCodeAttempt = `-- name: RecordSignupCodeAttempt :exec
+UPDATE signup_codes SET attempts = attempts + 1 WHERE email = $1
+`
+
+func (q *Queries) RecordSignupCodeAttempt(ctx context.Context, email string) error {
+	_, err := q.db.Exec(ctx, recordSignupCodeAttempt, email)
+	return err
+}
+
+const replaceSignupDomains = `-- name: ReplaceSignupDomains :exec
+WITH gone AS (
+    DELETE FROM signup_domains WHERE NOT (name = ANY($1::text[]))
+)
+INSERT INTO signup_domains (name, created_at)
+SELECT unnest($1::text[]), $2
+ON CONFLICT (name) DO NOTHING
+`
+
+type ReplaceSignupDomainsParams struct {
+	Names []string
+	At    pgtype.Timestamptz
+}
+
+func (q *Queries) ReplaceSignupDomains(ctx context.Context, arg ReplaceSignupDomainsParams) error {
+	_, err := q.db.Exec(ctx, replaceSignupDomains, arg.Names, arg.At)
+	return err
+}
+
+const setSignupSender = `-- name: SetSignupSender :exec
+INSERT INTO signup_settings (singleton, sender, updated_at) VALUES (true, $1, $2)
+ON CONFLICT (singleton) DO UPDATE SET sender = EXCLUDED.sender, updated_at = EXCLUDED.updated_at
+`
+
+type SetSignupSenderParams struct {
+	Sender string
+	At     pgtype.Timestamptz
+}
+
+func (q *Queries) SetSignupSender(ctx context.Context, arg SetSignupSenderParams) error {
+	_, err := q.db.Exec(ctx, setSignupSender, arg.Sender, arg.At)
+	return err
+}
+
+const signupDomainAllowed = `-- name: SignupDomainAllowed :one
+SELECT EXISTS (SELECT 1 FROM signup_domains WHERE name = $1)
+`
+
+func (q *Queries) SignupDomainAllowed(ctx context.Context, name string) (bool, error) {
+	row := q.db.QueryRow(ctx, signupDomainAllowed, name)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const touchSession = `-- name: TouchSession :exec
 UPDATE sessions SET last_seen_at = $2::timestamptz WHERE token_hash = $1 AND last_seen_at < $2::timestamptz - interval '1 minute'
 `
@@ -216,4 +378,47 @@ type TouchSessionParams struct {
 func (q *Queries) TouchSession(ctx context.Context, arg TouchSessionParams) error {
 	_, err := q.db.Exec(ctx, touchSession, arg.TokenHash, arg.At)
 	return err
+}
+
+const upsertSignupCode = `-- name: UpsertSignupCode :one
+INSERT INTO signup_codes (email, name, password_hash, code_hash, attempts, sent_at, expires_at)
+VALUES ($1, $2, $3, $4, 0, $5, $6)
+ON CONFLICT (email) DO UPDATE SET
+    name = EXCLUDED.name, password_hash = EXCLUDED.password_hash, code_hash = EXCLUDED.code_hash,
+    attempts = 0, sent_at = EXCLUDED.sent_at, expires_at = EXCLUDED.expires_at
+WHERE signup_codes.sent_at <= $7
+RETURNING email, name, password_hash, code_hash, attempts, sent_at, expires_at
+`
+
+type UpsertSignupCodeParams struct {
+	Email        string
+	Name         string
+	PasswordHash string
+	CodeHash     []byte
+	At           pgtype.Timestamptz
+	ExpiresAt    pgtype.Timestamptz
+	ResendAfter  pgtype.Timestamptz
+}
+
+func (q *Queries) UpsertSignupCode(ctx context.Context, arg UpsertSignupCodeParams) (SignupCode, error) {
+	row := q.db.QueryRow(ctx, upsertSignupCode,
+		arg.Email,
+		arg.Name,
+		arg.PasswordHash,
+		arg.CodeHash,
+		arg.At,
+		arg.ExpiresAt,
+		arg.ResendAfter,
+	)
+	var i SignupCode
+	err := row.Scan(
+		&i.Email,
+		&i.Name,
+		&i.PasswordHash,
+		&i.CodeHash,
+		&i.Attempts,
+		&i.SentAt,
+		&i.ExpiresAt,
+	)
+	return i, err
 }

@@ -34,7 +34,7 @@ type cookieJar struct {
 }
 
 var publicOperations = map[string]bool{
-	"GetHealth": true, "GetAuthState": true, "SignUp": true, "LogIn": true, "LogOut": true,
+	"GetHealth": true, "GetAuthState": true, "SignUp": true, "VerifySignUp": true, "LogIn": true, "LogOut": true,
 }
 
 // sessions turns away a request that changes something from another
@@ -141,17 +141,25 @@ func userOf(u store.User) User {
 	return User{Id: u.ID.String(), Email: u.Email, Name: u.Name, Role: UserRole(u.Role), CreatedAt: u.CreatedAt.Time.UTC()}
 }
 
-// GetAuthState answers whether the first admin is still to be created.
+// GetAuthState answers whether the first admin is still to be created
+// and whether people of an allowed domain may sign up.
 func (s Server) GetAuthState(ctx context.Context, _ GetAuthStateRequestObject) (GetAuthStateResponseObject, error) {
-	n, err := store.New(s.pool).CountUsers(ctx)
+	q := store.New(s.pool)
+	n, err := q.CountUsers(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("auth state: %w", err)
 	}
-	return GetAuthState200JSONResponse{SetupRequired: n == 0, Providers: []AuthStateProviders{}}, nil
+	open := false
+	if n > 0 {
+		if open, err = s.signupOpen(ctx, q); err != nil {
+			return nil, fmt.Errorf("auth state: %w", err)
+		}
+	}
+	return GetAuthState200JSONResponse{SetupRequired: n == 0, SignupOpen: open, Providers: []AuthStateProviders{}}, nil
 }
 
-// SignUp creates the first admin and signs them in; it answers 403 once a
-// user exists.
+// SignUp creates the first admin and signs them in; once a user exists,
+// it emails a sign-up code to an address of an allowed domain.
 func (s Server) SignUp(ctx context.Context, req SignUpRequestObject) (SignUpResponseObject, error) {
 	b := req.Body
 	if b == nil {
@@ -168,6 +176,13 @@ func (s Server) SignUp(ctx context.Context, req SignUpRequestObject) (SignUpResp
 	}
 	if len([]rune(name)) > 100 {
 		return nil, badRequest("name must be at most 100 characters")
+	}
+	n, err := store.New(s.pool).CountUsers(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("sign up: %w", err)
+	}
+	if n > 0 {
+		return s.signUpMember(ctx, email, name, b.Password)
 	}
 	hash, err := auth.Hash(ctx, b.Password)
 	if errors.Is(err, auth.ErrPassword) {

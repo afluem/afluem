@@ -122,7 +122,9 @@ import {
   PROVIDERS_SETTINGS_PATH,
   SENDING_LIMITS_PATH,
   SETTINGS_PATH,
+  SIGN_UP_SETTINGS_PATH,
 } from "./settings/settings-model.ts";
+import { SignUpSettingsPage } from "./settings/sign-up.tsx";
 import { parseWindow } from "./windows.ts";
 
 const OVERVIEW_PATH = "/infrastructure/overview";
@@ -340,6 +342,12 @@ const SETTINGS: SettingsGroup[] = [
         label: "API keys",
         href: API_KEYS_SETTINGS_PATH,
         icon: <PageIcon name="key" />,
+      },
+      {
+        id: "sign-up",
+        label: "Sign up",
+        href: SIGN_UP_SETTINGS_PATH,
+        icon: <PageIcon name="people" />,
       },
     ],
   },
@@ -679,6 +687,12 @@ const instanceSettings = createRoute({
   getParentRoute: () => root,
   path: INSTANCE_SETTINGS_PATH,
   component: InstanceSettingsPage,
+});
+
+const signUpSettings = createRoute({
+  getParentRoute: () => root,
+  path: SIGN_UP_SETTINGS_PATH,
+  component: SignUpSettingsPage,
 });
 
 const apiKeysSettings = createRoute({
@@ -1024,6 +1038,7 @@ export const router = createRouter({
     instanceSettings,
     sendingLimits,
     apiKeysSettings,
+    signUpSettings,
     queue,
     ipRoute,
     suppression,

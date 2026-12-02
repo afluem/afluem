@@ -262,11 +262,16 @@ paths:
   /v1/auth/signup:
     post:
       operationId: signUp
-      summary: Create the first admin
+      summary: Sign up
       description: >-
-        Public while the instance has no user: creates the first admin and
-        signs them in with a session cookie. Once a user exists, sign up
-        answers 403.
+        While the instance has no user, creates the first admin and signs
+        them in with a session cookie (201). After that, sign up is open
+        only to emails in a domain the admin allowed, and only while the
+        instance can send: it answers 202 and emails a 6-digit code, which
+        verifySignUp exchanges for the account. An email that already has
+        an account gets the same 202 and no code. A new code replaces the
+        last one, at most once a minute. Sign up answers 403 while it is
+        closed or the domain is not allowed.
       tags: [Auth]
       security: []
       requestBody:
@@ -278,6 +283,38 @@ paths:
       responses:
         "201":
           description: The admin, signed in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "202":
+          description: The code is on its way to the email.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignUpPending"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/auth/signup/verify:
+    post:
+      operationId: verifySignUp
+      summary: Confirm a sign up with the emailed code
+      description: >-
+        Creates the account of a pending sign up as a member and signs it in.
+        A code lasts 15 minutes; after 5 wrong codes the sign up has to
+        start again. A wrong, expired or unknown code answers 400 without
+        saying which.
+      tags: [Auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignUpCode"
+      responses:
+        "201":
+          description: The member, signed in.
           content:
             application/json:
               schema:
@@ -766,6 +803,47 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/InstanceSettings"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/settings/sign-up:
+    get:
+      operationId: getSignUpSettings
+      summary: Show who may sign up
+      description: >-
+        The email domains whose people may sign up after the first admin,
+        the address the confirmation codes come from, and whether the
+        instance can send them now.
+      tags: [Settings]
+      responses:
+        "200":
+          description: The sign-up settings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignUpSettings"
+        default:
+          $ref: "#/components/responses/Problem"
+    put:
+      operationId: updateSignUpSettings
+      summary: Change who may sign up
+      description: >-
+        Replaces the allowed domains and the sender of the codes. Only an
+        admin may change them; a member gets 403. The sender's domain must
+        be a sending domain of the instance.
+      tags: [Settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignUpSettingsUpdate"
+      responses:
+        "200":
+          description: The sign-up settings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignUpSettings"
         default:
           $ref: "#/components/responses/Problem"
   /v1/settings/sending-limits:
@@ -2593,7 +2671,9 @@ components:
         is one message of a newsletter send, and its source id is the
         newsletter id; journey is one email of a journey step to one
         contact, and its source id is the journey id.
-      enum: [api_key, smtp_credential, journey, newsletter, test]
+        account is an email the instance sends about an account, such as a
+        sign-up code.
+      enum: [api_key, smtp_credential, journey, newsletter, test, account]
     Source:
       type: object
       required: [type, id, name]
@@ -3231,11 +3311,16 @@ components:
               $ref: "#/components/schemas/MessageNeighbors"
     AuthState:
       type: object
-      required: [setup_required, providers]
+      required: [setup_required, signup_open, providers]
       properties:
         setup_required:
           type: boolean
           description: True while the instance has no user; the first sign up creates its admin.
+        signup_open:
+          type: boolean
+          description: >-
+            True when people of an allowed domain may sign up: the admin
+            allowed a domain and the instance can send the code.
         providers:
           type: array
           description: The external providers configured on this instance, in the order to show them.
@@ -3256,6 +3341,56 @@ components:
         name:
           type: string
           maxLength: 100
+    SignUpPending:
+      type: object
+      required: [email, expires_at]
+      properties:
+        email:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+          description: When the code stops working.
+    SignUpCode:
+      type: object
+      required: [email, code]
+      properties:
+        email:
+          type: string
+        code:
+          type: string
+          pattern: "^[0-9]{6}$"
+    SignUpSettings:
+      type: object
+      required: [allowed_domains, can_send]
+      properties:
+        allowed_domains:
+          type: array
+          description: People whose email is in one of these domains, not their subdomains, may sign up.
+          items:
+            type: string
+        sender:
+          type: string
+          description: The address the codes come from.
+        can_send:
+          type: boolean
+          description: True when the instance can send a code now.
+        blocker:
+          type: string
+          description: Why the instance cannot send a code, when it cannot.
+    SignUpSettingsUpdate:
+      type: object
+      required: [allowed_domains, sender]
+      properties:
+        allowed_domains:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            maxLength: 253
+        sender:
+          type: string
+          description: An address in a sending domain, or empty for none.
     LogInRequest:
       type: object
       required: [email, password]
@@ -3278,7 +3413,8 @@ components:
           description: The name the person gave, or the part of the email before @.
         role:
           type: string
-          enum: [admin]
+          description: The first account is the admin; accounts that sign up later are members.
+          enum: [admin, member]
         created_at:
           type: string
           format: date-time

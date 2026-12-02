@@ -113,7 +113,7 @@ func (e *Enqueuer) Enqueue(ctx context.Context, m Message) ([]Queued, error) {
 	}
 
 	q := store.New(e.Pool)
-	domain, err := q.DomainForSending(ctx, parents(fromDomain))
+	domain, err := q.DomainForSending(ctx, Parents(fromDomain))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrUnknownDomain
 	}
@@ -196,9 +196,9 @@ func (e *Enqueuer) Enqueue(ctx context.Context, m Message) ([]Queued, error) {
 	return out, err
 }
 
-// parents lists name and each parent domain with at least two labels:
+// Parents lists name and each parent domain with at least two labels:
 // news.example.com, example.com.
-func parents(name string) []string {
+func Parents(name string) []string {
 	labels := strings.Split(name, ".")
 	var out []string
 	for i := 0; i+2 <= len(labels); i++ {
