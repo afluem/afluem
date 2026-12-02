@@ -50,7 +50,7 @@ func TestDomains(t *testing.T) {
 	}
 	want := map[RecordKind][2]string{
 		RecordKindSpf:        {"@", "v=spf1 include:_spf.mail.example.com -all"},
-		RecordKindDmarc:      {"_dmarc", "v=DMARC1; p=none; rua=mailto:dmarc-reports@example.com"},
+		RecordKindDmarc:      {"_dmarc", "v=DMARC1; p=none; rua=mailto:dmarc@mail.example.com"},
 		RecordKindReturnPath: {"bounce", "mail.example.com"},
 	}
 	var dkim string
@@ -166,5 +166,50 @@ func TestDomainCheckerChecksWhatIsDue(t *testing.T) {
 	again, _ := store.New(pool).GetDomain(t.Context(), d.ID)
 	if !again.CheckedAt.Time.Equal(first) {
 		t.Error("a domain checked a moment ago was checked again")
+	}
+}
+
+func TestDomainOfAnotherOrganizationAuthorizesTheReports(t *testing.T) {
+	pool := connectiontest.Database(t)
+	box, _ := secrets.New(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{3}, 32)))
+	dns := fakeDNS{txt: map[string][]string{}, cname: map[string]string{}}
+	a := &api{t: t, h: New(Deps{Pool: pool, Hostname: "mail.example.com", Secrets: box, DNS: dns}), pool: pool}
+
+	var same DomainDetail
+	a.do(http.MethodPost, "/v1/domains", `{"name":"news.example.com"}`, http.StatusCreated, &same)
+	if len(same.DnsRecords) != 4 {
+		t.Fatalf("a domain under the hostname's organization: %+v", same.DnsRecords)
+	}
+	var d DomainDetail
+	a.do(http.MethodPost, "/v1/domains", `{"name":"example.co.uk"}`, http.StatusCreated, &d)
+	if len(d.DnsRecords) != 5 {
+		t.Fatalf("records %+v", d.DnsRecords)
+	}
+	auth := d.DnsRecords[4]
+	if auth.Kind != RecordKindDmarcReport || auth.Type != DnsRecordCheckTypeTXT || auth.Host != "example.co.uk._report._dmarc.mail.example.com." || auth.Expected != "v=DMARC1" {
+		t.Fatalf("authorization %+v", auth)
+	}
+	var dkim string
+	for _, r := range d.DnsRecords {
+		if r.Kind == RecordKindDkim {
+			dkim = r.Expected
+		}
+	}
+	dns.txt["example.co.uk"] = []string{"v=spf1 include:_spf.mail.example.com -all"}
+	dns.txt["afl1._domainkey.example.co.uk"] = []string{dkim}
+	dns.txt["_dmarc.example.co.uk"] = []string{"v=DMARC1; p=none; rua=mailto:dmarc@mail.example.com"}
+	dns.cname["bounce.example.co.uk"] = "mail.example.com."
+	var checked DomainDetail
+	a.do(http.MethodPost, "/v1/domains/"+d.Id+"/check", "", http.StatusOK, &checked)
+	if got := checked.DnsRecords[4]; checked.Status != DomainStatusAttention || got.State != RecordStateMissing || got.Severity != CheckStatusWarn {
+		t.Fatalf("without the authorization: %s %+v", checked.Status, got)
+	}
+	if q := checked.LastCheck.Queries[4]; q.Question != "TXT example.co.uk._report._dmarc.mail.example.com" {
+		t.Fatalf("question %q", q.Question)
+	}
+	dns.txt["example.co.uk._report._dmarc.mail.example.com"] = []string{"v=DMARC1"}
+	a.do(http.MethodPost, "/v1/domains/"+d.Id+"/check", "", http.StatusOK, &checked)
+	if checked.Status != DomainStatusVerified {
+		t.Fatalf("with the authorization: %+v", checked.DnsRecords)
 	}
 }

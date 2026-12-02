@@ -447,6 +447,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/dmarc/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List who sends as the instance's domains, from DMARC reports
+         * @description The sources of mail with a From header in the instance's domains, as the DMARC aggregate reports that receivers sent to the instance describe them, by domain and source IP, the most messages first. A report counts when its period ends in the window. ours marks an address of the instance; any other source is another service that sends as the domain, or someone who spoofs it.
+         */
+        get: operations["listDmarcSources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dmarc/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the DMARC aggregate reports received
+         * @description The aggregate reports about the instance's domains whose period ends in the window, the latest first. Receivers send them to dmarc@ the instance's hostname, the rua address of the DMARC record each domain publishes; a report about another domain is dropped.
+         */
+        get: operations["listDmarcReports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/ip-pools": {
         parameters: {
             query?: never;
@@ -1668,6 +1708,88 @@ export interface components {
             version: string;
         };
         /**
+         * @default 7d
+         * @enum {string}
+         */
+        DmarcWindow: "7d" | "30d";
+        DmarcSource: {
+            domain_id: string;
+            /** @example example.com */
+            domain: string;
+            /** @example 203.0.113.7 */
+            source_ip: string;
+            /** @description The address is one of the instance's sending addresses. */
+            ours: boolean;
+            /** Format: int64 */
+            messages: number;
+            /**
+             * Format: int64
+             * @description Messages that passed DMARC, DKIM or SPF aligned.
+             */
+            passed: number;
+            /**
+             * Format: int64
+             * @description Messages with aligned DKIM that passed.
+             */
+            dkim_passed: number;
+            /**
+             * Format: int64
+             * @description Messages with aligned SPF that passed.
+             */
+            spf_passed: number;
+            /** Format: int64 */
+            quarantined: number;
+            /** Format: int64 */
+            rejected: number;
+            /**
+             * Format: int64
+             * @description How many organizations reported the source.
+             */
+            reporters: number;
+            /**
+             * Format: date-time
+             * @description The end of the latest report period that names it.
+             */
+            last_seen: string;
+        };
+        DmarcSourceList: {
+            window: components["schemas"]["DmarcWindow"];
+            /** Format: date-time */
+            from: string;
+            data: components["schemas"]["DmarcSource"][];
+        };
+        DmarcReport: {
+            id: string;
+            domain_id: string;
+            domain: string;
+            /**
+             * @description The organization that sent the report.
+             * @example google.com
+             */
+            org_name: string;
+            org_email?: string;
+            /** @description The id the organization gave the report. */
+            report_id: string;
+            /** Format: date-time */
+            begin: string;
+            /** Format: date-time */
+            end: string;
+            /** @description The p= tag the receiver found published, such as none, quarantine or reject. */
+            policy: string;
+            /** Format: int64 */
+            messages: number;
+            /** Format: int64 */
+            passed: number;
+            /** Format: date-time */
+            received_at: string;
+        };
+        DmarcReportList: {
+            window: components["schemas"]["DmarcWindow"];
+            /** Format: date-time */
+            from: string;
+            data: components["schemas"]["DmarcReport"][];
+        };
+        /**
          * @default 24h
          * @enum {string}
          */
@@ -2256,10 +2378,10 @@ export interface components {
          */
         DomainStatus: "verified" | "attention" | "failing" | "pending";
         /**
-         * @description tracking is the CNAME click.<domain> to the instance's tracking host, which carries the links and the open pixel of marketing mail.
+         * @description tracking is the CNAME click.<domain> to the instance's tracking host, which carries the links and the open pixel of marketing mail. dmarc_report is the TXT record, in the zone of the instance's hostname, that lets it receive the domain's DMARC reports (RFC 7489 section 7.1); a domain in the same organizational domain as the hostname needs none.
          * @enum {string}
          */
-        RecordKind: "spf" | "dkim" | "dmarc" | "return_path" | "tracking";
+        RecordKind: "spf" | "dkim" | "dmarc" | "return_path" | "tracking" | "dmarc_report";
         /** @enum {string} */
         RecordState: "verified" | "missing" | "mismatch" | "pending";
         DnsRecordSummary: {
@@ -2271,7 +2393,7 @@ export interface components {
             /** @enum {string} */
             type: "TXT" | "CNAME" | "MX";
             /**
-             * @description The name to publish, relative to the domain; @ is the domain itself.
+             * @description The name to publish, relative to the domain; @ is the domain itself, and a name that ends in a dot is absolute.
              * @example afl1._domainkey
              */
             host: string;
@@ -3974,6 +4096,10 @@ export interface components {
         IpPoolFilter: string[];
         /** @description How far back to count from now. Buckets are 5 minutes for 1h, 1 hour for 24h and 6 hours for 7d. */
         Window: components["schemas"]["StatsWindow"];
+        /** @description The days whose reports count, ending now. */
+        DmarcWindow: components["schemas"]["DmarcWindow"];
+        /** @description Keep one domain, by id. */
+        DmarcDomain: string;
         /** @description The most rows to return, largest first. */
         TopLimit: number;
         /** @description The most rows in one page. */
@@ -4657,6 +4783,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DomainDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listDmarcSources: {
+        parameters: {
+            query?: {
+                /** @description The days whose reports count, ending now. */
+                window?: components["parameters"]["DmarcWindow"];
+                /** @description Keep one domain, by id. */
+                domain?: components["parameters"]["DmarcDomain"];
+                /** @description The most rows to return, the most messages first. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sources. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DmarcSourceList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listDmarcReports: {
+        parameters: {
+            query?: {
+                /** @description The days whose reports count, ending now. */
+                window?: components["parameters"]["DmarcWindow"];
+                /** @description Keep one domain, by id. */
+                domain?: components["parameters"]["DmarcDomain"];
+                /** @description The most reports to return, the latest first. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DmarcReportList"];
                 };
             };
             default: components["responses"]["Problem"];

@@ -8,9 +8,9 @@ test("lists failing domains first, then attention, pending and verified", () => 
   const { data } = listDomains(NOW);
   expect(data.map((d) => [d.name, d.status])).toEqual([
     ["example.com", "failing"],
+    ["example.net", "attention"],
     ["example.org", "attention"],
     ["news.example.com", "pending"],
-    ["example.net", "verified"],
   ]);
   expect(data[0]).not.toHaveProperty("dns_records");
 });
@@ -31,6 +31,21 @@ test("a record that differs shows what DNS returned, and a missing DMARC only wa
     severity: "warn",
   });
   expect(org.last_check?.queries.find((q) => q.kind === "dmarc")?.answer).toBe("NXDOMAIN");
+});
+
+test("a domain outside the hostname's organization authorizes its DMARC reports", () => {
+  const net = getDomain("dom_03", NOW);
+  expect(net.dns_records.find((r) => r.kind === "dmarc_report")).toMatchObject({
+    state: "missing",
+    severity: "warn",
+    type: "TXT",
+    host: "example.net._report._dmarc.mail.example.com.",
+    expected: "v=DMARC1",
+  });
+  expect(net.last_check?.queries.find((q) => q.kind === "dmarc_report")?.question).toBe(
+    "TXT example.net._report._dmarc.mail.example.com",
+  );
+  expect(getDomain("dom_04", NOW).dns_records.some((r) => r.kind === "dmarc_report")).toBe(false);
 });
 
 test("the DKIM key is a 44 character base64 value that does not repeat itself", () => {
@@ -60,6 +75,7 @@ test("a domain added by hand is pending, then every record is missing until it i
   const d = addDomain("Mail.Acme-Example.com.", NOW);
   expect(d).toMatchObject({ name: "mail.acme-example.com", status: "pending" });
   expect(checkDomain(d.id, NOW).dns_records.map((r) => r.state)).toEqual([
+    "missing",
     "missing",
     "missing",
     "missing",

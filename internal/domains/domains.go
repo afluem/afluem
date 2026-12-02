@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/net/publicsuffix"
 
 	"github.com/afluem/afluem/internal/secrets"
 	"github.com/afluem/afluem/internal/store"
@@ -35,10 +36,17 @@ const (
 	KindDKIM       = "dkim"
 	KindDMARC      = "dmarc"
 	KindReturnPath = "return_path"
+	// KindDMARCReport authorizes the instance, in its own DNS zone, to
+	// receive the domain's DMARC reports (RFC 7489 section 7.1); a domain
+	// in the same organizational domain as the instance needs none.
+	KindDMARCReport = "dmarc_report"
 )
 
 // Kinds lists them in order.
-var Kinds = []string{KindSPF, KindDKIM, KindDMARC, KindReturnPath}
+var Kinds = []string{KindSPF, KindDKIM, KindDMARC, KindReturnPath, KindDMARCReport}
+
+// ReportAddress is the address DMARC aggregate reports go to.
+func ReportAddress(hostname string) string { return "dmarc@" + hostname }
 
 // States of a checked record.
 const (
@@ -72,18 +80,34 @@ type Record struct {
 
 // Expected returns the records d needs on an instance named hostname.
 func Expected(d store.Domain, hostname string) []Record {
-	return []Record{
+	out := []Record{
 		{KindSPF, "TXT", "@", "v=spf1 include:_spf." + hostname + " -all"},
 		{KindDKIM, "TXT", d.DkimSelector + "._domainkey", "v=DKIM1; k=rsa; p=" + d.DkimPublicKey},
-		{KindDMARC, "TXT", "_dmarc", "v=DMARC1; p=none; rua=mailto:dmarc-reports@" + d.Name},
+		{KindDMARC, "TXT", "_dmarc", "v=DMARC1; p=none; rua=mailto:" + ReportAddress(hostname)},
 		{KindReturnPath, "CNAME", "bounce", hostname},
 	}
+	if !sameOrganization(d.Name, hostname) {
+		out = append(out, Record{KindDMARCReport, "TXT", d.Name + "._report._dmarc." + hostname + ".", "v=DMARC1"})
+	}
+	return out
 }
 
-// FQDN is host under the domain; @ is the domain itself.
+// sameOrganization says whether a and b share their organizational
+// domain, the registered domain under a public suffix.
+func sameOrganization(a, b string) bool {
+	oa, errA := publicsuffix.EffectiveTLDPlusOne(a)
+	ob, errB := publicsuffix.EffectiveTLDPlusOne(b)
+	return errA == nil && errB == nil && oa == ob
+}
+
+// FQDN is host under the domain; @ is the domain itself, and a host that
+// ends in a dot is already absolute.
 func FQDN(host, domain string) string {
-	if host == "@" {
+	switch {
+	case host == "@":
 		return domain
+	case strings.HasSuffix(host, "."):
+		return strings.TrimSuffix(host, ".")
 	}
 	return host + "." + domain
 }
@@ -238,7 +262,7 @@ func checkOne(ctx context.Context, r Resolver, rec Record, d store.Domain, hostn
 		prefix = "v=spf1"
 	case KindDKIM:
 		prefix = "v=DKIM1"
-	case KindDMARC:
+	case KindDMARC, KindDMARCReport:
 		prefix = "v=DMARC1"
 	}
 	var matching []string
@@ -262,7 +286,8 @@ func checkOne(ctx context.Context, r Resolver, rec Record, d store.Domain, hostn
 
 // satisfies says whether a published record does what rec asks: SPF
 // includes the instance's record, DKIM carries the domain's public key,
-// and DMARC exists with a policy, which is the domain owner's to choose.
+// DMARC exists with a policy, which is the domain owner's to choose, and
+// the report authorization exists.
 func satisfies(rec Record, found string, d store.Domain, hostname string) bool {
 	switch rec.Kind {
 	case KindSPF:
@@ -276,6 +301,8 @@ func satisfies(rec Record, found string, d store.Domain, hostname string) bool {
 		return dkimKey(found) == d.DkimPublicKey
 	case KindDMARC:
 		return strings.Contains(strings.ToLower(strings.ReplaceAll(found, " ", "")), "p=")
+	case KindDMARCReport:
+		return true
 	}
 	return false
 }

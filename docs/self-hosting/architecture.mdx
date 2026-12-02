@@ -209,9 +209,10 @@ publishes points to `AFLUEM_HOSTNAME`, so those notifications reach port
 25 of the instance, where the `submission` role listens.
 
 - The listener offers STARTTLS with the same certificate, asks for no
-  AUTH and takes messages up to 4 MiB.
+  AUTH and takes messages up to 10 MiB.
 - RCPT accepts only the return path of a message the instance sent from
-  that domain; any other address gets `550 5.1.1`.
+  that domain and the DMARC report address below; any other address gets
+  `550 5.1.1`.
 - A recipient the DSN reports as `failed` becomes a bounce of the
   message, with the reply, the remote MTA and the classification of the
   report, and a hard bounce suppresses the address as a synchronous one
@@ -219,6 +220,31 @@ publishes points to `AFLUEM_HOSTNAME`, so those notifications reach port
   nothing.
 - A `delayed` or `delivered` report, and a message that is not a
   readable DSN, such as an automatic reply, are accepted and dropped.
+
+## DMARC reports
+
+The DMARC record each domain publishes sends its aggregate reports to
+`dmarc@<AFLUEM_HOSTNAME>` (`rua=mailto:dmarc@...`). Receivers such as
+Gmail, Outlook and Yahoo send one report a day per domain, and the port
+25 listener takes them in the same `submission` role.
+
+- A receiver sends reports to an address outside the domain's own
+  organizational domain only when that address's zone authorizes it
+  (RFC 7489 section 7.1). A domain that is not under the organizational
+  domain of `AFLUEM_HOSTNAME` therefore needs one more record, in the
+  hostname's zone: TXT `<domain>._report._dmarc.<AFLUEM_HOSTNAME>` with
+  `v=DMARC1`. The domain's record list shows it, and its absence warns.
+- The report is read as XML, gzip or zip, as the body or an attachment,
+  up to 32 MiB uncompressed and 20,000 records. A report belongs to the
+  domain of its published policy, or else to the first header From
+  domain of its records on the instance; a report about another domain
+  is dropped, and a second copy of a report changes nothing.
+- `GET /v1/dmarc/sources` counts the messages by domain and source IP
+  over 7 or 30 days: how many passed DMARC, DKIM and SPF aligned, how
+  many the receivers quarantined or rejected, and whether the IP is one
+  of the instance's sending addresses. A source that is not the
+  instance's is another service sending as the domain, or someone
+  spoofing it. `GET /v1/dmarc/reports` lists the reports.
 
 ## Webhooks
 

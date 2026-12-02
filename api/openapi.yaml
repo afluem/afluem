@@ -665,6 +665,68 @@ paths:
                 $ref: "#/components/schemas/DomainDetail"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/dmarc/sources:
+    get:
+      operationId: listDmarcSources
+      summary: List who sends as the instance's domains, from DMARC reports
+      description: >-
+        The sources of mail with a From header in the instance's domains,
+        as the DMARC aggregate reports that receivers sent to the instance
+        describe them, by domain and source IP, the most messages first. A
+        report counts when its period ends in the window. ours marks an
+        address of the instance; any other source is another service that
+        sends as the domain, or someone who spoofs it.
+      tags: [DMARC]
+      parameters:
+        - $ref: "#/components/parameters/DmarcWindow"
+        - $ref: "#/components/parameters/DmarcDomain"
+        - name: limit
+          in: query
+          description: The most rows to return, the most messages first.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        "200":
+          description: The sources.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DmarcSourceList"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/dmarc/reports:
+    get:
+      operationId: listDmarcReports
+      summary: List the DMARC aggregate reports received
+      description: >-
+        The aggregate reports about the instance's domains whose period
+        ends in the window, the latest first. Receivers send them to
+        dmarc@ the instance's hostname, the rua address of the DMARC record
+        each domain publishes; a report about another domain is dropped.
+      tags: [DMARC]
+      parameters:
+        - $ref: "#/components/parameters/DmarcWindow"
+        - $ref: "#/components/parameters/DmarcDomain"
+        - name: limit
+          in: query
+          description: The most reports to return, the latest first.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        "200":
+          description: The reports.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DmarcReportList"
+        default:
+          $ref: "#/components/responses/Problem"
   /v1/ip-pools:
     get:
       operationId: listIpPools
@@ -2650,6 +2712,18 @@ components:
         for 24h and 6 hours for 7d.
       schema:
         $ref: "#/components/schemas/StatsWindow"
+    DmarcWindow:
+      name: window
+      in: query
+      description: The days whose reports count, ending now.
+      schema:
+        $ref: "#/components/schemas/DmarcWindow"
+    DmarcDomain:
+      name: domain
+      in: query
+      description: Keep one domain, by id.
+      schema:
+        type: string
     TopLimit:
       name: limit
       in: query
@@ -2715,6 +2789,117 @@ components:
           type: string
           description: The Afluem version serving the request, such as v0.1.0.
           examples: [v0.1.0]
+    DmarcWindow:
+      type: string
+      enum: ["7d", "30d"]
+      default: "7d"
+    DmarcSource:
+      type: object
+      required: [domain_id, domain, source_ip, ours, messages, passed, dkim_passed, spf_passed, quarantined, rejected, reporters, last_seen]
+      properties:
+        domain_id:
+          type: string
+        domain:
+          type: string
+          examples: [example.com]
+        source_ip:
+          type: string
+          examples: [203.0.113.7]
+        ours:
+          type: boolean
+          description: The address is one of the instance's sending addresses.
+        messages:
+          type: integer
+          format: int64
+        passed:
+          type: integer
+          format: int64
+          description: Messages that passed DMARC, DKIM or SPF aligned.
+        dkim_passed:
+          type: integer
+          format: int64
+          description: Messages with aligned DKIM that passed.
+        spf_passed:
+          type: integer
+          format: int64
+          description: Messages with aligned SPF that passed.
+        quarantined:
+          type: integer
+          format: int64
+        rejected:
+          type: integer
+          format: int64
+        reporters:
+          type: integer
+          format: int64
+          description: How many organizations reported the source.
+        last_seen:
+          type: string
+          format: date-time
+          description: The end of the latest report period that names it.
+    DmarcSourceList:
+      type: object
+      required: [window, from, data]
+      properties:
+        window:
+          $ref: "#/components/schemas/DmarcWindow"
+        from:
+          type: string
+          format: date-time
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/DmarcSource"
+    DmarcReport:
+      type: object
+      required: [id, domain_id, domain, org_name, report_id, begin, end, policy, messages, passed, received_at]
+      properties:
+        id:
+          type: string
+        domain_id:
+          type: string
+        domain:
+          type: string
+        org_name:
+          type: string
+          description: The organization that sent the report.
+          examples: [google.com]
+        org_email:
+          type: string
+        report_id:
+          type: string
+          description: The id the organization gave the report.
+        begin:
+          type: string
+          format: date-time
+        end:
+          type: string
+          format: date-time
+        policy:
+          type: string
+          description: The p= tag the receiver found published, such as none, quarantine or reject.
+        messages:
+          type: integer
+          format: int64
+        passed:
+          type: integer
+          format: int64
+        received_at:
+          type: string
+          format: date-time
+    DmarcReportList:
+      type: object
+      required: [window, from, data]
+      properties:
+        window:
+          $ref: "#/components/schemas/DmarcWindow"
+        from:
+          type: string
+          format: date-time
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/DmarcReport"
     StatsWindow:
       type: string
       enum: ["1h", "24h", "7d"]
@@ -3733,7 +3918,11 @@ components:
       description: >-
         tracking is the CNAME click.<domain> to the instance's tracking
         host, which carries the links and the open pixel of marketing mail.
-      enum: [spf, dkim, dmarc, return_path, tracking]
+        dmarc_report is the TXT record, in the zone of the instance's
+        hostname, that lets it receive the domain's DMARC reports (RFC 7489
+        section 7.1); a domain in the same organizational domain as the
+        hostname needs none.
+      enum: [spf, dkim, dmarc, return_path, tracking, dmarc_report]
     RecordState:
       type: string
       enum: [verified, missing, mismatch, pending]
@@ -3758,7 +3947,9 @@ components:
               enum: [TXT, CNAME, MX]
             host:
               type: string
-              description: The name to publish, relative to the domain; @ is the domain itself.
+              description: >-
+                The name to publish, relative to the domain; @ is the
+                domain itself, and a name that ends in a dot is absolute.
               examples: [afl1._domainkey]
             expected:
               type: string

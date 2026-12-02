@@ -23,7 +23,7 @@ interface MockDomain {
 const DOMAINS: MockDomain[] = [
   { id: "dom_01", name: "example.com", ageDays: 210, found: { return_path: "bounce.example.net" } },
   { id: "dom_02", name: "example.org", ageDays: 96, found: { dmarc: null } },
-  { id: "dom_03", name: "example.net", ageDays: 41, found: {} },
+  { id: "dom_03", name: "example.net", ageDays: 41, found: { dmarc_report: null } },
   { id: "dom_04", name: "news.example.com", ageDays: 0, found: {}, pending: true },
 ];
 
@@ -48,18 +48,28 @@ function expected(
     dmarc: {
       type: "TXT",
       host: "_dmarc",
-      value: `v=DMARC1; p=quarantine; rua=mailto:dmarc@${name}`,
+      value: "v=DMARC1; p=quarantine; rua=mailto:dmarc@mail.example.com",
     },
     return_path: { type: "CNAME", host: "bounce", value: "mail.example.com" },
     tracking: { type: "CNAME", host: "click", value: "track.mail.example.com" },
+    dmarc_report: {
+      type: "TXT",
+      host: `${name}._report._dmarc.mail.example.com.`,
+      value: "v=DMARC1",
+    },
   };
 }
 
-const KINDS: RecordKind[] = ["spf", "dkim", "dmarc", "return_path", "tracking"];
+/** A domain outside the hostname's organization also authorizes the instance to receive its DMARC reports. */
+function kinds(name: string): RecordKind[] {
+  const base: RecordKind[] = ["spf", "dkim", "dmarc", "return_path", "tracking"];
+  return name === "example.com" || name.endsWith(".example.com") ? base : [...base, "dmarc_report"];
+}
 
-/** A missing DMARC or tracking CNAME costs deliverability; any other missing or wrong record stops mail or bounces. */
+/** A missing DMARC or tracking CNAME, or a report authorization in any state but verified, costs deliverability or reports; any other missing or wrong record stops mail or bounces. */
 function severity(kind: RecordKind, state: RecordState): CheckStatus {
   if (state === "verified" || state === "pending") return "ok";
+  if (kind === "dmarc_report") return "warn";
   return (kind === "dmarc" || kind === "tracking") && state === "missing" ? "warn" : "fail";
 }
 
@@ -72,7 +82,7 @@ function lastChecked(d: MockDomain, now: number) {
 
 function records(d: MockDomain, checked: boolean): DnsRecordCheck[] {
   const want = expected(d.name);
-  return KINDS.map((kind) => {
+  return kinds(d.name).map((kind) => {
     const e = want[kind];
     const found = d.found[kind];
     const state: RecordState = !checked
@@ -106,7 +116,8 @@ const ORDER: Record<DomainStatus, number> = { failing: 0, attention: 1, pending:
 function detail(d: MockDomain, now: number): DomainDetail {
   const at = lastChecked(d, now);
   const list = records(d, at !== undefined);
-  const fqdn = (host: string) => (host === "@" ? d.name : `${host}.${d.name}`);
+  const fqdn = (host: string) =>
+    host === "@" ? d.name : host.endsWith(".") ? host.slice(0, -1) : `${host}.${d.name}`;
   return {
     id: d.id,
     name: d.name,
@@ -175,7 +186,14 @@ export function addDomain(name: string, now: Date) {
     name: domain,
     ageDays: 0,
     createdAt: t,
-    found: { spf: null, dkim: null, dmarc: null, return_path: null, tracking: null },
+    found: {
+      spf: null,
+      dkim: null,
+      dmarc: null,
+      return_path: null,
+      tracking: null,
+      dmarc_report: null,
+    },
     pending: true,
   };
   DOMAINS.push(d);

@@ -135,7 +135,7 @@ func TestMCPTools(t *testing.T) {
 	}
 	slices.Sort(names)
 	want := []string{"check_domain", "get_delivery_stats", "get_domain", "get_ip", "get_message", "get_sending_limits", "get_suppression",
-		"list_domains", "list_ip_pools", "list_messages", "list_source_stats", "list_suppressions", "send_email"}
+		"list_dmarc_reports", "list_dmarc_sources", "list_domains", "list_ip_pools", "list_messages", "list_source_stats", "list_suppressions", "send_email"}
 	if !slices.Equal(names, want) {
 		t.Fatalf("tools %v", names)
 	}
@@ -187,7 +187,13 @@ func TestMCPTools(t *testing.T) {
 	if err := json.Unmarshal([]byte(text), &sources); isErr || err != nil || len(sources.Data) != 1 || sources.Data[0].Source.Name != "agent" {
 		t.Fatalf("list_source_stats %v %s", isErr, text)
 	}
-	for _, name := range []string{"list_ip_pools", "get_delivery_stats", "get_sending_limits", "list_suppressions"} {
+	if text, isErr := call(t, cs, "list_dmarc_sources", map[string]any{"window": "30d"}); isErr || !strings.Contains(text, `"window":"30d"`) {
+		t.Errorf("list_dmarc_sources: %v %s", isErr, text)
+	}
+	if text, isErr := call(t, cs, "list_dmarc_reports", map[string]any{"window": "1h"}); !isErr || !strings.Contains(text, "7d, 30d") {
+		t.Errorf("list_dmarc_reports with a wrong window: %v %s", isErr, text)
+	}
+	for _, name := range []string{"list_ip_pools", "get_delivery_stats", "get_sending_limits", "list_suppressions", "list_dmarc_reports"} {
 		if text, isErr := call(t, cs, name, map[string]any{}); isErr || !json.Valid([]byte(text)) {
 			t.Errorf("%s: %v %s", name, isErr, text)
 		}

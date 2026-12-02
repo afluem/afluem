@@ -25,7 +25,7 @@ import (
 func MCP(d Deps) http.Handler {
 	srv, log := newServer(d)
 	m := mcp.NewServer(&mcp.Implementation{Name: "afluem", Title: "Afluem", Version: version.String()}, &mcp.ServerOptions{
-		Instructions: "Tools of one Afluem instance, the open-source email infrastructure platform: sending domains and their DNS records, messages with each delivery attempt and reply, IP pools and warm-up, suppressions, delivery stats and sending limits, and send_email.",
+		Instructions: "Tools of one Afluem instance, the open-source email infrastructure platform: sending domains and their DNS records, messages with each delivery attempt and reply, IP pools and warm-up, suppressions, delivery stats, DMARC reports and sending limits, and send_email.",
 	})
 	srv.tools(m, log)
 	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return m }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, Logger: log})
@@ -134,6 +134,11 @@ type (
 		Limit  int    `json:"limit,omitempty" jsonschema:"the most records to answer, 1 to 100"`
 		Cursor string `json:"cursor,omitempty" jsonschema:"next_cursor of the previous page"`
 	}
+	dmarcInput struct {
+		Window string `json:"window,omitempty" jsonschema:"how far back: 7d (the default) or 30d"`
+		Domain string `json:"domain,omitempty" jsonschema:"keep one domain, by the id list_domains answered"`
+		Limit  int    `json:"limit,omitempty" jsonschema:"the most rows to answer, 1 to 500"`
+	}
 	recipientInput struct {
 		Recipient string `json:"recipient" jsonschema:"the email address"`
 	}
@@ -199,6 +204,14 @@ func (s Server) tools(m *mcp.Server, log *slog.Logger) {
 	tool(m, log, "list_source_stats", "Counts delivery events by source (API key, test send, account email), the most mail first.", readOnly,
 		func(ctx context.Context, in sourcesInput) (any, error) {
 			return s.ListSourceStats(ctx, ListSourceStatsRequestObject{Params: ListSourceStatsParams{Window: window(in.Window), Limit: optional(in.Limit)}})
+		})
+	tool(m, log, "list_dmarc_sources", "Lists who sends as the instance's domains, from the DMARC aggregate reports receivers sent: by domain and source IP, with the messages that passed DMARC, DKIM and SPF aligned, and whether the IP is the instance's.", readOnly,
+		func(ctx context.Context, in dmarcInput) (any, error) {
+			return s.ListDmarcSources(ctx, ListDmarcSourcesRequestObject{Params: ListDmarcSourcesParams{Window: optional(DmarcWindow(in.Window)), Domain: optional(in.Domain), Limit: optional(in.Limit)}})
+		})
+	tool(m, log, "list_dmarc_reports", "Lists the DMARC aggregate reports received about the instance's domains, the latest first, with the reporting organization, the period and the messages that passed.", readOnly,
+		func(ctx context.Context, in dmarcInput) (any, error) {
+			return s.ListDmarcReports(ctx, ListDmarcReportsRequestObject{Params: ListDmarcReportsParams{Window: optional(DmarcWindow(in.Window)), Domain: optional(in.Domain), Limit: optional(in.Limit)}})
 		})
 	tool(m, log, "get_sending_limits", "Shows the instance's sending rate, each provider's limits and backoff, and the API keys' hourly limits with what they sent.", readOnly,
 		func(ctx context.Context, _ noInput) (any, error) {

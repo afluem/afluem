@@ -1,7 +1,8 @@
 // Package inbound is the SMTP listener on port 25: it takes the
 // asynchronous bounces that receiving servers send to the VERP return path
 // b+<message>@bounce.<domain> of a message the instance sent, and stores
-// each failed recipient of the report as a bounce of that message.
+// each failed recipient of the report as a bounce of that message, and the
+// DMARC aggregate reports receivers send to dmarc@<hostname>.
 package inbound
 
 import (
@@ -24,6 +25,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/afluem/afluem/internal/delivery"
+	"github.com/afluem/afluem/internal/dmarc"
+	"github.com/afluem/afluem/internal/domains"
 	"github.com/afluem/afluem/internal/ingest"
 	"github.com/afluem/afluem/internal/listeners"
 	"github.com/afluem/afluem/internal/mta"
@@ -31,7 +34,7 @@ import (
 )
 
 // MaxMessageBytes is the largest message the listener takes.
-const MaxMessageBytes = bounce.MaxDSNBytes
+const MaxMessageBytes = 10 << 20
 
 // MaxRecipients is the most RCPT commands one message takes.
 const MaxRecipients = 10
@@ -86,6 +89,7 @@ func (b backend) NewSession(*smtp.Conn) (smtp.Session, error) { return &session{
 type session struct {
 	s        *Server
 	messages []store.Message
+	dmarc    bool
 }
 
 var (
@@ -94,13 +98,17 @@ var (
 )
 
 func (s *session) Mail(string, *smtp.MailOptions) error {
-	s.messages = nil
+	s.messages, s.dmarc = nil, false
 	return nil
 }
 
-// Rcpt takes only the return path of a message the instance sent from the
-// same domain.
+// Rcpt takes the DMARC report address, and the return path of a message
+// the instance sent from the same domain.
 func (s *session) Rcpt(to string, _ *smtp.RcptOptions) error {
+	if strings.EqualFold(strings.TrimSpace(to), domains.ReportAddress(s.s.Hostname)) {
+		s.dmarc = true
+		return nil
+	}
 	id, domain, ok := ReturnPath(to)
 	if !ok {
 		return errNoUser
@@ -136,12 +144,20 @@ func ReturnPath(addr string) (uuid.UUID, string, bool) {
 // Data accepts every message: one that is not a readable DSN, such as an
 // automatic reply, is dropped, since its sender cannot correct it.
 func (s *session) Data(r io.Reader) error {
-	if len(s.messages) == 0 {
+	if len(s.messages) == 0 && !s.dmarc {
 		return &smtp.SMTPError{Code: 503, EnhancedCode: smtp.EnhancedCode{5, 5, 1}, Message: "Send RCPT TO first"}
 	}
 	var raw bytes.Buffer
 	if _, err := io.Copy(&raw, r); err != nil {
 		return err
+	}
+	if s.dmarc {
+		if err := s.reports(raw.Bytes()); err != nil {
+			return err
+		}
+	}
+	if len(s.messages) == 0 {
+		return nil
 	}
 	dsn, err := bounce.ParseDSN(bytes.NewReader(raw.Bytes()))
 	if err != nil {
@@ -157,6 +173,25 @@ func (s *session) Data(r io.Reader) error {
 			s.s.Log.Error("inbound: store the bounce", "error", err)
 			return errTry
 		}
+	}
+	return nil
+}
+
+// reports stores the DMARC reports in raw; a message without a readable
+// report is dropped.
+func (s *session) reports(raw []byte) error {
+	reports, err := dmarc.Parse(bytes.NewReader(raw))
+	if err != nil {
+		s.s.Log.Info("inbound: dropped a message without a readable DMARC report", "error", err)
+		return nil
+	}
+	n, err := dmarc.Store(context.Background(), s.s.Pool, reports, s.s.Now())
+	if err != nil {
+		s.s.Log.Error("inbound: store the DMARC reports", "error", err)
+		return errTry
+	}
+	if n < len(reports) {
+		s.s.Log.Info("inbound: skipped DMARC reports about other domains or already stored", "skipped", len(reports)-n)
 	}
 	return nil
 }
@@ -213,7 +248,7 @@ func outcome(rcpt bounce.Recipient) (delivery.Reply, delivery.Classification) {
 	return reply, class
 }
 
-func (s *session) Reset() { s.messages = nil }
+func (s *session) Reset() { s.messages, s.dmarc = nil, false }
 
 func (s *session) Logout() error { return nil }
 

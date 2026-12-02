@@ -5,6 +5,8 @@
 package store
 
 import (
+	"net/netip"
+
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -79,6 +81,31 @@ type DeliveryRollup struct {
 	Lat9              int64
 	Lat10             int64
 	Lat11             int64
+}
+
+type DmarcRecord struct {
+	ReportID     pgtype.UUID
+	SourceIp     netip.Addr
+	Count        int32
+	Disposition  string
+	Dkim         string
+	Spf          string
+	HeaderFrom   string
+	EnvelopeFrom string
+	DkimDomain   string
+	SpfDomain    string
+}
+
+type DmarcReport struct {
+	ID         pgtype.UUID
+	DomainID   pgtype.UUID
+	OrgName    string
+	OrgEmail   string
+	ReportID   string
+	BeginAt    pgtype.Timestamptz
+	EndAt      pgtype.Timestamptz
+	Policy     string
+	ReceivedAt pgtype.Timestamptz
 }
 
 type Domain struct {

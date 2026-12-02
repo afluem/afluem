@@ -131,12 +131,30 @@ tools without shell activation; call tools directly only inside
 - `internal/domains`: the sending domains. `Add` generates an RSA 2048
   DKIM key (selector `afl1`) and stores its private half sealed with the
   domain name as label; `Expected` lists the records (SPF include of
-  `_spf.<AFLUEM_HOSTNAME>`, DKIM, DMARC, the `bounce` CNAME to the
-  hostname; no tracking record until click tracking exists); `Check`
+  `_spf.<AFLUEM_HOSTNAME>`, DKIM, DMARC with `rua=mailto:` the
+  `ReportAddress` `dmarc@<hostname>`, the `bounce` CNAME to the hostname,
+  and `dmarc_report`, the absolute TXT
+  `<domain>._report._dmarc.<hostname>.` with `v=DMARC1`, only when the
+  domain and the hostname differ in organizational domain
+  (`publicsuffix`); a host ending in a dot is absolute in `FQDN`; no
+  tracking record until click tracking exists); `Check`
   queries them, stores each state in `domain_records` and the questions
   in `domains.last_check`; `Checker` checks what is 15 minutes old.
   SPF passes when a single `v=spf1` record includes the instance's,
-  DKIM when `p=` is the domain's key, DMARC when a policy exists.
+  DKIM when `p=` is the domain's key, DMARC when a policy exists (the
+  rua is not checked), the report authorization when any `v=DMARC1`
+  exists; a missing DMARC or any `dmarc_report` state other than verified
+  warns.
+- `internal/dmarc`: `Parse` reads the aggregate reports of a message
+  (XML, gzip or zip, sniffed by their first bytes, in the body or any
+  MIME part; at most `MaxReportBytes` uncompressed, `MaxRecords` records,
+  32 parts); `Store` keeps them in `dmarc_reports` and `dmarc_records`
+  under the domain of the published policy, or the first header From
+  domain the instance has, skipping other domains and copies (unique on
+  domain, org and report id). `dmarctest` builds reports for tests.
+  `/v1/dmarc/sources` and `/v1/dmarc/reports` (`internal/httpapi/dmarc.go`)
+  read them by the report's end over 7d or 30d; MCP has
+  `list_dmarc_sources` and `list_dmarc_reports`.
 - `internal/mta`: the instance's own MTA. `Enqueuer.Enqueue` takes an
   unsigned RFC 5322 message and its recipients, finds the From domain or
   its closest parent among `domains`, signs with that domain's DKIM key
@@ -217,11 +235,12 @@ tools without shell activation; call tools directly only inside
   at start and every interval; `Stale` (90s) is when
   `/v1/settings/instance` shows it stopped.
 - `internal/inbound`: the port 25 listener (`smtp`, `starttls_optional`,
-  no AUTH, `MaxMessageBytes` 4 MiB) of the `submission` mode, on
+  no AUTH, `MaxMessageBytes` 10 MiB) of the `submission` mode, on
   `AFLUEM_INBOUND_ADDR`. RCPT takes only `ReturnPath`
   (`b+<queue id>@bounce.<domain>`) of a local message
   (`GetLocalMessage`) whose sending domain matches, else `550 5.1.1`.
-  DATA parses `bounce.ParseDSN`; each `failed` recipient (matched by
+  RCPT also takes `domains.ReportAddress`, whose DATA goes to
+  `dmarc.Parse` and `dmarc.Store`. DATA parses `bounce.ParseDSN`; each `failed` recipient (matched by
   address, or the only one) is stored through `ingest.StoreIn` as
   `bounced` with key `dsn:<queue id>`, so it moves a delivered message
   and suppresses a hard bounce; anything else is accepted and dropped.
@@ -539,7 +558,8 @@ action, on the Overview and under `C`.
   place of the local connection's deferred messages.
 - Domains (`domains.tsx`, `domain.tsx`, from `/v1/domains`, read from the
   server; a record kind no domain carries has no column): each sending
-  domain with the state of its SPF, DKIM, DMARC and Return-Path records; a
+  domain with the state of its SPF, DKIM, DMARC and Return-Path records
+  (and DMARC reports, the `dmarc_report` authorization, when it has one); a
   domain shows what to publish, what DNS returned and the last check, and
   Check DNS now runs one. A domain's SPF only includes the instance's
   (`include:_spf.<hostname>`), so adding an address changes no domain's

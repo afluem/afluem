@@ -18,6 +18,7 @@ import (
 
 	"github.com/afluem/afluem/internal/connection/connectiontest"
 	"github.com/afluem/afluem/internal/delivery"
+	"github.com/afluem/afluem/internal/dmarc/dmarctest"
 	"github.com/afluem/afluem/internal/domains"
 	"github.com/afluem/afluem/internal/inbound"
 	"github.com/afluem/afluem/internal/ingest"
@@ -133,7 +134,7 @@ func (f *fixture) send(to, body string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := w.Write([]byte(strings.ReplaceAll(body, "\n", "\r\n"))); err != nil {
+	if _, err := w.Write([]byte(strings.ReplaceAll(strings.ReplaceAll(body, "\r\n", "\n"), "\n", "\r\n"))); err != nil {
 		return err
 	}
 	return w.Close()
@@ -209,7 +210,7 @@ func TestInboundStoresAsyncBounces(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, rcpt := range []string{
-		"dmarc@mail.example.com",
+		"dmarc@example.com",
 		"postmaster@example.com",
 		"b+" + uuid.NewString() + "@bounce.example.com",
 		"b+" + ana.ID + "@bounce.other.example",
@@ -262,5 +263,41 @@ func TestInboundStoresAsyncBounces(t *testing.T) {
 	_ = f.pool.QueryRow(t.Context(), `SELECT count(*) FROM suppression_records WHERE recipient = 'eve@example.org'`).Scan(&suppressed)
 	if suppressed != 0 {
 		t.Fatal("a mailbox_full bounce suppressed eve")
+	}
+}
+
+func TestInboundStoresDMARCReports(t *testing.T) {
+	f := start(t)
+	end := time.Now().UTC().Truncate(time.Hour)
+	ours := dmarctest.XML("google.com", "g-1", "example.com", end,
+		dmarctest.Row{IP: "203.0.113.7", HeaderFrom: "example.com", Disposition: "none", DKIM: "pass", SPF: "pass", Count: 40},
+		dmarctest.Row{IP: "198.51.100.9", HeaderFrom: "example.com", Disposition: "reject", DKIM: "fail", SPF: "fail", Count: 2})
+	report := dmarctest.Message("dmarc@mail.example.com", "application/gzip", "google.com!example.com.xml.gz", dmarctest.Gzip(ours))
+	for range 2 {
+		if err := f.send("DMARC@Mail.Example.com", report); err != nil {
+			t.Fatal(err)
+		}
+	}
+	other := dmarctest.Message("dmarc@mail.example.com", "application/zip", "r.zip", dmarctest.Zip("r.xml", dmarctest.XML("yahoo.com", "y-1", "elsewhere.example", end,
+		dmarctest.Row{IP: "192.0.2.1", HeaderFrom: "elsewhere.example", Disposition: "none", DKIM: "pass", SPF: "pass", Count: 5})))
+	if err := f.send("dmarc@mail.example.com", other); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.send("dmarc@mail.example.com", "From: a@b.example\nSubject: hi\n\nNot a report.\n"); err != nil {
+		t.Fatalf("a message without a report: %v", err)
+	}
+	var reports, records, messages int
+	if err := f.pool.QueryRow(t.Context(), `SELECT count(DISTINCT r.id), count(x.*), COALESCE(sum(x.count), 0) FROM dmarc_reports r LEFT JOIN dmarc_records x ON x.report_id = r.id`).Scan(&reports, &records, &messages); err != nil {
+		t.Fatal(err)
+	}
+	if reports != 1 || records != 2 || messages != 42 {
+		t.Fatalf("stored %d reports, %d records, %d messages", reports, records, messages)
+	}
+	c := f.dial()
+	if err := c.Mail("", nil); err != nil {
+		t.Fatal(err)
+	}
+	if n := code(c.Rcpt("dmarc@example.com", nil)); n != 550 {
+		t.Fatalf("dmarc@ of another name: %d", n)
 	}
 }
