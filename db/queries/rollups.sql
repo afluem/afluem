@@ -1,7 +1,7 @@
 -- name: AddRollup :exec
-INSERT INTO delivery_rollups AS r (bucket, mailbox, sending_domain, sent, delivered, deferred, returned, complained, returned_recipient, returned_policy, returned_expired, suppressions_added, lat_0, lat_1, lat_2, lat_3, lat_4, lat_5, lat_6, lat_7, lat_8, lat_9, lat_10, lat_11)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)
-ON CONFLICT (bucket, mailbox, sending_domain) DO UPDATE SET
+INSERT INTO delivery_rollups AS r (bucket, mailbox, sending_domain, shard, sent, delivered, deferred, returned, complained, returned_recipient, returned_policy, returned_expired, suppressions_added, lat_0, lat_1, lat_2, lat_3, lat_4, lat_5, lat_6, lat_7, lat_8, lat_9, lat_10, lat_11)
+VALUES ($1, $2, $3, pg_backend_pid() % 16, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)
+ON CONFLICT (bucket, mailbox, sending_domain, shard) DO UPDATE SET
     sent = r.sent + EXCLUDED.sent,
     delivered = r.delivered + EXCLUDED.delivered,
     deferred = r.deferred + EXCLUDED.deferred,
@@ -25,8 +25,17 @@ ON CONFLICT (bucket, mailbox, sending_domain) DO UPDATE SET
     lat_11 = r.lat_11 + EXCLUDED.lat_11;
 
 -- name: ListRollups :many
-SELECT * FROM delivery_rollups
+SELECT bucket, mailbox, sending_domain,
+    sum(sent)::bigint AS sent, sum(delivered)::bigint AS delivered, sum(deferred)::bigint AS deferred,
+    sum(returned)::bigint AS returned, sum(complained)::bigint AS complained,
+    sum(returned_recipient)::bigint AS returned_recipient, sum(returned_policy)::bigint AS returned_policy,
+    sum(returned_expired)::bigint AS returned_expired, sum(suppressions_added)::bigint AS suppressions_added,
+    sum(lat_0)::bigint AS lat_0, sum(lat_1)::bigint AS lat_1, sum(lat_2)::bigint AS lat_2, sum(lat_3)::bigint AS lat_3,
+    sum(lat_4)::bigint AS lat_4, sum(lat_5)::bigint AS lat_5, sum(lat_6)::bigint AS lat_6, sum(lat_7)::bigint AS lat_7,
+    sum(lat_8)::bigint AS lat_8, sum(lat_9)::bigint AS lat_9, sum(lat_10)::bigint AS lat_10, sum(lat_11)::bigint AS lat_11
+FROM delivery_rollups
 WHERE bucket >= sqlc.arg(range_from)::timestamptz AND bucket < sqlc.arg(range_to)::timestamptz
+GROUP BY bucket, mailbox, sending_domain
 ORDER BY bucket, mailbox, sending_domain;
 
 -- name: RollupGroups :many

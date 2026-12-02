@@ -163,8 +163,9 @@ func AddSource(ctx context.Context, q *store.Queries, at time.Time, sourceType, 
 	return nil
 }
 
-// Row returns the key and counts of a stored row.
-func Row(r store.DeliveryRollup) (Key, Counts) {
+// Row returns the key and counts of a row of ListRollups, which sums a
+// key's shards.
+func Row(r store.ListRollupsRow) (Key, Counts) {
 	k := Key{Bucket: r.Bucket.Time.UTC(), Mailbox: r.Mailbox, SendingDomain: r.SendingDomain}
 	c := Counts{
 		Sent: r.Sent, Delivered: r.Delivered, Deferred: r.Deferred, Returned: r.Returned, Complained: r.Complained,

@@ -24,7 +24,9 @@ tools without shell activation; call tools directly only inside
 - `just load`: the send path load test (`internal/mta/load_test.go`,
   skipped by `check`). It queues `AFLUEM_LOAD_MESSAGES` messages through
   `Enqueuer` with `AFLUEM_LOAD_CALLERS` callers, then drains them with
-  `AFLUEM_LOAD_WORKERS` deliverers to a local MX, and logs both rates.
+  `AFLUEM_LOAD_WORKERS` deliverers to a local MX, with an API key
+  origin as the API sends, and logs both rates and the five most
+  frequent `pg_stat_activity` waits of each phase.
   Run it before and after a change to the queue, its queries or
   indexes.
 - `just build`, `just image`, `just docs`.
@@ -86,6 +88,13 @@ tools without shell activation; call tools directly only inside
   delivered, deferred and returned per bucket and source (`AddSource`):
   the `Enqueuer` adds sent with the message's origin, and ingest adds the
   later events of a message that has a source.
+  The three tables split each key into 16 `shard` rows,
+  `pg_backend_pid() % 16`, so concurrent transactions on one hot key (one
+  sending domain, one API key) do not wait on each other's row lock; one
+  transaction uses one connection, so it writes one shard. Every reader
+  sums the shards with `GROUP BY` (`ListRollups` too), and
+  `AddDeferredFirst` is an upsert on the writer's shard, not an `UPDATE`
+  of the key. `just load` prints the lock waits that showed the hot rows.
   `delivery.MailboxOf` and `delivery.SendingDomain` are the one rule for
   both keys.
 - `internal/ips`: the instance's sending addresses on Amazon EC2. `Cloud`

@@ -12,8 +12,51 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/afluem/afluem/internal/mta"
 )
+
+// waits samples, every 10 ms until ctx is done, what the database's
+// active sessions wait on, and returns the most frequent waits with the
+// start of the query that waited.
+func waits(ctx context.Context, pool *pgxpool.Pool) func() []string {
+	counts := map[string]int{}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		t := time.NewTicker(10 * time.Millisecond)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+			rows, err := pool.Query(ctx, `SELECT wait_event_type || ':' || wait_event || ' ' || left(regexp_replace(query, '\s+', ' ', 'g'), 60)
+				FROM pg_stat_activity WHERE state = 'active' AND wait_event IS NOT NULL AND pid <> pg_backend_pid() AND backend_type = 'client backend'`)
+			if err != nil {
+				continue
+			}
+			for rows.Next() {
+				var w string
+				if rows.Scan(&w) == nil {
+					counts[w]++
+				}
+			}
+			rows.Close()
+		}
+	}()
+	return func() []string {
+		<-done
+		out := make([]string, 0, len(counts))
+		for w, n := range counts {
+			out = append(out, fmt.Sprintf("%6d %s", n, w))
+		}
+		sort.Sort(sort.Reverse(sort.StringSlice(out)))
+		return out[:min(len(out), 5)]
+	}
+}
 
 func loadSetting(t *testing.T, name string, fallback int) int {
 	t.Helper()
@@ -58,6 +101,9 @@ func TestLoad(t *testing.T) {
 	defer stop()
 
 	body := signedFrom()
+	origin := mta.Origin{Type: "api_key", ID: "8e0c1a52-4f1e-4c55-9a3e-1f3a7b2d9c10"}
+	sampling, stopSampling := context.WithCancel(ctx)
+	enqueueWaits := waits(sampling, pool)
 	var next atomic.Int64
 	enqueueTimes := make([]time.Duration, messages)
 	start := time.Now()
@@ -70,7 +116,7 @@ func TestLoad(t *testing.T) {
 					return
 				}
 				began := time.Now()
-				if _, err := e.Enqueue(ctx, mta.Message{Raw: body, To: []string{fmt.Sprintf("u%d@d%d.example", i, i%domainCount)}}); err != nil {
+				if _, err := e.Enqueue(ctx, mta.Message{Raw: body, Origin: origin, To: []string{fmt.Sprintf("u%d@d%d.example", i, i%domainCount)}}); err != nil {
 					t.Errorf("enqueue %d: %v", i, err)
 					return
 				}
@@ -80,6 +126,10 @@ func TestLoad(t *testing.T) {
 	}
 	callersDone.Wait()
 	queued := time.Since(start)
+	stopSampling()
+	topEnqueueWaits := enqueueWaits()
+	sampling, stopSampling = context.WithCancel(ctx)
+	deliveryWaits := waits(sampling, pool)
 
 	start = time.Now()
 	var running sync.WaitGroup
@@ -102,6 +152,8 @@ func TestLoad(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	drained := time.Since(start)
+	stopSampling()
+	topDeliveryWaits := deliveryWaits()
 	stop()
 	running.Wait()
 
@@ -130,6 +182,12 @@ func TestLoad(t *testing.T) {
 	t.Logf("load: queued in %s (%.0f/s; enqueue p50 %s, p99 %s)", queued.Round(time.Millisecond), float64(messages)/queued.Seconds(),
 		enqueueTimes[messages/2].Round(time.Microsecond), enqueueTimes[messages*99/100].Round(time.Microsecond))
 	t.Logf("load: delivered in %s (%.0f/s, %.1fM/day)", drained.Round(time.Millisecond), rate, rate*86400/1e6)
+	for _, w := range topEnqueueWaits {
+		t.Logf("load: enqueue wait %s", w)
+	}
+	for _, w := range topDeliveryWaits {
+		t.Logf("load: delivery wait %s", w)
+	}
 	t.Logf("load: MX received %d, message states %v, deadlocks %d", received, states, deadlocks)
 
 	if received != messages || states["delivered"] != messages || deadlocks != 0 {

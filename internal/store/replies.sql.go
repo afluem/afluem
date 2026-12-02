@@ -12,8 +12,11 @@ import (
 )
 
 const addDeferredFirst = `-- name: AddDeferredFirst :exec
-UPDATE reply_rollups SET deferred_first = deferred_first + 1
-WHERE bucket = $1 AND mailbox = $2 AND sending_domain = $3 AND code = $4 AND enhanced = $5 AND category = $6
+INSERT INTO reply_rollups AS r (bucket, mailbox, sending_domain, code, enhanced, category, shard, attempts, deferred_first, last_seen_at)
+VALUES ($1, $2, $3, $4, $5, $6, pg_backend_pid() % 16, 0, 1, $7)
+ON CONFLICT (bucket, mailbox, sending_domain, code, enhanced, category, shard) DO UPDATE SET
+    deferred_first = r.deferred_first + 1,
+    last_seen_at = GREATEST(r.last_seen_at, EXCLUDED.last_seen_at)
 `
 
 type AddDeferredFirstParams struct {
@@ -23,6 +26,7 @@ type AddDeferredFirstParams struct {
 	Code          int32
 	Enhanced      string
 	Category      string
+	At            pgtype.Timestamptz
 }
 
 func (q *Queries) AddDeferredFirst(ctx context.Context, arg AddDeferredFirstParams) error {
@@ -33,14 +37,15 @@ func (q *Queries) AddDeferredFirst(ctx context.Context, arg AddDeferredFirstPara
 		arg.Code,
 		arg.Enhanced,
 		arg.Category,
+		arg.At,
 	)
 	return err
 }
 
 const addReplyRollup = `-- name: AddReplyRollup :exec
-INSERT INTO reply_rollups AS r (bucket, mailbox, sending_domain, code, enhanced, category, attempts, deferred_first, last_seen_at)
-VALUES ($1, $2, $3, $4, $5, $6, 1, $7, $8)
-ON CONFLICT (bucket, mailbox, sending_domain, code, enhanced, category) DO UPDATE SET
+INSERT INTO reply_rollups AS r (bucket, mailbox, sending_domain, code, enhanced, category, shard, attempts, deferred_first, last_seen_at)
+VALUES ($1, $2, $3, $4, $5, $6, pg_backend_pid() % 16, 1, $7, $8)
+ON CONFLICT (bucket, mailbox, sending_domain, code, enhanced, category, shard) DO UPDATE SET
     attempts = r.attempts + 1,
     deferred_first = r.deferred_first + EXCLUDED.deferred_first,
     last_seen_at = GREATEST(r.last_seen_at, EXCLUDED.last_seen_at)

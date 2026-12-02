@@ -12,9 +12,9 @@ import (
 )
 
 const addSourceRollup = `-- name: AddSourceRollup :exec
-INSERT INTO source_rollups AS r (bucket, source_type, source_id, sent, delivered, deferred, returned)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-ON CONFLICT (bucket, source_type, source_id) DO UPDATE SET
+INSERT INTO source_rollups AS r (bucket, source_type, source_id, shard, sent, delivered, deferred, returned)
+VALUES ($1, $2, $3, pg_backend_pid() % 16, $4, $5, $6, $7)
+ON CONFLICT (bucket, source_type, source_id, shard) DO UPDATE SET
     sent = r.sent + EXCLUDED.sent, delivered = r.delivered + EXCLUDED.delivered,
     deferred = r.deferred + EXCLUDED.deferred, returned = r.returned + EXCLUDED.returned
 `

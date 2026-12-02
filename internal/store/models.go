@@ -81,6 +81,7 @@ type DeliveryRollup struct {
 	Lat9              int64
 	Lat10             int64
 	Lat11             int64
+	Shard             int16
 }
 
 type DmarcRecord struct {
@@ -429,6 +430,7 @@ type ReplyRollup struct {
 	Attempts      int64
 	DeferredFirst int64
 	LastSeenAt    pgtype.Timestamptz
+	Shard         int16
 }
 
 type Send struct {
@@ -484,6 +486,7 @@ type SourceRollup struct {
 	Delivered  int64
 	Deferred   int64
 	Returned   int64
+	Shard      int16
 }
 
 type Suppression struct {

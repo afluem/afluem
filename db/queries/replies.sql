@@ -1,7 +1,7 @@
 -- name: AddReplyRollup :exec
-INSERT INTO reply_rollups AS r (bucket, mailbox, sending_domain, code, enhanced, category, attempts, deferred_first, last_seen_at)
-VALUES ($1, $2, $3, $4, $5, $6, 1, sqlc.arg(deferred_first), sqlc.arg(at))
-ON CONFLICT (bucket, mailbox, sending_domain, code, enhanced, category) DO UPDATE SET
+INSERT INTO reply_rollups AS r (bucket, mailbox, sending_domain, code, enhanced, category, shard, attempts, deferred_first, last_seen_at)
+VALUES ($1, $2, $3, $4, $5, $6, pg_backend_pid() % 16, 1, sqlc.arg(deferred_first), sqlc.arg(at))
+ON CONFLICT (bucket, mailbox, sending_domain, code, enhanced, category, shard) DO UPDATE SET
     attempts = r.attempts + 1,
     deferred_first = r.deferred_first + EXCLUDED.deferred_first,
     last_seen_at = GREATEST(r.last_seen_at, EXCLUDED.last_seen_at);
@@ -52,5 +52,8 @@ ORDER BY b.occurred_at
 LIMIT 1;
 
 -- name: AddDeferredFirst :exec
-UPDATE reply_rollups SET deferred_first = deferred_first + 1
-WHERE bucket = $1 AND mailbox = $2 AND sending_domain = $3 AND code = $4 AND enhanced = $5 AND category = $6;
+INSERT INTO reply_rollups AS r (bucket, mailbox, sending_domain, code, enhanced, category, shard, attempts, deferred_first, last_seen_at)
+VALUES ($1, $2, $3, $4, $5, $6, pg_backend_pid() % 16, 0, 1, sqlc.arg(at))
+ON CONFLICT (bucket, mailbox, sending_domain, code, enhanced, category, shard) DO UPDATE SET
+    deferred_first = r.deferred_first + 1,
+    last_seen_at = GREATEST(r.last_seen_at, EXCLUDED.last_seen_at);

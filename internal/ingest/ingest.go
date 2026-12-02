@@ -267,7 +267,7 @@ func lateDeferral(ctx context.Context, q *store.Queries, conn pgtype.UUID, e del
 	k := rollups.KeyOf(b.OccurredAt.Time, e.Recipient, b.Identity, e.Mail.From)
 	if err := q.AddDeferredFirst(ctx, store.AddDeferredFirstParams{
 		Bucket: pgtype.Timestamptz{Time: k.Bucket, Valid: true}, Mailbox: k.Mailbox, SendingDomain: k.SendingDomain,
-		Code: b.Code, Enhanced: b.Enhanced, Category: string(category),
+		Code: b.Code, Enhanced: b.Enhanced, Category: string(category), At: b.OccurredAt,
 	}); err != nil {
 		return fmt.Errorf("ingest: deferred first: %w", err)
 	}
