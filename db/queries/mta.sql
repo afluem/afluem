@@ -24,6 +24,11 @@ WHERE id IN (
     SELECT id FROM mta_queue
     WHERE state = 'queued' AND next_attempt_at <= sqlc.arg(now)::timestamptz
         AND NOT EXISTS (SELECT 1 FROM mta_pauses p WHERE p.mailbox = mta_queue.mailbox)
+        AND NOT EXISTS (
+            SELECT 1 FROM mta_backoffs b
+            WHERE b.provider = CASE WHEN mta_queue.mailbox = 'other' THEN mta_queue.recipient_domain ELSE mta_queue.mailbox END
+                AND b.until > sqlc.arg(now)::timestamptz AND b.next_send_at > sqlc.arg(now)::timestamptz
+        )
     ORDER BY next_attempt_at
     LIMIT sqlc.arg(max)
     FOR UPDATE SKIP LOCKED
@@ -102,3 +107,43 @@ FROM pool_sources s
 LEFT JOIN api_keys k ON s.source_type = 'api_key' AND k.id::text = s.source_id
 WHERE s.last_sent_at >= sqlc.arg(since)
 ORDER BY s.pool_id, s.source_type, name, s.source_id;
+
+-- name: WaitMTAQueue :exec
+UPDATE mta_queue SET state = 'queued', attempts = attempts - 1, next_attempt_at = sqlc.arg(next_attempt_at), last_error = sqlc.arg(last_error)
+WHERE id = $1;
+
+-- name: TakeBackoffSlot :execrows
+UPDATE mta_backoffs SET next_send_at = sqlc.arg(now)::timestamptz + make_interval(secs => 60.0 / messages_per_minute)
+WHERE provider = $1 AND until > sqlc.arg(now)::timestamptz AND next_send_at <= sqlc.arg(now)::timestamptz;
+
+-- name: GetActiveBackoff :one
+SELECT * FROM mta_backoffs WHERE provider = $1 AND until > sqlc.arg(now)::timestamptz;
+
+-- name: ListActiveBackoffs :many
+SELECT * FROM mta_backoffs WHERE until > sqlc.arg(now)::timestamptz ORDER BY provider;
+
+-- name: RecordThrottle :one
+INSERT INTO mta_backoffs AS b (
+    provider, mailbox, messages_per_minute, since, changed_at, until, next_send_at,
+    reply_code, reply_enhanced, reply_text, remote_mta
+) VALUES (
+    sqlc.arg(provider), sqlc.arg(mailbox), sqlc.arg(start_rate)::int, sqlc.arg(now)::timestamptz, sqlc.arg(now)::timestamptz,
+    sqlc.arg(until)::timestamptz, sqlc.arg(now)::timestamptz + make_interval(secs => 60.0 / sqlc.arg(start_rate)::int),
+    sqlc.arg(reply_code), sqlc.arg(reply_enhanced), sqlc.arg(reply_text), sqlc.arg(remote_mta)
+)
+ON CONFLICT (provider) DO UPDATE SET
+    messages_per_minute = CASE
+        WHEN b.until <= EXCLUDED.since THEN EXCLUDED.messages_per_minute
+        WHEN b.changed_at <= EXCLUDED.since - interval '1 minute' THEN greatest(b.messages_per_minute / 2, 1)
+        ELSE b.messages_per_minute
+    END,
+    since = CASE WHEN b.until <= EXCLUDED.since THEN EXCLUDED.since ELSE b.since END,
+    changed_at = CASE
+        WHEN b.until <= EXCLUDED.since OR b.changed_at <= EXCLUDED.since - interval '1 minute' THEN EXCLUDED.since
+        ELSE b.changed_at
+    END,
+    until = EXCLUDED.until,
+    next_send_at = CASE WHEN b.until <= EXCLUDED.since THEN EXCLUDED.next_send_at ELSE greatest(b.next_send_at, EXCLUDED.next_send_at) END,
+    reply_code = EXCLUDED.reply_code, reply_enhanced = EXCLUDED.reply_enhanced,
+    reply_text = EXCLUDED.reply_text, remote_mta = EXCLUDED.remote_mta
+RETURNING *;

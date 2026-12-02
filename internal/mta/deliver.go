@@ -1,6 +1,7 @@
 package mta
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"encoding/json"
@@ -55,8 +56,11 @@ type Deliverer struct {
 	// bounces as expired.
 	GiveUpAfter time.Duration
 	// PerDomain is how many sessions one pass opens at once to one
-	// recipient domain; zero means 5.
+	// recipient domain of the Other mailbox provider; zero means 5.
 	PerDomain int
+	// PerProvider is how many sessions one pass opens at once to one known
+	// mailbox provider, over all its domains; zero means 10.
+	PerProvider int
 	// Jitter is uniform in [0, 1); nil uses math/rand.
 	Jitter func() float64
 	// Lease is how long a claimed row may stay in sending before another
@@ -103,23 +107,20 @@ func (d *Deliverer) Once(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("mta: claim: %w", err)
 	}
-	limit := d.PerDomain
-	if limit <= 0 {
-		limit = 5
-	}
 	slots := map[string]chan struct{}{}
 	for _, row := range rows {
-		if slots[row.RecipientDomain] == nil {
-			slots[row.RecipientDomain] = make(chan struct{}, limit)
+		key := Provider(row.Mailbox, row.RecipientDomain)
+		if slots[key] == nil {
+			slots[key] = make(chan struct{}, d.Connections(row.Mailbox))
 		}
 	}
 	var wg sync.WaitGroup
 	for _, row := range rows {
-		slot := slots[row.RecipientDomain]
+		slot := slots[Provider(row.Mailbox, row.RecipientDomain)]
 		wg.Go(func() {
 			slot <- struct{}{}
 			defer func() { <-slot }()
-			if err := d.deliver(ctx, row); err != nil {
+			if err := d.deliver(ctx, row, false); err != nil {
 				d.Log.ErrorContext(ctx, "delivery not recorded", "queue_id", row.ID.String(), "error", err)
 			}
 		})
@@ -145,8 +146,34 @@ func (d *Deliverer) DeliverNow(ctx context.Context, id string) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("mta: claim: %w", err)
 	}
-	return true, d.deliver(ctx, row)
+	return true, d.deliver(ctx, row, true)
 }
+
+// Connections is how many sessions one pass opens at once to one
+// provider of the given mailbox.
+func (d *Deliverer) Connections(mailbox string) int {
+	if mailbox == delivery.OtherMailbox.ID {
+		return cmp.Or(max(d.PerDomain, 0), 5)
+	}
+	return cmp.Or(max(d.PerProvider, 0), 10)
+}
+
+// Provider is what sending limits and backoffs apply to: the known
+// mailbox provider, or the recipient domain for the Other provider.
+func Provider(mailbox, domain string) string {
+	if mailbox == delivery.OtherMailbox.ID {
+		return domain
+	}
+	return mailbox
+}
+
+// A provider that answers rate_limited is sent BackoffRate messages a
+// minute, halved on each further such reply a minute or more after the
+// last change, down to one, until BackoffHold after its last such reply.
+const (
+	BackoffRate = 60
+	BackoffHold = 30 * time.Minute
+)
 
 // outcome is what one attempt ended in.
 type outcome struct {
@@ -154,9 +181,11 @@ type outcome struct {
 	reply          delivery.Reply
 	classification delivery.Classification
 	// note is why the row waits without an event, such as a pool with no
-	// address ready; until, when set, is when it tries again.
+	// address ready; until, when set, is when it tries again. wait means
+	// the try does not count, as while its provider backs off.
 	note  string
 	until time.Time
+	wait  bool
 	// ip is the address the attempt left from, when it reached the
 	// point of picking one.
 	ip pgtype.UUID
@@ -164,9 +193,9 @@ type outcome struct {
 
 // deliver makes one attempt and records it; the record is written even
 // when ctx ends during the attempt.
-func (d *Deliverer) deliver(ctx context.Context, row store.MtaQueue) error {
+func (d *Deliverer) deliver(ctx context.Context, row store.MtaQueue, force bool) error {
 	var logs []*sessionLog
-	out := d.attempt(ctx, row, &logs)
+	out := d.attempt(ctx, row, force, &logs)
 	now := d.Now()
 	if (out.note != "" || out.typ == delivery.TypeDeferred) && d.GiveUpAfter > 0 && now.Sub(row.CreatedAt.Time) >= d.GiveUpAfter {
 		out = expired(out, d.GiveUpAfter)
@@ -181,6 +210,9 @@ func (d *Deliverer) deliver(ctx context.Context, row store.MtaQueue) error {
 	ctx = context.WithoutCancel(ctx)
 	return pgx.BeginFunc(ctx, d.Pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
+		if out.note != "" && out.wait {
+			return q.WaitMTAQueue(ctx, store.WaitMTAQueueParams{ID: row.ID, NextAttemptAt: next, LastError: &out.note})
+		}
 		if out.note != "" {
 			return q.RescheduleMTAQueue(ctx, store.RescheduleMTAQueueParams{ID: row.ID, NextAttemptAt: next, LastError: &out.note})
 		}
@@ -223,6 +255,11 @@ func (d *Deliverer) deliver(ctx context.Context, row store.MtaQueue) error {
 				}
 			}
 		}
+		if out.typ == delivery.TypeDeferred && out.classification.Category == bounce.CategoryRateLimited {
+			if err := d.throttled(ctx, q, row, out.reply, now); err != nil {
+				return err
+			}
+		}
 		if out.typ == delivery.TypeDeferred {
 			msg := describe(out.reply)
 			return q.RescheduleMTAQueue(ctx, store.RescheduleMTAQueueParams{ID: row.ID, NextAttemptAt: next, LastError: &msg})
@@ -231,12 +268,55 @@ func (d *Deliverer) deliver(ctx context.Context, row store.MtaQueue) error {
 	})
 }
 
-func (d *Deliverer) backoff(attempts int) time.Duration {
-	jitter := rand.Float64 //nolint:gosec // G404: jitter needs no secrecy
-	if d.Jitter != nil {
-		jitter = d.Jitter
+// throttled starts or tightens the backoff of the row's provider.
+func (d *Deliverer) throttled(ctx context.Context, q *store.Queries, row store.MtaQueue, r delivery.Reply, now time.Time) error {
+	b, err := q.RecordThrottle(ctx, store.RecordThrottleParams{
+		Provider: Provider(row.Mailbox, row.RecipientDomain), Mailbox: row.Mailbox, StartRate: BackoffRate,
+		Now: pgtype.Timestamptz{Time: now, Valid: true}, Until: pgtype.Timestamptz{Time: now.Add(BackoffHold), Valid: true},
+		ReplyCode: int32(r.Code), ReplyEnhanced: r.Enhanced, ReplyText: r.Text, RemoteMta: r.RemoteMTA, //nolint:gosec // G115: a three-digit reply code
+	})
+	if err != nil {
+		return fmt.Errorf("mta: record the provider's backoff: %w", err)
 	}
-	return delivery.Backoff(attempts, d.RetryBase, d.RetryMax, jitter())
+	d.Log.WarnContext(ctx, "provider asked to slow down", "provider", b.Provider, "messages_per_minute", b.MessagesPerMinute, "reply", describe(r))
+	return nil
+}
+
+// slot takes the next send slot of the row's provider while it backs
+// off; otherwise it reports when the row may try again.
+func (d *Deliverer) slot(ctx context.Context, row store.MtaQueue) (outcome, bool) {
+	q := store.New(d.Pool)
+	provider := Provider(row.Mailbox, row.RecipientDomain)
+	now := pgtype.Timestamptz{Time: d.Now(), Valid: true}
+	n, err := q.TakeBackoffSlot(ctx, store.TakeBackoffSlotParams{Provider: provider, Now: now})
+	if err != nil {
+		return outcome{note: "read the provider's backoff: " + err.Error()}, false
+	}
+	if n == 1 {
+		return outcome{}, true
+	}
+	b, err := q.GetActiveBackoff(ctx, store.GetActiveBackoffParams{Provider: provider, Now: now})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return outcome{}, true
+	}
+	if err != nil {
+		return outcome{note: "read the provider's backoff: " + err.Error()}, false
+	}
+	return outcome{
+		note:  fmt.Sprintf("%s asked to slow down: sending %d messages a minute until %s", provider, b.MessagesPerMinute, b.Until.Time.UTC().Format(time.RFC3339)),
+		until: b.NextSendAt.Time.Add(time.Duration(d.jitter() * float64(time.Minute))), wait: true,
+	}, false
+}
+
+func (d *Deliverer) jitter() float64 {
+	if d.Jitter != nil {
+		return d.Jitter()
+	}
+	return rand.Float64() //nolint:gosec // G404: jitter needs no secrecy
+}
+
+func (d *Deliverer) backoff(attempts int) time.Duration {
+	return delivery.Backoff(attempts, d.RetryBase, d.RetryMax, d.jitter())
 }
 
 // expired turns the last temporary outcome into a bounce: the message is
@@ -264,8 +344,14 @@ func describe(r delivery.Reply) string {
 
 // attempt picks an address of the row's pool, finds the recipient
 // domain's mail hosts and tries them in order of preference until one
-// answers the transaction. Each session it opens is added to logs.
-func (d *Deliverer) attempt(ctx context.Context, row store.MtaQueue, logs *[]*sessionLog) (out outcome) {
+// answers the transaction. Each session it opens is added to logs. Unless
+// force, it first takes a send slot of a provider that backs off.
+func (d *Deliverer) attempt(ctx context.Context, row store.MtaQueue, force bool, logs *[]*sessionLog) (out outcome) {
+	if !force {
+		if o, ok := d.slot(ctx, row); !ok {
+			return o
+		}
+	}
 	ready, err := store.New(d.Pool).ListSendingIPs(ctx, row.PoolID)
 	if err != nil {
 		return outcome{note: "read the pool's addresses: " + err.Error()}

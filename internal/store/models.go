@@ -208,6 +208,20 @@ type Message struct {
 	IpPoolID          pgtype.UUID
 }
 
+type MtaBackoff struct {
+	Provider          string
+	Mailbox           string
+	MessagesPerMinute int32
+	Since             pgtype.Timestamptz
+	ChangedAt         pgtype.Timestamptz
+	Until             pgtype.Timestamptz
+	NextSendAt        pgtype.Timestamptz
+	ReplyCode         int32
+	ReplyEnhanced     string
+	ReplyText         string
+	RemoteMta         string
+}
+
 type MtaPause struct {
 	Mailbox  string
 	PausedAt pgtype.Timestamptz

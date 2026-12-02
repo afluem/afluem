@@ -168,7 +168,17 @@ tools without shell activation; call tools directly only inside
   domain with neither bounces at once (556 5.1.10, 550 5.1.2). A failure
   without a reply, or before MAIL (`SendError.Session`: connect,
   greeting, EHLO), tries the next address or host. One pass opens at
-  most `PerDomain` (5) sessions to one recipient domain. Delivered and
+  most `PerProvider` (10) sessions to one known mailbox provider over all
+  its domains, and `PerDomain` (5) to one recipient domain of `other`
+  (`Connections`, keyed by `Provider`). A temporary reply classified
+  `rate_limited` (X.4.5, X.5.3, X.7.28) starts or tightens the provider's
+  backoff in `mta_backoffs` (`RecordThrottle`): `BackoffRate` (60)
+  messages a minute, halved on each such reply a minute or more after the
+  last change, down to one, until `BackoffHold` (30m) after the last such
+  reply. While it holds, `ClaimMTAQueue` skips the provider's rows until
+  its `next_send_at`, each attempt takes a slot (`TakeBackoffSlot`), and a
+  row without one waits for the next slot plus up to a minute of jitter
+  without using a try (`WaitMTAQueue`). Delivered and
   bounced rows are deleted with their event in one transaction; a
   deferred row waits `delivery.Backoff` (the outbox's equal-jitter
   doubling from `AFLUEM_SEND_RETRY_BASE` to `AFLUEM_SEND_RETRY_MAX`); a
@@ -183,7 +193,7 @@ tools without shell activation; call tools directly only inside
   when every address of the pool reached it, the row waits until the
   next UTC midnight without an event, and expires like a deferral past
   `AFLUEM_SEND_GIVE_UP_AFTER`. `DeliverNow` claims one queued row by id and makes
-  its attempt at once, paused or not, for a test send; the attempt's
+  its attempt at once, paused or backing off or not, for a test send; the attempt's
   record is written even when the caller's context ends.
 - `internal/suppressions`: the suppression records of the instance
   (`suppression_records`, tenant `default`) behind the
