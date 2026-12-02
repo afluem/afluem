@@ -213,9 +213,21 @@ tools without shell activation; call tools directly only inside
   transaction and, when the event is the fact the record holds, sets its
   `message_id` (a column the library does not write). The `suppressions` table of `00002` is no longer read or
   written and goes in a later release.
+- `internal/listeners`: `Beat` records an SMTP listener in `listeners`
+  at start and every interval; `Stale` (90s) is when
+  `/v1/settings/instance` shows it stopped.
+- `internal/inbound`: the port 25 listener (`smtp`, `starttls_optional`,
+  no AUTH, `MaxMessageBytes` 4 MiB) of the `submission` mode, on
+  `AFLUEM_INBOUND_ADDR`. RCPT takes only `ReturnPath`
+  (`b+<queue id>@bounce.<domain>`) of a local message
+  (`GetLocalMessage`) whose sending domain matches, else `550 5.1.1`.
+  DATA parses `bounce.ParseDSN`; each `failed` recipient (matched by
+  address, or the only one) is stored through `ingest.StoreIn` as
+  `bounced` with key `dsn:<queue id>`, so it moves a delivered message
+  and suppresses a hard bounce; anything else is accepted and dropped.
 - `internal/submission`: the SMTP submission listener (`go-smtp`) of the
   `submission` mode, on `AFLUEM_SUBMISSION_ADDR`. `Server.Serve` records
-  the listener in `listeners` at start and every `Heartbeat`, closes the
+  the listener through `listeners.Beat`, closes the
   `net.Listener` itself when its context ends, and offers AUTH PLAIN and LOGIN only after STARTTLS, with
   the certificate from `Server.Certificate`; the password is an API key
   (`apikeys.Verify`), the username is ignored. Before AUTH, MAIL answers

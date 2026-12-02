@@ -25,6 +25,7 @@ import (
 	"github.com/afluem/afluem/internal/domains"
 	"github.com/afluem/afluem/internal/health"
 	"github.com/afluem/afluem/internal/httpapi"
+	"github.com/afluem/afluem/internal/inbound"
 	"github.com/afluem/afluem/internal/ingest"
 	"github.com/afluem/afluem/internal/ips"
 	"github.com/afluem/afluem/internal/mta"
@@ -143,6 +144,10 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 			Pool: pool, Enqueuer: enqueuer, Hostname: cfg.Hostname, Certificate: manager.GetCertificate,
 			Log: log, Now: time.Now, Heartbeat: 30 * time.Second,
 		}
+		inboundServer := &inbound.Server{
+			Pool: pool, Hostname: cfg.Hostname, Certificate: manager.GetCertificate,
+			Log: log, Now: time.Now, Heartbeat: 30 * time.Second,
+		}
 		workers = append(workers, func(ctx context.Context) error {
 			l, err := new(net.ListenConfig).Listen(ctx, "tcp", cfg.SubmissionAddr)
 			if err != nil {
@@ -150,6 +155,13 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 			}
 			log.InfoContext(ctx, "listening", "addr", l.Addr().String(), "protocol", "smtp submission")
 			return listener.Serve(ctx, l)
+		}, func(ctx context.Context) error {
+			l, err := new(net.ListenConfig).Listen(ctx, "tcp", cfg.InboundAddr)
+			if err != nil {
+				return fmt.Errorf("inbound: %w", err)
+			}
+			log.InfoContext(ctx, "listening", "addr", l.Addr().String(), "protocol", "smtp inbound")
+			return inboundServer.Serve(ctx, l)
 		}, func(ctx context.Context) error {
 			go func() {
 				if _, err := manager.GetCertificate(certs.Hello(cfg.Hostname)); err != nil {

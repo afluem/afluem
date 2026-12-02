@@ -44,6 +44,8 @@ spec:
               value: {{ printf "%ds" (sub .Values.terminationGracePeriodSeconds 10) | quote }}
             {{- include "afluem.userEnv" . | nindent 12 }}
           ports:
+            - name: smtp
+              containerPort: 25
             - name: submission
               containerPort: 587
             - name: acme

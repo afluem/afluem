@@ -25,7 +25,7 @@ helm install afluem oci://ghcr.io/afluem/charts/afluem --version 0.1.0 \
 | `mta.enabled` | `false` | Runs the `worker` and `submission` roles in their own Deployment; the main Deployment then runs `api` only, and otherwise `api,worker` |
 | `mta.hostname` | required with `mta.enabled` | `AFLUEM_HOSTNAME`: the name in HELO and the name of the certificate |
 | `mta.acmeEmail` | `""` | `AFLUEM_ACME_EMAIL` |
-| `mta.resources`, `mta.securityContext`, `mta.nodeSelector`, `mta.tolerations`, `mta.affinity` | | Settings of the MTA pod; its security context adds `NET_BIND_SERVICE` to bind ports 587 and 80 |
+| `mta.resources`, `mta.securityContext`, `mta.nodeSelector`, `mta.tolerations`, `mta.affinity` | | Settings of the MTA pod; its security context adds `NET_BIND_SERVICE` to bind ports 587, 25 and 80 |
 
 Pods probe `/livez` and `/readyz` on the admin port, which the Service does
 not expose.
@@ -53,13 +53,14 @@ mail without it.
 ## The MTA pod
 
 The instance sends from the private address of each sending address and
-takes mail on ports 587 and 80, so the `mta` Deployment runs one pod on
+takes mail on ports 587, 25 and 80, so the `mta` Deployment runs one pod on
 the node's network (`hostNetwork`), on the Amazon EC2 node whose network
 interface holds the sending addresses: pick it with `mta.nodeSelector`.
 It replaces its pod with `Recreate`, since two pods on one node cannot
 bind the same ports. Point the A record of `mta.hostname` to that node,
-and allow ports 587 and 80 from the internet in its security group: Let's
-Encrypt validates the name on port 80. The pod needs `AFLUEM_SECRET_KEY`
+and allow ports 587, 25 and 80 from the internet in its security group:
+port 25 takes asynchronous bounces, and Let's Encrypt validates the name
+on port 80. The pod needs `AFLUEM_SECRET_KEY`
 from `env`, which seals the certificate as it seals the DKIM keys.
 
 ```bash

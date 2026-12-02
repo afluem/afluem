@@ -11,13 +11,14 @@ one runs API and workers as separate processes of the same image.
 |---|---|
 | `api` | Serves the API under `/v1` and the console |
 | `worker` | Reads the events of every provider connection and stores them, runs the permission checks of each connection every 15 minutes, and sends the outbox through the connections in send mode |
-| `submission` | Takes mail over SMTP on port 587 and gets the certificate of `AFLUEM_HOSTNAME` from Let's Encrypt |
+| `submission` | Takes mail over SMTP on port 587, takes asynchronous bounces on port 25, and gets the certificate of `AFLUEM_HOSTNAME` from Let's Encrypt |
 
 | Port | Serves |
 |---|---|
 | 8080 | The API under `/v1` and the console at `/`; only in the `api` role |
 | 9090 | `/livez`, `/readyz` and Prometheus `/metrics`; keep it private |
 | 587 | SMTP submission; only in the `submission` role (`AFLUEM_SUBMISSION_ADDR`) |
+| 25 | Inbound SMTP for asynchronous bounces; only in the `submission` role (`AFLUEM_INBOUND_ADDR`) |
 | 80 | ACME HTTP-01 challenges; only in the `submission` role (`AFLUEM_ACME_HTTP_ADDR`) |
 
 PostgreSQL holds all state, the send queue included: a message is either
@@ -194,10 +195,30 @@ and the challenge tokens are kept in the database, sealed by
 `AFLUEM_SECRET_KEY`, so every process presents the same certificate and
 any of them answers a challenge another one asked for.
 
-Each `submission` process records its listener every 30 seconds.
-`GET /v1/settings/instance` lists it, stopped when no process recorded it
-for 90 seconds, and the certificate with its expiry: warn once its renewal
-is 10 days late, fail once it expired.
+Each `submission` process records its listeners every 30 seconds.
+`GET /v1/settings/instance` lists them, each stopped when no process
+recorded it for 90 seconds, and the certificate with its expiry: warn
+once its renewal is 10 days late, fail once it expired.
+
+## Asynchronous bounces
+
+A receiving server can accept a message and return it later, in a
+delivery status notification (DSN) sent to the message's return path,
+`b+<message>@bounce.<domain>`. The `bounce.<domain>` CNAME that a domain
+publishes points to `AFLUEM_HOSTNAME`, so those notifications reach port
+25 of the instance, where the `submission` role listens.
+
+- The listener offers STARTTLS with the same certificate, asks for no
+  AUTH and takes messages up to 4 MiB.
+- RCPT accepts only the return path of a message the instance sent from
+  that domain; any other address gets `550 5.1.1`.
+- A recipient the DSN reports as `failed` becomes a bounce of the
+  message, with the reply, the remote MTA and the classification of the
+  report, and a hard bounce suppresses the address as a synchronous one
+  does. One message takes one such bounce; a second report changes
+  nothing.
+- A `delayed` or `delivered` report, and a message that is not a
+  readable DSN, such as an automatic reply, are accepted and dropped.
 
 ## Webhooks
 

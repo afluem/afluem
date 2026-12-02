@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/afluem/afluem/internal/certs"
-	"github.com/afluem/afluem/internal/submission"
+	"github.com/afluem/afluem/internal/listeners"
 
 	"github.com/afluem/afluem/internal/ips"
 	"github.com/afluem/afluem/internal/store"
@@ -56,7 +56,7 @@ func (s Server) GetInstanceSettings(ctx context.Context, _ GetInstanceSettingsRe
 	now := time.Now()
 	for _, r := range rows {
 		state := ListenerStateListening
-		if now.Sub(r.SeenAt.Time) > submission.Stale {
+		if now.Sub(r.SeenAt.Time) > listeners.Stale {
 			state = ListenerStateStopped
 		}
 		out.Listeners = append(out.Listeners, ListenerSettings{
