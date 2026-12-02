@@ -201,6 +201,82 @@ func (q *Queries) InsertMTAQueue(ctx context.Context, arg InsertMTAQueueParams) 
 	return i, err
 }
 
+const insertMTASession = `-- name: InsertMTASession :exec
+INSERT INTO mta_sessions (message_id, started_at, mx, ip, tls, reply_code, reply_enhanced, reply_category, reply_text, duration_ms, next_attempt_at, transcript)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+`
+
+type InsertMTASessionParams struct {
+	MessageID     pgtype.UUID
+	StartedAt     pgtype.Timestamptz
+	Mx            string
+	Ip            string
+	Tls           *string
+	ReplyCode     *int32
+	ReplyEnhanced *string
+	ReplyCategory *string
+	ReplyText     string
+	DurationMs    float64
+	NextAttemptAt pgtype.Timestamptz
+	Transcript    []byte
+}
+
+func (q *Queries) InsertMTASession(ctx context.Context, arg InsertMTASessionParams) error {
+	_, err := q.db.Exec(ctx, insertMTASession,
+		arg.MessageID,
+		arg.StartedAt,
+		arg.Mx,
+		arg.Ip,
+		arg.Tls,
+		arg.ReplyCode,
+		arg.ReplyEnhanced,
+		arg.ReplyCategory,
+		arg.ReplyText,
+		arg.DurationMs,
+		arg.NextAttemptAt,
+		arg.Transcript,
+	)
+	return err
+}
+
+const listMTASessions = `-- name: ListMTASessions :many
+SELECT id, message_id, started_at, mx, ip, tls, reply_code, reply_enhanced, reply_category, reply_text, duration_ms, next_attempt_at, transcript FROM mta_sessions WHERE message_id = $1 ORDER BY started_at, id
+`
+
+func (q *Queries) ListMTASessions(ctx context.Context, messageID pgtype.UUID) ([]MtaSession, error) {
+	rows, err := q.db.Query(ctx, listMTASessions, messageID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MtaSession
+	for rows.Next() {
+		var i MtaSession
+		if err := rows.Scan(
+			&i.ID,
+			&i.MessageID,
+			&i.StartedAt,
+			&i.Mx,
+			&i.Ip,
+			&i.Tls,
+			&i.ReplyCode,
+			&i.ReplyEnhanced,
+			&i.ReplyCategory,
+			&i.ReplyText,
+			&i.DurationMs,
+			&i.NextAttemptAt,
+			&i.Transcript,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMailboxPauses = `-- name: ListMailboxPauses :many
 SELECT mailbox, paused_at FROM mta_pauses ORDER BY mailbox
 `

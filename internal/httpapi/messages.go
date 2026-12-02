@@ -335,6 +335,12 @@ func (s Server) GetMessage(ctx context.Context, req GetMessageRequestObject) (Ge
 			out.Headers = append(out.Headers, MessageHeader{Name: h.Name, Value: h.Value})
 		}
 	}
+	if out.Sessions, err = sessionsOf(ctx, q, r.ID); err != nil {
+		return nil, err
+	}
+	if n := len(out.Sessions); n > 0 && out.Ip == nil && out.Sessions[n-1].Ip != "" {
+		out.Ip = &out.Sessions[n-1].Ip
+	}
 	if m.Status == MessageStatusDelivered || m.Status == MessageStatusReturned {
 		finished := r.LastEventAt.Time.UTC()
 		out.FinishedAt = &finished
@@ -376,6 +382,37 @@ func messageOf(r store.Message, connection string, attempts *int32) Message {
 		m.LastReply = &reply
 	}
 	return m
+}
+
+// sessionsOf reads the SMTP sessions the instance opened for a message,
+// oldest first.
+func sessionsOf(ctx context.Context, q *store.Queries, id pgtype.UUID) ([]Session, error) {
+	rows, err := q.ListMTASessions(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("get message: sessions: %w", err)
+	}
+	out := make([]Session, 0, len(rows))
+	for i, r := range rows {
+		s := Session{
+			Number: i + 1, StartedAt: r.StartedAt.Time.UTC(), Mx: r.Mx, Ip: r.Ip, Tls: r.Tls,
+			ReplyText: r.ReplyText, DurationMs: float32(r.DurationMs), Transcript: []TranscriptLine{},
+		}
+		if r.NextAttemptAt.Valid {
+			s.NextAttemptAt = new(r.NextAttemptAt.Time.UTC())
+		}
+		if r.ReplyCode != nil {
+			reply := Reply{Code: int(*r.ReplyCode), EnhancedCode: r.ReplyEnhanced}
+			if c := ReplyCategory(deref(r.ReplyCategory)); *r.ReplyCode >= 400 && c.Valid() {
+				reply.Category = &c
+			}
+			s.Reply = &reply
+		}
+		if err := json.Unmarshal(r.Transcript, &s.Transcript); err != nil {
+			return nil, fmt.Errorf("get message: session transcript: %w", err)
+		}
+		out = append(out, s)
+	}
+	return out, nil
 }
 
 func ts(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }

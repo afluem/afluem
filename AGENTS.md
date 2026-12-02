@@ -142,7 +142,12 @@ tools without shell activation; call tools directly only inside
   a broken handshake (`smtp.ErrTLSHandshake`) is tried once more on the
   same address with `TLSOff`). `smtp.Config.Trace` and `OnTLS` expose
   each line and the TLS state; AUTH credentials and the body are not
-  traced. MX hosts go by preference, shuffled
+  traced. Every session, the broken handshake included, becomes an
+  `mta_sessions` row of its `messages` row (MX and port, public address,
+  TLS version, reply, duration, the transcript as JSON with the recipient
+  address shown as `<recipient>` in the server's lines, and the next try
+  on the last session of a deferral), written in the event's transaction
+  and only when the event is new. MX hosts go by preference, shuffled
   within one; no MX falls back to the domain's address; a null MX or a
   domain with neither bounces at once (556 5.1.10, 550 5.1.2). A failure
   without a reply, or before MAIL (`SendError.Session`: connect,
@@ -370,7 +375,9 @@ action, on the Overview and under `C`.
   source. `sent` is a message a provider accepted without a delivery yet;
   `STATUS_WORD` and `STATUS_KIND` in `messages-model.ts` are the one map
   of each status's word and `Status` kind. The server answers
-  `listMessages` and `getMessage` from `messages`: a message is created
+  `listMessages` and `getMessage` from `messages`, and `getMessage` adds
+  the `mta_sessions` of a message the instance sent itself, numbered
+  oldest first, with `ip` from the last one: a message is created
   at its send time (or its first event), its state maps to sent,
   delivered (complained and unsubscribed too), deferred or returned
   (bounced, rejected). Ingest and the dispatcher store on the row what

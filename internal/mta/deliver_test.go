@@ -4,9 +4,17 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/base64"
+	"encoding/json"
 	"io"
 	"log/slog"
+	"math/big"
 	"net"
 	"strings"
 	"sync"
@@ -33,8 +41,10 @@ type mx struct {
 	busy         int
 	active, peak int
 	hold         time.Duration
-	// badTLS offers STARTTLS and breaks the handshake.
+	// badTLS offers STARTTLS and breaks the handshake; tls offers it with
+	// a self-signed certificate.
 	badTLS bool
+	tls    *tls.Config
 	starts int
 }
 
@@ -97,7 +107,7 @@ func (m *mx) session(c net.Conn) {
 		case strings.HasPrefix(up, "EHLO"):
 			cur.helo = strings.TrimSpace(cmd[4:])
 			say("250-mx.example.org")
-			if m.badTLS {
+			if m.badTLS || (m.tls != nil && !isTLS(c)) {
 				say("250-STARTTLS")
 			}
 			say("250 8BITMIME")
@@ -106,8 +116,15 @@ func (m *mx) session(c net.Conn) {
 			m.starts++
 			m.mu.Unlock()
 			say("220 2.0.0 go ahead")
-			_, _ = io.WriteString(c, "not a TLS record\r\n")
-			return
+			if m.tls == nil {
+				_, _ = io.WriteString(c, "not a TLS record\r\n")
+				return
+			}
+			tc := tls.Server(c, m.tls)
+			if err := tc.Handshake(); err != nil {
+				return
+			}
+			c, r = tc, bufio.NewReader(tc)
 		case strings.HasPrefix(up, "MAIL FROM:"):
 			cur.from = strings.Trim(cmd[10:], "<> ")
 			say("250 2.1.0 ok")
@@ -145,6 +162,72 @@ func (m *mx) session(c net.Conn) {
 			say("502 5.5.2 unknown")
 		}
 	}
+}
+
+func isTLS(c net.Conn) bool {
+	_, ok := c.(*tls.Conn)
+	return ok
+}
+
+func selfSigned(t *testing.T) *tls.Config {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "mx.example.org"}, DNSNames: []string{"mx.example.org"},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}, MinVersion: tls.VersionTLS12}
+}
+
+type recorded struct {
+	tls        *string
+	code       *int32
+	category   *string
+	replyText  string
+	mx, ip     string
+	next       *time.Time
+	transcript []mta.TranscriptLine
+}
+
+func sessions(t *testing.T, pool *pgxpool.Pool, id string) []recorded {
+	t.Helper()
+	rows, err := pool.Query(t.Context(), `SELECT s.tls, s.reply_code, s.reply_category, s.reply_text, s.mx, s.ip, s.next_attempt_at, s.transcript
+		FROM mta_sessions s JOIN messages m ON m.id = s.message_id WHERE m.provider_message_id = $1 ORDER BY s.started_at, s.id`, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []recorded
+	for rows.Next() {
+		var r recorded
+		var raw []byte
+		if err := rows.Scan(&r.tls, &r.code, &r.category, &r.replyText, &r.mx, &r.ip, &r.next, &raw); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(raw, &r.transcript); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, r)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func lines(tr []mta.TranscriptLine) string {
+	var b strings.Builder
+	for _, l := range tr {
+		b.WriteString(l.From + " " + l.Text + "\n")
+	}
+	return b.String()
 }
 
 type dns struct {
@@ -446,8 +529,70 @@ func TestABrokenHandshakeFallsBackToClearText(t *testing.T) {
 		t.Fatalf("after a broken handshake: %s", state)
 	}
 	server.mu.Lock()
-	defer server.mu.Unlock()
 	if server.starts != 1 || len(server.got) != 1 {
 		t.Errorf("%d STARTTLS and %d messages, want 1 and 1", server.starts, len(server.got))
+	}
+	server.mu.Unlock()
+	got := sessions(t, pool, queued[0].ID)
+	if len(got) != 2 {
+		t.Fatalf("%d sessions, want the broken one and the clear-text one", len(got))
+	}
+	if got[0].tls != nil || got[0].code != nil || !strings.Contains(lines(got[0].transcript), "S TLS handshake failed") {
+		t.Errorf("broken session: tls %v, code %v\n%s", got[0].tls, got[0].code, lines(got[0].transcript))
+	}
+	if got[1].tls != nil || got[1].code == nil || *got[1].code != 250 || strings.Contains(lines(got[1].transcript), "C STARTTLS") {
+		t.Errorf("clear-text session: tls %v, code %v\n%s", got[1].tls, got[1].code, lines(got[1].transcript))
+	}
+}
+
+func TestSessionsAreRecorded(t *testing.T) {
+	server := newMX(t, map[string]string{"full@example.org": "452 4.2.2 FULL@example.org is over quota"})
+	server.tls = selfSigned(t)
+	now := time.Now()
+	pool, e, d := setup(t, server, localMX, &now)
+	queued, err := e.Enqueue(t.Context(), mta.Message{Raw: signedFrom(), To: []string{"ana@example.org", "full@example.org"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Once(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	ids := map[string]string{}
+	for _, q := range queued {
+		ids[q.Recipient] = q.ID
+	}
+
+	ok := sessions(t, pool, ids["ana@example.org"])
+	if len(ok) != 1 {
+		t.Fatalf("%d sessions for a delivered message, want 1", len(ok))
+	}
+	s := ok[0]
+	if s.tls == nil || *s.tls != "TLS 1.3" || s.code == nil || *s.code != 250 || s.next != nil {
+		t.Errorf("delivered session: tls %v, code %v, next %v", s.tls, s.code, s.next)
+	}
+	if !strings.HasPrefix(s.mx, "mxa.example.org:") || s.ip != "203.0.113.10" || !strings.HasPrefix(s.replyText, "250 ") {
+		t.Errorf("delivered session: mx %q, ip %q, reply %q", s.mx, s.ip, s.replyText)
+	}
+	tr := lines(s.transcript)
+	for _, want := range []string{"C connect 203.0.113.10 -> 127.0.0.1:", "C EHLO o1.mail.example.com", "C STARTTLS", "S TLS 1.3 ", "certificate not verified", "C RCPT TO:<ana@example.org>", "C <message, ", "S 250 2.0.0 ok queued as Q1", "C QUIT"} {
+		if !strings.Contains(tr, want) {
+			t.Errorf("transcript lacks %q:\n%s", want, tr)
+		}
+	}
+
+	full := sessions(t, pool, ids["full@example.org"])
+	if len(full) != 1 {
+		t.Fatalf("%d sessions for a deferred message, want 1", len(full))
+	}
+	s = full[0]
+	if s.code == nil || *s.code != 452 || s.category == nil || s.next == nil || !s.next.After(now) {
+		t.Errorf("deferred session: code %v, category %v, next %v", s.code, s.category, s.next)
+	}
+	if s.replyText != "452 4.2.2 <recipient> is over quota" {
+		t.Errorf("reply %q, want the address hidden", s.replyText)
+	}
+	tr = lines(s.transcript)
+	if !strings.Contains(tr, "S 452 4.2.2 <recipient> is over quota") || !strings.Contains(tr, "C RCPT TO:<full@example.org>") {
+		t.Errorf("transcript:\n%s", tr)
 	}
 }

@@ -2,12 +2,15 @@ package mta
 
 import (
 	"context"
+	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"math/rand/v2"
 	"net"
 	"net/textproto"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -133,12 +136,16 @@ type outcome struct {
 }
 
 func (d *Deliverer) deliver(ctx context.Context, row store.MtaQueue) error {
-	out := d.attempt(ctx, row)
+	var logs []*sessionLog
+	out := d.attempt(ctx, row, &logs)
 	now := d.Now()
 	if (out.note != "" || out.typ == delivery.TypeDeferred) && d.GiveUpAfter > 0 && now.Sub(row.CreatedAt.Time) >= d.GiveUpAfter {
 		out = expired(out, d.GiveUpAfter)
 	}
 	next := pgtype.Timestamptz{Time: now.Add(d.backoff(int(row.Attempts))), Valid: true}
+	if out.typ == delivery.TypeDeferred && len(logs) > 0 {
+		logs[len(logs)-1].next = next
+	}
 	return pgx.BeginFunc(ctx, d.Pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		if out.note != "" {
@@ -149,13 +156,25 @@ func (d *Deliverer) deliver(ctx context.Context, row store.MtaQueue) error {
 			return err
 		}
 		id := row.ID.String()
-		if _, err := ingest.StoreIn(ctx, tx, delivery.Event{
+		stored, err := ingest.StoreIn(ctx, tx, delivery.Event{
 			Key: string(out.typ) + ":" + id + ":" + strconv.Itoa(int(row.Attempts)), Source: Source, ConnectionID: conn.String(), At: now,
 			ProviderMessageID: id, MessageID: id, Recipient: row.Recipient, Type: out.typ,
 			Reply: out.reply, Classification: out.classification, Identity: row.SendingDomain,
 			Mail: delivery.Mail{From: row.MailFrom},
-		}); err != nil {
+		})
+		if err != nil {
 			return err
+		}
+		if stored && len(logs) > 0 {
+			m, err := q.GetMessageForUpdate(ctx, store.GetMessageForUpdateParams{ConnectionID: conn, ProviderMessageID: id, Recipient: row.Recipient})
+			if err != nil {
+				return fmt.Errorf("mta: find the message: %w", err)
+			}
+			for _, l := range logs {
+				if err := q.InsertMTASession(ctx, l.params(m.ID)); err != nil {
+					return fmt.Errorf("mta: record session: %w", err)
+				}
+			}
 		}
 		if out.typ == delivery.TypeDeferred {
 			msg := describe(out.reply)
@@ -198,8 +217,8 @@ func describe(r delivery.Reply) string {
 
 // attempt picks an address of the row's pool, finds the recipient
 // domain's mail hosts and tries them in order of preference until one
-// answers the transaction.
-func (d *Deliverer) attempt(ctx context.Context, row store.MtaQueue) outcome {
+// answers the transaction. Each session it opens is added to logs.
+func (d *Deliverer) attempt(ctx context.Context, row store.MtaQueue, logs *[]*sessionLog) outcome {
 	ips, err := store.New(d.Pool).ListSendingIPs(ctx, row.PoolID)
 	if err != nil {
 		return outcome{note: "read the pool's addresses: " + err.Error()}
@@ -212,7 +231,7 @@ func (d *Deliverer) attempt(ctx context.Context, row store.MtaQueue) outcome {
 	if ip.Hostname != nil {
 		helo = *ip.Hostname
 	}
-	local := &net.TCPAddr{IP: net.ParseIP(*ip.PrivateAddress)}
+	r := route{helo: helo, local: &net.TCPAddr{IP: net.ParseIP(*ip.PrivateAddress)}, public: deref(ip.PublicAddress)}
 
 	hosts, fail := d.mailHosts(ctx, row.RecipientDomain)
 	if fail != nil {
@@ -229,7 +248,8 @@ func (d *Deliverer) attempt(ctx context.Context, row store.MtaQueue) outcome {
 			if a.IP.To4() == nil {
 				continue
 			}
-			o, final := d.session(ctx, row, host, a.IP.String(), helo, local, smtp.TLSOpportunistic)
+			r.host, r.addr = host, a.IP.String()
+			o, final := d.session(ctx, row, r, smtp.TLSOpportunistic, logs)
 			if final {
 				return o
 			}
@@ -283,46 +303,160 @@ func bounced(code int, msg string) *outcome {
 	return &outcome{typ: delivery.TypeBounced, reply: se.Reply, classification: se.Classification}
 }
 
-// session runs the transaction with one address of one host. final means
-// the outcome stands; otherwise the next address or host is tried.
-func (d *Deliverer) session(ctx context.Context, row store.MtaQueue, host, addr, helo string, local net.Addr, mode smtp.StartTLS) (outcome, bool) {
+// route is where one session goes and where it leaves from.
+type route struct {
+	host, addr, helo string
+	local            net.Addr
+	// public is the address the receiving server sees.
+	public string
+}
+
+// session runs the transaction with one address of one host and adds
+// the session to logs. final means the outcome stands; otherwise the next
+// address or host is tried.
+func (d *Deliverer) session(ctx context.Context, row store.MtaQueue, r route, mode smtp.StartTLS, logs *[]*sessionLog) (outcome, bool) {
 	port := d.Port
 	if port == 0 {
 		port = 25
 	}
+	l := &sessionLog{started: d.Now(), mx: net.JoinHostPort(r.host, strconv.Itoa(port)), ip: r.public, recipient: row.Recipient}
+	l.line("C", "connect "+r.public+" -> "+net.JoinHostPort(r.addr, strconv.Itoa(port)), 0)
+	start := time.Now()
+	out, final, clear := d.exchange(ctx, row, r, port, mode, l)
+	l.took, l.out = time.Since(start), out
+	*logs = append(*logs, l)
+	if clear {
+		return d.session(ctx, row, r, smtp.TLSOff, logs)
+	}
+	return out, final
+}
+
+// exchange sends the message over one session. clear means the TLS
+// handshake failed and the same address is tried again in clear text.
+func (d *Deliverer) exchange(ctx context.Context, row store.MtaQueue, r route, port int, mode smtp.StartTLS, l *sessionLog) (out outcome, final, clear bool) {
 	t, err := smtp.New(smtp.Config{
-		Host: host, Port: port, Dial: net.JoinHostPort(addr, strconv.Itoa(port)), LocalAddr: local, HELO: helo, PoolSize: 1, StartTLS: mode,
+		Host: r.host, Port: port, Dial: net.JoinHostPort(r.addr, strconv.Itoa(port)), LocalAddr: r.local, HELO: r.helo, PoolSize: 1, StartTLS: mode,
+		Trace: l.line,
+		OnTLS: func(state tls.ConnectionState, _ bool) { l.setTLS(tls.VersionName(state.Version)) },
 	})
 	if err != nil {
-		return outcome{typ: delivery.TypeDeferred, reply: delivery.Reply{Text: err.Error()}}, true
+		return outcome{typ: delivery.TypeDeferred, reply: delivery.Reply{Text: err.Error()}}, true, false
 	}
 	defer func() { _ = t.Close() }()
 	reply, err := t.Send(ctx, delivery.Message{ID: row.ID.String(), From: row.MailFrom, To: []string{row.Recipient}, Raw: row.Raw})
 	if err == nil {
 		if reply.RemoteMTA == "" {
-			reply.RemoteMTA = host
+			reply.RemoteMTA = r.host
 		}
-		return outcome{typ: delivery.TypeDelivered, reply: reply}, true
+		return outcome{typ: delivery.TypeDelivered, reply: reply}, true, false
 	}
-	if mode == smtp.TLSOpportunistic && errors.Is(err, smtp.ErrTLSHandshake) {
-		return d.session(ctx, row, host, addr, helo, local, smtp.TLSOff)
-	}
+	clear = mode == smtp.TLSOpportunistic && errors.Is(err, smtp.ErrTLSHandshake)
 	var se *delivery.SendError
 	if !errors.As(err, &se) {
-		return outcome{typ: delivery.TypeDeferred, reply: delivery.Reply{Text: err.Error(), RemoteMTA: host}}, false
+		return outcome{typ: delivery.TypeDeferred, reply: delivery.Reply{Text: err.Error(), RemoteMTA: r.host}}, false, clear
 	}
-	r := se.Reply
-	if r.Code == 0 {
-		r.Text = se.Error()
+	rep := se.Reply
+	if rep.Code == 0 {
+		rep.Text = se.Error()
 	}
-	if r.RemoteMTA == "" {
-		r.RemoteMTA = host
+	if rep.RemoteMTA == "" {
+		rep.RemoteMTA = r.host
 	}
 	switch {
 	case !se.Temporary:
-		return outcome{typ: delivery.TypeBounced, reply: r, classification: se.Classification}, true
+		return outcome{typ: delivery.TypeBounced, reply: rep, classification: se.Classification}, true, clear
 	case se.Session || se.Reply.Code == 0:
-		return outcome{typ: delivery.TypeDeferred, reply: r, classification: se.Classification}, false
+		return outcome{typ: delivery.TypeDeferred, reply: rep, classification: se.Classification}, false, clear
 	}
-	return outcome{typ: delivery.TypeDeferred, reply: r, classification: se.Classification}, true
+	return outcome{typ: delivery.TypeDeferred, reply: rep, classification: se.Classification}, true, clear
+}
+
+// TranscriptLine is one line of a recorded session, stored as JSON in
+// mta_sessions.transcript.
+type TranscriptLine struct {
+	From string   `json:"from"`
+	Text string   `json:"text"`
+	Ms   *float64 `json:"ms,omitempty"`
+}
+
+// sessionLog is one SMTP session as the message shows it.
+type sessionLog struct {
+	started   time.Time
+	mx, ip    string
+	recipient string
+	took      time.Duration
+	out       outcome
+	next      pgtype.Timestamptz
+
+	mu    sync.Mutex
+	tls   string
+	lines []TranscriptLine
+}
+
+func (l *sessionLog) line(from, text string, took time.Duration) {
+	tl := TranscriptLine{From: from, Text: text}
+	if took > 0 {
+		tl.Ms = new(milliseconds(took))
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.lines = append(l.lines, tl)
+}
+
+func (l *sessionLog) setTLS(version string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.tls = version
+}
+
+// params is the row of the session, with the recipient address replaced
+// by <recipient> in what the receiving server said.
+func (l *sessionLog) params(message pgtype.UUID) store.InsertMTASessionParams {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	hide := redactor(l.recipient)
+	lines := make([]TranscriptLine, len(l.lines))
+	for i, tl := range l.lines {
+		if tl.From == "S" {
+			tl.Text = hide(tl.Text)
+		}
+		lines[i] = tl
+	}
+	transcript, _ := json.Marshal(lines) //nolint:errchkjson // strings and numbers only
+	p := store.InsertMTASessionParams{
+		MessageID: message, StartedAt: pgtype.Timestamptz{Time: l.started, Valid: true}, Mx: l.mx, Ip: l.ip,
+		ReplyText: hide(describe(l.out.reply)), DurationMs: milliseconds(l.took), NextAttemptAt: l.next, Transcript: transcript,
+	}
+	if l.tls != "" {
+		p.Tls = &l.tls
+	}
+	if c := l.out.reply.Code; c != 0 {
+		p.ReplyCode = new(int32(c)) //nolint:gosec // G115: a three-digit reply code
+		if l.out.reply.Enhanced != "" {
+			p.ReplyEnhanced = &l.out.reply.Enhanced
+		}
+		if cat := string(l.out.classification.Category); c >= 400 && cat != "" {
+			p.ReplyCategory = &cat
+		}
+	}
+	return p
+}
+
+func redactor(addr string) func(string) string {
+	if addr == "" {
+		return func(s string) string { return s }
+	}
+	re := regexp.MustCompile("(?i)" + regexp.QuoteMeta(addr))
+	return func(s string) string { return re.ReplaceAllLiteralString(s, "<recipient>") }
+}
+
+func milliseconds(d time.Duration) float64 {
+	return float64(d.Round(100*time.Microsecond)) / float64(time.Millisecond)
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }

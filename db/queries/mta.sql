@@ -59,3 +59,10 @@ SELECT * FROM mta_pauses ORDER BY mailbox;
 -- name: RetryMailbox :execrows
 UPDATE mta_queue SET next_attempt_at = sqlc.arg(now)
 WHERE state = 'queued' AND mailbox = sqlc.arg(mailbox) AND attempts > 0 AND next_attempt_at > sqlc.arg(now);
+
+-- name: InsertMTASession :exec
+INSERT INTO mta_sessions (message_id, started_at, mx, ip, tls, reply_code, reply_enhanced, reply_category, reply_text, duration_ms, next_attempt_at, transcript)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12);
+
+-- name: ListMTASessions :many
+SELECT * FROM mta_sessions WHERE message_id = $1 ORDER BY started_at, id;

@@ -184,6 +184,22 @@ type MtaQueue struct {
 	Mailbox         string
 }
 
+type MtaSession struct {
+	ID            int64
+	MessageID     pgtype.UUID
+	StartedAt     pgtype.Timestamptz
+	Mx            string
+	Ip            string
+	Tls           *string
+	ReplyCode     *int32
+	ReplyEnhanced *string
+	ReplyCategory *string
+	ReplyText     string
+	DurationMs    float64
+	NextAttemptAt pgtype.Timestamptz
+	Transcript    []byte
+}
+
 type Outbox struct {
 	ID                pgtype.UUID
 	ConnectionID      pgtype.UUID

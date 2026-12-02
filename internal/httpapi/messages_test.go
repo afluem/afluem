@@ -143,6 +143,31 @@ func TestMessages(t *testing.T) {
 		a.do(http.MethodGet, "/v1/messages/msg_01", "", http.StatusNotFound, nil)
 		a.do(http.MethodGet, "/v1/messages/00000000-0000-0000-0000-000000000000", "", http.StatusNotFound, nil)
 	})
+
+	t.Run("get answers the recorded sessions oldest first", func(t *testing.T) {
+		if _, err := pool.Exec(t.Context(), `INSERT INTO mta_sessions (message_id, started_at, mx, ip, tls, reply_code, reply_enhanced, reply_category, reply_text, duration_ms, next_attempt_at, transcript) VALUES
+			($1, now() - interval '1 minute', 'mx1.yahoo.com:25', '203.0.113.10', NULL, 421, '4.7.0', 'rate_limited', '421 4.7.0 try later', 12.5, now(), '[{"from":"C","text":"connect 203.0.113.10 -> 192.0.2.1:25"},{"from":"S","text":"421 4.7.0 try later","ms":12.4}]'),
+			($1, now(), 'mx2.yahoo.com:25', '203.0.113.11', 'TLS 1.3', 250, '2.0.0', NULL, '250 2.0.0 ok', 40, NULL, '[]')`, ids["wait"]); err != nil {
+			t.Fatal(err)
+		}
+		var d MessageDetail
+		a.do(http.MethodGet, "/v1/messages/"+ids["wait"], "", http.StatusOK, &d)
+		if len(d.Sessions) != 2 || deref(d.Ip) != "203.0.113.11" {
+			t.Fatalf("sessions %+v, ip %v", d.Sessions, d.Ip)
+		}
+		first, last := d.Sessions[0], d.Sessions[1]
+		if first.Number != 1 || first.Mx != "mx1.yahoo.com:25" || first.Tls != nil || first.Reply == nil || first.Reply.Code != 421 ||
+			first.Reply.Category == nil || *first.Reply.Category != ReplyCategoryRateLimited || first.NextAttemptAt == nil || first.DurationMs != 12.5 {
+			t.Fatalf("first session %+v", first)
+		}
+		if len(first.Transcript) != 2 || first.Transcript[0].From != TranscriptLineFromC || first.Transcript[0].Ms != nil ||
+			first.Transcript[1].Ms == nil || *first.Transcript[1].Ms != 12.4 {
+			t.Fatalf("first transcript %+v", first.Transcript)
+		}
+		if last.Number != 2 || deref(last.Tls) != "TLS 1.3" || last.Reply == nil || last.Reply.Category != nil || last.NextAttemptAt != nil || last.Transcript == nil {
+			t.Fatalf("last session %+v", last)
+		}
+	})
 }
 
 func TestMessagesCountUpToTheCap(t *testing.T) {
