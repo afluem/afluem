@@ -8,6 +8,8 @@ services:
       POSTGRES_USER: afluem
       POSTGRES_DB: afluem
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres:/var/lib/postgresql
     healthcheck:
@@ -19,16 +21,19 @@ services:
   afluem:
     image: ghcr.io/afluem/afluem:${AFLUEM_VERSION:?set AFLUEM_VERSION in .env to a release tag, such as v0.1.0}
     restart: unless-stopped
+    network_mode: host
     depends_on:
       postgres:
         condition: service_healthy
     environment:
+      AFLUEM_MODES: ${AFLUEM_MODES:-api,worker}
+      AFLUEM_HTTP_ADDR: ${AFLUEM_HTTP_BIND:-127.0.0.1}:${AFLUEM_HTTP_PORT:-8080}
+      AFLUEM_ADMIN_ADDR: 127.0.0.1:${AFLUEM_ADMIN_PORT:-9090}
       AFLUEM_PUBLIC_URL: ${AFLUEM_PUBLIC_URL:-http://localhost:8080}
-      AFLUEM_DATABASE_URL: postgres://afluem:${POSTGRES_PASSWORD}@postgres:5432/afluem?sslmode=disable
+      AFLUEM_DATABASE_URL: postgres://afluem:${POSTGRES_PASSWORD}@127.0.0.1:${POSTGRES_PORT:-5432}/afluem?sslmode=disable
       AFLUEM_SECRET_KEY: ${AFLUEM_SECRET_KEY:-}
-    ports:
-      - "${AFLUEM_HTTP_BIND:-127.0.0.1}:${AFLUEM_HTTP_PORT:-8080}:8080"
-      - "127.0.0.1:${AFLUEM_ADMIN_PORT:-9090}:9090"
+      AFLUEM_HOSTNAME: ${AFLUEM_HOSTNAME:-}
+      AFLUEM_ACME_EMAIL: ${AFLUEM_ACME_EMAIL:-}
     healthcheck:
       test: ["CMD", "/usr/local/bin/afluem", "health"]
       interval: 10s

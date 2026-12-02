@@ -1,0 +1,85 @@
+{{- if .Values.mta.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "afluem.fullname" . }}-mta
+  labels:
+    {{- include "afluem.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mta
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "afluem.selector" . | nindent 6 }}
+      app.kubernetes.io/component: mta
+  template:
+    metadata:
+      labels:
+        {{- include "afluem.selector" . | nindent 8 }}
+        app.kubernetes.io/component: mta
+    spec:
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: afluem
+          image: {{ include "afluem.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["serve"]
+          env:
+            {{- include "afluem.env" . | nindent 12 }}
+            - name: AFLUEM_MODES
+              value: "worker,submission"
+            - name: AFLUEM_HOSTNAME
+              value: {{ required "mta.hostname is required when mta.enabled is true" .Values.mta.hostname | quote }}
+            - name: AFLUEM_ACME_EMAIL
+              value: {{ .Values.mta.acmeEmail | quote }}
+            - name: AFLUEM_MIGRATE
+              value: {{ eq .Values.migrations.mode "boot" | quote }}
+            - name: AFLUEM_SHUTDOWN_TIMEOUT
+              value: {{ printf "%ds" (sub .Values.terminationGracePeriodSeconds 10) | quote }}
+            {{- include "afluem.userEnv" . | nindent 12 }}
+          ports:
+            - name: submission
+              containerPort: 587
+            - name: acme
+              containerPort: 80
+            - name: admin
+              containerPort: 9090
+          startupProbe:
+            httpGet:
+              path: /readyz
+              port: admin
+            periodSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: admin
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: admin
+            periodSeconds: 5
+          securityContext:
+            {{- toYaml .Values.mta.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.mta.resources | nindent 12 }}
+      {{- with .Values.mta.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.mta.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.mta.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

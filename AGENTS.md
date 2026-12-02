@@ -301,6 +301,15 @@ tools without shell activation; call tools directly only inside
 - `packages/api-client`: the TypeScript client generated from the OpenAPI
   file.
 - `deploy/`: Dockerfile, compose files, Helm chart. `docs/`: Mintlify.
+  The image's binary carries `cap_net_bind_service` (`setcap` in the
+  build stage), so the nonroot user binds ports 587 and 80 on the host's
+  network; dropping every capability makes its exec fail. `compose.yaml`
+  runs one container with `network_mode: host` (the MTA sends from each
+  address's private IP), `AFLUEM_MODES` from `.env` (default
+  `api,worker`) and PostgreSQL on 127.0.0.1. The chart runs `api,worker`,
+  or `api` plus a `mta` Deployment (`worker,submission`, `hostNetwork`,
+  one replica, `Recreate`) when `mta.enabled`; `just chart-check` renders
+  both.
 - `ee/`: enterprise code, under its own license once added.
 
 ## Rules

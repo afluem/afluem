@@ -27,6 +27,8 @@ spec:
           args: ["serve"]
           env:
             {{- include "afluem.env" . | nindent 12 }}
+            - name: AFLUEM_MODES
+              value: {{ ternary "api" "api,worker" .Values.mta.enabled | quote }}
             - name: AFLUEM_MIGRATE
               value: {{ eq .Values.migrations.mode "boot" | quote }}
             - name: AFLUEM_SHUTDOWN_TIMEOUT

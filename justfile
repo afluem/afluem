@@ -108,6 +108,7 @@ api-breaking base="origin/main":
 chart-check:
     helm lint deploy/helm/afluem --set database.existingSecret=afluem-db
     helm template afluem deploy/helm/afluem --set database.existingSecret=afluem-db > /dev/null
+    helm template afluem deploy/helm/afluem --set database.existingSecret=afluem-db --set mta.enabled=true --set mta.hostname=mail.example.com > /dev/null
 
 [doc("Validate the docs and the OpenAPI file Mintlify renders")]
 docs-check:

@@ -13,6 +13,9 @@ COPY packages/api-client packages/api-client
 RUN pnpm --filter @afluem/console build
 
 FROM --platform=$BUILDPLATFORM golang:1.27.4-trixie@sha256:430985542100b871e108ccc00e8dcc5eef08ca14ee5825e98ebf563d8ffec4ee AS build
+RUN apt-get update -qq \
+    && apt-get install -y -qq --no-install-recommends libcap2-bin \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
@@ -27,10 +30,11 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
       -ldflags "-s -w -X github.com/afluem/afluem/internal/version.version=${VERSION}" \
-      -o /out/afluem ./cmd/afluem
+      -o /out/afluem ./cmd/afluem \
+    && setcap cap_net_bind_service=+ep /out/afluem
 
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 COPY --from=build /out/afluem /usr/local/bin/afluem
-EXPOSE 8080 9090
+EXPOSE 8080 9090 587 80
 ENTRYPOINT ["/usr/local/bin/afluem"]
 CMD ["serve"]

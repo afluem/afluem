@@ -8,7 +8,10 @@ description: Run an Afluem instance on one machine with Docker Compose.
   installed once the first version is published.
 </Note>
 
-You need Docker with the Compose plugin. Pick a release from the
+You need Docker with the Compose plugin on Linux. The instance container
+uses the host's network, so it can send from each address of an IP pool
+and take mail on port 587; on Docker Desktop, turn on host networking in
+its settings first. Pick a release from the
 [releases page](https://github.com/afluem/afluem/releases); the commands
 below use `v0.1.0`.
 
@@ -44,7 +47,9 @@ below use `v0.1.0`.
     ```
 
     The first start creates the database schema. `docker compose ps`
-    shows both containers as `healthy` once the instance is ready.
+    shows both containers as `healthy` once the instance is ready. The
+    instance runs the `api` and `worker` roles; PostgreSQL listens on
+    127.0.0.1:5432 (`POSTGRES_PORT` in `.env` moves it).
   </Step>
 </Steps>
 
@@ -94,6 +99,24 @@ The answer, 202, lists one message id per recipient and the recipients
 a suppression record left out. A retry with the same `Idempotency-Key`
 within 24 hours answers the same ids, with `Idempotent-Replayed: true`,
 and queues nothing.
+
+## Take mail over SMTP
+
+Applications that speak SMTP send through port 587 with STARTTLS and an
+API key as the password. Point the A record of the instance's name to
+the machine, open ports 587 and 80 to the internet (Let's Encrypt
+validates the name on port 80), then add to `.env`:
+
+```bash
+AFLUEM_MODES=api,worker,submission
+AFLUEM_HOSTNAME=mail.example.com
+AFLUEM_ACME_EMAIL=postmaster@example.com
+```
+
+and run `docker compose up -d` again. The instance gets the certificate
+at start; Settings > Instance shows the listener and the certificate's
+expiry. [Architecture](/self-hosting/architecture#smtp-submission) has
+the replies a client gets.
 
 ## Stop, update, remove
 
