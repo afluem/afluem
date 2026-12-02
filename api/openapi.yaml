@@ -8,6 +8,8 @@ info:
   license:
     name: Apache-2.0
     identifier: Apache-2.0
+security:
+  - session: []
 servers:
   - url: http://localhost:8080
     description: A local instance
@@ -20,6 +22,7 @@ paths:
         Returns the instance version. It answers as long as the API process
         runs; use the admin port's /readyz to check the database.
       tags: [System]
+      security: []
       responses:
         "200":
           description: The API is serving.
@@ -236,6 +239,101 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/MessageDetail"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/auth/state:
+    get:
+      operationId: getAuthState
+      summary: Read how people sign in
+      description: >-
+        Public. Whether the instance still needs its first admin, and the
+        ways to sign in it offers, so the console shows Sign up or Log in.
+      tags: [Auth]
+      security: []
+      responses:
+        "200":
+          description: The sign-in state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthState"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/auth/signup:
+    post:
+      operationId: signUp
+      summary: Create the first admin
+      description: >-
+        Public while the instance has no user: creates the first admin and
+        signs them in with a session cookie. Once a user exists, sign up
+        answers 403.
+      tags: [Auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignUpRequest"
+      responses:
+        "201":
+          description: The admin, signed in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/auth/login:
+    post:
+      operationId: logIn
+      summary: Log in
+      description: >-
+        Signs in with email and password and sets the session cookie. A
+        wrong email or password answers 401 without saying which; after 10
+        failures in 15 minutes an account answers 429 until the 15 minutes
+        pass.
+      tags: [Auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LogInRequest"
+      responses:
+        "200":
+          description: The user, signed in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/auth/logout:
+    post:
+      operationId: logOut
+      summary: Log out
+      description: Ends the session of the cookie and clears it.
+      tags: [Auth]
+      security: []
+      responses:
+        "204":
+          description: Logged out.
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/me:
+    get:
+      operationId: getMe
+      summary: Read the signed-in user
+      tags: [Auth]
+      responses:
+        "200":
+          description: The user of the session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
         default:
           $ref: "#/components/responses/Problem"
   /v1/emails:
@@ -3131,6 +3229,59 @@ components:
                 $ref: "#/components/schemas/Session"
             neighbors:
               $ref: "#/components/schemas/MessageNeighbors"
+    AuthState:
+      type: object
+      required: [setup_required, providers]
+      properties:
+        setup_required:
+          type: boolean
+          description: True while the instance has no user; the first sign up creates its admin.
+        providers:
+          type: array
+          description: The external providers configured on this instance, in the order to show them.
+          items:
+            type: string
+            enum: [github, google]
+    SignUpRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          examples: [ana@example.com]
+        password:
+          type: string
+          minLength: 12
+          maxLength: 256
+        name:
+          type: string
+          maxLength: 100
+    LogInRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+          maxLength: 256
+    User:
+      type: object
+      required: [id, email, name, role, created_at]
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        name:
+          type: string
+          description: The name the person gave, or the part of the email before @.
+        role:
+          type: string
+          enum: [admin]
+        created_at:
+          type: string
+          format: date-time
     EmailRequest:
       type: object
       required: [from, to, subject]
@@ -6146,6 +6297,14 @@ components:
           type: string
           description: The request path.
   securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: afluem_session
+      description: >-
+        The cookie POST /v1/auth/login sets. Every operation needs it but
+        those that say otherwise; a request that changes something must
+        come from the console's own origin.
     apiKey:
       type: http
       scheme: bearer

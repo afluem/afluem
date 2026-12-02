@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/afluem/afluem/internal/auth"
 	"github.com/afluem/afluem/internal/connection"
 	"github.com/afluem/afluem/internal/connection/connectiontest"
 	"github.com/afluem/afluem/internal/store"
@@ -23,10 +24,33 @@ const (
 )
 
 type api struct {
-	t    *testing.T
-	h    http.Handler
-	aws  *connectiontest.AWS
-	pool *pgxpool.Pool
+	t      *testing.T
+	h      http.Handler
+	aws    *connectiontest.AWS
+	pool   *pgxpool.Pool
+	cookie *http.Cookie
+}
+
+// signIn creates the first admin, or logs in as it when another handler
+// of the test already did, and keeps the session cookie.
+func (a *api) signIn() {
+	a.t.Helper()
+	for _, path := range []string{"/v1/auth/signup", "/v1/auth/login"} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"email":"ana@example.com","password":"correct horse battery"}`))
+		req.Header.Set("Content-Type", "application/json")
+		a.h.ServeHTTP(rec, req)
+		for _, c := range rec.Result().Cookies() {
+			if c.Name == auth.CookieName && c.Value != "" {
+				a.cookie = c
+				return
+			}
+		}
+		if rec.Code != http.StatusForbidden {
+			a.t.Fatalf("%s: %d %s", path, rec.Code, rec.Body)
+		}
+	}
+	a.t.Fatal("neither sign up nor log in gave a session")
 }
 
 func newAPI(t *testing.T, pool *pgxpool.Pool) *api {
@@ -39,8 +63,15 @@ func newAPI(t *testing.T, pool *pgxpool.Pool) *api {
 func (a *api) do(method, path, body string, want int, out any) {
 	a.t.Helper()
 	rec := httptest.NewRecorder()
+	if a.cookie == nil {
+		a.signIn()
+	}
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", "http://"+req.Host)
+	if a.cookie != nil {
+		req.AddCookie(a.cookie)
+	}
 	a.h.ServeHTTP(rec, req)
 	if rec.Code != want {
 		a.t.Fatalf("%s %s: %d, want %d: %s", method, path, rec.Code, want, rec.Body)

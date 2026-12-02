@@ -10,6 +10,11 @@ export { currentScenario, SCENARIOS, type Scenario } from "./scenario.ts";
 export * from "./types.ts";
 
 export const SERVED = [
+  "getAuthState",
+  "signUp",
+  "logIn",
+  "logOut",
+  "getMe",
   "listApiKeys",
   "createApiKey",
   "revokeApiKey",

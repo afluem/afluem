@@ -19,6 +19,7 @@ import (
 	"github.com/afluem/afluem/internal/domains"
 	"github.com/afluem/afluem/internal/ips"
 	"github.com/afluem/afluem/internal/secrets"
+	"github.com/afluem/afluem/internal/store"
 	"github.com/afluem/afluem/internal/version"
 )
 
@@ -55,6 +56,12 @@ type Deps struct {
 	Deliverer *mta.Deliverer
 	// Warmup is the schedule an address in its warm-up follows.
 	Warmup ips.Warmup
+	// PublicURL is AFLUEM_PUBLIC_URL; its scheme decides whether the
+	// session cookie is Secure and its host is an allowed Origin.
+	PublicURL string
+	// Session resolves the signed-in user of a request; nil reads the
+	// session cookie from the database.
+	Session func(*http.Request) (store.User, error)
 }
 
 // Server implements the generated StrictServerInterface.
@@ -415,7 +422,7 @@ func New(d Deps) http.Handler {
 	}
 	srv := Server{pool: d.Pool, aws: d.AWS, principal: d.Principal, giveUp: giveUp, instance: d,
 		checker: &connection.Checker{Pool: d.Pool, AWS: d.AWS, Principal: d.Principal, Log: log}}
-	api := HandlerWithOptions(NewStrictHandlerWithOptions(srv, []StrictMiddlewareFunc{authenticate(srv)}, StrictHTTPServerOptions{
+	api := HandlerWithOptions(NewStrictHandlerWithOptions(srv, []StrictMiddlewareFunc{authenticate(srv), sessions(srv)}, StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			WriteProblem(w, r, http.StatusBadRequest, err.Error())
 		},

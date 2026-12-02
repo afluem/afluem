@@ -364,6 +364,14 @@ type Send struct {
 	CreatedAt    pgtype.Timestamptz
 }
 
+type Session struct {
+	TokenHash  []byte
+	UserID     pgtype.UUID
+	CreatedAt  pgtype.Timestamptz
+	LastSeenAt pgtype.Timestamptz
+	ExpiresAt  pgtype.Timestamptz
+}
+
 type Suppression struct {
 	ID        pgtype.UUID
 	Address   string
@@ -386,4 +394,15 @@ type SuppressionRecord struct {
 	UpdatedAt  pgtype.Timestamptz
 	Version    int64
 	MessageID  pgtype.UUID
+}
+
+type User struct {
+	ID           pgtype.UUID
+	Email        string
+	Name         string
+	Role         string
+	PasswordHash *string
+	FailedLogins int32
+	FailedSince  pgtype.Timestamptz
+	CreatedAt    pgtype.Timestamptz
 }

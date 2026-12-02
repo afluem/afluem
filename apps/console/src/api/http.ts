@@ -76,6 +76,14 @@ export function createHttpApi(baseUrl = window.location.origin): Api {
       unwrap(await client.GET("/v1/suppressions/{recipient}", { params: { path: { recipient } } })),
     listSuppressions: async (query) =>
       unwrap(await client.GET("/v1/suppressions", { params: { query } })),
+    getAuthState: async () => unwrap(await client.GET("/v1/auth/state")),
+    signUp: async (body) => unwrap(await client.POST("/v1/auth/signup", { body })),
+    logIn: async (body) => unwrap(await client.POST("/v1/auth/login", { body })),
+    logOut: async () => {
+      const { error, response } = await client.POST("/v1/auth/logout");
+      if (error || !response.ok) unwrap({ error, response });
+    },
+    getMe: async () => unwrap(await client.GET("/v1/me")),
     listApiKeys: async () => unwrap(await client.GET("/v1/api-keys")),
     createApiKey: async (name) => unwrap(await client.POST("/v1/api-keys", { body: { name } })),
     revokeApiKey: async (id) => {

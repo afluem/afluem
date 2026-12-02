@@ -1,6 +1,7 @@
 import type {
   ApiKeyCreated,
   ApiKeyList,
+  AuthState,
   Brand,
   ContactDetail,
   ContactImport,
@@ -38,6 +39,7 @@ import type {
   ListReplyStatsQuery,
   ListSuppressionsQuery,
   ListWebhookDeliveriesQuery,
+  LogInRequest,
   MessageDetail,
   MessageList,
   MessageStatus,
@@ -69,6 +71,7 @@ import type {
   QueueState,
   ReplyStatsList,
   SendingLimits,
+  SignUpRequest,
   SourceStatsList,
   StatsMetricsQuery,
   StatsQueueQuery,
@@ -80,6 +83,7 @@ import type {
   TestSend,
   TestSendRequest,
   TopicList,
+  User,
   Webhook,
   WebhookDeliveryDetail,
   WebhookDeliveryList,
@@ -91,6 +95,7 @@ export type {
   ApiKeyCreated,
   ApiKeyList,
   Author,
+  AuthState,
   BlockKind,
   Brand,
   CheckAction,
@@ -176,6 +181,7 @@ export type {
   ListReplyStatsQuery,
   ListSuppressionsQuery,
   ListWebhookDeliveriesQuery,
+  LogInRequest,
   Message,
   MessageDetail,
   MessageList,
@@ -252,6 +258,7 @@ export type {
   ReplyStatsList,
   SendingLimits,
   Session,
+  SignUpRequest,
   SourceLimit,
   SourceStats,
   SourceStatsList,
@@ -269,6 +276,7 @@ export type {
   Topic,
   TopicList,
   TranscriptLine,
+  User,
   Webhook,
   WebhookAttempt,
   WebhookDelivery,
@@ -292,6 +300,11 @@ export interface Api {
   getStatsMetrics(query: StatsMetricsQuery): Promise<MetricsReport>;
   getStatsQueue(query: StatsQueueQuery): Promise<QueueSnapshot>;
   listFindings(): Promise<FindingList>;
+  getAuthState(): Promise<AuthState>;
+  signUp(request: SignUpRequest): Promise<User>;
+  logIn(request: LogInRequest): Promise<User>;
+  logOut(): Promise<void>;
+  getMe(): Promise<User>;
   listApiKeys(): Promise<ApiKeyList>;
   createApiKey(name: string): Promise<ApiKeyCreated>;
   revokeApiKey(id: string): Promise<void>;

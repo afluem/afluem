@@ -280,6 +280,12 @@ export const templatesQuery = () =>
 export const topicsQuery = () =>
   queryOptions({ queryKey: key("topics"), queryFn: () => api.listTopics() });
 
+export const authStateQuery = () =>
+  queryOptions({ queryKey: key("auth", "state"), queryFn: () => api.getAuthState() });
+
+export const meQuery = () =>
+  queryOptions({ queryKey: key("auth", "me"), queryFn: () => api.getMe(), retry: false });
+
 export const apiKeysQuery = () =>
   queryOptions({ queryKey: key("api-keys"), queryFn: () => api.listApiKeys() });
 

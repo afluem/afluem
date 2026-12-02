@@ -167,11 +167,20 @@ The console is a React app compiled into the binary. The values it needs
 at runtime, such as the public URL, come from `/config.js`, so the same
 image works on any domain.
 
+The console signs in with email and password. The first account to sign
+up is the admin, and sign up closes after it. Passwords are hashed with
+Argon2id (64 MiB, 3 passes, 4 lanes); a session is a random cookie,
+`afluem_session` (HttpOnly, SameSite=Lax, Secure when `AFLUEM_PUBLIC_URL`
+is `https://`), of which the database keeps the SHA-256; it ends after 7
+days without use or 30 days after log in. Every `/v1` operation needs a
+session except health, the sign-in operations and `POST /v1/emails`. A
+request that changes something must come from the console's own origin.
+After 10 failed logins in 15 minutes, an account answers 429 until the
+15 minutes pass.
+
 API keys, created under Settings > API keys, authenticate only
-`POST /v1/emails`. The console and the rest of `/v1` have no
-authentication yet, so keep the API port behind a proxy that
-authenticates, or on a private network, until console sign-in ships.
-The instance stores the SHA-256 of each key and shows the key once.
+`POST /v1/emails`, never the rest of `/v1`. The instance stores the
+SHA-256 of each key and shows the key once.
 
 Logs are JSON on stderr. Set `AFLUEM_OTEL_ENDPOINT` to export traces over
 OTLP/HTTP; log lines written while a traced request is in flight carry its

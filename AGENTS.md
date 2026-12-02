@@ -260,8 +260,11 @@ tools without shell activation; call tools directly only inside
   `docs/snippets/configuration.mdx`), `@afluem/brand` (`docs/logo.svg`,
   `docs/favicon.svg`). Never edit generated files.
 - The public API lives under `/v1` and changes only by addition; the
-  `api-breaking` recipe fails on a breaking change. Errors are RFC 9457
-  problem details.
+  `api-breaking` recipe fails on a breaking change. Before the first
+  release, an intended break is accepted by naming its oasdiff check in
+  `api/oasdiff-levels.txt` (`--severity-levels`) for one change, with a
+  `type(scope)!:` commit, and the line is removed in the next change.
+  Errors are RFC 9457 problem details.
 - Migrations are forward-only goose SQL files, never edited after release.
   A new file takes the next number. Each one must keep the previous
   release working, because old pods keep serving while the new version
@@ -661,8 +664,29 @@ outside it.
   key once in a `SecretDialog`, and Revoke asks first. The server
   (`internal/apikeys`, `internal/httpapi/apikeys.go`) stores only the
   SHA-256 of the key (`api_keys.secret_hash`); keys authenticate only
-  `POST /v1/emails`, where `last_used_at` is set, and the rest of `/v1`
-  has no authentication yet.
+  `POST /v1/emails`, where `last_used_at` is set; the rest of `/v1` needs
+  a console session.
+- Sign up and Log in (`auth/auth-page.tsx`, `/signup` and `/login`,
+  outside the shell; `Root` renders them, and `SignedIn` reads `/v1/me`
+  and sends a 401 to Log in, or to Sign up while `/v1/auth/state` says
+  `setup_required`): email first, Continue with Email, then the password;
+  provider buttons and the "or" divider show only for the providers
+  `/v1/auth/state` lists. The shell shows the user of the session, and
+  Log out ends it. The server (`internal/auth`: Argon2id PHC strings, at
+  most 4 hashes at once, a fixed decoy hash for unknown emails; session
+  tokens of 32 random bytes, `sessions.token_hash` their SHA-256;
+  `internal/httpapi/auth.go`): `sessions` is a strict middleware that
+  answers 403 to a write whose `Origin` is neither the request host nor
+  `AFLUEM_PUBLIC_URL`'s (or whose `Sec-Fetch-Site` is cross-site or
+  same-site), and 401 to every operation but `publicOperations` without
+  a live session (7 days idle, 30 days at most; `last_seen_at` moves at
+  most once a minute); handlers set the cookie through the `cookieJar`
+  in the context. `signUp` creates the first admin under an advisory
+  lock (`InsertFirstAdmin` inserts only while `users` is empty);
+  `logIn` answers 429 after 10 failures in 15 minutes
+  (`users.failed_logins`, `failed_since`). Tests without a database pass
+  `Deps.Session`; `api.do` signs up the first admin, or logs in as it,
+  and sends the cookie and `Origin`.
 - Providers (`settings/providers.tsx`, `/settings/providers`, from
   `/v1/providers`): one row per region of each connection (mode,
   production or sandbox, health, queue lag, last event) and its account

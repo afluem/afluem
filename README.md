@@ -98,6 +98,9 @@ receiving server's last answer.
   migrated.
 - **Observability**: JSON logs, Prometheus metrics and OpenTelemetry
   traces.
+- **Console sign-in**: email and password, hashed with Argon2id; the
+  first account is the admin. Works today. Sign-in with GitHub and
+  Google and sign up by allowed email domain are planned.
 
 ## Getting started
 

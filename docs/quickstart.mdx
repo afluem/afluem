@@ -59,11 +59,19 @@ curl -s localhost:9090/readyz
 `/readyz`, on the admin port, returns 503 until the database answers and
 holds every migration of the running version.
 
+## Create the admin
+
+Open http://localhost:8080. While the instance has no account, the
+console opens Sign up: the first account is the admin, and sign up closes
+after it. Later visits open Log in.
+
 <Warning>
-  Afluem has no sign-in yet, so the compose file only listens on
-  127.0.0.1. Leave it there, or put it behind a reverse proxy that does
-  authentication, until accounts ship. `AFLUEM_HTTP_BIND` in `.env`
-  changes the address.
+  Whoever signs up first owns the instance, so create the admin before
+  the port is reachable from other machines; the compose file listens on
+  127.0.0.1 until `AFLUEM_HTTP_BIND` in `.env` says otherwise. Beyond
+  localhost, serve the console only over HTTPS, through a reverse proxy
+  with TLS, and set `AFLUEM_PUBLIC_URL` to its `https://` address: the
+  session cookie is then marked Secure.
 </Warning>
 
 ## Send an email

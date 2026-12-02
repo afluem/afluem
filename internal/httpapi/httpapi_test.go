@@ -8,11 +8,17 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/afluem/afluem/internal/store"
 )
+
+var signedIn = Deps{Session: func(*http.Request) (store.User, error) {
+	return store.User{Email: "ana@example.com", Name: "ana", Role: "admin"}, nil
+}}
 
 func TestHealth(t *testing.T) {
 	rec := httptest.NewRecorder()
-	New(Deps{}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/health", nil))
+	New(signedIn).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/health", nil))
 	var h Health
 	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &h) != nil || h.Status != HealthStatusOk || h.Version == "" {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
@@ -28,7 +34,7 @@ func TestRouteErrorsAreProblems(t *testing.T) {
 		{http.MethodPost, "/v1/health", http.StatusMethodNotAllowed},
 	} {
 		rec := httptest.NewRecorder()
-		New(Deps{}).ServeHTTP(rec, httptest.NewRequest(tc.method, tc.path, nil))
+		New(signedIn).ServeHTTP(rec, httptest.NewRequest(tc.method, tc.path, nil))
 		var p Problem
 		if rec.Code != tc.status || rec.Header().Get("Content-Type") != "application/problem+json" ||
 			json.Unmarshal(rec.Body.Bytes(), &p) != nil || p.Status != tc.status || p.Instance == nil || *p.Instance != tc.path {
@@ -70,7 +76,7 @@ func TestAlphaOperationsAnswerNotImplemented(t *testing.T) {
 		"/v1/settings/brand",
 	} {
 		rec := httptest.NewRecorder()
-		New(Deps{}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		New(signedIn).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 		var p Problem
 		if rec.Code != http.StatusNotImplemented || json.Unmarshal(rec.Body.Bytes(), &p) != nil || p.Status != http.StatusNotImplemented {
 			t.Errorf("%s: %d %s", path, rec.Code, rec.Body)
@@ -124,7 +130,7 @@ func TestStatsRejectParamsOutsideTheContract(t *testing.T) {
 		"/v1/providers?limit=101",
 	} {
 		rec := httptest.NewRecorder()
-		New(Deps{}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		New(signedIn).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 		if rec.Code != http.StatusBadRequest || rec.Header().Get("Content-Type") != "application/problem+json" {
 			t.Errorf("%s: %d %s", path, rec.Code, rec.Body)
 		}
@@ -202,7 +208,7 @@ func TestWritesCheckTheirBody(t *testing.T) {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
 		req.Header.Set("Content-Type", "application/json")
-		New(Deps{}).ServeHTTP(rec, req)
+		New(signedIn).ServeHTTP(rec, req)
 		if rec.Code != tc.want {
 			t.Errorf("%s %s %s: %d %s", tc.method, tc.path, tc.body, rec.Code, rec.Body)
 		}

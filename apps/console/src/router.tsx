@@ -2,24 +2,31 @@ import {
   AppShell,
   type CommandItem,
   CommandMenu,
+  EmptyState,
   PageIcon,
   type SettingsGroup,
   SettingsShell,
   type ShellPage,
   type ShellView,
 } from "@afluem/react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createRootRoute,
   createRoute,
   createRouter,
   Link,
+  Navigate,
   Outlet,
   redirect,
   useNavigate,
   useRouterState,
 } from "@tanstack/react-router";
+import { CloudOff } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { ApiError } from "./api/errors.ts";
+import { api, type User } from "./api/index.ts";
+import { isAuthPath, LOGIN_PATH, SIGNUP_PATH } from "./auth/auth-model.ts";
+import { AuthPage } from "./auth/auth-page.tsx";
 import { MESSAGING } from "./features.ts";
 import { Deferred } from "./infrastructure/deferred.tsx";
 import { Delivered } from "./infrastructure/delivered.tsx";
@@ -93,7 +100,7 @@ import { NewsletterPage } from "./messaging/newsletter.tsx";
 import { Newsletters } from "./messaging/newsletters.tsx";
 import { Home, Review, Templates, Topics } from "./messaging/pages.tsx";
 import { TemplatePick } from "./messaging/template-pick.tsx";
-import { newslettersQuery, queueQuery } from "./queries.ts";
+import { authStateQuery, meQuery, newslettersQuery, queueQuery } from "./queries.ts";
 import { parseSearch, stringifySearch } from "./search.ts";
 import { ApiKeysPage } from "./settings/api-keys.tsx";
 import { BrandSettingsPage } from "./settings/brand.tsx";
@@ -343,8 +350,35 @@ export const settingsPageOf = (path: string) =>
     ? "providers"
     : (SETTINGS.flatMap((g) => g.pages).find((p) => p.href === path)?.id ?? "");
 
-function Shell() {
+function Root() {
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  return isAuthPath(path) ? <Outlet /> : <SignedIn />;
+}
+
+/** The console for the user of the session; without one, Log in, or Sign up while there is no admin. */
+function SignedIn() {
+  const me = useQuery(meQuery());
+  const signedOut = me.error instanceof ApiError && me.error.status === 401;
+  const state = useQuery({ ...authStateQuery(), enabled: signedOut });
+  if (me.data) return <Shell user={me.data} />;
+  if (signedOut && state.data)
+    return <Navigate to={state.data.setup_required ? SIGNUP_PATH : LOGIN_PATH} replace />;
+  if (me.isError && !signedOut)
+    return (
+      <main className="grid min-h-dvh place-items-center px-4">
+        <EmptyState
+          icon={<CloudOff size={16} aria-hidden />}
+          title="The console could not reach the API."
+          description={me.error.message}
+        />
+      </main>
+    );
+  return null;
+}
+
+function Shell({ user }: { user: User }) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const go = (href: string) => navigate(splitHref(href));
   const path = useRouterState({ select: (s) => s.location.pathname });
   const href = useRouterState({ select: (s) => s.location.href });
@@ -387,7 +421,7 @@ function Shell() {
     <>
       <AppShell
         workspace={{ name: "afluem", initials: "af" }}
-        user={{ name: "Local instance", email: "Accounts are not available yet" }}
+        user={{ name: user.name, email: user.email }}
         views={views(queue.data?.total, newsletters.data?.counts.in_review)}
         view={view}
         page={pageOf(path)}
@@ -397,7 +431,11 @@ function Shell() {
           <Link {...splitHref(href)} activeOptions={{ exact: true }} {...props} />
         )}
         onOpenCommandMenu={() => setCommandOpen(true)}
-        onLogOut={() => {}}
+        onLogOut={async () => {
+          await api.logOut().catch(() => undefined);
+          queryClient.clear();
+          navigate({ to: LOGIN_PATH, replace: true });
+        }}
         sidebarFooter={view === "infrastructure" ? <InstanceHealth /> : undefined}
       >
         {view === "messaging" ? (
@@ -420,7 +458,27 @@ const withScenario =
   <T,>(parse: (search: Record<string, unknown>) => T) =>
   (search: Record<string, unknown>) => ({ ...parse(search), scenario: scenarioOf(search) });
 
-const root = createRootRoute({ component: Shell });
+const root = createRootRoute({ component: Root });
+
+function authRoute<P extends string>(path: P, mode: "login" | "signup") {
+  return createRoute({
+    getParentRoute: () => root,
+    path,
+    component: function AuthRoute() {
+      const navigate = useNavigate();
+      return (
+        <AuthPage
+          mode={mode}
+          onSignedIn={() => navigate({ to: "/", replace: true })}
+          onNavigate={(href) => navigate({ to: href })}
+        />
+      );
+    },
+  });
+}
+
+const login = authRoute(LOGIN_PATH, "login");
+const signup = authRoute(SIGNUP_PATH, "signup");
 
 const home = createRoute({
   getParentRoute: () => root,
@@ -961,6 +1019,8 @@ export const router = createRouter({
     domain,
     ips,
     settings,
+    login,
+    signup,
     instanceSettings,
     sendingLimits,
     apiKeysSettings,

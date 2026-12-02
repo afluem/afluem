@@ -57,6 +57,10 @@ export type SuppressionReason = Schemas["SuppressionReason"];
 export type ListSuppressionsQuery = NonNullable<
   paths["/v1/suppressions"]["get"]["parameters"]["query"]
 >;
+export type AuthState = Schemas["AuthState"];
+export type User = Schemas["User"];
+export type SignUpRequest = Schemas["SignUpRequest"];
+export type LogInRequest = Schemas["LogInRequest"];
 export type ApiKey = Schemas["ApiKey"];
 export type ApiKeyCreated = Schemas["ApiKeyCreated"];
 export type ApiKeyList = Schemas["ApiKeyList"];
