@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/afluem/afluem/internal/ips"
 	"github.com/afluem/afluem/internal/store"
@@ -90,13 +91,22 @@ func (s Server) ListIpPools(ctx context.Context, _ ListIpPoolsRequestObject) (Li
 	if err != nil {
 		return nil, fmt.Errorf("ip pools: addresses: %w", err)
 	}
-	counts, err := q.ListIPSentSince(ctx, ts(time.Now().Add(-24*time.Hour).Truncate(time.Hour)))
+	since := ts(time.Now().Add(-24 * time.Hour).Truncate(time.Hour))
+	counts, err := q.ListIPSentSince(ctx, since)
 	if err != nil {
 		return nil, fmt.Errorf("ip pools: sent: %w", err)
 	}
 	sent := map[[16]byte]int{}
 	for _, c := range counts {
 		sent[c.IpID.Bytes] = int(c.Sent)
+	}
+	outcomes, err := q.ListIPOutcomesSince(ctx, since)
+	if err != nil {
+		return nil, fmt.Errorf("ip pools: outcomes: %w", err)
+	}
+	rates := map[[16]byte]*float32{}
+	for _, o := range outcomes {
+		rates[o.IpID.Bytes] = rate(o.Deferred, o.Attempts)
 	}
 	out := ListIpPools200JSONResponse{Data: []IpPool{}}
 	for _, p := range pools {
@@ -105,6 +115,7 @@ func (s Server) ListIpPools(ctx context.Context, _ ListIpPoolsRequestObject) (Li
 			if ip.PoolID == p.ID {
 				a := s.ipOf(ip)
 				a.Sent24h = sent[ip.ID.Bytes]
+				a.DeferredRate24h = rates[ip.ID.Bytes]
 				pool.Ips = append(pool.Ips, a)
 			}
 		}
@@ -114,7 +125,8 @@ func (s Server) ListIpPools(ctx context.Context, _ ListIpPoolsRequestObject) (Li
 }
 
 // GetIp answers one address with its pool, the name the instance gives
-// in HELO, its warm-up and its attempts over the last 24 hours. What providers did with its mail and the blocklists are empty
+// in HELO, its warm-up day by day, its attempts over the last 24 hours and
+// what each mailbox provider did with them. What providers did with its mail and the blocklists are empty
 // until the instance delivers and checks them.
 func (s Server) GetIp(ctx context.Context, req GetIpRequestObject) (GetIpResponseObject, error) {
 	q := store.New(s.pool)
@@ -130,7 +142,9 @@ func (s Server) GetIp(ctx context.Context, req GetIpRequestObject) (GetIpRespons
 		return nil, fmt.Errorf("ip: pool: %w", err)
 	}
 	a := s.ipOf(ip)
-	sent, err := q.IPSentSince(ctx, store.IPSentSinceParams{IpID: ip.ID, Since: ts(time.Now().Add(-24 * time.Hour).Truncate(time.Hour))})
+	now := time.Now()
+	since := ts(now.Add(-24 * time.Hour).Truncate(time.Hour))
+	sent, err := q.IPSentSince(ctx, store.IPSentSinceParams{IpID: ip.ID, Since: since})
 	if err != nil {
 		return nil, fmt.Errorf("ip: sent: %w", err)
 	}
@@ -140,6 +154,27 @@ func (s Server) GetIp(ctx context.Context, req GetIpRequestObject) (GetIpRespons
 	}
 	out.Pool.Id, out.Pool.Name = pool.ID.String(), pool.Name
 	out.Providers = empty(out.Providers)
+	providers, err := q.ListIPProviders(ctx, store.ListIPProvidersParams{IpID: ip.ID, Since: since})
+	if err != nil {
+		return nil, fmt.Errorf("ip: providers: %w", err)
+	}
+	var deferred, attempts int64
+	for _, p := range providers {
+		out.Providers = append(out.Providers, struct {
+			Deferred  int            `json:"deferred"`
+			Delivered int            `json:"delivered"`
+			Provider  DimensionValue `json:"provider"`
+			Returned  int            `json:"returned"`
+		}{Deferred: int(p.Deferred), Delivered: int(p.Delivered), Provider: mailboxValue(p.Mailbox), Returned: int(p.Returned)})
+		deferred += p.Deferred
+		attempts += p.Delivered + p.Deferred + p.Returned
+	}
+	out.DeferredRate24h = rate(deferred, attempts)
+	if a.Warmup != nil {
+		if out.WarmupDays, err = s.warmupDays(ctx, q, ip, a.Warmup.Day); err != nil {
+			return nil, err
+		}
+	}
 	out.Blocklists = empty(out.Blocklists)
 	lists, err := q.ListIPBlocklists(ctx, ip.ID)
 	if err != nil {
@@ -153,6 +188,45 @@ func (s Server) GetIp(ctx context.Context, req GetIpRequestObject) (GetIpRespons
 		}{CheckedAt: l.CheckedAt.Time.UTC(), Listed: l.Listed, Zone: l.Zone})
 	}
 	return out, nil
+}
+
+// warmupDay is one day of IpDetail.WarmupDays.
+type warmupDay = struct {
+	DailyLimit int                `json:"daily_limit"`
+	Date       openapi_types.Date `json:"date"`
+	Day        int                `json:"day"`
+	Sent       int                `json:"sent"`
+}
+
+// warmupDays answers the last 7 days of a warm-up up to day, with what
+// the address sent on each.
+func (s Server) warmupDays(ctx context.Context, q *store.Queries, ip store.Ip, day int) (*[]warmupDay, error) {
+	first := max(1, day-6)
+	start := ips.DayStart(ip.WarmupStartedAt.Time)
+	rows, err := q.ListIPDailySent(ctx, store.ListIPDailySentParams{IpID: ip.ID, Since: ts(start.AddDate(0, 0, first-1))})
+	if err != nil {
+		return nil, fmt.Errorf("ip: warm-up days: %w", err)
+	}
+	sent := map[string]int{}
+	for _, r := range rows {
+		sent[r.Day.Time.Format(time.DateOnly)] = int(r.Sent)
+	}
+	out := make([]warmupDay, 0, day-first+1)
+	for d := first; d <= day; d++ {
+		date := start.AddDate(0, 0, d-1)
+		limit, _ := s.instance.Warmup.Limit(d)
+		out = append(out, warmupDay{DailyLimit: limit, Date: openapi_types.Date{Time: date}, Day: d, Sent: sent[date.Format(time.DateOnly)]})
+	}
+	return &out, nil
+}
+
+// rate is part over whole, or nil without a whole.
+func rate(part, whole int64) *float32 {
+	if whole == 0 {
+		return nil
+	}
+	r := float32(float64(part) / float64(whole))
+	return &r
 }
 
 // AddIp allocates a new address for a pool on Amazon EC2 and leaves it

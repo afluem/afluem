@@ -136,6 +136,15 @@ type IpPool struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type IpRollup struct {
+	IpID      pgtype.UUID
+	Hour      pgtype.Timestamptz
+	Mailbox   string
+	Delivered int32
+	Deferred  int32
+	Returned  int32
+}
+
 type IpSend struct {
 	IpID pgtype.UUID
 	Hour pgtype.Timestamptz

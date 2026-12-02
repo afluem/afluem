@@ -118,7 +118,9 @@ tools without shell activation; call tools directly only inside
   the last day of `Warmup` (`AFLUEM_WARMUP_SCHEDULE`, the most messages
   per UTC day from the day it starts, by default Twilio SendGrid's
   generic schedule from 50 to 4,000,000). `ip_sends` counts the
-  attempts of each address per hour.
+  attempts of each address per hour, and `ip_rollups` what each attempt
+  ended in (delivered, deferred, returned) per address, hour and mailbox
+  provider, added by the `mta.Deliverer` in the event's transaction.
 - `internal/secrets`: `Box` seals values kept in the database (AES-256-GCM
   under `AFLUEM_SECRET_KEY`, a version byte, the storage label as
   additional data so a value copied to another row does not open); nil
@@ -440,9 +442,11 @@ action, on the Overview and under `C`.
   `news.example.net`, creates it pending and opens it.
 - IPs and pools (`ips.tsx`, from `/v1/ip-pools`): each pool with its
   sources and warm-up, each address with its PTR, 24-hour sent count and
-  deferral rate. The list is read from the server, which answers the
-  warm-up of a `warming` address and `sent_24h` from `ip_sends`, and no
-  sources until sends record them. An address opens `ip.tsx` (`/infrastructure/ips/<address>`,
+  deferral rate. The page and every IP operation are served: the
+  warm-up of a `warming` address, `sent_24h` from `ip_sends`,
+  `deferred_rate_24h` and an address's providers from `ip_rollups`, its
+  last 7 warm-up days (`warmup_days`), and no sources until sends record
+  them. An address opens `ip.tsx` (`/infrastructure/ips/<address>`,
   from `/v1/ips/{address}`): PTR and HELO, the blocklists, the warm-up by
   day, what each provider did with its mail, and Messages filtered by
   `ip`. Add IP (`POST /v1/ip-pools/{id}/ips`) asks only for the pool: the
@@ -484,9 +488,8 @@ action, on the Overview and under `C`.
   `mta.Enqueuer`, delivers it with `Deliverer.DeliverNow` within 45
   seconds and answers the last recorded session; without
   `AFLUEM_SECRET_KEY` it answers 503. A deferred test stays in the queue
-  like any other message. `listIpPools` is served too, so the dialog
-  offers the instance's pools; the IP page (`getIp`) and the IP actions
-  stay on the mock until the warm-up exists.
+  like any other message. The dialog offers the instance's pools from
+  `listIpPools`.
 
 ### Messaging view
 

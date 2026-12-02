@@ -88,7 +88,17 @@
             "group": "IPs",
             "openapi": "api-reference/openapi.yaml",
             "pages": [
-              "GET /v1/ip-pools"
+              "GET /v1/ip-pools",
+              "POST /v1/ip-pools",
+              "DELETE /v1/ip-pools/{id}",
+              "POST /v1/ip-pools/{id}/ips",
+              "POST /v1/ip-pools/{id}/adopt",
+              "GET /v1/ips/discovered",
+              "GET /v1/ips/{address}",
+              "POST /v1/ips/{address}/move",
+              "POST /v1/ips/{address}/pause",
+              "POST /v1/ips/{address}/resume",
+              "POST /v1/ips/{address}/replace"
             ]
           },
           {

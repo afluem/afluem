@@ -90,9 +90,28 @@ func TestIPs(t *testing.T) {
 			t.Errorf("listed warming address %+v", ip)
 		}
 	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO ip_rollups (ip_id, hour, mailbox, delivered, deferred, returned)
+		SELECT id, date_trunc('hour', now()), m, d, f, r FROM ips, (VALUES ('gmail', 8, 2, 0), ('other', 0, 0, 1)) v(m, d, f, r) WHERE public_address = $1
+		UNION ALL SELECT id, date_trunc('hour', now()) - interval '2 days', 'gmail', 50, 50, 0 FROM ips WHERE public_address = $1`, added.Address); err != nil {
+		t.Fatal(err)
+	}
 	a.do(http.MethodGet, "/v1/ips/"+added.Address, "", http.StatusOK, &done)
-	if done.Sent24h != 7 {
-		t.Errorf("detail sent_24h %d, want 7", done.Sent24h)
+	if done.Sent24h != 7 || done.DeferredRate24h == nil || *done.DeferredRate24h != float32(2.0/11.0) {
+		t.Errorf("detail sent_24h %d, deferred rate %v", done.Sent24h, done.DeferredRate24h)
+	}
+	if len(done.Providers) != 2 || done.Providers[0].Provider.Id != "gmail" || done.Providers[0].Delivered != 8 || done.Providers[0].Deferred != 2 ||
+		done.Providers[1].Provider.Id != "other" || done.Providers[1].Returned != 1 {
+		t.Errorf("providers %+v", done.Providers)
+	}
+	if done.WarmupDays == nil || len(*done.WarmupDays) != 1 || (*done.WarmupDays)[0].Day != 1 || (*done.WarmupDays)[0].DailyLimit != 50 ||
+		(*done.WarmupDays)[0].Sent != 7 || (*done.WarmupDays)[0].Date.Format(time.DateOnly) != time.Now().UTC().Format(time.DateOnly) {
+		t.Errorf("warm-up days %+v", done.WarmupDays)
+	}
+	a.do(http.MethodGet, "/v1/ip-pools", "", http.StatusOK, &pools)
+	for _, ip := range pools.Data[0].Ips {
+		if ip.Address == added.Address && (ip.DeferredRate24h == nil || *ip.DeferredRate24h != float32(2.0/11.0)) {
+			t.Errorf("listed deferred rate %v", ip.DeferredRate24h)
+		}
 	}
 
 	a.do(http.MethodPost, "/v1/ips/"+added.Address+"/replace", "", http.StatusConflict, nil)
@@ -222,4 +241,29 @@ func TestIpPoolsMovePauseResume(t *testing.T) {
 	a.do(http.MethodPost, "/v1/ips/"+ip.Address+"/move", `{"pool_id":"`+def+`"}`, http.StatusOK, nil)
 	a.do(http.MethodDelete, "/v1/ip-pools/"+bulk.Id, "", http.StatusNoContent, nil)
 	a.do(http.MethodDelete, "/v1/ip-pools/"+bulk.Id, "", http.StatusNotFound, nil)
+}
+
+func TestGetIpShowsTheLastSevenDaysOfTheWarmup(t *testing.T) {
+	pool := connectiontest.Database(t)
+	a := &api{t: t, h: New(Deps{Pool: pool, Hostname: "mail.example.com", Warmup: ips.Warmup{10, 20, 30, 40, 50, 60, 70, 80, 90, 100}}), pool: pool}
+	start := ips.DayStart(time.Now()).AddDate(0, 0, -8).Add(13 * time.Hour)
+	if _, err := pool.Exec(t.Context(), `WITH ip AS (
+			INSERT INTO ips (pool_id, network_interface_id, public_address, state, warmup_started_at)
+			SELECT id, 'eni-1', '203.0.113.40', 'warming', $1 FROM ip_pools WHERE name = 'default' RETURNING id)
+		INSERT INTO ip_sends (ip_id, hour, sent) SELECT id, h, n FROM ip,
+			(VALUES ($1::timestamptz, 9), ($1::timestamptz + interval '2 days', 25), ($1::timestamptz + interval '2 days 5 hours', 4), ($1::timestamptz + interval '8 days', 61)) v(h, n)`, start); err != nil {
+		t.Fatal(err)
+	}
+	var d IpDetail
+	a.do(http.MethodGet, "/v1/ips/203.0.113.40", "", http.StatusOK, &d)
+	if d.Warmup == nil || d.Warmup.Day != 9 || d.Warmup.DailyLimit != 90 || d.WarmupDays == nil || len(*d.WarmupDays) != 7 {
+		t.Fatalf("warm-up %+v, days %+v", d.Warmup, d.WarmupDays)
+	}
+	days := *d.WarmupDays
+	if days[0].Day != 3 || days[0].DailyLimit != 30 || days[0].Sent != 29 || days[0].Date.Format(time.DateOnly) != start.AddDate(0, 0, 2).Format(time.DateOnly) {
+		t.Errorf("first day shown %+v", days[0])
+	}
+	if days[1].Sent != 0 || days[6].Day != 9 || days[6].Sent != 61 {
+		t.Errorf("days %+v", days)
+	}
 }

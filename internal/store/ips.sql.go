@@ -11,6 +11,36 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addIPOutcome = `-- name: AddIPOutcome :exec
+INSERT INTO ip_rollups (ip_id, hour, mailbox, delivered, deferred, returned)
+VALUES ($1, $3, $2, $4, $5, $6)
+ON CONFLICT (ip_id, hour, mailbox) DO UPDATE SET
+    delivered = ip_rollups.delivered + excluded.delivered,
+    deferred = ip_rollups.deferred + excluded.deferred,
+    returned = ip_rollups.returned + excluded.returned
+`
+
+type AddIPOutcomeParams struct {
+	IpID      pgtype.UUID
+	Mailbox   string
+	Hour      pgtype.Timestamptz
+	Delivered int32
+	Deferred  int32
+	Returned  int32
+}
+
+func (q *Queries) AddIPOutcome(ctx context.Context, arg AddIPOutcomeParams) error {
+	_, err := q.db.Exec(ctx, addIPOutcome,
+		arg.IpID,
+		arg.Mailbox,
+		arg.Hour,
+		arg.Delivered,
+		arg.Deferred,
+		arg.Returned,
+	)
+	return err
+}
+
 const claimProvisioningIP = `-- name: ClaimProvisioningIP :one
 SELECT id, pool_id, public_address, private_address, network_interface_id, allocation_id, association_id, state, allocated_at, reverse_dns_at, spf_at, blocklists_at, warmup_started_at, ptr, ptr_checked_at, next_attempt_at, last_error, created_at, number, hostname, ptr_requested_at, managed_by, paused_at, paused_reason, warmed FROM ips
 WHERE state = 'provisioning' AND allocated_at IS NOT NULL AND next_attempt_at <= $1::timestamptz
@@ -406,6 +436,42 @@ func (q *Queries) ListIPBlocklists(ctx context.Context, ipID pgtype.UUID) ([]IpB
 	return items, nil
 }
 
+const listIPDailySent = `-- name: ListIPDailySent :many
+SELECT (hour AT TIME ZONE 'UTC')::date AS day, sum(sent)::bigint AS sent
+FROM ip_sends WHERE ip_id = $1 AND hour >= $2::timestamptz
+GROUP BY 1 ORDER BY 1
+`
+
+type ListIPDailySentParams struct {
+	IpID  pgtype.UUID
+	Since pgtype.Timestamptz
+}
+
+type ListIPDailySentRow struct {
+	Day  pgtype.Date
+	Sent int64
+}
+
+func (q *Queries) ListIPDailySent(ctx context.Context, arg ListIPDailySentParams) ([]ListIPDailySentRow, error) {
+	rows, err := q.db.Query(ctx, listIPDailySent, arg.IpID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListIPDailySentRow
+	for rows.Next() {
+		var i ListIPDailySentRow
+		if err := rows.Scan(&i.Day, &i.Sent); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listIPDrift = `-- name: ListIPDrift :many
 SELECT kind, address, detail, since FROM ip_drift ORDER BY since, kind, address
 `
@@ -435,6 +501,38 @@ func (q *Queries) ListIPDrift(ctx context.Context) ([]IpDrift, error) {
 	return items, nil
 }
 
+const listIPOutcomesSince = `-- name: ListIPOutcomesSince :many
+SELECT ip_id, sum(deferred)::bigint AS deferred, sum(delivered + deferred + returned)::bigint AS attempts
+FROM ip_rollups WHERE hour >= $1::timestamptz
+GROUP BY ip_id
+`
+
+type ListIPOutcomesSinceRow struct {
+	IpID     pgtype.UUID
+	Deferred int64
+	Attempts int64
+}
+
+func (q *Queries) ListIPOutcomesSince(ctx context.Context, since pgtype.Timestamptz) ([]ListIPOutcomesSinceRow, error) {
+	rows, err := q.db.Query(ctx, listIPOutcomesSince, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListIPOutcomesSinceRow
+	for rows.Next() {
+		var i ListIPOutcomesSinceRow
+		if err := rows.Scan(&i.IpID, &i.Deferred, &i.Attempts); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listIPPools = `-- name: ListIPPools :many
 SELECT id, name, created_at FROM ip_pools ORDER BY name
 `
@@ -449,6 +547,50 @@ func (q *Queries) ListIPPools(ctx context.Context) ([]IpPool, error) {
 	for rows.Next() {
 		var i IpPool
 		if err := rows.Scan(&i.ID, &i.Name, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listIPProviders = `-- name: ListIPProviders :many
+SELECT mailbox, sum(delivered)::bigint AS delivered, sum(deferred)::bigint AS deferred, sum(returned)::bigint AS returned
+FROM ip_rollups WHERE ip_id = $1 AND hour >= $2::timestamptz
+GROUP BY mailbox
+ORDER BY sum(delivered + deferred + returned) DESC, mailbox
+`
+
+type ListIPProvidersParams struct {
+	IpID  pgtype.UUID
+	Since pgtype.Timestamptz
+}
+
+type ListIPProvidersRow struct {
+	Mailbox   string
+	Delivered int64
+	Deferred  int64
+	Returned  int64
+}
+
+func (q *Queries) ListIPProviders(ctx context.Context, arg ListIPProvidersParams) ([]ListIPProvidersRow, error) {
+	rows, err := q.db.Query(ctx, listIPProviders, arg.IpID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListIPProvidersRow
+	for rows.Next() {
+		var i ListIPProvidersRow
+		if err := rows.Scan(
+			&i.Mailbox,
+			&i.Delivered,
+			&i.Deferred,
+			&i.Returned,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

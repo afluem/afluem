@@ -353,7 +353,6 @@ paths:
       summary: Create an IP pool
       description: An empty pool; Add IP, Adopt IP or Move fill it.
       tags: [IPs]
-      x-stability-level: alpha
       requestBody:
         required: true
         content:
@@ -381,7 +380,6 @@ paths:
       summary: Delete an empty IP pool
       description: A pool with addresses or mail waiting in its queue, or the default pool, answers 409.
       tags: [IPs]
-      x-stability-level: alpha
       parameters:
         - name: id
           in: path
@@ -619,7 +617,6 @@ paths:
         each mailbox provider did with its mail over the last 24 hours,
         and whether it is on a blocklist.
       tags: [IPs]
-      x-stability-level: alpha
       parameters:
         - name: address
           in: path
@@ -643,7 +640,6 @@ paths:
         The address sends for its new pool from its next message. Its
         warm-up goes on where it was.
       tags: [IPs]
-      x-stability-level: alpha
       parameters:
         - name: address
           in: path
@@ -678,7 +674,6 @@ paths:
         The address sends nothing until it is resumed; its pool sends from
         its other addresses. Provisioning goes on.
       tags: [IPs]
-      x-stability-level: alpha
       parameters:
         - name: address
           in: path
@@ -710,7 +705,6 @@ paths:
       operationId: resumeIp
       summary: Send from a paused address again
       tags: [IPs]
-      x-stability-level: alpha
       parameters:
         - name: address
           in: path
@@ -736,7 +730,6 @@ paths:
         new one in its pool. An address whose reverse DNS was requested
         cannot be released by the instance and answers 409.
       tags: [IPs]
-      x-stability-level: alpha
       parameters:
         - name: address
           in: path
@@ -959,7 +952,6 @@ paths:
         on a blocklist waits, and Replace swaps it before its reverse DNS
         is set.
       tags: [IPs]
-      x-stability-level: alpha
       parameters:
         - name: id
           in: path
@@ -989,7 +981,6 @@ paths:
         HELO. The address provisions like an added one. Afluem never
         releases an adopted address.
       tags: [IPs]
-      x-stability-level: alpha
       parameters:
         - name: id
           in: path
@@ -1033,7 +1024,6 @@ paths:
         the tag needs it first, because the instance's role acts only on
         tagged addresses.
       tags: [IPs]
-      x-stability-level: alpha
       responses:
         "200":
           description: The addresses, by public address.

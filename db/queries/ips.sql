@@ -127,3 +127,27 @@ WHERE id = $1;
 
 -- name: ListIPAddresses :many
 SELECT public_address::text FROM ips WHERE public_address IS NOT NULL ORDER BY public_address;
+
+-- name: AddIPOutcome :exec
+INSERT INTO ip_rollups (ip_id, hour, mailbox, delivered, deferred, returned)
+VALUES ($1, sqlc.arg(hour), $2, sqlc.arg(delivered), sqlc.arg(deferred), sqlc.arg(returned))
+ON CONFLICT (ip_id, hour, mailbox) DO UPDATE SET
+    delivered = ip_rollups.delivered + excluded.delivered,
+    deferred = ip_rollups.deferred + excluded.deferred,
+    returned = ip_rollups.returned + excluded.returned;
+
+-- name: ListIPOutcomesSince :many
+SELECT ip_id, sum(deferred)::bigint AS deferred, sum(delivered + deferred + returned)::bigint AS attempts
+FROM ip_rollups WHERE hour >= sqlc.arg(since)::timestamptz
+GROUP BY ip_id;
+
+-- name: ListIPProviders :many
+SELECT mailbox, sum(delivered)::bigint AS delivered, sum(deferred)::bigint AS deferred, sum(returned)::bigint AS returned
+FROM ip_rollups WHERE ip_id = $1 AND hour >= sqlc.arg(since)::timestamptz
+GROUP BY mailbox
+ORDER BY sum(delivered + deferred + returned) DESC, mailbox;
+
+-- name: ListIPDailySent :many
+SELECT (hour AT TIME ZONE 'UTC')::date AS day, sum(sent)::bigint AS sent
+FROM ip_sends WHERE ip_id = $1 AND hour >= sqlc.arg(since)::timestamptz
+GROUP BY 1 ORDER BY 1;

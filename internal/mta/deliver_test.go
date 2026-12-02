@@ -596,6 +596,15 @@ func TestSessionsAreRecorded(t *testing.T) {
 	if !strings.Contains(tr, "S 452 4.2.2 <recipient> is over quota") || !strings.Contains(tr, "C RCPT TO:<full@example.org>") {
 		t.Errorf("transcript:\n%s", tr)
 	}
+
+	var mailbox string
+	var delivered, deferred, returned int
+	if err := pool.QueryRow(t.Context(), `SELECT mailbox, delivered, deferred, returned FROM ip_rollups`).Scan(&mailbox, &delivered, &deferred, &returned); err != nil {
+		t.Fatalf("one rollup row for the address and provider: %v", err)
+	}
+	if mailbox != "other" || delivered != 1 || deferred != 1 || returned != 0 {
+		t.Errorf("rollup %s %d %d %d, want other 1 1 0", mailbox, delivered, deferred, returned)
+	}
 }
 
 func TestAWarmingAddressStopsAtItsDailyLimit(t *testing.T) {

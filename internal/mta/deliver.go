@@ -157,6 +157,9 @@ type outcome struct {
 	// address ready; until, when set, is when it tries again.
 	note  string
 	until time.Time
+	// ip is the address the attempt left from, when it reached the
+	// point of picking one.
+	ip pgtype.UUID
 }
 
 // deliver makes one attempt and records it; the record is written even
@@ -194,6 +197,20 @@ func (d *Deliverer) deliver(ctx context.Context, row store.MtaQueue) error {
 		})
 		if err != nil {
 			return err
+		}
+		if stored && out.ip.Valid {
+			add := store.AddIPOutcomeParams{IpID: out.ip, Hour: pgtype.Timestamptz{Time: now.UTC().Truncate(time.Hour), Valid: true}, Mailbox: row.Mailbox}
+			switch out.typ {
+			case delivery.TypeDelivered:
+				add.Delivered = 1
+			case delivery.TypeDeferred:
+				add.Deferred = 1
+			default:
+				add.Returned = 1
+			}
+			if err := q.AddIPOutcome(ctx, add); err != nil {
+				return fmt.Errorf("mta: count the address's outcome: %w", err)
+			}
 		}
 		if stored && len(logs) > 0 {
 			m, err := q.GetMessageForUpdate(ctx, store.GetMessageForUpdateParams{ConnectionID: conn, ProviderMessageID: id, Recipient: row.Recipient})
@@ -248,7 +265,7 @@ func describe(r delivery.Reply) string {
 // attempt picks an address of the row's pool, finds the recipient
 // domain's mail hosts and tries them in order of preference until one
 // answers the transaction. Each session it opens is added to logs.
-func (d *Deliverer) attempt(ctx context.Context, row store.MtaQueue, logs *[]*sessionLog) outcome {
+func (d *Deliverer) attempt(ctx context.Context, row store.MtaQueue, logs *[]*sessionLog) (out outcome) {
 	ready, err := store.New(d.Pool).ListSendingIPs(ctx, row.PoolID)
 	if err != nil {
 		return outcome{note: "read the pool's addresses: " + err.Error()}
@@ -266,6 +283,7 @@ func (d *Deliverer) attempt(ctx context.Context, row store.MtaQueue, logs *[]*se
 			until: ips.DayStart(d.Now()).Add(24 * time.Hour),
 		}
 	}
+	defer func() { out.ip = ip.ID }()
 	helo := d.Hostname
 	if ip.Hostname != nil {
 		helo = *ip.Hostname

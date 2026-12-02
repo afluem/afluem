@@ -38,6 +38,16 @@ export const SERVED = [
   "pauseQueue",
   "resumeQueue",
   "listIpPools",
+  "createIpPool",
+  "deleteIpPool",
+  "addIp",
+  "adoptIp",
+  "listDiscoveredIps",
+  "getIp",
+  "moveIp",
+  "pauseIp",
+  "resumeIp",
+  "replaceIp",
   "sendTest",
 ] as const satisfies readonly (keyof Api)[];
 
