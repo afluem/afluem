@@ -65,7 +65,7 @@ func loadSetting(t *testing.T, name string, fallback int) int {
 		return fallback
 	}
 	n, err := strconv.Atoi(v)
-	if err != nil || n < 1 {
+	if err != nil || n < 0 || (n == 0 && fallback > 0) {
 		t.Fatalf("%s=%q is not a positive number", name, v)
 	}
 	return n
@@ -74,8 +74,9 @@ func loadSetting(t *testing.T, name string, fallback int) int {
 // TestLoad measures the send path on this machine in two phases:
 // AFLUEM_LOAD_CALLERS API-like callers queue AFLUEM_LOAD_MESSAGES
 // single-recipient messages to AFLUEM_LOAD_DOMAINS recipient domains,
-// then AFLUEM_LOAD_WORKERS deliverers drain the queue to a local MX. It
-// runs only with AFLUEM_LOAD=1 (just load).
+// then AFLUEM_LOAD_WORKERS deliverers drain the queue to a local MX that
+// waits AFLUEM_LOAD_MX_DELAY_MS before it greets each session. It runs
+// only with AFLUEM_LOAD=1 (just load).
 func TestLoad(t *testing.T) {
 	if os.Getenv("AFLUEM_LOAD") != "1" {
 		t.Skip("set AFLUEM_LOAD=1, or run just load")
@@ -85,6 +86,8 @@ func TestLoad(t *testing.T) {
 	domainCount := loadSetting(t, "AFLUEM_LOAD_DOMAINS", 50)
 	callers := loadSetting(t, "AFLUEM_LOAD_CALLERS", 16)
 	batch := loadSetting(t, "AFLUEM_LOAD_BATCH", 100)
+	delay := time.Duration(loadSetting(t, "AFLUEM_LOAD_MX_DELAY_MS", 0)) * time.Millisecond
+	perDomain := loadSetting(t, "AFLUEM_LOAD_PER_DOMAIN", 5)
 
 	resolver := dns{mx: map[string][]*net.MX{}, addr: map[string][]net.IPAddr{}}
 	for i := range domainCount {
@@ -93,9 +96,10 @@ func TestLoad(t *testing.T) {
 		resolver.addr["mx."+d] = []net.IPAddr{{IP: net.ParseIP("127.0.0.1")}}
 	}
 	server := newMX(t, nil)
+	server.hold = delay
 	now := time.Now()
 	pool, e, d := setup(t, server, resolver, &now)
-	e.Now, d.Now, d.Batch, d.Interval, d.TLSReports = time.Now, time.Now, batch, 20*time.Millisecond, true
+	e.Now, d.Now, d.Batch, d.Interval, d.TLSReports, d.PerDomain = time.Now, time.Now, batch, 20*time.Millisecond, true, perDomain
 
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
@@ -177,8 +181,12 @@ func TestLoad(t *testing.T) {
 	server.mu.Unlock()
 	sort.Slice(enqueueTimes, func(a, b int) bool { return enqueueTimes[a] < enqueueTimes[b] })
 	rate := float64(messages) / drained.Seconds()
-	t.Logf("load: %d messages, %d recipient domains, %d callers, %d workers, batch %d, pool max %d connections",
-		messages, domainCount, callers, workers, batch, pool.Config().MaxConns)
+	server.mu.Lock()
+	peak := server.peak
+	server.mu.Unlock()
+	t.Logf("load: %d messages, %d recipient domains, %d callers, %d workers, batch %d, %d sessions per domain, MX delay %s, pool max %d connections",
+		messages, domainCount, callers, workers, batch, perDomain, delay, pool.Config().MaxConns)
+	t.Logf("load: peak %d sessions open at once", peak)
 	t.Logf("load: queued in %s (%.0f/s; enqueue p50 %s, p99 %s)", queued.Round(time.Millisecond), float64(messages)/queued.Seconds(),
 		enqueueTimes[messages/2].Round(time.Microsecond), enqueueTimes[messages*99/100].Round(time.Microsecond))
 	t.Logf("load: delivered in %s (%.0f/s, %.1fM/day)", drained.Round(time.Millisecond), rate, rate*86400/1e6)

@@ -81,7 +81,11 @@ second; 0 sets no limit.
 
 Afluem opens at most 10 sessions at once to one mailbox provider it
 knows (Gmail, Outlook.com, Yahoo, Apple iCloud and Proton, over all
-their domains) and 5 to any other recipient domain.
+their domains) and 5 to any other recipient domain. The limits hold per
+MTA process; the chart and the compose file run one. Each session
+delivers one message, so a provider receives at most its session limit
+divided by the time of one session: with 200 ms sessions, 50 messages a
+second, about 4 million a day.
 
 When a provider answers that the instance sends too fast, a temporary
 reply with an enhanced code of 4.4.5, 4.5.3 or 4.7.28, Afluem backs off

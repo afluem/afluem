@@ -24,7 +24,8 @@ tools without shell activation; call tools directly only inside
 - `just load`: the send path load test (`internal/mta/load_test.go`,
   skipped by `check`). It queues `AFLUEM_LOAD_MESSAGES` messages through
   `Enqueuer` with `AFLUEM_LOAD_CALLERS` callers, then drains them with
-  `AFLUEM_LOAD_WORKERS` deliverers to a local MX, with an API key
+  `AFLUEM_LOAD_WORKERS` deliverers to a local MX (`AFLUEM_LOAD_MX_DELAY_MS`
+  holds each session, `AFLUEM_LOAD_PER_DOMAIN` sets `PerDomain`), with an API key
   origin as the API sends, and logs both rates and the five most
   frequent `pg_stat_activity` waits of each phase.
   Run it before and after a change to the queue, its queries or
@@ -226,7 +227,9 @@ tools without shell activation; call tools directly only inside
   those it did not claim (`ReturnSendTokens`). One pass opens at
   most `PerProvider` (10) sessions to one known mailbox provider over all
   its domains, and `PerDomain` (5) to one recipient domain of `other`
-  (`Connections`, keyed by `Provider`). A temporary reply classified
+  (`Connections`, keyed by `Provider`); the limits are per process, so
+  each worker adds its own (`just load` with 8 workers peaked at 40
+  sessions to one domain). One session carries one message. A temporary reply classified
   `rate_limited` (X.4.5, X.5.3, X.7.28) starts or tightens the provider's
   backoff in `mta_backoffs` (`RecordThrottle`): `BackoffRate` (60)
   messages a minute, halved on each such reply a minute or more after the

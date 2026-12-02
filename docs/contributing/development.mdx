@@ -26,8 +26,13 @@ and forwards `/v1` to the API on :8080.
 | `just load` | Queues, then delivers 20000 messages to a local MX against a Postgres container, and prints the rate and the most frequent database waits of each phase |
 
 `just load` takes `AFLUEM_LOAD_MESSAGES` (20000), `AFLUEM_LOAD_CALLERS`
-(16), `AFLUEM_LOAD_WORKERS` (4), `AFLUEM_LOAD_DOMAINS` (50) and
-`AFLUEM_LOAD_BATCH` (100) from the environment. Its rates come from one
+(16), `AFLUEM_LOAD_WORKERS` (4), `AFLUEM_LOAD_DOMAINS` (50),
+`AFLUEM_LOAD_BATCH` (100), `AFLUEM_LOAD_PER_DOMAIN` (5, the sessions one
+worker opens at once to one recipient domain) and
+`AFLUEM_LOAD_MX_DELAY_MS` (0, how long the MX waits before it greets
+each session, to stand in for the network and TLS time of a real MX)
+from the environment. It also prints the most sessions the MX had open
+at once. Its rates come from one
 machine with the test Postgres container and no network latency to the
 MX; compare runs on the same machine, not with production.
 
