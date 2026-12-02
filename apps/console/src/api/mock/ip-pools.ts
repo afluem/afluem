@@ -58,16 +58,19 @@ function tally(log: Log): Map<string, Tally> {
 
 const STEPS = [
   { step: "allocate", after: 0 },
-  { step: "reverse_dns", after: 6 },
-  { step: "spf", after: 9 },
-  { step: "blocklists", after: 12 },
+  { step: "blocklists", after: 3 },
+  { step: "reverse_dns", after: 9 },
+  { step: "spf", after: 12 },
   { step: "warmup", after: 15 },
 ] as const;
+
+/** Seconds after Add IP when the reverse DNS is requested: the address can be replaced until then. */
+const PTR_AFTER = 9;
 
 /** The addresses in the instance's SPF record at a moment: all but those still before their SPF step. */
 export function spfAddresses(now: number): string[] {
   return all()
-    .filter((ip) => ip.addedAt === undefined || now >= ip.addedAt + 9)
+    .filter((ip) => ip.addedAt === undefined || now >= ip.addedAt + 12)
     .map((ip) => ip.address);
 }
 
@@ -79,10 +82,15 @@ function provisioning(ip: MockIp, now: number): IpAddress["provisioning"] {
     const done = now >= start + after;
     const previous = STEPS[k - 1];
     const running = !done && (previous === undefined || now >= start + previous.after);
+    const waiting =
+      running && step === "reverse_dns"
+        ? `publish an A record ${ip.ptr} -> ${ip.address}; reverse DNS waits for it`
+        : undefined;
     return {
       step,
       state: done ? "done" : running ? "running" : "pending",
       ...(done ? { finished_at: iso(Math.round(start + after)) } : {}),
+      ...(waiting ? { detail: waiting } : {}),
     };
   });
 }
@@ -91,7 +99,7 @@ function toAddress(log: Log, ip: MockIp, now = log.now): IpAddress {
   const t = tally(log).get(ip.address);
   const sent = t?.sent ?? 0;
   const steps = provisioning(ip, now);
-  const ptr = ip.addedAt !== undefined && now < ip.addedAt + 6 ? undefined : ip.ptr;
+  const ptr = ip.addedAt !== undefined && now < ip.addedAt + PTR_AFTER ? undefined : ip.ptr;
   return {
     address: ip.address,
     ...(ptr ? { ptr } : {}),
@@ -152,7 +160,7 @@ export function ipDetail(log: Log, address: string, now = log.now): IpDetail {
   return {
     ...toAddress(log, ip, now),
     pool,
-    helo: "mail.example.com",
+    helo: ip.addedAt === undefined ? "mail.example.com" : (ip.ptr ?? "mail.example.com"),
     ...(warmupDays ? { warmup_days: warmupDays } : {}),
     providers: PROVIDERS.map((p, k) => {
       const [delivered = 0, deferred = 0, returned = 0] = t?.providers[k] ?? [];
@@ -170,8 +178,8 @@ export function ipDetail(log: Log, address: string, now = log.now): IpDetail {
 }
 
 /**
- * Adds an address to a pool: the instance takes the next free address, names it in reverse
- * DNS, checks the blocklists, and starts a 30-day warm-up at 50 a day.
+ * Adds an address to a pool: the instance takes the next free address, checks the blocklists,
+ * names it o<n>.mail.example.com in reverse DNS, and starts a 30-day warm-up at 50 a day.
  */
 export function addIp(log: Log, poolId: string, now: number): IpAddress {
   const pool = POOLS.find((p) => p.id === poolId);
@@ -183,11 +191,34 @@ export function addIp(log: Log, poolId: string, now: number): IpAddress {
   const ip: MockIp = {
     address: `203.0.113.${last}`,
     pool: pool.name,
-    ptr: `mail${all().filter((x) => x.ptr).length + 1}.example.com`,
+    ptr: `o${IPS.length + added.length + 1}.mail.example.com`,
     share: 0,
     warmup: { day: 1, days: 30, daily_limit: 50 },
     addedAt: now,
   };
   added.push(ip);
   return toAddress(log, ip, now);
+}
+
+/** Releases an added address whose reverse DNS was not requested and adds another to its pool. */
+export function replaceIp(log: Log, address: string, now: number): IpAddress {
+  const k = added.findIndex((ip) => ip.address === address);
+  const ip = added[k];
+  if (!ip) {
+    if (IPS.some((x) => x.address === address))
+      throw new ApiError(
+        409,
+        "ips: the address has reverse DNS; release it outside Afluem once its record is removed",
+      );
+    throw new ApiError(404, `No sending address ${address}`);
+  }
+  if (ip.addedAt !== undefined && now >= ip.addedAt + PTR_AFTER)
+    throw new ApiError(
+      409,
+      "ips: the address has reverse DNS; release it outside Afluem once its record is removed",
+    );
+  const pool = POOLS.find((p) => p.name === ip.pool);
+  const next = addIp(log, pool?.id ?? "", now);
+  added.splice(k, 1);
+  return next;
 }

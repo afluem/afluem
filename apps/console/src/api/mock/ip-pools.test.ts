@@ -54,9 +54,9 @@ test("an address added to a pool provisions, then starts its warm-up with its PT
   });
   expect(ip.provisioning?.map((s) => s.step)).toEqual([
     "allocate",
+    "blocklists",
     "reverse_dns",
     "spf",
-    "blocklists",
     "warmup",
   ]);
   expect(ip.provisioning?.map((s) => s.state)).toEqual([
@@ -68,10 +68,17 @@ test("an address added to a pool provisions, then starts its warm-up with its PT
   ]);
   const { spfAddresses } = await import("./ip-pools.ts");
   expect(spfAddresses(at)).not.toContain(ip.address);
-  expect(spfAddresses(at + 10)).toContain(ip.address);
+  expect(spfAddresses(at + 13)).toContain(ip.address);
   expect(ipDetail(log, ip.address, at).blocklists).toEqual([]);
+  const waiting = ipDetail(log, ip.address, at + 4);
+  expect(waiting.blocklists).toHaveLength(3);
+  expect(waiting.ptr).toBeUndefined();
+  expect(waiting.provisioning?.[2]?.detail).toBe(
+    `publish an A record ${waiting.helo} -> ${ip.address}; reverse DNS waits for it`,
+  );
+  expect(waiting.helo).toMatch(/^o\d+\.mail\.example\.com$/);
   expect(ipDetail(log, ip.address, at + 10)).toMatchObject({
-    ptr: "mail4.example.com",
+    ptr: waiting.helo,
     state: "provisioning",
   });
   const ready = ipDetail(log, ip.address, at + 20);
@@ -85,4 +92,17 @@ test("an address added to a pool provisions, then starts its warm-up with its PT
   expect(ipPools(log, at + 20).data[1]?.ips.map((x) => x.address)).toContain("203.0.113.28");
   expect(addIp(log, "pool_01", at).address).toBe("203.0.113.29");
   expect(() => addIp(log, "pool_09", at)).toThrow(/No pool/);
+});
+
+test("Replace swaps an address before its reverse DNS and refuses after", async () => {
+  const { addIp, ipDetail, replaceIp } = await import("./ip-pools.ts");
+  const at = log.now;
+  const ip = addIp(log, "pool_01", at);
+  const next = replaceIp(log, ip.address, at + 1);
+  expect(next.address).not.toBe(ip.address);
+  expect(() => ipDetail(log, ip.address, at + 1)).toThrow(/No IP/);
+  expect(ipDetail(log, next.address, at + 1).pool.id).toBe("pool_01");
+  expect(() => replaceIp(log, next.address, at + 20)).toThrow(/reverse DNS/);
+  expect(() => replaceIp(log, "203.0.113.24", at)).toThrow(/reverse DNS/);
+  expect(() => replaceIp(log, "198.51.100.9", at)).toThrow(/No sending address/);
 });

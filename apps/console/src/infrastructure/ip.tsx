@@ -1,9 +1,11 @@
 import {
+  Alert,
   Attention,
   Button,
   Card,
   type Column,
   DataTable,
+  Dialog,
   EmptyState,
   KeyValue,
   Metric,
@@ -13,10 +15,12 @@ import {
   Status,
   Timeline,
   type TimelineItem,
+  useToast,
 } from "@afluem/react";
-import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, CircleCheck, CircleX, Clock, CloudOff, Send } from "lucide-react";
-import { ApiError, type IpDetail } from "../api/index.ts";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowRight, CircleCheck, CircleX, Clock, CloudOff, RefreshCw, Send } from "lucide-react";
+import { useState } from "react";
+import { ApiError, api, type IpDetail } from "../api/index.ts";
 import { findingsQuery, ipQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
 import { failure } from "./copy.ts";
@@ -39,6 +43,7 @@ const STEP: Record<Step["step"], string> = {
 };
 
 const stepDetail = (s: Step, d: IpDetail) => {
+  if (s.state === "running") return s.detail;
   if (s.state !== "done") return undefined;
   if (s.step === "allocate") return d.address;
   if (s.step === "reverse_dns") return `PTR ${d.ptr ?? "-"}`;
@@ -133,8 +138,67 @@ const BLOCKLIST_COLUMNS: Column<Blocklist>[] = [
   },
 ];
 
+/** Whether the address can still be given back: its reverse DNS was not requested. */
+export const replaceable = (d: IpDetail) =>
+  d.provisioning?.some((s) => s.step === "reverse_dns" && s.state !== "done") ?? false;
+
+/** Replace: releases the address and allocates another in its pool, after confirming. */
+function ReplaceIp({ d, onReplaced }: { d: IpDetail; onReplaced?: (address: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const replace = useMutation({
+    mutationFn: () => api.replaceIp(d.address),
+    onSuccess: async (ip) => {
+      setOpen(false);
+      toast.add({ kind: "ok", title: `Replaced ${d.address} with ${ip.address}` });
+      await queryClient.invalidateQueries({ queryKey: ["ip-pools"] });
+      onReplaced?.(ip.address);
+    },
+  });
+  return (
+    <Dialog.Root
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) replace.reset();
+      }}
+    >
+      <Dialog.Trigger render={<Button />}>
+        <RefreshCw size={16} aria-hidden />
+        Replace
+      </Dialog.Trigger>
+      <Dialog.Popup>
+        <Dialog.Body className="af-form">
+          <Dialog.Title>{`Replace ${d.address}?`}</Dialog.Title>
+          <Dialog.Description>
+            {`Afluem releases this Elastic IP to Amazon EC2 and allocates another in ${d.pool.name}. The address does not come back. Replace works only until its reverse DNS is requested.`}
+          </Dialog.Description>
+          {replace.isError ? (
+            <Alert tone="fail" title="The address was not replaced.">
+              {replace.error.message}
+            </Alert>
+          ) : null}
+        </Dialog.Body>
+        <Dialog.Footer>
+          <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
+          <Button variant="danger" loading={replace.isPending} onClick={() => replace.mutate()}>
+            Replace address
+          </Button>
+        </Dialog.Footer>
+      </Dialog.Popup>
+    </Dialog.Root>
+  );
+}
+
 /** One sending address: its DNS, warm-up, what each provider did with its mail, and the blocklists. */
-export function IpPage({ address }: { address: string }) {
+export function IpPage({
+  address,
+  onReplaced,
+}: {
+  address: string;
+  onReplaced?: (address: string) => void;
+}) {
   const ip = useQuery(ipQuery(address));
   const findings = useQuery(findingsQuery());
   const d = ip.data;
@@ -174,10 +238,13 @@ export function IpPage({ address }: { address: string }) {
         title={address}
         mono
         actions={
-          <Button render={<a href={listHref({ window: "24h", ip: [address] })} />}>
-            Messages
-            <ArrowRight size={16} aria-hidden />
-          </Button>
+          <>
+            {d && replaceable(d) ? <ReplaceIp d={d} onReplaced={onReplaced} /> : null}
+            <Button render={<a href={listHref({ window: "24h", ip: [address] })} />}>
+              Messages
+              <ArrowRight size={16} aria-hidden />
+            </Button>
+          </>
         }
       />
       {notes.length > 0 ? (

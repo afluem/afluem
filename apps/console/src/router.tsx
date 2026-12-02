@@ -553,7 +553,8 @@ const ipRoute = createRoute({
   path: `${IPS_PATH}/$address`,
   component: function IpRoute() {
     const { address } = ipRoute.useParams();
-    return <IpPage address={address} />;
+    const navigate = ipRoute.useNavigate();
+    return <IpPage address={address} onReplaced={(next) => navigate({ to: ipPath(next) })} />;
   },
 });
 

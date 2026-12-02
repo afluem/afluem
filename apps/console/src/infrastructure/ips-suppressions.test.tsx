@@ -46,6 +46,24 @@ test("an IP links from its row and shows its blocklists and providers", async ()
   );
 });
 
+test("a provisioning IP says what it waits for and Replace swaps it after confirming", async () => {
+  const { api } = await import("../api/index.ts");
+  const added = await api.addIp("pool_01");
+  let replacedWith = "";
+  wrap(<IpPage address={added.address} onReplaced={(next) => (replacedWith = next)} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Replace" }));
+  const confirm = await screen.findByRole("dialog", { name: `Replace ${added.address}?` });
+  fireEvent.click(within(confirm).getByRole("button", { name: "Replace address" }));
+  expect(await screen.findByText(new RegExp(`^Replaced ${added.address} with `))).toBeTruthy();
+  expect(replacedWith).not.toBe("");
+  expect(replacedWith).not.toBe(added.address);
+  await expect(api.getIp(added.address)).rejects.toThrow();
+  cleanup();
+  wrap(<IpPage address="203.0.113.27" />);
+  await screen.findByRole("table", { name: "Warm-up of 203.0.113.27 by day" });
+  expect(screen.queryByRole("button", { name: "Replace" })).toBeNull();
+});
+
 test("a suppressed address links from its row and says what the next message does", async () => {
   wrap(<Suppressions search={{ reason: ["unsubscribe"] }} onSearchChange={() => {}} />);
   const table = screen.getByRole("table", { name: "Suppressions" });

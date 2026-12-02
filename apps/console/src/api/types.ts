@@ -288,6 +288,7 @@ export interface Api {
   listIpPools(): Promise<IpPoolList>;
   getIp(address: string): Promise<IpDetail>;
   addIp(pool: string): Promise<IpAddress>;
+  replaceIp(address: string): Promise<IpAddress>;
   sendTest(request: TestSendRequest): Promise<TestSend>;
   retryQueue(provider: string): Promise<QueueRetry>;
   pauseQueue(provider: string): Promise<QueueState>;
