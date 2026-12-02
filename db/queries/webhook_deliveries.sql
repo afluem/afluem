@@ -63,3 +63,36 @@ WHERE id IN (
 DELETE FROM webhook_deliveries WHERE id IN (
     SELECT x.id FROM webhook_deliveries x WHERE x.created_at < sqlc.arg(before)::timestamptz LIMIT 1000
 );
+
+-- name: LockWebhookDelivery :one
+SELECT * FROM webhook_deliveries WHERE id = $1 FOR UPDATE;
+
+-- name: WebhookStats :many
+SELECT webhook_id,
+    count(*)::int AS deliveries,
+    count(*) FILTER (WHERE state = 'delivered')::int AS delivered,
+    max(created_at)::timestamptz AS last_delivery_at
+FROM webhook_deliveries
+WHERE created_at >= sqlc.arg(since)::timestamptz
+GROUP BY webhook_id;
+
+-- name: CountWebhookDeliveries :one
+SELECT count(*) FROM webhook_deliveries
+WHERE webhook_id = $1 AND created_at >= sqlc.arg(since)::timestamptz
+    AND (cardinality(sqlc.arg(states)::text[]) = 0 OR state = ANY(sqlc.arg(states)::text[]));
+
+-- name: ListWebhookDeliveries :many
+SELECT * FROM webhook_deliveries
+WHERE webhook_id = $1 AND created_at >= sqlc.arg(since)::timestamptz
+    AND (cardinality(sqlc.arg(states)::text[]) = 0 OR state = ANY(sqlc.arg(states)::text[]))
+ORDER BY created_at DESC, id DESC
+LIMIT sqlc.arg(row_limit) OFFSET sqlc.arg(row_offset);
+
+-- name: GetWebhookDelivery :one
+SELECT * FROM webhook_deliveries WHERE id = $1 AND webhook_id = $2;
+
+-- name: ListWebhookAttempts :many
+SELECT * FROM webhook_attempts WHERE delivery_id = $1 ORDER BY number;
+
+-- name: CountScheduledWebhookAttempts :one
+SELECT count(*)::int FROM webhook_attempts WHERE delivery_id = $1 AND NOT redelivered;

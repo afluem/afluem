@@ -66,6 +66,9 @@ export const SERVED = [
   "deleteWebhook",
   "disableWebhook",
   "enableWebhook",
+  "listWebhookDeliveries",
+  "getWebhookDelivery",
+  "redeliverWebhook",
 ] as const satisfies readonly (keyof Api)[];
 
 export type ApiSource = "server" | "mock";

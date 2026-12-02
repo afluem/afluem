@@ -62,6 +62,8 @@ type Deps struct {
 	PublicURL string
 	// OAuth are the configured sign-in providers by name: github, google.
 	OAuth map[string]oauth.Provider
+	// WebhookClient sends Redeliver requests; nil uses webhooks.SafeClient.
+	WebhookClient *http.Client
 	// Session resolves the signed-in user of a request; nil reads the
 	// session cookie from the database.
 	Session func(*http.Request) (store.User, error)
@@ -195,22 +197,7 @@ func (Server) ListSourceStats(_ context.Context, req ListSourceStatsRequestObjec
 	return nil, notImplemented(checkWindow(req.Params.Window), checkLimit(req.Params.Limit))
 }
 
-func (Server) ListWebhookDeliveries(_ context.Context, req ListWebhookDeliveriesRequestObject) (ListWebhookDeliveriesResponseObject, error) {
-	return nil, notImplemented(
-		checkLimit(req.Params.Limit),
-		checkEnums(req.Params.Status, "status must be delivered, retrying or failed"),
-	)
-}
-
-func (Server) GetWebhookDelivery(context.Context, GetWebhookDeliveryRequestObject) (GetWebhookDeliveryResponseObject, error) {
-	return nil, errNotImplemented
-}
-
 func (Server) GetSendingLimits(context.Context, GetSendingLimitsRequestObject) (GetSendingLimitsResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (Server) RedeliverWebhook(context.Context, RedeliverWebhookRequestObject) (RedeliverWebhookResponseObject, error) {
 	return nil, errNotImplemented
 }
 

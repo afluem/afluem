@@ -833,7 +833,6 @@ paths:
         One delivery per event sent to the endpoint over the last 24
         hours, the most recent first.
       tags: [Webhooks]
-      x-stability-level: alpha
       parameters:
         - name: id
           in: path
@@ -864,7 +863,6 @@ paths:
       operationId: getWebhookDelivery
       summary: Show a webhook delivery, its attempts, the request and the response
       tags: [Webhooks]
-      x-stability-level: alpha
       parameters:
         - name: id
           in: path
@@ -1294,7 +1292,6 @@ paths:
       summary: Send a delivery's event again now
       description: One more attempt, outside the retry schedule. A disabled endpoint answers 409.
       tags: [Webhooks]
-      x-stability-level: alpha
       parameters:
         - name: id
           in: path

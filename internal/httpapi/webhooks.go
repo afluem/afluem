@@ -107,9 +107,13 @@ func (s Server) ListWebhooks(ctx context.Context, _ ListWebhooksRequestObject) (
 	if err != nil {
 		return nil, fmt.Errorf("list webhooks: %w", err)
 	}
+	stats, err := s.webhookStats(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]Webhook, 0, len(rows))
 	for _, w := range rows {
-		out = append(out, webhookOf(w))
+		out = append(out, withStats(webhookOf(w), stats[w.ID]))
 	}
 	return ListWebhooks200JSONResponse{Data: out}, nil
 }
@@ -177,7 +181,11 @@ func (s Server) webhook(ctx context.Context, raw string, act func(*store.Queries
 	if err != nil {
 		return Webhook{}, fmt.Errorf("webhook: %w", err)
 	}
-	return webhookOf(w), nil
+	stats, err := s.webhookStats(ctx)
+	if err != nil {
+		return Webhook{}, err
+	}
+	return withStats(webhookOf(w), stats[w.ID]), nil
 }
 
 // GetWebhook answers one endpoint.

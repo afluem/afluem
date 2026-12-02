@@ -88,8 +88,8 @@ receiving server's last answer.
   agent can check a domain, read why a message bounced or watch a
   warm-up. Planned.
 - **Webhooks**: delivery, deferral, bounce and complaint events, signed
-  under Standard Webhooks and retried for 24 hours. Works today; the
-  console's delivery log is planned.
+  under Standard Webhooks and retried for 24 hours, with each endpoint's
+  delivery log and Redeliver in the console. Works today.
 
 ### Platform
 

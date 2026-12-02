@@ -277,29 +277,6 @@ func classify(err error) string {
 }
 
 func (s *Sender) record(ctx context.Context, d store.WebhookDelivery, w store.Webhook, a Attempt, started time.Time, redelivered bool) error {
-	number := d.Attempts + 1
-	ok := a.Code >= 200 && a.Code <= 299
-	state, next := d.State, d.NextAttemptAt.Time
-	failing := false
-	switch {
-	case ok:
-		state = "delivered"
-	case redelivered:
-		if state == "sending" {
-			state = "queued"
-		}
-	case int(number) >= len(Schedule):
-		state, failing = "failed", true
-	default:
-		next = d.CreatedAt.Time.Add(Schedule[number])
-		if ra := started.Add(time.Duration(a.RetryAfter) * time.Second); ra.After(next) {
-			next = ra
-		}
-		state = "queued"
-		if next.After(d.ExpiresAt.Time) {
-			state, failing = "failed", true
-		}
-	}
 	reqHeaders, err := json.Marshal(a.Request)
 	if err != nil {
 		return err
@@ -313,6 +290,16 @@ func (s *Sender) record(ctx context.Context, d store.WebhookDelivery, w store.We
 	ms := int32(a.Duration / time.Millisecond) //nolint:gosec // G115: bounded by the request timeout
 	return pgx.BeginFunc(context.WithoutCancel(ctx), s.Pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
+		cur, err := q.LockWebhookDelivery(ctx, d.ID)
+		if err != nil {
+			return fmt.Errorf("webhooks: lock delivery: %w", err)
+		}
+		scheduled, err := q.CountScheduledWebhookAttempts(ctx, d.ID)
+		if err != nil {
+			return fmt.Errorf("webhooks: count attempts: %w", err)
+		}
+		number := cur.Attempts + 1
+		state, next, failing := outcome(cur, int(scheduled)+1, a, started, redelivered)
 		if err := q.InsertWebhookAttempt(ctx, store.InsertWebhookAttemptParams{
 			DeliveryID: d.ID, Number: number, StartedAt: pgtype.Timestamptz{Time: started, Valid: true}, DurationMs: ms,
 			ResponseCode: optional(int32(a.Code)), Error: text(a.Error), Redelivered: redelivered, RetryAfterSeconds: optional(int32(a.RetryAfter)), //nolint:gosec // G115: HTTP codes and seconds
@@ -333,6 +320,30 @@ func (s *Sender) record(ctx context.Context, d store.WebhookDelivery, w store.We
 		}
 		return nil
 	})
+}
+
+// outcome is the state of d after attempt a, its scheduled try number:
+// a 2xx delivers it; a failed redelivery leaves it where it was; a failed
+// scheduled try waits for the next try of Schedule, or Retry-After when
+// later, or fails it and its endpoint when no try is left in the window.
+func outcome(d store.WebhookDelivery, number int, a Attempt, started time.Time, redelivered bool) (string, time.Time, bool) {
+	switch {
+	case a.Code >= 200 && a.Code <= 299:
+		return "delivered", d.NextAttemptAt.Time, false
+	case redelivered:
+		return d.State, d.NextAttemptAt.Time, false
+	}
+	if number >= len(Schedule) {
+		return "failed", d.NextAttemptAt.Time, true
+	}
+	next := d.CreatedAt.Time.Add(Schedule[number])
+	if ra := started.Add(time.Duration(a.RetryAfter) * time.Second); ra.After(next) {
+		next = ra
+	}
+	if next.After(d.ExpiresAt.Time) {
+		return "failed", d.NextAttemptAt.Time, true
+	}
+	return "queued", next, false
 }
 
 func optional(n int32) *int32 {

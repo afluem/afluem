@@ -63,6 +63,36 @@ func (q *Queries) ClaimWebhookDeliveries(ctx context.Context, arg ClaimWebhookDe
 	return items, nil
 }
 
+const countScheduledWebhookAttempts = `-- name: CountScheduledWebhookAttempts :one
+SELECT count(*)::int FROM webhook_attempts WHERE delivery_id = $1 AND NOT redelivered
+`
+
+func (q *Queries) CountScheduledWebhookAttempts(ctx context.Context, deliveryID pgtype.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, countScheduledWebhookAttempts, deliveryID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countWebhookDeliveries = `-- name: CountWebhookDeliveries :one
+SELECT count(*) FROM webhook_deliveries
+WHERE webhook_id = $1 AND created_at >= $2::timestamptz
+    AND (cardinality($3::text[]) = 0 OR state = ANY($3::text[]))
+`
+
+type CountWebhookDeliveriesParams struct {
+	WebhookID pgtype.UUID
+	Since     pgtype.Timestamptz
+	States    []string
+}
+
+func (q *Queries) CountWebhookDeliveries(ctx context.Context, arg CountWebhookDeliveriesParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countWebhookDeliveries, arg.WebhookID, arg.Since, arg.States)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteOldWebhookDeliveries = `-- name: DeleteOldWebhookDeliveries :execrows
 DELETE FROM webhook_deliveries WHERE id IN (
     SELECT x.id FROM webhook_deliveries x WHERE x.created_at < $1::timestamptz LIMIT 1000
@@ -187,6 +217,36 @@ func (q *Queries) FinishWebhookDelivery(ctx context.Context, arg FinishWebhookDe
 	return err
 }
 
+const getWebhookDelivery = `-- name: GetWebhookDelivery :one
+SELECT id, webhook_id, event_id, event_type, message_id, payload, state, attempts, next_attempt_at, response_code, duration_ms, expires_at, created_at FROM webhook_deliveries WHERE id = $1 AND webhook_id = $2
+`
+
+type GetWebhookDeliveryParams struct {
+	ID        pgtype.UUID
+	WebhookID pgtype.UUID
+}
+
+func (q *Queries) GetWebhookDelivery(ctx context.Context, arg GetWebhookDeliveryParams) (WebhookDelivery, error) {
+	row := q.db.QueryRow(ctx, getWebhookDelivery, arg.ID, arg.WebhookID)
+	var i WebhookDelivery
+	err := row.Scan(
+		&i.ID,
+		&i.WebhookID,
+		&i.EventID,
+		&i.EventType,
+		&i.MessageID,
+		&i.Payload,
+		&i.State,
+		&i.Attempts,
+		&i.NextAttemptAt,
+		&i.ResponseCode,
+		&i.DurationMs,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getWebhookForDelivery = `-- name: GetWebhookForDelivery :one
 SELECT id, url, events, secret, secret_hint, disabled_at, disabled_reason, created_at FROM webhooks WHERE id = $1
 `
@@ -247,6 +307,124 @@ func (q *Queries) InsertWebhookAttempt(ctx context.Context, arg InsertWebhookAtt
 	return err
 }
 
+const listWebhookAttempts = `-- name: ListWebhookAttempts :many
+SELECT delivery_id, number, started_at, duration_ms, response_code, error, redelivered, retry_after_seconds, request_headers, response_status, response_headers, response_body FROM webhook_attempts WHERE delivery_id = $1 ORDER BY number
+`
+
+func (q *Queries) ListWebhookAttempts(ctx context.Context, deliveryID pgtype.UUID) ([]WebhookAttempt, error) {
+	rows, err := q.db.Query(ctx, listWebhookAttempts, deliveryID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WebhookAttempt
+	for rows.Next() {
+		var i WebhookAttempt
+		if err := rows.Scan(
+			&i.DeliveryID,
+			&i.Number,
+			&i.StartedAt,
+			&i.DurationMs,
+			&i.ResponseCode,
+			&i.Error,
+			&i.Redelivered,
+			&i.RetryAfterSeconds,
+			&i.RequestHeaders,
+			&i.ResponseStatus,
+			&i.ResponseHeaders,
+			&i.ResponseBody,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWebhookDeliveries = `-- name: ListWebhookDeliveries :many
+SELECT id, webhook_id, event_id, event_type, message_id, payload, state, attempts, next_attempt_at, response_code, duration_ms, expires_at, created_at FROM webhook_deliveries
+WHERE webhook_id = $1 AND created_at >= $2::timestamptz
+    AND (cardinality($3::text[]) = 0 OR state = ANY($3::text[]))
+ORDER BY created_at DESC, id DESC
+LIMIT $5 OFFSET $4
+`
+
+type ListWebhookDeliveriesParams struct {
+	WebhookID pgtype.UUID
+	Since     pgtype.Timestamptz
+	States    []string
+	RowOffset int32
+	RowLimit  int32
+}
+
+func (q *Queries) ListWebhookDeliveries(ctx context.Context, arg ListWebhookDeliveriesParams) ([]WebhookDelivery, error) {
+	rows, err := q.db.Query(ctx, listWebhookDeliveries,
+		arg.WebhookID,
+		arg.Since,
+		arg.States,
+		arg.RowOffset,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WebhookDelivery
+	for rows.Next() {
+		var i WebhookDelivery
+		if err := rows.Scan(
+			&i.ID,
+			&i.WebhookID,
+			&i.EventID,
+			&i.EventType,
+			&i.MessageID,
+			&i.Payload,
+			&i.State,
+			&i.Attempts,
+			&i.NextAttemptAt,
+			&i.ResponseCode,
+			&i.DurationMs,
+			&i.ExpiresAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockWebhookDelivery = `-- name: LockWebhookDelivery :one
+SELECT id, webhook_id, event_id, event_type, message_id, payload, state, attempts, next_attempt_at, response_code, duration_ms, expires_at, created_at FROM webhook_deliveries WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockWebhookDelivery(ctx context.Context, id pgtype.UUID) (WebhookDelivery, error) {
+	row := q.db.QueryRow(ctx, lockWebhookDelivery, id)
+	var i WebhookDelivery
+	err := row.Scan(
+		&i.ID,
+		&i.WebhookID,
+		&i.EventID,
+		&i.EventType,
+		&i.MessageID,
+		&i.Payload,
+		&i.State,
+		&i.Attempts,
+		&i.NextAttemptAt,
+		&i.ResponseCode,
+		&i.DurationMs,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const reapWebhookDeliveries = `-- name: ReapWebhookDeliveries :execrows
 UPDATE webhook_deliveries SET state = 'queued'
 WHERE state = 'sending' AND next_attempt_at < $1::timestamptz
@@ -258,4 +436,46 @@ func (q *Queries) ReapWebhookDeliveries(ctx context.Context, now pgtype.Timestam
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const webhookStats = `-- name: WebhookStats :many
+SELECT webhook_id,
+    count(*)::int AS deliveries,
+    count(*) FILTER (WHERE state = 'delivered')::int AS delivered,
+    max(created_at)::timestamptz AS last_delivery_at
+FROM webhook_deliveries
+WHERE created_at >= $1::timestamptz
+GROUP BY webhook_id
+`
+
+type WebhookStatsRow struct {
+	WebhookID      pgtype.UUID
+	Deliveries     int32
+	Delivered      int32
+	LastDeliveryAt pgtype.Timestamptz
+}
+
+func (q *Queries) WebhookStats(ctx context.Context, since pgtype.Timestamptz) ([]WebhookStatsRow, error) {
+	rows, err := q.db.Query(ctx, webhookStats, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WebhookStatsRow
+	for rows.Next() {
+		var i WebhookStatsRow
+		if err := rows.Scan(
+			&i.WebhookID,
+			&i.Deliveries,
+			&i.Delivered,
+			&i.LastDeliveryAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

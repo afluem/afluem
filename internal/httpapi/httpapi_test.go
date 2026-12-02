@@ -49,8 +49,6 @@ func TestAlphaOperationsAnswerNotImplemented(t *testing.T) {
 		"/v1/stats/delivery?window=7d",
 		"/v1/stats/sources?limit=5",
 		"/v1/settings/sending-limits",
-		"/v1/webhooks/wh_01/deliveries?status=retrying&limit=25",
-		"/v1/webhooks/wh_01/deliveries/whd_01",
 		"/v1/newsletters",
 		"/v1/newsletters?status=in_review",
 		"/v1/newsletters/nl_01",
@@ -149,7 +147,6 @@ func TestWritesCheckTheirBody(t *testing.T) {
 	}{
 		{http.MethodPost, "/v1/test-sends", `{"to":"ops@example.org","from":"postmaster@mail.example.com","ip_pool":"transactional"}`, http.StatusServiceUnavailable},
 		{http.MethodPost, "/v1/test-sends", `{"to":"ops@example.org","from":"postmaster@mail.example.com","ip_pool":""}`, http.StatusBadRequest},
-		{http.MethodPost, "/v1/webhooks/wh_01/deliveries/whd_01/redeliver", ``, http.StatusNotImplemented},
 		{http.MethodPost, "/v1/newsletters", `{"template":"product-update","topic":"Product updates"}`, http.StatusNotImplemented},
 		{http.MethodPost, "/v1/newsletters", `{"template":"","topic":"Product updates"}`, http.StatusBadRequest},
 		{http.MethodPatch, "/v1/newsletters/nl_01", `{"status":"in_review"}`, http.StatusNotImplemented},

@@ -201,7 +201,10 @@ deliveries, and its queued ones wait until it is enabled or they expire.
 The worker follows no redirect, uses no proxy and does not connect to a
 loopback, link-local, unspecified or multicast address, after DNS
 resolution; private addresses are allowed, for endpoints on the same
-network. Deliveries and their tries are kept 72 hours. Without
+network. Redeliver sends a delivery once more, now: a 2xx delivers it, a
+failure leaves it as it was and does not use up a scheduled try.
+Endpoints list the deliveries of the last 24 hours; deliveries and their
+tries are kept 72 hours. Without
 `AFLUEM_SECRET_KEY` no webhook is sent.
 
 ## Console and telemetry

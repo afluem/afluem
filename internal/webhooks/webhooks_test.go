@@ -245,7 +245,7 @@ func TestEventsReachTheEndpointsThatAskedForThem(t *testing.T) {
 func TestFailingDeliveriesRetryThenDisableTheEndpoint(t *testing.T) {
 	h := newHarness(t)
 	id := h.webhook("message.*")
-	h.ep.status = []int{500, 503, 500, 500, 500}
+	h.ep.status = []int{500, 503, 500, 500, 500, 500}
 	h.ep.header.Set("Retry-After", "3600")
 	h.event(delivery.TypeDelivered)
 	start := h.now
@@ -259,6 +259,12 @@ func TestFailingDeliveriesRetryThenDisableTheEndpoint(t *testing.T) {
 		t.Fatal("a delivery went before its next try")
 	}
 	h.ep.header.Del("Retry-After")
+	if _, err := h.sender.Deliver(t.Context(), d, true); err != nil {
+		t.Fatal(err)
+	}
+	if d = h.deliveries()[0]; d.State != "queued" || d.Attempts != 2 || !d.NextAttemptAt.Time.Equal(start.Add(time.Hour)) {
+		t.Fatalf("a failed redelivery moved the schedule: %s, %d, next %v", d.State, d.Attempts, d.NextAttemptAt.Time.Sub(start))
+	}
 	for i, at := range []time.Duration{time.Hour, 6 * time.Hour, 24 * time.Hour} {
 		h.now = start.Add(at)
 		if h.once() != 1 {
@@ -266,7 +272,7 @@ func TestFailingDeliveriesRetryThenDisableTheEndpoint(t *testing.T) {
 		}
 	}
 	d = h.deliveries()[0]
-	if d.State != "queued" || d.Attempts != 4 {
+	if d.State != "queued" || d.Attempts != 5 {
 		t.Fatalf("after try 4: %+v", d)
 	}
 	var disabled bool
@@ -280,7 +286,7 @@ func TestFailingDeliveriesRetryThenDisableTheEndpoint(t *testing.T) {
 	d = h.deliveries()[0]
 	var reason string
 	_ = h.pool.QueryRow(t.Context(), `SELECT COALESCE(disabled_reason, '') FROM webhooks WHERE id = $1`, id).Scan(&reason)
-	if d.State != "failed" || d.Attempts != 5 || reason != "failing" || len(h.ep.got) != 5 {
+	if d.State != "failed" || d.Attempts != 6 || reason != "failing" || len(h.ep.got) != 6 {
 		t.Fatalf("after the last try: %s, %d attempts, reason %q, %d requests", d.State, d.Attempts, reason, len(h.ep.got))
 	}
 	h.event(delivery.TypeDelivered)

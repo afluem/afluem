@@ -521,7 +521,14 @@ action, on the Overview and under `C`.
   2m, 30m, 6h and 24h after the event, `Retry-After` can push a try later,
   and the fifth failure disables the endpoint (`failing`). `SafeClient`
   refuses `Blocked` addresses at dial time and follows no redirect. The
-  delivery list, detail and Redeliver stay alpha; `deliveries_24h` is 0.
+  delivery list (last 24 hours; `retrying` is the `queued` and `sending`
+  states), detail (the request and response of the last try) and
+  Redeliver (`Sender.Deliver` with `redelivered`, outside the schedule:
+  a failure keeps the state, only tries that are not redeliveries count
+  toward `Schedule`, 409 on a disabled endpoint) are in
+  `internal/httpapi/webhook_deliveries.go`; `deliveries_24h`,
+  `success_rate_24h` (delivered over all) and `last_delivery_at` come from
+  `WebhookStats`.
 - Send test (`infrastructure/send-test.tsx`, `POST /v1/test-sends`): To
   (an `EmailInput` that offers the instance's domains after "@"), From
   (postmaster at the hostname and at each domain that is not pending) and
