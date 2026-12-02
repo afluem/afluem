@@ -29,3 +29,7 @@ INSERT INTO idempotency_keys (api_key_id, key, request_hash, response, created_a
 DELETE FROM idempotency_keys WHERE (api_key_id, key) IN (
     SELECT i.api_key_id, i.key FROM idempotency_keys i WHERE i.created_at <= sqlc.arg(before) LIMIT 100
 );
+
+-- name: SetAPIKeyLimit :one
+UPDATE api_keys SET messages_per_hour = sqlc.narg(messages_per_hour) WHERE id = $1
+RETURNING *;

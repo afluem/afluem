@@ -78,6 +78,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		Pool: pool, Resolver: net.DefaultResolver, Hostname: cfg.Hostname, Port: 25, Log: log,
 		Interval: cfg.SendPollInterval, Batch: cfg.SendBatchSize, RetryBase: cfg.SendRetryBase, RetryMax: cfg.SendRetryMax,
 		GiveUpAfter: cfg.SendGiveUpAfter, Lease: cfg.SendSendingTimeout, Warmup: ips.Warmup(cfg.WarmupSchedule), Now: time.Now,
+		Rate: cfg.SendMXRate,
 	}
 	var enqueuer *mta.Enqueuer
 	if box != nil {

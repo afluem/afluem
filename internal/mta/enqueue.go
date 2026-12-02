@@ -67,6 +67,21 @@ type Message struct {
 // the rows.
 type Origin struct {
 	Type, ID string
+	// MessagesPerHour, when positive, is the most recipients the source
+	// may queue in any hour.
+	MessagesPerHour int
+}
+
+// SourceLimitError means the recipients would take the source past its
+// hourly limit; nothing was queued.
+type SourceLimitError struct {
+	Limit, Sent, Asked int
+	// RetryAfter is when the oldest message of the hour leaves it.
+	RetryAfter time.Duration
+}
+
+func (e *SourceLimitError) Error() string {
+	return fmt.Sprintf("the source may send %d messages an hour; it sent %d in the last hour and asked for %d more", e.Limit, e.Sent, e.Asked)
 }
 
 // Queued is one recipient's row in the queue.
@@ -150,6 +165,9 @@ func (e *Enqueuer) Enqueue(ctx context.Context, m Message) ([]Queued, error) {
 	var out []Queued
 	err = pgx.BeginFunc(ctx, e.Pool, func(tx pgx.Tx) error {
 		tq := store.New(tx)
+		if err := checkHourly(ctx, tx, tq, m.Origin, len(recipients), now); err != nil {
+			return err
+		}
 		conn, err := localConnection(ctx, tq)
 		if err != nil {
 			return fmt.Errorf("mta: local connection: %w", err)
@@ -194,6 +212,32 @@ func (e *Enqueuer) Enqueue(ctx context.Context, m Message) ([]Queued, error) {
 		}
 	}
 	return out, err
+}
+
+// checkHourly holds the source's lock until the transaction ends, so
+// concurrent requests count each other, and refuses n recipients that
+// would take it past its hourly limit.
+func checkHourly(ctx context.Context, tx pgx.Tx, q *store.Queries, o Origin, n int, now time.Time) error {
+	if o.MessagesPerHour <= 0 || o.Type == "" {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "source:"+o.Type+":"+o.ID); err != nil {
+		return fmt.Errorf("mta: lock the source: %w", err)
+	}
+	sent, err := q.SourceSendsSince(ctx, store.SourceSendsSinceParams{
+		SourceType: &o.Type, SourceID: &o.ID, Since: pgtype.Timestamptz{Time: now.Add(-time.Hour), Valid: true},
+	})
+	if err != nil {
+		return fmt.Errorf("mta: count the source's messages: %w", err)
+	}
+	if int(sent.Sent)+n <= o.MessagesPerHour {
+		return nil
+	}
+	wait := time.Hour
+	if sent.Oldest.Valid {
+		wait = max(sent.Oldest.Time.Add(time.Hour).Sub(now), time.Second)
+	}
+	return &SourceLimitError{Limit: o.MessagesPerHour, Sent: int(sent.Sent), Asked: n, RetryAfter: wait}
 }
 
 // Parents lists name and each parent domain with at least two labels:

@@ -1989,6 +1989,9 @@ type ApiKey struct {
 	// LastUsedAt When the key last authenticated a request, to the minute.
 	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
 
+	// MessagesPerHour The most recipients the key may send to in any hour; absent for no limit. Each recipient of a request counts as one message.
+	MessagesPerHour *MessagesPerHour `json:"messages_per_hour,omitempty"`
+
 	// Name Examples: billing-service
 	Name string `json:"name"`
 
@@ -2012,6 +2015,9 @@ type ApiKeyCreated struct {
 	// LastUsedAt When the key last authenticated a request, to the minute.
 	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
 
+	// MessagesPerHour The most recipients the key may send to in any hour; absent for no limit. Each recipient of a request counts as one message.
+	MessagesPerHour *MessagesPerHour `json:"messages_per_hour,omitempty"`
+
 	// Name Examples: billing-service
 	Name string `json:"name"`
 
@@ -2029,10 +2035,19 @@ type ApiKeyList struct {
 
 // ApiKeyRequest defines model for ApiKeyRequest.
 type ApiKeyRequest struct {
+	// MessagesPerHour The most recipients the key may send to in any hour; absent for no limit. Each recipient of a request counts as one message.
+	MessagesPerHour *MessagesPerHour `json:"messages_per_hour,omitempty"`
+
 	// Name What the key is for, such as the application that holds it.
 	//
 	// Examples: billing-service
 	Name string `json:"name"`
+}
+
+// ApiKeyUpdate defines model for ApiKeyUpdate.
+type ApiKeyUpdate struct {
+	// MessagesPerHour The most recipients the key may send to in any hour; 0 removes the limit.
+	MessagesPerHour int `json:"messages_per_hour"`
 }
 
 // AuthState defines model for AuthState.
@@ -3624,6 +3639,9 @@ type MessageOrder string
 
 // MessageStatus sent: a provider accepted it and has not reported its delivery yet. delivered: a receiving server accepted it with a 2xx reply. deferred: still in the queue, after a 4xx reply or before the first attempt finished. returned: it will not be delivered, after a 5xx reply or when the queue lifetime ran out.
 type MessageStatus string
+
+// MessagesPerHour The most recipients the key may send to in any hour; absent for no limit. Each recipient of a request counts as one message.
+type MessagesPerHour = int
 
 // MetricDimension defines model for MetricDimension.
 type MetricDimension string
@@ -5611,6 +5629,9 @@ type ListWebhookDeliveriesParams struct {
 // CreateApiKeyJSONRequestBody defines body for CreateApiKey for application/json ContentType.
 type CreateApiKeyJSONRequestBody = ApiKeyRequest
 
+// UpdateApiKeyJSONRequestBody defines body for UpdateApiKey for application/json ContentType.
+type UpdateApiKeyJSONRequestBody = ApiKeyUpdate
+
 // LogInJSONRequestBody defines body for LogIn for application/json ContentType.
 type LogInJSONRequestBody = LogInRequest
 
@@ -5709,6 +5730,9 @@ type ServerInterface interface {
 	// RevokeApiKey Revoke an API key
 	// (DELETE /v1/api-keys/{id})
 	RevokeApiKey(w http.ResponseWriter, r *http.Request, id string)
+	// UpdateApiKey Change an API key's hourly limit
+	// (PATCH /v1/api-keys/{id})
+	UpdateApiKey(w http.ResponseWriter, r *http.Request, id string)
 	// LogIn Log in
 	// (POST /v1/auth/login)
 	LogIn(w http.ResponseWriter, r *http.Request)
@@ -6047,6 +6071,32 @@ func (siw *ServerInterfaceWrapper) RevokeApiKey(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RevokeApiKey(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateApiKey operation middleware
+func (siw *ServerInterfaceWrapper) UpdateApiKey(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateApiKey(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -9397,6 +9447,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/api-keys", wrapper.ListApiKeys)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/api-keys", wrapper.CreateApiKey)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/api-keys/{id}", wrapper.RevokeApiKey)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/api-keys/{id}", wrapper.UpdateApiKey)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/domains", wrapper.ListDomains)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/domains", wrapper.AddDomain)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/domains/{id}", wrapper.GetDomain)
@@ -9579,6 +9630,46 @@ type RevokeApiKeydefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response RevokeApiKeydefaultApplicationProblemPlusJSONResponse) VisitRevokeApiKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateApiKeyRequestObject struct {
+	Id   string `json:"id"`
+	Body *UpdateApiKeyJSONRequestBody
+}
+
+type UpdateApiKeyResponseObject interface {
+	VisitUpdateApiKeyResponse(w http.ResponseWriter) error
+}
+
+type UpdateApiKey200JSONResponse ApiKey
+
+func (response UpdateApiKey200JSONResponse) VisitUpdateApiKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateApiKeydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateApiKeydefaultApplicationProblemPlusJSONResponse) VisitUpdateApiKeyResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -13267,6 +13358,9 @@ type StrictServerInterface interface {
 	// RevokeApiKey Revoke an API key
 	// (DELETE /v1/api-keys/{id})
 	RevokeApiKey(ctx context.Context, request RevokeApiKeyRequestObject) (RevokeApiKeyResponseObject, error)
+	// UpdateApiKey Change an API key's hourly limit
+	// (PATCH /v1/api-keys/{id})
+	UpdateApiKey(ctx context.Context, request UpdateApiKeyRequestObject) (UpdateApiKeyResponseObject, error)
 	// LogIn Log in
 	// (POST /v1/auth/login)
 	LogIn(ctx context.Context, request LogInRequestObject) (LogInResponseObject, error)
@@ -13664,6 +13758,39 @@ func (sh *strictHandler) RevokeApiKey(w http.ResponseWriter, r *http.Request, id
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RevokeApiKeyResponseObject); ok {
 		if err := validResponse.VisitRevokeApiKeyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateApiKey operation middleware
+func (sh *strictHandler) UpdateApiKey(w http.ResponseWriter, r *http.Request, id string) {
+	var request UpdateApiKeyRequestObject
+
+	request.Id = id
+
+	var body UpdateApiKeyJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateApiKey(ctx, request.(UpdateApiKeyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateApiKey")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateApiKeyResponseObject); ok {
+		if err := validResponse.VisitUpdateApiKeyResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

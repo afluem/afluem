@@ -46,6 +46,7 @@ type Config struct {
 	SendPollInterval       time.Duration `env:"AFLUEM_SEND_POLL_INTERVAL" default:"1s" doc:"How often a worker looks for outbox and queued messages that are due."`
 	SendConcurrency        int           `env:"AFLUEM_SEND_CONCURRENCY" default:"4" doc:"Messages a worker sends at once through one connection, and the SMTP sessions it keeps open to one relay."`
 	SendRate               float64       `env:"AFLUEM_SEND_RATE" default:"10" doc:"Messages per second through one connection, shared by every worker, when the connection sets no rate of its own. Through Amazon SES it stays at or below 80% of the account's max send rate when that is known."`
+	SendMXRate             int           `env:"AFLUEM_SEND_MX_RATE" default:"100" doc:"Messages per second the instance delivers to MX hosts, over every worker; 0 sets no limit."`
 	SendDomainRate         float64       `env:"AFLUEM_SEND_DOMAIN_RATE" default:"5" doc:"Messages per second from one worker to one recipient domain through one connection."`
 	SendRetryBase          time.Duration `env:"AFLUEM_SEND_RETRY_BASE" default:"1m" doc:"Wait before the first retry of a message the provider or the receiving server deferred; each retry doubles it, with jitter."`
 	SendRetryMax           time.Duration `env:"AFLUEM_SEND_RETRY_MAX" default:"1h" doc:"Longest wait between two tries of one message."`
@@ -220,6 +221,9 @@ func (c Config) validate() []error {
 	}
 	if c.SendPollInterval == 0 || c.SendRetryBase == 0 || c.SendSendingTimeout == 0 || c.SendPauseWindow == 0 {
 		errs = append(errs, errors.New("AFLUEM_SEND_POLL_INTERVAL, AFLUEM_SEND_RETRY_BASE, AFLUEM_SEND_SENDING_TIMEOUT and AFLUEM_SEND_PAUSE_WINDOW must be above 0"))
+	}
+	if c.SendMXRate < 0 {
+		errs = append(errs, errors.New("AFLUEM_SEND_MX_RATE must be 0 or more"))
 	}
 	if c.SendRetryMax < c.SendRetryBase {
 		errs = append(errs, errors.New("AFLUEM_SEND_RETRY_MAX must be at least AFLUEM_SEND_RETRY_BASE"))

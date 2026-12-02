@@ -167,7 +167,11 @@ tools without shell activation; call tools directly only inside
   within one; no MX falls back to the domain's address; a null MX or a
   domain with neither bounces at once (556 5.1.10, 550 5.1.2). A failure
   without a reply, or before MAIL (`SendError.Session`: connect,
-  greeting, EHLO), tries the next address or host. One pass opens at
+  greeting, EHLO), tries the next address or host. The instance delivers at
+  most `Rate` (`AFLUEM_SEND_MX_RATE`, 100) messages a second over
+  every worker: each pass takes tokens from the `mta_rate` bucket
+  (`TakeSendTokens`, a burst of one second) before it claims, and returns
+  those it did not claim (`ReturnSendTokens`). One pass opens at
   most `PerProvider` (10) sessions to one known mailbox provider over all
   its domains, and `PerDomain` (5) to one recipient domain of `other`
   (`Connections`, keyed by `Provider`). A temporary reply classified
@@ -242,7 +246,13 @@ tools without shell activation; call tools directly only inside
   stores the answer in `idempotency_keys` inside the queuing transaction,
   so a concurrent duplicate hits the primary key (409) and a retry within
   24 hours replays it (`Idempotent-Replayed: true`; a different body is
-  422); expired keys are deleted 100 at a time on each keyed send; `New` takes its `Deps` (the pool,
+  422); expired keys are deleted 100 at a time on each keyed send; a key's
+  `messages_per_hour` (`api_keys.messages_per_hour`, set on create or by
+  `updateApiKey`, where 0 clears it) goes to `mta.Origin`, and
+  `checkHourly` in the queuing transaction takes an advisory lock on the
+  source, counts its `messages` of the last hour (`SourceSendsSince`) and
+  refuses with `SourceLimitError`, answered 429 through `tooMany` with
+  `Retry-After` until the oldest of them leaves the hour; `New` takes its `Deps` (the pool,
   the `connection.AWS` and the principal).
 - `internal/database`, `db/migrations`, `db/queries`, `internal/store`:
   the pool, goose migrations (embedded), sqlc queries and their generated

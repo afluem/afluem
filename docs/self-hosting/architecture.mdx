@@ -248,7 +248,11 @@ After 10 failed logins in 15 minutes, an account answers 429 until the
 
 API keys, created under Settings > API keys, authenticate only
 `POST /v1/emails`, never the rest of `/v1`. The instance stores the
-SHA-256 of each key and shows the key once.
+SHA-256 of each key and shows the key once. A key may carry
+`messages_per_hour`, set when it is created or with
+`PATCH /v1/api-keys/{id}`: a send whose recipients, added to the key's
+recipients of the last hour, would pass it answers 429 with `Retry-After`
+and queues nothing. Each recipient counts as one message.
 
 Logs are JSON on stderr. Set `AFLUEM_OTEL_ENDPOINT` to export traces over
 OTLP/HTTP; log lines written while a traced request is in flight carry its

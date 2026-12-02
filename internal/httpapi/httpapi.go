@@ -9,6 +9,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/afluem/afluem/internal/mta"
@@ -110,6 +111,14 @@ type problem struct {
 	status int
 	detail string
 }
+
+// tooMany is answered 429 with Retry-After in seconds.
+type tooMany struct {
+	detail     string
+	retryAfter int
+}
+
+func (e tooMany) Error() string { return e.detail }
 
 func (e problem) Error() string { return e.detail }
 
@@ -403,6 +412,11 @@ func New(d Deps) http.Handler {
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			if msg, ok := errors.AsType[badRequest](err); ok {
 				WriteProblem(w, r, http.StatusBadRequest, msg.Error())
+				return
+			}
+			if t, ok := errors.AsType[tooMany](err); ok {
+				w.Header().Set("Retry-After", strconv.Itoa(t.retryAfter))
+				WriteProblem(w, r, http.StatusTooManyRequests, t.detail)
 				return
 			}
 			if p, ok := errors.AsType[problem](err); ok {

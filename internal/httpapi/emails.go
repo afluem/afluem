@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"mime"
 	"mime/multipart"
 	"mime/quotedprintable"
@@ -130,7 +131,7 @@ func (s Server) SendEmail(ctx context.Context, req SendEmailRequestObject) (Send
 
 	_, err = s.instance.Enqueuer.Enqueue(ctx, mta.Message{
 		Raw: raw, To: send, PoolID: poolID,
-		Origin: mta.Origin{Type: string(SourceTypeApiKey), ID: key.ID.String()},
+		Origin: mta.Origin{Type: string(SourceTypeApiKey), ID: key.ID.String(), MessagesPerHour: int(deref(key.MessagesPerHour))},
 		Within: func(ctx context.Context, tx pgx.Tx, queued []mta.Queued) error {
 			for _, row := range queued {
 				out.Data = append(out.Data, QueuedEmail{Id: row.ID, To: row.Recipient})
@@ -155,6 +156,9 @@ func (s Server) SendEmail(ctx context.Context, req SendEmailRequestObject) (Send
 	})
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23505" {
 		return nil, conflict("another request with this Idempotency-Key is still running or just finished; retry to read its answer")
+	}
+	if limit, ok := errors.AsType[*mta.SourceLimitError](err); ok {
+		return nil, tooMany{limit.Error(), int(math.Ceil(limit.RetryAfter.Seconds()))}
 	}
 	switch {
 	case errors.Is(err, mta.ErrUnknownDomain):

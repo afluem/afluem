@@ -720,6 +720,20 @@ func (q *Queries) RetryMailbox(ctx context.Context, arg RetryMailboxParams) (int
 	return result.RowsAffected(), nil
 }
 
+const returnSendTokens = `-- name: ReturnSendTokens :exec
+UPDATE mta_rate SET tokens = least(tokens + $1::float8, $2::float8) WHERE singleton
+`
+
+type ReturnSendTokensParams struct {
+	N     float64
+	Burst float64
+}
+
+func (q *Queries) ReturnSendTokens(ctx context.Context, arg ReturnSendTokensParams) error {
+	_, err := q.db.Exec(ctx, returnSendTokens, arg.N, arg.Burst)
+	return err
+}
+
 const setMessageOrigin = `-- name: SetMessageOrigin :exec
 UPDATE messages SET source_type = $3, source_id = $4, ip_pool_id = $5
 WHERE connection_id = $1 AND provider_message_id = $2
@@ -744,6 +758,29 @@ func (q *Queries) SetMessageOrigin(ctx context.Context, arg SetMessageOriginPara
 	return err
 }
 
+const sourceSendsSince = `-- name: SourceSendsSince :one
+SELECT count(*)::int AS sent, min(created_at)::timestamptz AS oldest FROM messages
+WHERE source_type = $1 AND source_id = $2 AND created_at > $3::timestamptz
+`
+
+type SourceSendsSinceParams struct {
+	SourceType *string
+	SourceID   *string
+	Since      pgtype.Timestamptz
+}
+
+type SourceSendsSinceRow struct {
+	Sent   int32
+	Oldest pgtype.Timestamptz
+}
+
+func (q *Queries) SourceSendsSince(ctx context.Context, arg SourceSendsSinceParams) (SourceSendsSinceRow, error) {
+	row := q.db.QueryRow(ctx, sourceSendsSince, arg.SourceType, arg.SourceID, arg.Since)
+	var i SourceSendsSinceRow
+	err := row.Scan(&i.Sent, &i.Oldest)
+	return i, err
+}
+
 const takeBackoffSlot = `-- name: TakeBackoffSlot :execrows
 UPDATE mta_backoffs SET next_send_at = $2::timestamptz + make_interval(secs => 60.0 / messages_per_minute)
 WHERE provider = $1 AND until > $2::timestamptz AND next_send_at <= $2::timestamptz
@@ -760,6 +797,37 @@ func (q *Queries) TakeBackoffSlot(ctx context.Context, arg TakeBackoffSlotParams
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const takeSendTokens = `-- name: TakeSendTokens :one
+WITH cur AS (
+    SELECT least($2::float8, r.tokens + $3::float8 * greatest(extract(epoch FROM $1::timestamptz - r.updated_at), 0)) AS t
+    FROM mta_rate r WHERE r.singleton FOR UPDATE
+), g AS (
+    SELECT t, least(floor(t)::int, $4::int) AS granted FROM cur
+)
+UPDATE mta_rate SET tokens = g.t - g.granted, updated_at = greatest(mta_rate.updated_at, $1::timestamptz)
+FROM g WHERE mta_rate.singleton
+RETURNING g.granted::int
+`
+
+type TakeSendTokensParams struct {
+	Now   pgtype.Timestamptz
+	Burst float64
+	Rate  float64
+	Want  int32
+}
+
+func (q *Queries) TakeSendTokens(ctx context.Context, arg TakeSendTokensParams) (int32, error) {
+	row := q.db.QueryRow(ctx, takeSendTokens,
+		arg.Now,
+		arg.Burst,
+		arg.Rate,
+		arg.Want,
+	)
+	var g_granted int32
+	err := row.Scan(&g_granted)
+	return g_granted, err
 }
 
 const touchPoolSource = `-- name: TouchPoolSource :exec

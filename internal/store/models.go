@@ -9,13 +9,14 @@ import (
 )
 
 type ApiKey struct {
-	ID         pgtype.UUID
-	Name       string
-	Prefix     string
-	SecretHash []byte
-	CreatedAt  pgtype.Timestamptz
-	LastUsedAt pgtype.Timestamptz
-	RevokedAt  pgtype.Timestamptz
+	ID              pgtype.UUID
+	Name            string
+	Prefix          string
+	SecretHash      []byte
+	CreatedAt       pgtype.Timestamptz
+	LastUsedAt      pgtype.Timestamptz
+	RevokedAt       pgtype.Timestamptz
+	MessagesPerHour *int32
 }
 
 type DeliveryEvent struct {
@@ -241,6 +242,12 @@ type MtaQueue struct {
 	LastError       *string
 	CreatedAt       pgtype.Timestamptz
 	Mailbox         string
+}
+
+type MtaRate struct {
+	Singleton bool
+	Tokens    float64
+	UpdatedAt pgtype.Timestamptz
 }
 
 type MtaSession struct {

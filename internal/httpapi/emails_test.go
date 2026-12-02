@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/afluem/afluem/internal/connection/connectiontest"
@@ -317,4 +319,51 @@ func TestSentMessagesShowTheirSourceAndPool(t *testing.T) {
 			t.Fatalf("pool %s keeps a source older than 24 hours: %+v", p.Name, p.Sources)
 		}
 	}
+}
+
+func TestAKeyStopsAtItsHourlyLimit(t *testing.T) {
+	s := newSender(t, true)
+	for _, body := range []string{`{"name":"x","messages_per_hour":0}`, `{"name":"x","messages_per_hour":100000001}`} {
+		s.do(http.MethodPost, "/v1/api-keys", body, http.StatusBadRequest, nil)
+	}
+	var limited ApiKeyCreated
+	s.do(http.MethodPost, "/v1/api-keys", `{"name":"newsletter","messages_per_hour":2}`, http.StatusCreated, &limited)
+	if limited.MessagesPerHour == nil || *limited.MessagesPerHour != 2 {
+		t.Fatalf("created %+v", limited)
+	}
+	s.key = limited
+	s.send(s.bearer(), "", `{"from":"billing@example.com","to":["a@example.org","b@example.org"],"subject":"Hi","text":"Hi."}`, http.StatusAccepted)
+	rec, _ := s.send(s.bearer(), "", simple, http.StatusTooManyRequests)
+	if ra, err := strconv.Atoi(rec.Header().Get("Retry-After")); err != nil || ra < 3590 || ra > 3600 || !strings.Contains(rec.Body.String(), "2 messages an hour") {
+		t.Fatalf("429: Retry-After %q, %s", rec.Header().Get("Retry-After"), rec.Body)
+	}
+	if queued(t, s.pool) != 2 {
+		t.Fatal("the refused request queued mail")
+	}
+
+	var keys ApiKeyList
+	s.do(http.MethodGet, "/v1/api-keys", "", http.StatusOK, &keys)
+	for _, k := range keys.Data {
+		if (k.Id == limited.Id) != (k.MessagesPerHour != nil) {
+			t.Fatalf("list %+v", k)
+		}
+	}
+	for _, body := range []string{`{"messages_per_hour":-1}`, `{"messages_per_hour":100000001}`} {
+		s.do(http.MethodPatch, "/v1/api-keys/"+limited.Id, body, http.StatusBadRequest, nil)
+	}
+	s.do(http.MethodPatch, "/v1/api-keys/"+uuid.NewString(), `{"messages_per_hour":5}`, http.StatusNotFound, nil)
+	s.do(http.MethodPatch, "/v1/api-keys/k1", `{"messages_per_hour":5}`, http.StatusNotFound, nil)
+	var k ApiKey
+	s.do(http.MethodPatch, "/v1/api-keys/"+limited.Id, `{"messages_per_hour":3}`, http.StatusOK, &k)
+	if k.MessagesPerHour == nil || *k.MessagesPerHour != 3 {
+		t.Fatalf("patched %+v", k)
+	}
+	s.send(s.bearer(), "", simple, http.StatusAccepted)
+	s.send(s.bearer(), "", simple, http.StatusTooManyRequests)
+	k = ApiKey{}
+	s.do(http.MethodPatch, "/v1/api-keys/"+limited.Id, `{"messages_per_hour":0}`, http.StatusOK, &k)
+	if k.MessagesPerHour != nil {
+		t.Fatalf("0 kept a limit: %+v", k)
+	}
+	s.send(s.bearer(), "", simple, http.StatusAccepted)
 }

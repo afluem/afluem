@@ -75,6 +75,10 @@ worker never releases or unassigns anything.
 
 ## Provider limits
 
+The instance delivers at most `AFLUEM_SEND_MX_RATE` messages a second
+to MX hosts, 100 by default, over every worker, with a burst of one
+second; 0 sets no limit.
+
 Afluem opens at most 10 sessions at once to one mailbox provider it
 knows (Gmail, Outlook.com, Yahoo, Apple iCloud and Proton, over all
 their domains) and 5 to any other recipient domain.

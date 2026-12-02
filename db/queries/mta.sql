@@ -147,3 +147,21 @@ ON CONFLICT (provider) DO UPDATE SET
     reply_code = EXCLUDED.reply_code, reply_enhanced = EXCLUDED.reply_enhanced,
     reply_text = EXCLUDED.reply_text, remote_mta = EXCLUDED.remote_mta
 RETURNING *;
+
+-- name: TakeSendTokens :one
+WITH cur AS (
+    SELECT least(sqlc.arg(burst)::float8, r.tokens + sqlc.arg(rate)::float8 * greatest(extract(epoch FROM sqlc.arg(now)::timestamptz - r.updated_at), 0)) AS t
+    FROM mta_rate r WHERE r.singleton FOR UPDATE
+), g AS (
+    SELECT t, least(floor(t)::int, sqlc.arg(want)::int) AS granted FROM cur
+)
+UPDATE mta_rate SET tokens = g.t - g.granted, updated_at = greatest(mta_rate.updated_at, sqlc.arg(now)::timestamptz)
+FROM g WHERE mta_rate.singleton
+RETURNING g.granted::int;
+
+-- name: ReturnSendTokens :exec
+UPDATE mta_rate SET tokens = least(tokens + sqlc.arg(n)::float8, sqlc.arg(burst)::float8) WHERE singleton;
+
+-- name: SourceSendsSince :one
+SELECT count(*)::int AS sent, min(created_at)::timestamptz AS oldest FROM messages
+WHERE source_type = sqlc.arg(source_type) AND source_id = sqlc.arg(source_id) AND created_at > sqlc.arg(since)::timestamptz;

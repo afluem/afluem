@@ -332,7 +332,7 @@ export interface paths {
         put?: never;
         /**
          * Send an email
-         * @description Queues one message per recipient, signed with the DKIM key of the From domain, and answers before delivery. Suppressed recipients are left out and listed; when every recipient is suppressed nothing is queued and the answer is 422. Authenticate with an API key as Authorization Bearer. With Idempotency-Key, a retry within 24 hours answers the first response without queuing again.
+         * @description Queues one message per recipient, signed with the DKIM key of the From domain, and answers before delivery. Suppressed recipients are left out and listed; when every recipient is suppressed nothing is queued and the answer is 422. Authenticate with an API key as Authorization Bearer. With Idempotency-Key, a retry within 24 hours answers the first response without queuing again. A key with messages_per_hour answers 429, with Retry-After in seconds, when its recipients of the last hour and this request's would pass it; nothing is queued.
          */
         post: operations["sendEmail"];
         delete?: never;
@@ -382,7 +382,8 @@ export interface paths {
         delete: operations["revokeApiKey"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Change an API key's hourly limit */
+        patch: operations["updateApiKey"];
         trace?: never;
     };
     "/v1/domains": {
@@ -2202,6 +2203,13 @@ export interface components {
              * @example billing-service
              */
             name: string;
+            messages_per_hour?: components["schemas"]["MessagesPerHour"];
+        };
+        /** @description The most recipients the key may send to in any hour; absent for no limit. Each recipient of a request counts as one message. */
+        MessagesPerHour: number;
+        ApiKeyUpdate: {
+            /** @description The most recipients the key may send to in any hour; 0 removes the limit. */
+            messages_per_hour: number;
         };
         ApiKey: {
             id: string;
@@ -2221,6 +2229,7 @@ export interface components {
             last_used_at?: string;
             /** Format: date-time */
             revoked_at?: string;
+            messages_per_hour?: components["schemas"]["MessagesPerHour"];
         };
         ApiKeyCreated: components["schemas"]["ApiKey"] & {
             /**
@@ -4514,6 +4523,33 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateApiKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApiKeyUpdate"];
+            };
+        };
+        responses: {
+            /** @description The key. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiKey"];
+                };
             };
             default: components["responses"]["Problem"];
         };

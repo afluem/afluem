@@ -442,7 +442,10 @@ paths:
         left out and listed; when every recipient is suppressed nothing is
         queued and the answer is 422. Authenticate with an API key as
         Authorization Bearer. With Idempotency-Key, a retry within 24
-        hours answers the first response without queuing again.
+        hours answers the first response without queuing again. A key
+        with messages_per_hour answers 429, with Retry-After in seconds,
+        when its recipients of the last hour and this request's would pass
+        it; nothing is queued.
       tags: [Emails]
       security:
         - apiKey: []
@@ -519,6 +522,31 @@ paths:
         default:
           $ref: "#/components/responses/Problem"
   /v1/api-keys/{id}:
+    patch:
+      operationId: updateApiKey
+      summary: Change an API key's hourly limit
+      tags: [API keys]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApiKeyUpdate"
+      responses:
+        "200":
+          description: The key.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiKey"
+        default:
+          $ref: "#/components/responses/Problem"
     delete:
       operationId: revokeApiKey
       summary: Revoke an API key
@@ -3609,6 +3637,24 @@ components:
           maxLength: 64
           description: What the key is for, such as the application that holds it.
           examples: [billing-service]
+        messages_per_hour:
+          $ref: "#/components/schemas/MessagesPerHour"
+    MessagesPerHour:
+      type: integer
+      minimum: 1
+      maximum: 100000000
+      description: >-
+        The most recipients the key may send to in any hour; absent for no
+        limit. Each recipient of a request counts as one message.
+    ApiKeyUpdate:
+      type: object
+      required: [messages_per_hour]
+      properties:
+        messages_per_hour:
+          type: integer
+          minimum: 0
+          maximum: 100000000
+          description: The most recipients the key may send to in any hour; 0 removes the limit.
     ApiKey:
       type: object
       required: [id, name, prefix, created_at]
@@ -3632,6 +3678,8 @@ components:
         revoked_at:
           type: string
           format: date-time
+        messages_per_hour:
+          $ref: "#/components/schemas/MessagesPerHour"
     ApiKeyCreated:
       allOf:
         - $ref: "#/components/schemas/ApiKey"

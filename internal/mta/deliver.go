@@ -58,6 +58,9 @@ type Deliverer struct {
 	// PerDomain is how many sessions one pass opens at once to one
 	// recipient domain of the Other mailbox provider; zero means 5.
 	PerDomain int
+	// Rate is the most messages a second the instance delivers, over every
+	// worker, with a burst of one second; zero sets no limit.
+	Rate int
 	// PerProvider is how many sessions one pass opens at once to one known
 	// mailbox provider, over all its domains; zero means 10.
 	PerProvider int
@@ -101,9 +104,24 @@ func (d *Deliverer) Once(ctx context.Context) (int, error) {
 	if _, err := q.ReapMTAQueue(ctx, pgtype.Timestamptz{Time: now, Valid: true}); err != nil {
 		return 0, fmt.Errorf("mta: reap: %w", err)
 	}
+	want := int32(d.Batch) //nolint:gosec // G115: Batch is a small configured size
+	if d.Rate > 0 {
+		granted, err := q.TakeSendTokens(ctx, store.TakeSendTokensParams{Burst: float64(d.Rate), Rate: float64(d.Rate), Now: pgtype.Timestamptz{Time: now, Valid: true}, Want: want})
+		if err != nil {
+			return 0, fmt.Errorf("mta: take send tokens: %w", err)
+		}
+		if want = granted; want == 0 {
+			return 0, nil
+		}
+	}
 	rows, err := q.ClaimMTAQueue(ctx, store.ClaimMTAQueueParams{
-		Now: pgtype.Timestamptz{Time: now, Valid: true}, LeaseUntil: pgtype.Timestamptz{Time: now.Add(d.Lease), Valid: true}, Max: int32(d.Batch), //nolint:gosec // G115: Batch is a small configured size
+		Now: pgtype.Timestamptz{Time: now, Valid: true}, LeaseUntil: pgtype.Timestamptz{Time: now.Add(d.Lease), Valid: true}, Max: want,
 	})
+	if d.Rate > 0 && int(want) > len(rows) {
+		if rerr := q.ReturnSendTokens(ctx, store.ReturnSendTokensParams{N: float64(int(want) - len(rows)), Burst: float64(d.Rate)}); rerr != nil {
+			d.Log.WarnContext(ctx, "send tokens not returned", "error", rerr)
+		}
+	}
 	if err != nil {
 		return 0, fmt.Errorf("mta: claim: %w", err)
 	}
