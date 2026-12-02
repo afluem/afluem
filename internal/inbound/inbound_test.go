@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/afluem/afluem/internal/arf/arftest"
 	"github.com/afluem/afluem/internal/connection/connectiontest"
 	"github.com/afluem/afluem/internal/delivery"
 	"github.com/afluem/afluem/internal/dmarc/dmarctest"
@@ -299,5 +300,55 @@ func TestInboundStoresDMARCReports(t *testing.T) {
 	}
 	if n := code(c.Rcpt("dmarc@example.com", nil)); n != 550 {
 		t.Fatalf("dmarc@ of another name: %d", n)
+	}
+}
+
+func TestInboundStoresComplaints(t *testing.T) {
+	f := start(t)
+	q := f.enqueue("ana@example.org", "bob@example.org", "eve@example.org")
+	ana, bob, eve := q[0], q[1], q[2]
+	for _, m := range q {
+		f.delivered(m)
+	}
+
+	if err := f.send("FBL@mail.example.com", arftest.Report("abuse", "", "", returnPath(ana))); err != nil {
+		t.Fatalf("a report to the feedback address: %v", err)
+	}
+	if err := f.send(returnPath(bob), arftest.Report("abuse", "", "", "")); err != nil {
+		t.Fatalf("a report to the return path: %v", err)
+	}
+	for _, m := range []mta.Queued{ana, bob} {
+		if state, _, _ := f.message(m); state != "complained" {
+			t.Errorf("%s: %s", m.Recipient, state)
+		}
+		var reason, source string
+		if err := f.pool.QueryRow(t.Context(), `SELECT reason, source FROM suppression_records WHERE recipient = $1 AND revoked_at IS NULL`, m.Recipient).Scan(&reason, &source); err != nil || reason != "complaint" || source != "fbl:abuse" {
+			t.Errorf("%s suppression %q %q %v", m.Recipient, reason, source, err)
+		}
+	}
+
+	if err := f.send("fbl@mail.example.com", arftest.Report("abuse", returnPath(ana), "", "")); err != nil {
+		t.Fatal(err)
+	}
+	var events int
+	if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM delivery_events WHERE type = 'complained'`).Scan(&events); err != nil || events != 2 {
+		t.Errorf("a second report about ana: %d complaints %v", events, err)
+	}
+
+	for name, body := range map[string]string{
+		"another domain":    arftest.Report("abuse", "", "", "b+"+eve.ID+"@bounce.example.net"),
+		"an unknown return": arftest.Report("abuse", "", "", "b+"+uuid.NewString()+"@bounce.example.com"),
+		"no return path":    arftest.Report("abuse", "", "", ""),
+		"not a report":      "From: a@example.org\nSubject: Hi\n\nHello.\n",
+	} {
+		if err := f.send("fbl@mail.example.com", body); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if state, _, _ := f.message(eve); state != "delivered" {
+		t.Errorf("eve: %s", state)
+	}
+	if err := f.send("fbl@example.com", arftest.Report("abuse", "", "", returnPath(eve))); code(err) != 550 {
+		t.Errorf("fbl at another host: %v", err)
 	}
 }

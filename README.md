@@ -75,7 +75,9 @@ receiving server's last answer.
   soft bounces, rate limits and policy blocks, including the DSNs
   receiving servers send later to the return path. Works today.
 - **Suppression list**: hard bounces and complaints stop later mail to
-  the address; manual records per topic. Works today.
+  the address, including the feedback loop reports (ARF) mailbox
+  providers send to `fbl@<hostname>`; manual records per topic. Works
+  today.
 - **Queue control**: deferred mail by mailbox provider and age, with
   retry, pause and resume per provider. Works today.
 

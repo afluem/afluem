@@ -11,7 +11,7 @@ one runs API and workers as separate processes of the same image.
 |---|---|
 | `api` | Serves the API under `/v1` and the console |
 | `worker` | Reads the events of every provider connection and stores them, runs the permission checks of each connection every 15 minutes, and sends the outbox through the connections in send mode |
-| `submission` | Takes mail over SMTP on port 587, takes asynchronous bounces on port 25, and gets the certificate of `AFLUEM_HOSTNAME` from Let's Encrypt |
+| `submission` | Takes mail over SMTP on port 587, takes asynchronous bounces, DMARC reports and complaints on port 25, and gets the certificate of `AFLUEM_HOSTNAME` from Let's Encrypt |
 
 | Port | Serves |
 |---|---|
@@ -220,6 +220,26 @@ publishes points to `AFLUEM_HOSTNAME`, so those notifications reach port
   nothing.
 - A `delayed` or `delivered` report, and a message that is not a
   readable DSN, such as an automatic reply, are accepted and dropped.
+
+## Complaints
+
+Mailbox providers that run a feedback loop, such as Yahoo and Outlook.com,
+send a report in the Abuse Reporting Format (ARF, RFC 5965) when a
+recipient marks a message as spam. Register `fbl@<AFLUEM_HOSTNAME>` as
+the report address in each provider's program; the port 25 listener also
+takes a report sent to the message's return path.
+
+- The listener reads the `message/feedback-report` part and finds the
+  message by the return path the report reached, else by its
+  `Original-Mail-From` field, else by the `Return-Path` of the reported
+  message. Providers often redact the recipient, so the message, not the
+  report, gives the address.
+- The message becomes `complained`, the `message.complained` webhook
+  fires, and the address is suppressed with the source
+  `fbl:<Feedback-Type>`. A second report about the same message changes
+  nothing.
+- A report about mail the instance did not send, and a message to
+  `fbl@` that is not a readable report, are accepted and dropped.
 
 ## DMARC reports
 

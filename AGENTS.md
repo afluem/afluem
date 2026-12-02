@@ -244,6 +244,15 @@ tools without shell activation; call tools directly only inside
   address, or the only one) is stored through `ingest.StoreIn` as
   `bounced` with key `dsn:<queue id>`, so it moves a delivered message
   and suppresses a hard bounce; anything else is accepted and dropped.
+  RCPT also takes `FeedbackAddress` (`fbl@<hostname>`); a DATA to it or
+  to a return path that `arf.Parse` reads (multipart/report,
+  report-type `feedback-report`, RFC 5965) is a complaint, stored as
+  `complained` with key `fbl:<queue id>` and the report's
+  `Feedback-Type`, which suppresses the address with source
+  `fbl:<type>`. The message is the return path the report reached, else
+  the one `Report.ReturnPath` names (`Original-Mail-From`, else the
+  reported message's `Return-Path`); a report about mail the instance
+  did not send is dropped. `arftest.Report` builds reports for tests.
 - `internal/submission`: the SMTP submission listener (`go-smtp`) of the
   `submission` mode, on `AFLUEM_SUBMISSION_ADDR`. `Server.Serve` records
   the listener through `listeners.Beat`, closes the
