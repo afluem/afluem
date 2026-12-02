@@ -164,6 +164,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/emails": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send an email
+         * @description Queues one message per recipient, signed with the DKIM key of the From domain, and answers before delivery. Suppressed recipients are left out and listed; when every recipient is suppressed nothing is queued and the answer is 422. Authenticate with an API key as Authorization Bearer. With Idempotency-Key, a retry within 24 hours answers the first response without queuing again.
+         */
+        post: operations["sendEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/api-keys": {
         parameters: {
             query?: never;
@@ -1875,6 +1895,59 @@ export interface components {
             /** @description Oldest first; empty for a message read from a provider. */
             sessions: components["schemas"]["Session"][];
             neighbors?: components["schemas"]["MessageNeighbors"];
+        };
+        EmailRequest: {
+            /**
+             * @description The sender, as an address or "Name <address>". Its domain must be a sending domain of the instance, or a subdomain of one.
+             * @example Acme <billing@example.com>
+             */
+            from: string;
+            /**
+             * @description The recipients, all named in the To header; each one is queued as its own message with its own status.
+             * @example [
+             *       "ana@example.org"
+             *     ]
+             */
+            to: string[];
+            subject: string;
+            /** @description The HTML body. At least one of html and text is required. */
+            html?: string;
+            /** @description The plain-text body. With html, the message carries both as multipart/alternative. */
+            text?: string;
+            /** @description An address replies go to. */
+            reply_to?: string;
+            /** @description Extra headers. Only names that start with X- and List-Unsubscribe and List-Unsubscribe-Post are allowed. */
+            headers?: {
+                [key: string]: string;
+            };
+            /**
+             * @description transactional ignores records that stop only marketing mail; marketing respects them. Records that stop all mail apply to both.
+             * @default transactional
+             * @enum {string}
+             */
+            category: "transactional" | "marketing";
+            /**
+             * @description The topic of the message, so a record for that topic stops it.
+             * @example billing
+             */
+            topic?: string;
+            /** @description The name of the IP pool to send through; the default pool when absent. */
+            ip_pool?: string;
+        };
+        EmailQueued: {
+            /** @description One queued message per recipient that was not suppressed. */
+            data: components["schemas"]["QueuedEmail"][];
+            /** @description The recipients left out, each with the reason of the record that stopped it. */
+            suppressed: components["schemas"]["SuppressedRecipient"][];
+        };
+        QueuedEmail: {
+            /** @description The message id, as Messages shows it. */
+            id: string;
+            to: string;
+        };
+        SuppressedRecipient: {
+            to: string;
+            reason: components["schemas"]["SuppressionReason"];
         };
         ApiKeyRequest: {
             /**
@@ -3892,6 +3965,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MessageDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    sendEmail: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A value unique to this send, up to 256 characters. Reusing it with a different body answers 422; while the first request with it is still running, 409. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailRequest"];
+            };
+        };
+        responses: {
+            /** @description Queued. A replayed answer carries the header Idempotent-Replayed: true. */
+            202: {
+                headers: {
+                    /** @description true when the answer is the stored answer of an earlier request with the same Idempotency-Key. */
+                    "Idempotent-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailQueued"];
                 };
             };
             default: components["responses"]["Problem"];

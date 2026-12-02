@@ -140,7 +140,7 @@ func (q *Queries) FillMessageMail(ctx context.Context, arg FillMessageMailParams
 }
 
 const getMessage = `-- name: GetMessage :one
-SELECT id, connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at, outbox_id, from_address, subject, header_message_id, sent_at, headers, region, identity, configuration_set, mailbox, sending_domain, last_reply_code, last_reply_enhanced, last_reply_category, last_reply_at, created_at, search_text FROM messages
+SELECT id, connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at, outbox_id, from_address, subject, header_message_id, sent_at, headers, region, identity, configuration_set, mailbox, sending_domain, last_reply_code, last_reply_enhanced, last_reply_category, last_reply_at, created_at, search_text, source_type, source_id FROM messages
 WHERE connection_id = $1 AND provider_message_id = $2 AND recipient = $3
 `
 
@@ -179,12 +179,14 @@ func (q *Queries) GetMessage(ctx context.Context, arg GetMessageParams) (Message
 		&i.LastReplyAt,
 		&i.CreatedAt,
 		&i.SearchText,
+		&i.SourceType,
+		&i.SourceID,
 	)
 	return i, err
 }
 
 const getMessageForUpdate = `-- name: GetMessageForUpdate :one
-SELECT id, connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at, outbox_id, from_address, subject, header_message_id, sent_at, headers, region, identity, configuration_set, mailbox, sending_domain, last_reply_code, last_reply_enhanced, last_reply_category, last_reply_at, created_at, search_text FROM messages
+SELECT id, connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at, outbox_id, from_address, subject, header_message_id, sent_at, headers, region, identity, configuration_set, mailbox, sending_domain, last_reply_code, last_reply_enhanced, last_reply_category, last_reply_at, created_at, search_text, source_type, source_id FROM messages
 WHERE connection_id = $1 AND provider_message_id = $2 AND recipient = $3
 FOR UPDATE
 `
@@ -224,6 +226,8 @@ func (q *Queries) GetMessageForUpdate(ctx context.Context, arg GetMessageForUpda
 		&i.LastReplyAt,
 		&i.CreatedAt,
 		&i.SearchText,
+		&i.SourceType,
+		&i.SourceID,
 	)
 	return i, err
 }

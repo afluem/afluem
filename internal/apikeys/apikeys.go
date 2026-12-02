@@ -7,12 +7,15 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/base32"
 	"encoding/base64"
 	"errors"
+	"regexp"
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/afluem/afluem/internal/store"
@@ -52,4 +55,37 @@ func Create(ctx context.Context, q *store.Queries, name string, now time.Time) (
 func Hash(key string) []byte {
 	h := sha256.Sum256([]byte(key))
 	return h[:]
+}
+
+// ErrUnauthorized means the Authorization header holds no active key.
+var ErrUnauthorized = errors.New("apikeys: send an active API key as Authorization: Bearer <key>")
+
+var keyShape = regexp.MustCompile(`^(afl_[a-z2-7]{8})_[A-Za-z0-9_-]{43}$`)
+
+// Authenticate returns the active key the Authorization header carries
+// and records its use, to the minute.
+func Authenticate(ctx context.Context, q *store.Queries, header string, now time.Time) (store.ApiKey, error) {
+	scheme, key, ok := strings.Cut(strings.TrimSpace(header), " ")
+	if !ok || !strings.EqualFold(scheme, "Bearer") {
+		return store.ApiKey{}, ErrUnauthorized
+	}
+	key = strings.TrimSpace(key)
+	m := keyShape.FindStringSubmatch(key)
+	if m == nil {
+		return store.ApiKey{}, ErrUnauthorized
+	}
+	row, err := q.GetActiveAPIKeyByPrefix(ctx, m[1])
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.ApiKey{}, ErrUnauthorized
+	}
+	if err != nil {
+		return store.ApiKey{}, err
+	}
+	if subtle.ConstantTimeCompare(Hash(key), row.SecretHash) != 1 {
+		return store.ApiKey{}, ErrUnauthorized
+	}
+	if err := q.TouchAPIKey(ctx, store.TouchAPIKeyParams{ID: row.ID, At: pgtype.Timestamptz{Time: now, Valid: true}}); err != nil {
+		return store.ApiKey{}, err
+	}
+	return row, nil
 }

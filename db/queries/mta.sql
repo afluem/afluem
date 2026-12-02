@@ -86,3 +86,7 @@ SELECT coalesce(sum(sent), 0)::bigint FROM ip_sends WHERE ip_id = $1 AND hour >=
 -- name: AddIPSend :exec
 INSERT INTO ip_sends (ip_id, hour, sent) VALUES ($1, sqlc.arg(hour), 1)
 ON CONFLICT (ip_id, hour) DO UPDATE SET sent = ip_sends.sent + 1;
+
+-- name: SetMessageSource :exec
+UPDATE messages SET source_type = sqlc.arg(source_type), source_id = sqlc.arg(source_id)
+WHERE connection_id = $1 AND provider_message_id = $2;

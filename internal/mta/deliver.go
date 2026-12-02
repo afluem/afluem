@@ -184,7 +184,7 @@ func (d *Deliverer) deliver(ctx context.Context, row store.MtaQueue) error {
 		if out.note != "" {
 			return q.RescheduleMTAQueue(ctx, store.RescheduleMTAQueueParams{ID: row.ID, NextAttemptAt: next, LastError: &out.note})
 		}
-		conn, err := q.EnsureLocalConnection(ctx)
+		conn, err := localConnection(ctx, q)
 		if err != nil {
 			return err
 		}

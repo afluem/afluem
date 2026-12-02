@@ -91,6 +91,14 @@ type DomainRecord struct {
 	Found    *string
 }
 
+type IdempotencyKey struct {
+	ApiKeyID    pgtype.UUID
+	Key         string
+	RequestHash []byte
+	Response    []byte
+	CreatedAt   pgtype.Timestamptz
+}
+
 type Instance struct {
 	ID        pgtype.UUID
 	Singleton bool
@@ -187,6 +195,8 @@ type Message struct {
 	LastReplyAt       pgtype.Timestamptz
 	CreatedAt         pgtype.Timestamptz
 	SearchText        *string
+	SourceType        *string
+	SourceID          *string
 }
 
 type MtaPause struct {

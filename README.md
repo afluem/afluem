@@ -38,8 +38,10 @@ receiving server's last answer.
   timing, with recipients redacted. Works today.
 - **Send test**: send one message from the console through a chosen pool
   and read the session it produced. Works today.
-- **Sending API**: `POST /v1/emails` with API keys and an
-  `Idempotency-Key`. Planned next; API keys work today.
+- **Sending API**: `POST /v1/emails` with an API key, HTML and text
+  bodies, a choice of IP pool, suppressed recipients left out and listed,
+  and an `Idempotency-Key` that queues a retried send once within 24
+  hours. Works today.
 - **SMTP submission**: port 587 with authentication, for applications that
   speak SMTP. Planned.
 

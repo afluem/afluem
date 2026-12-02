@@ -111,6 +111,13 @@
             ]
           },
           {
+            "group": "Emails",
+            "openapi": "api-reference/openapi.yaml",
+            "pages": [
+              "POST /v1/emails"
+            ]
+          },
+          {
             "group": "API keys",
             "openapi": "api-reference/openapi.yaml",
             "pages": [

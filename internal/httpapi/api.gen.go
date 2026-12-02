@@ -334,6 +334,24 @@ func (e DomainStatus) Valid() bool {
 	}
 }
 
+// Defines values for EmailRequestCategory.
+const (
+	EmailRequestCategoryMarketing     EmailRequestCategory = "marketing"
+	EmailRequestCategoryTransactional EmailRequestCategory = "transactional"
+)
+
+// Valid indicates whether the value is a known member of the EmailRequestCategory enum.
+func (e EmailRequestCategory) Valid() bool {
+	switch e {
+	case EmailRequestCategoryMarketing:
+		return true
+	case EmailRequestCategoryTransactional:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for FindingSeverity.
 const (
 	FindingSeverityFail FindingSeverity = "fail"
@@ -2378,6 +2396,55 @@ type DomainList struct {
 // DomainStatus verified when every record matches; attention when a record that costs deliverability is missing; failing when a record that stops mail or bounces is wrong; pending before the first check.
 type DomainStatus string
 
+// EmailQueued defines model for EmailQueued.
+type EmailQueued struct {
+	// Data One queued message per recipient that was not suppressed.
+	Data []QueuedEmail `json:"data"`
+
+	// Suppressed The recipients left out, each with the reason of the record that stopped it.
+	Suppressed []SuppressedRecipient `json:"suppressed"`
+}
+
+// EmailRequest defines model for EmailRequest.
+type EmailRequest struct {
+	// Category transactional ignores records that stop only marketing mail; marketing respects them. Records that stop all mail apply to both.
+	Category *EmailRequestCategory `json:"category,omitempty"`
+
+	// From The sender, as an address or "Name <address>". Its domain must be a sending domain of the instance, or a subdomain of one.
+	//
+	// Examples: Acme <billing@example.com>
+	From string `json:"from"`
+
+	// Headers Extra headers. Only names that start with X- and List-Unsubscribe and List-Unsubscribe-Post are allowed.
+	Headers *map[string]string `json:"headers,omitempty"`
+
+	// Html The HTML body. At least one of html and text is required.
+	Html *string `json:"html,omitempty"`
+
+	// IpPool The name of the IP pool to send through; the default pool when absent.
+	IpPool *string `json:"ip_pool,omitempty"`
+
+	// ReplyTo An address replies go to.
+	ReplyTo *string `json:"reply_to,omitempty"`
+	Subject string  `json:"subject"`
+
+	// Text The plain-text body. With html, the message carries both as multipart/alternative.
+	Text *string `json:"text,omitempty"`
+
+	// To The recipients, all named in the To header; each one is queued as its own message with its own status.
+	//
+	// Examples: ["ana@example.org"]
+	To []string `json:"to"`
+
+	// Topic The topic of the message, so a record for that topic stops it.
+	//
+	// Examples: billing
+	Topic *string `json:"topic,omitempty"`
+}
+
+// EmailRequestCategory transactional ignores records that stop only marketing mail; marketing respects them. Records that stop all mail apply to both.
+type EmailRequestCategory string
+
 // Finding defines model for Finding.
 type Finding struct {
 	// Code What was found, stable across releases, such as return_path_mismatch or ptr_missing. New codes may appear.
@@ -4390,6 +4457,13 @@ type QueueState struct {
 	Provider DimensionValue `json:"provider"`
 }
 
+// QueuedEmail defines model for QueuedEmail.
+type QueuedEmail struct {
+	// Id The message id, as Messages shows it.
+	Id string `json:"id"`
+	To string `json:"to"`
+}
+
 // RecordKind tracking is the CNAME click.<domain> to the instance's tracking host, which carries the links and the open pixel of marketing mail.
 type RecordKind string
 
@@ -4555,6 +4629,13 @@ type SourceType string
 
 // StatsWindow defines model for StatsWindow.
 type StatsWindow string
+
+// SuppressedRecipient defines model for SuppressedRecipient.
+type SuppressedRecipient struct {
+	// Reason hard_bounce: the address or its domain does not exist. soft_bounce: repeated temporary failures, such as a full mailbox; always expires. complaint: the recipient reported a message as spam. unsubscribe: the recipient asked to stop the topic. manual: an operator or a rule decided.
+	Reason SuppressionReason `json:"reason"`
+	To     string            `json:"to"`
+}
 
 // Suppression defines model for Suppression.
 type Suppression struct {
@@ -4904,6 +4985,12 @@ type AddDomainJSONBody struct {
 	Name string `json:"name"`
 }
 
+// SendEmailParams defines parameters for SendEmail.
+type SendEmailParams struct {
+	// IdempotencyKey A value unique to this send, up to 256 characters. Reusing it with a different body answers 422; while the first request with it is still running, 409.
+	IdempotencyKey *string `json:"Idempotency-Key,omitempty"`
+}
+
 // CreateIpPoolJSONBody defines parameters for CreateIpPool.
 type CreateIpPoolJSONBody struct {
 	// Name Examples: transactional
@@ -5230,6 +5317,9 @@ type UpdateContactJSONRequestBody = ContactUpdate
 // AddDomainJSONRequestBody defines body for AddDomain for application/json ContentType.
 type AddDomainJSONRequestBody AddDomainJSONBody
 
+// SendEmailJSONRequestBody defines body for SendEmail for application/json ContentType.
+type SendEmailJSONRequestBody = EmailRequest
+
 // CreateIpPoolJSONRequestBody defines body for CreateIpPool for application/json ContentType.
 type CreateIpPoolJSONRequestBody CreateIpPoolJSONBody
 
@@ -5328,6 +5418,9 @@ type ServerInterface interface {
 	// CheckDomain Check the DNS records of a domain now
 	// (POST /v1/domains/{id}/check)
 	CheckDomain(w http.ResponseWriter, r *http.Request, id string)
+	// SendEmail Send an email
+	// (POST /v1/emails)
+	SendEmail(w http.ResponseWriter, r *http.Request, params SendEmailParams)
 	// ListFindings List what needs an operator
 	// (GET /v1/findings)
 	ListFindings(w http.ResponseWriter, r *http.Request)
@@ -5904,6 +5997,47 @@ func (siw *ServerInterfaceWrapper) CheckDomain(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CheckDomain(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SendEmail operation middleware
+func (siw *ServerInterfaceWrapper) SendEmail(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SendEmailParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SendEmail(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8645,6 +8779,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/findings", wrapper.ListFindings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/messages", wrapper.ListMessages)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/messages/{id}", wrapper.GetMessage)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/emails", wrapper.SendEmail)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/api-keys", wrapper.ListApiKeys)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/api-keys", wrapper.CreateApiKey)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/api-keys/{id}", wrapper.RevokeApiKey)
@@ -9256,6 +9391,56 @@ type CheckDomaindefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response CheckDomaindefaultApplicationProblemPlusJSONResponse) VisitCheckDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendEmailRequestObject struct {
+	Params SendEmailParams
+	Body   *SendEmailJSONRequestBody
+}
+
+type SendEmailResponseObject interface {
+	VisitSendEmailResponse(w http.ResponseWriter) error
+}
+
+type SendEmail202ResponseHeaders struct {
+	IdempotentReplayed *string
+}
+
+type SendEmail202JSONResponse struct {
+	Body    EmailQueued
+	Headers SendEmail202ResponseHeaders
+}
+
+func (response SendEmail202JSONResponse) VisitSendEmailResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.IdempotentReplayed != nil {
+		w.Header().Set("Idempotent-Replayed", fmt.Sprint(*response.Headers.IdempotentReplayed))
+	}
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendEmaildefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SendEmaildefaultApplicationProblemPlusJSONResponse) VisitSendEmailResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -12030,6 +12215,9 @@ type StrictServerInterface interface {
 	// CheckDomain Check the DNS records of a domain now
 	// (POST /v1/domains/{id}/check)
 	CheckDomain(ctx context.Context, request CheckDomainRequestObject) (CheckDomainResponseObject, error)
+	// SendEmail Send an email
+	// (POST /v1/emails)
+	SendEmail(ctx context.Context, request SendEmailRequestObject) (SendEmailResponseObject, error)
 	// ListFindings List what needs an operator
 	// (GET /v1/findings)
 	ListFindings(ctx context.Context, request ListFindingsRequestObject) (ListFindingsResponseObject, error)
@@ -12668,6 +12856,39 @@ func (sh *strictHandler) CheckDomain(w http.ResponseWriter, r *http.Request, id 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CheckDomainResponseObject); ok {
 		if err := validResponse.VisitCheckDomainResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SendEmail operation middleware
+func (sh *strictHandler) SendEmail(w http.ResponseWriter, r *http.Request, params SendEmailParams) {
+	var request SendEmailRequestObject
+
+	request.Params = params
+
+	var body SendEmailJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SendEmail(ctx, request.(SendEmailRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SendEmail")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SendEmailResponseObject); ok {
+		if err := validResponse.VisitSendEmailResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

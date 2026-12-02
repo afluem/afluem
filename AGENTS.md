@@ -142,7 +142,10 @@ tools without shell activation; call tools directly only inside
   `b+<row id>@bounce.<domain>`) and its accepted event through
   `ingest.StoreIn` under the local connection. The local connection is
   the `provider_connections` row with `provider = 'afluem'`, created on
-  first use (`EnsureLocalConnection`); the SES columns are nullable for
+  first use (`EnsureLocalConnection`, through `localConnection`, which
+  reads it again when a concurrent transaction created it); `Message.Origin`
+  records `messages.source_type` and `source_id` on each recipient's
+  message, and `Message.Within` runs in the queuing transaction; the SES columns are nullable for
   it only (`provider_connections_account_fields`), and
   `ListActiveProviderConnections` leaves it out. `Deliverer` claims due
   rows (`FOR UPDATE SKIP LOCKED`, a lease of `AFLUEM_SEND_SENDING_TIMEOUT`
@@ -217,7 +220,19 @@ tools without shell activation; call tools directly only inside
   `suppressions.go`
   (over `internal/suppressions`; `page` and `nextCursor` read and write
   the offset cursor of a paged list), and the API keys operations in
-  `apikeys.go` (over `internal/apikeys`); `New` takes its `Deps` (the pool,
+  `apikeys.go` (over `internal/apikeys`), and `sendEmail` in `emails.go`:
+  `authenticate`, a strict middleware, lets only that operation through
+  with an active key (`apikeys.Authenticate`: the prefix finds the row,
+  the SHA-256 is compared in constant time, `last_used_at` moves to the
+  minute; 401 with `WWW-Authenticate`), puts the key in the context;
+  `composeEmail` writes the message (quoted-printable, multipart/alternative
+  with both bodies, only `X-*` and `List-Unsubscribe*` extra headers, no
+  CR or LF in a header), the suppression list leaves out recipients by
+  `category` and `topic` (422 when none is left), and `Idempotency-Key`
+  stores the answer in `idempotency_keys` inside the queuing transaction,
+  so a concurrent duplicate hits the primary key (409) and a retry within
+  24 hours replays it (`Idempotent-Replayed: true`; a different body is
+  422); expired keys are deleted 100 at a time on each keyed send; `New` takes its `Deps` (the pool,
   the `connection.AWS` and the principal).
 - `internal/database`, `db/migrations`, `db/queries`, `internal/store`:
   the pool, goose migrations (embedded), sqlc queries and their generated
@@ -640,7 +655,8 @@ outside it.
   key once in a `SecretDialog`, and Revoke asks first. The server
   (`internal/apikeys`, `internal/httpapi/apikeys.go`) stores only the
   SHA-256 of the key (`api_keys.secret_hash`); keys authenticate only
-  `POST /v1/emails`, and the rest of `/v1` has no authentication yet.
+  `POST /v1/emails`, where `last_used_at` is set, and the rest of `/v1`
+  has no authentication yet.
 - Providers (`settings/providers.tsx`, `/settings/providers`, from
   `/v1/providers`): one row per region of each connection (mode,
   production or sandbox, health, queue lag, last event) and its account

@@ -11,6 +11,74 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const deleteExpiredIdempotencyKey = `-- name: DeleteExpiredIdempotencyKey :exec
+DELETE FROM idempotency_keys WHERE api_key_id = $1 AND key = $2 AND created_at <= $3
+`
+
+type DeleteExpiredIdempotencyKeyParams struct {
+	ApiKeyID pgtype.UUID
+	Key      string
+	Before   pgtype.Timestamptz
+}
+
+func (q *Queries) DeleteExpiredIdempotencyKey(ctx context.Context, arg DeleteExpiredIdempotencyKeyParams) error {
+	_, err := q.db.Exec(ctx, deleteExpiredIdempotencyKey, arg.ApiKeyID, arg.Key, arg.Before)
+	return err
+}
+
+const deleteExpiredIdempotencyKeys = `-- name: DeleteExpiredIdempotencyKeys :exec
+DELETE FROM idempotency_keys WHERE (api_key_id, key) IN (
+    SELECT i.api_key_id, i.key FROM idempotency_keys i WHERE i.created_at <= $1 LIMIT 100
+)
+`
+
+func (q *Queries) DeleteExpiredIdempotencyKeys(ctx context.Context, before pgtype.Timestamptz) error {
+	_, err := q.db.Exec(ctx, deleteExpiredIdempotencyKeys, before)
+	return err
+}
+
+const getActiveAPIKeyByPrefix = `-- name: GetActiveAPIKeyByPrefix :one
+SELECT id, name, prefix, secret_hash, created_at, last_used_at, revoked_at FROM api_keys WHERE prefix = $1 AND revoked_at IS NULL
+`
+
+func (q *Queries) GetActiveAPIKeyByPrefix(ctx context.Context, prefix string) (ApiKey, error) {
+	row := q.db.QueryRow(ctx, getActiveAPIKeyByPrefix, prefix)
+	var i ApiKey
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Prefix,
+		&i.SecretHash,
+		&i.CreatedAt,
+		&i.LastUsedAt,
+		&i.RevokedAt,
+	)
+	return i, err
+}
+
+const getIdempotencyKey = `-- name: GetIdempotencyKey :one
+SELECT api_key_id, key, request_hash, response, created_at FROM idempotency_keys WHERE api_key_id = $1 AND key = $2 AND created_at > $3
+`
+
+type GetIdempotencyKeyParams struct {
+	ApiKeyID pgtype.UUID
+	Key      string
+	Since    pgtype.Timestamptz
+}
+
+func (q *Queries) GetIdempotencyKey(ctx context.Context, arg GetIdempotencyKeyParams) (IdempotencyKey, error) {
+	row := q.db.QueryRow(ctx, getIdempotencyKey, arg.ApiKeyID, arg.Key, arg.Since)
+	var i IdempotencyKey
+	err := row.Scan(
+		&i.ApiKeyID,
+		&i.Key,
+		&i.RequestHash,
+		&i.Response,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const insertAPIKey = `-- name: InsertAPIKey :one
 INSERT INTO api_keys (name, prefix, secret_hash, created_at) VALUES ($1, $2, $3, $4)
 RETURNING id, name, prefix, secret_hash, created_at, last_used_at, revoked_at
@@ -41,6 +109,29 @@ func (q *Queries) InsertAPIKey(ctx context.Context, arg InsertAPIKeyParams) (Api
 		&i.RevokedAt,
 	)
 	return i, err
+}
+
+const insertIdempotencyKey = `-- name: InsertIdempotencyKey :exec
+INSERT INTO idempotency_keys (api_key_id, key, request_hash, response, created_at) VALUES ($1, $2, $3, $4, $5)
+`
+
+type InsertIdempotencyKeyParams struct {
+	ApiKeyID    pgtype.UUID
+	Key         string
+	RequestHash []byte
+	Response    []byte
+	At          pgtype.Timestamptz
+}
+
+func (q *Queries) InsertIdempotencyKey(ctx context.Context, arg InsertIdempotencyKeyParams) error {
+	_, err := q.db.Exec(ctx, insertIdempotencyKey,
+		arg.ApiKeyID,
+		arg.Key,
+		arg.RequestHash,
+		arg.Response,
+		arg.At,
+	)
+	return err
 }
 
 const listAPIKeys = `-- name: ListAPIKeys :many
@@ -98,4 +189,19 @@ func (q *Queries) RevokeAPIKey(ctx context.Context, arg RevokeAPIKeyParams) (Api
 		&i.RevokedAt,
 	)
 	return i, err
+}
+
+const touchAPIKey = `-- name: TouchAPIKey :exec
+UPDATE api_keys SET last_used_at = date_trunc('minute', $2::timestamptz)
+WHERE id = $1 AND (last_used_at IS NULL OR last_used_at < date_trunc('minute', $2::timestamptz))
+`
+
+type TouchAPIKeyParams struct {
+	ID pgtype.UUID
+	At pgtype.Timestamptz
+}
+
+func (q *Queries) TouchAPIKey(ctx context.Context, arg TouchAPIKeyParams) error {
+	_, err := q.db.Exec(ctx, touchAPIKey, arg.ID, arg.At)
+	return err
 }

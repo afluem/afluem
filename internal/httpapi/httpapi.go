@@ -415,7 +415,7 @@ func New(d Deps) http.Handler {
 	}
 	srv := Server{pool: d.Pool, aws: d.AWS, principal: d.Principal, giveUp: giveUp, instance: d,
 		checker: &connection.Checker{Pool: d.Pool, AWS: d.AWS, Principal: d.Principal, Log: log}}
-	api := HandlerWithOptions(NewStrictHandlerWithOptions(srv, nil, StrictHTTPServerOptions{
+	api := HandlerWithOptions(NewStrictHandlerWithOptions(srv, []StrictMiddlewareFunc{authenticate(srv)}, StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			WriteProblem(w, r, http.StatusBadRequest, err.Error())
 		},

@@ -154,7 +154,7 @@ func (q *Queries) GetDefaultIPPool(ctx context.Context) (IpPool, error) {
 }
 
 const getLocalMessage = `-- name: GetLocalMessage :one
-SELECT m.id, m.connection_id, m.provider_message_id, m.recipient, m.state, m.external, m.first_event_at, m.last_event_at, m.outbox_id, m.from_address, m.subject, m.header_message_id, m.sent_at, m.headers, m.region, m.identity, m.configuration_set, m.mailbox, m.sending_domain, m.last_reply_code, m.last_reply_enhanced, m.last_reply_category, m.last_reply_at, m.created_at, m.search_text FROM messages m
+SELECT m.id, m.connection_id, m.provider_message_id, m.recipient, m.state, m.external, m.first_event_at, m.last_event_at, m.outbox_id, m.from_address, m.subject, m.header_message_id, m.sent_at, m.headers, m.region, m.identity, m.configuration_set, m.mailbox, m.sending_domain, m.last_reply_code, m.last_reply_enhanced, m.last_reply_category, m.last_reply_at, m.created_at, m.search_text, m.source_type, m.source_id FROM messages m
 JOIN provider_connections c ON c.id = m.connection_id
 WHERE c.provider = 'afluem' AND m.provider_message_id = $1
 `
@@ -188,6 +188,8 @@ func (q *Queries) GetLocalMessage(ctx context.Context, providerMessageID string)
 		&i.LastReplyAt,
 		&i.CreatedAt,
 		&i.SearchText,
+		&i.SourceType,
+		&i.SourceID,
 	)
 	return i, err
 }
@@ -538,4 +540,26 @@ func (q *Queries) RetryMailbox(ctx context.Context, arg RetryMailboxParams) (int
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setMessageSource = `-- name: SetMessageSource :exec
+UPDATE messages SET source_type = $3, source_id = $4
+WHERE connection_id = $1 AND provider_message_id = $2
+`
+
+type SetMessageSourceParams struct {
+	ConnectionID      pgtype.UUID
+	ProviderMessageID string
+	SourceType        *string
+	SourceID          *string
+}
+
+func (q *Queries) SetMessageSource(ctx context.Context, arg SetMessageSourceParams) error {
+	_, err := q.db.Exec(ctx, setMessageSource,
+		arg.ConnectionID,
+		arg.ProviderMessageID,
+		arg.SourceType,
+		arg.SourceID,
+	)
+	return err
 }

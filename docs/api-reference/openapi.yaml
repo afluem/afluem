@@ -238,6 +238,53 @@ paths:
                 $ref: "#/components/schemas/MessageDetail"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/emails:
+    post:
+      operationId: sendEmail
+      summary: Send an email
+      description: >-
+        Queues one message per recipient, signed with the DKIM key of the
+        From domain, and answers before delivery. Suppressed recipients are
+        left out and listed; when every recipient is suppressed nothing is
+        queued and the answer is 422. Authenticate with an API key as
+        Authorization Bearer. With Idempotency-Key, a retry within 24
+        hours answers the first response without queuing again.
+      tags: [Emails]
+      security:
+        - apiKey: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: >-
+            A value unique to this send, up to 256 characters. Reusing it
+            with a different body answers 422; while the first request
+            with it is still running, 409.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 256
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmailRequest"
+      responses:
+        "202":
+          description: >-
+            Queued. A replayed answer carries the header Idempotent-Replayed: true.
+          headers:
+            Idempotent-Replayed:
+              description: true when the answer is the stored answer of an earlier request with the same Idempotency-Key.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmailQueued"
+        default:
+          $ref: "#/components/responses/Problem"
   /v1/api-keys:
     get:
       operationId: listApiKeys
@@ -3084,6 +3131,87 @@ components:
                 $ref: "#/components/schemas/Session"
             neighbors:
               $ref: "#/components/schemas/MessageNeighbors"
+    EmailRequest:
+      type: object
+      required: [from, to, subject]
+      properties:
+        from:
+          type: string
+          description: The sender, as an address or "Name <address>". Its domain must be a sending domain of the instance, or a subdomain of one.
+          examples: ["Acme <billing@example.com>"]
+        to:
+          type: array
+          minItems: 1
+          maxItems: 50
+          description: >-
+            The recipients, all named in the To header; each one is queued
+            as its own message with its own status.
+          items:
+            type: string
+          examples: [["ana@example.org"]]
+        subject:
+          type: string
+          minLength: 1
+          maxLength: 998
+        html:
+          type: string
+          description: The HTML body. At least one of html and text is required.
+        text:
+          type: string
+          description: The plain-text body. With html, the message carries both as multipart/alternative.
+        reply_to:
+          type: string
+          description: An address replies go to.
+        headers:
+          type: object
+          description: Extra headers. Only names that start with X- and List-Unsubscribe and List-Unsubscribe-Post are allowed.
+          additionalProperties:
+            type: string
+        category:
+          type: string
+          enum: [transactional, marketing]
+          default: transactional
+          description: >-
+            transactional ignores records that stop only marketing mail;
+            marketing respects them. Records that stop all mail apply to both.
+        topic:
+          type: string
+          description: The topic of the message, so a record for that topic stops it.
+          examples: [billing]
+        ip_pool:
+          type: string
+          description: The name of the IP pool to send through; the default pool when absent.
+    EmailQueued:
+      type: object
+      required: [data, suppressed]
+      properties:
+        data:
+          type: array
+          description: One queued message per recipient that was not suppressed.
+          items:
+            $ref: "#/components/schemas/QueuedEmail"
+        suppressed:
+          type: array
+          description: The recipients left out, each with the reason of the record that stopped it.
+          items:
+            $ref: "#/components/schemas/SuppressedRecipient"
+    QueuedEmail:
+      type: object
+      required: [id, to]
+      properties:
+        id:
+          type: string
+          description: The message id, as Messages shows it.
+        to:
+          type: string
+    SuppressedRecipient:
+      type: object
+      required: [to, reason]
+      properties:
+        to:
+          type: string
+        reason:
+          $ref: "#/components/schemas/SuppressionReason"
     ApiKeyRequest:
       type: object
       required: [name]
@@ -6017,6 +6145,11 @@ components:
         instance:
           type: string
           description: The request path.
+  securitySchemes:
+    apiKey:
+      type: http
+      scheme: bearer
+      description: An API key created under Settings > API keys, such as afl_k7m2q9xd_5Jt0...
   responses:
     Problem:
       description: An error.

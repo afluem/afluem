@@ -66,6 +66,25 @@ holds every migration of the running version.
   changes the address.
 </Warning>
 
+## Send an email
+
+Add a sending domain on Domains and publish its records, then create a
+key under Settings > API keys. Sending needs `AFLUEM_SECRET_KEY` and an
+IP that has finished provisioning ([Amazon EC2](/self-hosting/amazon-ec2)).
+
+```bash
+curl -s localhost:8080/v1/emails \
+  -H "Authorization: Bearer $AFLUEM_API_KEY" \
+  -H "Idempotency-Key: order-1042-receipt" \
+  -H "Content-Type: application/json" \
+  -d '{"from":"Acme <billing@example.com>","to":["ana@example.org"],"subject":"Your receipt","text":"Paid."}'
+```
+
+The answer, 202, lists one message id per recipient and the recipients
+a suppression record left out. A retry with the same `Idempotency-Key`
+within 24 hours answers the same ids, with `Idempotent-Replayed: true`,
+and queues nothing.
+
 ## Stop, update, remove
 
 ```bash

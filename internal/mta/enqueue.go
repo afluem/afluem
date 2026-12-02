@@ -57,6 +57,15 @@ type Message struct {
 	Raw    []byte
 	To     []string
 	PoolID pgtype.UUID
+	Origin Origin
+	Within func(ctx context.Context, tx pgx.Tx, queued []Queued) error
+}
+
+// Origin is the type and id of what handed a message over, recorded on
+// each recipient's message; Within runs in the transaction that queues
+// the rows.
+type Origin struct {
+	Type, ID string
 }
 
 // Queued is one recipient's row in the queue.
@@ -139,7 +148,7 @@ func (e *Enqueuer) Enqueue(ctx context.Context, m Message) ([]Queued, error) {
 	var out []Queued
 	err = pgx.BeginFunc(ctx, e.Pool, func(tx pgx.Tx) error {
 		tq := store.New(tx)
-		conn, err := tq.EnsureLocalConnection(ctx)
+		conn, err := localConnection(ctx, tq)
 		if err != nil {
 			return fmt.Errorf("mta: local connection: %w", err)
 		}
@@ -161,7 +170,18 @@ func (e *Enqueuer) Enqueue(ctx context.Context, m Message) ([]Queued, error) {
 			}); err != nil {
 				return err
 			}
+			if m.Origin.Type != "" {
+				if err := tq.SetMessageSource(ctx, store.SetMessageSourceParams{
+					ConnectionID: conn, ProviderMessageID: id.String(),
+					SourceType: &m.Origin.Type, SourceID: &m.Origin.ID,
+				}); err != nil {
+					return fmt.Errorf("mta: source: %w", err)
+				}
+			}
 			out = append(out, Queued{ID: id.String(), Recipient: rcpt, MailFrom: envelope})
+		}
+		if m.Within != nil {
+			return m.Within(ctx, tx, out)
 		}
 		return nil
 	})
@@ -194,4 +214,16 @@ func headerList(raw []byte) []delivery.Header {
 		}
 	}
 	return out
+}
+
+// localConnection returns the id of the afluem connection, creating it on
+// first use. When another transaction creates it at the same time, the
+// insert waits for that one and the statement's snapshot still misses the
+// row, so a second statement reads it.
+func localConnection(ctx context.Context, q *store.Queries) (pgtype.UUID, error) {
+	id, err := q.EnsureLocalConnection(ctx)
+	if errors.Is(err, pgx.ErrNoRows) {
+		id, err = q.EnsureLocalConnection(ctx)
+	}
+	return id, err
 }
