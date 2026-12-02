@@ -191,7 +191,18 @@ tools without shell activation; call tools directly only inside
   row: `ID` is the queue row and the provider message id, `MessageID`
   the message that `GET /v1/messages/{id}` and `POST /v1/emails` use; the SES columns are nullable for
   it only (`provider_connections_account_fields`), and
-  `ListActiveProviderConnections` leaves it out. `Deliverer` claims due
+  `ListActiveProviderConnections` leaves it out. `Queue` (`queue.go`)
+  is the `carrier.Queue` of `mta_queue` for the move of delivery to
+  `github.com/afluem/carrier`, not wired yet: `Claim` reaps, takes
+  `mta_rate` tokens and claims as `Deliverer.Once` does; `Record` reads
+  the row again and stores a `carrier.Outcome` as `Deliverer.deliver`
+  stores an attempt (event, `mta_sessions`, `ip_rollups` by the public
+  address of `Outcome.Source`, `tlsrpt_results` from
+  `SessionLog.TLSResult`), the next try at `Outcome.NotBefore` when set;
+  a path paused or at its rate (`carrier.ErrPaused`,
+  `carrier.ErrRateLimited`) waits without using a try, and an error
+  wrapping `errHeld` waits with its reason and no event.
+  `queue_test.go` runs `carrier/queuetest`. `Deliverer` claims due
   rows (`FOR UPDATE SKIP LOCKED`, a lease of `AFLUEM_SEND_SENDING_TIMEOUT`
   in `next_attempt_at`, taken back when it runs out), picks a random
   address of the row's pool whose reverse DNS is confirmed and that is

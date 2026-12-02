@@ -4,6 +4,7 @@ go 1.27.4
 
 require (
 	github.com/afluem/bounce v0.1.0
+	github.com/afluem/carrier v0.1.0
 	github.com/afluem/suppression v0.1.0
 	github.com/aws/aws-sdk-go-v2 v1.48.0
 	github.com/aws/aws-sdk-go-v2/config v1.33.19

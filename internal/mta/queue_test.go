@@ -1,0 +1,240 @@
+package mta_test
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/base64"
+	"errors"
+	"io"
+	"log/slog"
+	"net/netip"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/afluem/bounce"
+	"github.com/afluem/carrier"
+	"github.com/afluem/carrier/queuetest"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/afluem/afluem/internal/connection/connectiontest"
+	"github.com/afluem/afluem/internal/domains"
+	"github.com/afluem/afluem/internal/mta"
+	"github.com/afluem/afluem/internal/secrets"
+	"github.com/afluem/afluem/internal/store"
+)
+
+func newQueue(pool *pgxpool.Pool, now func() time.Time) *mta.Queue {
+	return &mta.Queue{
+		Pool: pool, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Lease: time.Minute,
+		RetryBase: time.Minute, RetryMax: time.Hour, GiveUpAfter: 3 * time.Hour, TLSReports: true,
+		Jitter: func() float64 { return 0.999 }, Now: now,
+	}
+}
+
+func TestQueueConformance(t *testing.T) {
+	pool := connectiontest.Database(t)
+	defaultPool, err := store.New(pool).GetDefaultIPPool(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	queuetest.Run(t, func(t *testing.T) queuetest.Harness {
+		if _, err := pool.Exec(t.Context(), `TRUNCATE mta_queue`); err != nil {
+			t.Fatal(err)
+		}
+		q := newQueue(pool, time.Now)
+		add := func(ctx context.Context, it carrier.Item) (string, error) {
+			var id pgtype.UUID
+			_, _ = rand.Read(id.Bytes[:])
+			id.Valid = true
+			_, err := store.New(pool).InsertMTAQueue(ctx, store.InsertMTAQueueParams{
+				ID: id, Recipient: it.Message.To[0], RecipientDomain: it.Domain, Mailbox: "other", MailFrom: it.Message.From,
+				SendingDomain: "example.org", PoolID: defaultPool.ID, Raw: it.Message.Raw, At: pgtype.Timestamptz{Time: time.Now(), Valid: true},
+			})
+			return id.String(), err
+		}
+		return queuetest.Harness{Queue: q, Add: add}
+	})
+}
+
+// queued queues one signed message to rcpt and claims it.
+func queued(t *testing.T, now *time.Time, rcpt string) (*pgxpool.Pool, *mta.Queue, carrier.Item) {
+	t.Helper()
+	pool := connectiontest.Database(t)
+	box, _ := secrets.New(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{5}, 32)))
+	if _, err := domains.Add(t.Context(), pool, box, "example.com", "mail.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	sendingIP(t, pool, "127.0.0.1")
+	clock := func() time.Time { return *now }
+	e := &mta.Enqueuer{Pool: pool, Secrets: box, Now: clock}
+	if _, err := e.Enqueue(t.Context(), mta.Message{Raw: signedFrom(), To: []string{rcpt}}); err != nil {
+		t.Fatal(err)
+	}
+	q := newQueue(pool, clock)
+	items, err := q.Claim(t.Context(), 10)
+	if err != nil || len(items) != 1 {
+		t.Fatalf("Claim = %+v, %v", items, err)
+	}
+	return pool, q, items[0]
+}
+
+var sender = netip.MustParseAddr("203.0.113.10")
+
+func session(host string, err *carrier.Error, lines ...carrier.Line) carrier.SessionLog {
+	return carrier.SessionLog{Source: sender, Host: host, Remote: "127.0.0.1:2526", Started: time.Now(), Took: 40 * time.Millisecond, Lines: lines, Err: err}
+}
+
+func TestRecordDelivered(t *testing.T) {
+	now := time.Now()
+	pool, q, it := queued(t, &now, "ana@example.org")
+	out := carrier.Outcome{
+		Status: carrier.StatusDelivered, Source: carrier.Source{Addr: sender},
+		Result:   carrier.Result{Reply: carrier.Reply{Code: 250, Enhanced: "2.0.0", Text: "queued as Q1", Remote: "127.0.0.1:2525", QueueID: "Q1"}},
+		Sessions: []carrier.SessionLog{session("mxa.example.org", nil, carrier.Line{From: "S", Text: "250 2.1.5 ana@example.org ok", Took: time.Millisecond})},
+	}
+	if err := q.Record(t.Context(), it, out); err != nil {
+		t.Fatal(err)
+	}
+	if state, code := messageState(t, pool, it.ID); state != "delivered" || code == nil || *code != 250 {
+		t.Errorf("message %s %v, want delivered with 250", state, code)
+	}
+	var mx, ip, text, transcript string
+	if err := pool.QueryRow(t.Context(), `SELECT mx, ip, reply_text, transcript::text FROM mta_sessions`).Scan(&mx, &ip, &text, &transcript); err != nil {
+		t.Fatal(err)
+	}
+	if mx != "mxa.example.org:2526" || ip != "203.0.113.10" || text != "250 2.0.0 queued as Q1" || !strings.Contains(transcript, "<recipient>") || strings.Contains(transcript, "ana@example.org") {
+		t.Errorf("session %s %s %q %s", mx, ip, text, transcript)
+	}
+	var rows, delivered int
+	if err := pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM mta_queue), (SELECT coalesce(sum(delivered), 0) FROM ip_rollups)`).Scan(&rows, &delivered); err != nil || rows != 0 || delivered != 1 {
+		t.Errorf("rows %d, delivered count %d (%v); want the row gone and the address counted", rows, delivered, err)
+	}
+}
+
+func TestRecordDeferredBacksOff(t *testing.T) {
+	now := time.Now()
+	pool, q, it := queued(t, &now, "full@example.org")
+	fail := &carrier.Error{Stage: bounce.StageRCPT, Temporary: true, Reply: carrier.Reply{Code: 452, Enhanced: "4.2.2", Text: "mailbox full"},
+		Result: bounce.Result{Failure: bounce.FailureTemporary, Category: bounce.CategoryMailboxFull}}
+	out := carrier.Outcome{Status: carrier.StatusDeferred, Err: fail, Source: carrier.Source{Addr: sender}, Sessions: []carrier.SessionLog{session("mxa.example.org", fail)}}
+	if err := q.Record(t.Context(), it, out); err != nil {
+		t.Fatal(err)
+	}
+	var next time.Time
+	var attempts int
+	var last, category string
+	if err := pool.QueryRow(t.Context(), `SELECT q.next_attempt_at, q.attempts, q.last_error, s.reply_category FROM mta_queue q, mta_sessions s`).Scan(&next, &attempts, &last, &category); err != nil {
+		t.Fatal(err)
+	}
+	if want := now.Add(time.Minute); next.Sub(want).Abs() > 2*time.Second || attempts != 1 || last != "452 4.2.2 mailbox full" || category != string(bounce.CategoryMailboxFull) {
+		t.Errorf("row next %v attempts %d last %q category %q; want a 1-minute backoff", next, attempts, last, category)
+	}
+}
+
+func TestRecordWaitsForThePath(t *testing.T) {
+	now := time.Now()
+	pool, q, it := queued(t, &now, "ana@example.org")
+	until := now.Add(10 * time.Minute)
+	out := carrier.Outcome{Status: carrier.StatusDeferred, NotBefore: until, Err: &carrier.Error{Stage: bounce.StageConnect, Temporary: true, Err: carrier.ErrPaused}}
+	if err := q.Record(t.Context(), it, out); err != nil {
+		t.Fatal(err)
+	}
+	var next time.Time
+	var attempts, events int
+	if err := pool.QueryRow(t.Context(), `SELECT next_attempt_at, attempts, (SELECT count(*) FROM mta_sessions) FROM mta_queue`).Scan(&next, &attempts, &events); err != nil {
+		t.Fatal(err)
+	}
+	if !next.Equal(until.Truncate(time.Microsecond)) || attempts != 0 || events != 0 {
+		t.Errorf("next %v attempts %d sessions %d; want the pause's end, the attempt uncounted, nothing recorded", next, attempts, events)
+	}
+	if state, _ := messageState(t, pool, it.ID); state != "accepted" {
+		t.Errorf("message %s, want still accepted without an event", state)
+	}
+}
+
+func TestRecordExpires(t *testing.T) {
+	for name, err := range map[string]*carrier.Error{
+		"deferred": {Stage: bounce.StageConnect, Temporary: true, Session: true, Err: errors.New("connection refused")},
+		"paused":   {Stage: bounce.StageConnect, Temporary: true, Err: carrier.ErrPaused},
+	} {
+		t.Run(name, func(t *testing.T) {
+			now := time.Now()
+			pool, q, it := queued(t, &now, "full@example.org")
+			now = now.Add(4 * time.Hour)
+			if err := q.Record(t.Context(), it, carrier.Outcome{Status: carrier.StatusDeferred, Err: err}); err != nil {
+				t.Fatal(err)
+			}
+			if state, _ := messageState(t, pool, it.ID); state != "bounced" {
+				t.Errorf("message %s, want bounced as expired", state)
+			}
+		})
+	}
+}
+
+func TestRecordCountsTLS(t *testing.T) {
+	now := time.Now()
+	pool, q, it := queued(t, &now, "ana@example.org")
+	policy := &carrier.TLSPolicy{Type: carrier.PolicySTS, ID: "20261202", MX: []string{"mxa.example.org"}}
+	ok := session("mxa.example.org", nil)
+	ok.TLSResult, ok.Policy = carrier.TLSSuccess, policy
+	bad := session("mxb.example.org", nil)
+	bad.TLSResult, bad.Policy = carrier.TLSCertificateNotTrusted, policy
+	reused := session("mxa.example.org", nil)
+	reused.Reused = true
+	out := carrier.Outcome{Status: carrier.StatusDelivered, Source: carrier.Source{Addr: sender}, Sessions: []carrier.SessionLog{bad, ok, reused},
+		Result: carrier.Result{Reply: carrier.Reply{Code: 250, Text: "ok"}}}
+	if err := q.Record(t.Context(), it, out); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := pool.Query(t.Context(), `SELECT policy_type, policy_id, result, sending_ip, mx_host, sessions FROM tlsrpt_results ORDER BY result`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for rows.Next() {
+		var typ, id, result, ip, host string
+		var n int
+		if err := rows.Scan(&typ, &id, &result, &ip, &host, &n); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, strings.Join([]string{typ, id, result, ip, host}, "|")+"|"+string(rune('0'+n)))
+	}
+	want := []string{"sts|20261202||||1", "sts|20261202|certificate-not-trusted|203.0.113.10|mxb.example.org|1"}
+	if strings.Join(got, ";") != strings.Join(want, ";") {
+		t.Errorf("TLS results %q, want %q", got, want)
+	}
+
+	_, off, it := queued(t, &now, "ana@example.org")
+	off.TLSReports = false
+	if err := off.Record(t.Context(), it, out); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := off.Pool.QueryRow(t.Context(), `SELECT count(*) FROM tlsrpt_results`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("%d TLS results with TLSReports off (%v), want none", n, err)
+	}
+}
+
+func TestClaimWithinTheInstanceRate(t *testing.T) {
+	now := time.Now()
+	pool, q, _ := queued(t, &now, "ana@example.org")
+	box, _ := secrets.New(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{5}, 32)))
+	e := &mta.Enqueuer{Pool: pool, Secrets: box, Now: func() time.Time { return now }}
+	if _, err := e.Enqueue(t.Context(), mta.Message{Raw: signedFrom(), To: []string{"a@example.org", "b@example.org", "c@example.org"}}); err != nil {
+		t.Fatal(err)
+	}
+	q.Rate = 2
+	if _, err := pool.Exec(t.Context(), `UPDATE mta_rate SET tokens = 0, updated_at = $1`, now.Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	items, err := q.Claim(t.Context(), 10)
+	if err != nil || len(items) != 2 {
+		t.Fatalf("Claim at 2/s = %d items (%v), want the burst of 2", len(items), err)
+	}
+	if items, err := q.Claim(t.Context(), 10); err != nil || len(items) != 0 {
+		t.Errorf("second Claim at the same instant = %d items (%v), want none", len(items), err)
+	}
+}
