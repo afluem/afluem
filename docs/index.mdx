@@ -1,31 +1,41 @@
 ---
 title: Introduction
-description: An open email platform for teams where people and AI agents work together, running on your own infrastructure.
+description: The open-source email infrastructure platform for teams that send millions of emails a month from their own servers.
 ---
 
-Afluem is an open email platform for teams where AI agents and people
-work on the same messages. The plan: agents draft emails, build journeys
-and prepare campaigns, a person approves what actually goes out, and your
-own infrastructure sends it. Each message keeps its history, from the
-draft to the approval to the reply of the receiving server.
+Afluem is an open-source MTA and deliverability platform. It delivers
+straight to the receiving mail servers from IP addresses you own, and
+runs what decides whether that mail reaches the inbox: domain
+authentication, IP pools and warm-up, reputation, bounces and
+suppressions.
 
-You run Afluem yourself, as one binary and one PostgreSQL database.
+It is built for companies and teams that send millions of emails a month
+and cannot pay per-message prices for it. You pay for the servers and
+addresses you run it on; the code is open and the data stays in your
+PostgreSQL.
 
 <Note>
-  Afluem is still in development and has no release yet. What exists is
-  the foundation: the API, the console, migrations, health checks and
-  metrics, Observe mode for Amazon SES, which reads the events SES
-  publishes without sending anything, and the send layer behind Send
-  through Afluem: an outbox in PostgreSQL that the worker sends through
-  Amazon SES or an SMTP relay. The approval in the console that fills the
-  outbox comes next; templates, journeys and the agent workflow follow.
+  Afluem is in development and has no release yet. Delivery to the MX,
+  session transcripts, sending domains with DKIM and SPF, IP pools on
+  Amazon EC2 with warm-up, bounces, suppressions, queue control and API
+  keys work today. The sending API (`POST /v1/emails`), SMTP submission,
+  DMARC monitoring, webhooks and an MCP server come next.
 </Note>
+
+## What Afluem covers
+
+<CardGroup cols={2}>
+  <Card title="Deliver" href="/self-hosting/architecture">Direct MX delivery with opportunistic TLS, retries, and the SMTP transcript of every attempt.</Card>
+  <Card title="Run your IPs" href="/self-hosting/amazon-ec2">Elastic IPs in pools, blocklist and reverse DNS checks, and a daily warm-up limit per IP.</Card>
+  <Card title="Authenticate domains" href="/api-reference">DKIM keys, one SPF record for every sending address, and DMARC monitoring (planned).</Card>
+  <Card title="Build on it" href="/api-reference">An OpenAPI contract with a TypeScript client and API keys; an MCP server for coding agents is planned.</Card>
+</CardGroup>
 
 ## What you run
 
 | Component | Role |
 |---|---|
-| `afluem` | One binary and one container image. Serves the API under `/v1` and the console on port 8080, health and metrics on port 9090, and, in the `worker` role, reads provider events into the database and sends the outbox. |
+| `afluem` | One binary and one container image. Serves the API under `/v1` and the console on port 8080, health and metrics on port 9090, and, in the `worker` role, delivers the queue to the receiving servers, provisions and warms up IPs, checks domains and reads provider events. |
 | PostgreSQL 18 | Holds all state. Afluem does not use Redis or a message broker; the send queue is a table. |
 
 ## Where to start
