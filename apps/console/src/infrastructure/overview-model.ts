@@ -47,8 +47,7 @@ export interface MetricModel {
   spark: number[];
 }
 
-const bucketRate = (b: DeliveryBucket, outcome: Outcome) =>
-  rate(b[outcome], b.delivered + b.deferred + b.returned) ?? 0;
+const bucketRate = (b: DeliveryBucket, outcome: Outcome) => rate(b[outcome], b.sent) ?? 0;
 
 function rateMetric(
   outcome: Outcome,
@@ -87,12 +86,15 @@ export function metrics(stats: DeliveryStats): MetricModel[] {
       label: "Sent",
       value: formatCount(totals.sent),
       detail: countChange(totals.sent, previous.sent),
-      spark: buckets.map((b) => b.delivered + b.deferred + b.returned),
+      spark: buckets.map((b) => b.sent),
     },
     rateMetric("delivered", "Delivered", totals, previous, buckets, "up"),
     {
       ...rateMetric("deferred", "Deferred", totals, previous, buckets, "down"),
-      detail: totals.deferred === 0 ? undefined : `${formatCount(totals.deferred)} in queue`,
+      detail:
+        totals.deferred === 0
+          ? undefined
+          : `${formatCount(totals.deferred)} ${totals.deferred === 1 ? "deferral" : "deferrals"}`,
       tone: undefined,
     },
     rateMetric("returned", "Returned", totals, previous, buckets, "down"),

@@ -422,6 +422,16 @@ type SignupSetting struct {
 	UpdatedAt pgtype.Timestamptz
 }
 
+type SourceRollup struct {
+	Bucket     pgtype.Timestamptz
+	SourceType string
+	SourceID   string
+	Sent       int64
+	Delivered  int64
+	Deferred   int64
+	Returned   int64
+}
+
 type Suppression struct {
 	ID        pgtype.UUID
 	Address   string

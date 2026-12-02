@@ -25,6 +25,7 @@ import (
 	"github.com/afluem/afluem/internal/delivery"
 	"github.com/afluem/afluem/internal/domains"
 	"github.com/afluem/afluem/internal/ingest"
+	"github.com/afluem/afluem/internal/rollups"
 	"github.com/afluem/afluem/internal/secrets"
 	"github.com/afluem/afluem/internal/store"
 )
@@ -196,6 +197,11 @@ func (e *Enqueuer) Enqueue(ctx context.Context, m Message) ([]Queued, error) {
 			}
 			if err := tq.SetMessageOrigin(ctx, origin); err != nil {
 				return fmt.Errorf("mta: origin: %w", err)
+			}
+			if m.Origin.Type != "" {
+				if err := rollups.AddSource(ctx, tq, now, m.Origin.Type, m.Origin.ID, rollups.Counts{Sent: 1}); err != nil {
+					return fmt.Errorf("mta: %w", err)
+				}
 			}
 			out = append(out, Queued{ID: id.String(), Recipient: rcpt, MailFrom: envelope})
 		}

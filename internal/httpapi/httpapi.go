@@ -198,14 +198,6 @@ func (Server) GetInstance(context.Context, GetInstanceRequestObject) (GetInstanc
 	return nil, errNotImplemented
 }
 
-func (Server) GetDeliveryStats(_ context.Context, req GetDeliveryStatsRequestObject) (GetDeliveryStatsResponseObject, error) {
-	return nil, notImplemented(checkWindow(req.Params.Window))
-}
-
-func (Server) ListSourceStats(_ context.Context, req ListSourceStatsRequestObject) (ListSourceStatsResponseObject, error) {
-	return nil, notImplemented(checkWindow(req.Params.Window), checkLimit(req.Params.Limit))
-}
-
 func (Server) ListNewsletters(_ context.Context, req ListNewslettersRequestObject) (ListNewslettersResponseObject, error) {
 	return nil, notImplemented(checkEnum(req.Params.Status, "status must be draft, in_review, scheduled or sent"))
 }

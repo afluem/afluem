@@ -76,7 +76,10 @@ tools without shell activation; call tools directly only inside
   enhanced code and category; on a bounce, ingest checks for an earlier
   deferral of the message with the same category (`deferred_first`), and
   a deferral that arrives after its bounce adds it then, so the count does
-  not depend on the order SQS delivers.
+  not depend on the order SQS delivers. `source_rollups` counts sent,
+  delivered, deferred and returned per bucket and source (`AddSource`):
+  the `Enqueuer` adds sent with the message's origin, and ingest adds the
+  later events of a message that has a source.
   `delivery.MailboxOf` and `delivery.SendingDomain` are the one rule for
   both keys.
 - `internal/ips`: the instance's sending addresses on Amazon EC2. `Cloud`
@@ -221,6 +224,10 @@ tools without shell activation; call tools directly only inside
   `delivery_rollups`, `RollupGroups` by slot, mailbox provider and
   sending domain, and `RollupBucketSent` for the peak; `internal/stats`
   turns the sums into rates, latency bins and interpolated percentiles),
+  `getDeliveryStats` and `listSourceStats` in `delivery_stats.go` (the
+  same slots for the window, the window before it and each bucket; the
+  top sources from `source_rollups` by sent, API keys named from
+  `api_keys`, all counted by event time),
   `listReplyStats` in `replies.go` (`reply_rollups` by code, enhanced
   code, category and mailbox provider; samples grouped from the latest
   1,000 matching `delivery_events` for the rows shown), `getStatsQueue` in `queue.go` (the

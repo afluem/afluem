@@ -52,8 +52,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Count messages by outcome over a window
-         * @description Counts the messages accepted for delivery in the window by their outcome now, for the window and for the window before it, and per bucket of time. A message counts once, in the bucket of the time it was accepted.
+         * Count delivery events over a window
+         * @description Counts delivery events by the time they happened, for the window, for the window before it and per bucket, as getStatsMetrics does: sent counts messages accepted, delivered 2xx replies, deferred 4xx replies (a message deferred twice counts twice), returned bounces, rejections and expiries. A message accepted in one bucket and delivered in the next counts in each, so sent is not the sum of the others.
          */
         get: operations["getDeliveryStats"];
         put?: never;
@@ -72,8 +72,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Count messages by source over a window
-         * @description The API keys, SMTP credentials and journeys that sent mail in the window, the most messages first, with the outcome of their messages.
+         * Count delivery events by source over a window
+         * @description The sources whose mail had delivery events in the window, the most messages sent first, with their events counted as getDeliveryStats counts them. A source is the API key, SMTP credential, journey, newsletter, test send or account email that queued the message through the instance's own delivery; mail observed through a provider connection has none.
          */
         get: operations["listSourceStats"];
         put?: never;
@@ -1699,6 +1699,7 @@ export interface components {
         DeliveryBucket: {
             /** Format: date-time */
             start: string;
+            sent: number;
             delivered: number;
             deferred: number;
             returned: number;

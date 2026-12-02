@@ -26,8 +26,8 @@ function stats(totals: DeliveryStats["totals"], previous: DeliveryStats["previou
     totals,
     previous,
     buckets: [
-      { start: "2026-11-30T13:00:00Z", delivered: 10, deferred: 0, returned: 0 },
-      { start: "2026-11-30T14:00:00Z", delivered: 8, deferred: 1, returned: 1 },
+      { start: "2026-11-30T13:00:00Z", sent: 10, delivered: 10, deferred: 0, returned: 0 },
+      { start: "2026-11-30T14:00:00Z", sent: 10, delivered: 8, deferred: 1, returned: 1 },
     ],
   } satisfies DeliveryStats;
 }
@@ -53,10 +53,11 @@ test("metrics color a rate change by whether it is good", () => {
   expect(sent).toMatchObject({ value: "1,000", detail: "0.0%" });
   expect(sent?.tone).toBeUndefined();
   expect(delivered).toMatchObject({ value: "97.0", unit: "%", detail: "-1.5 pt", tone: "fail" });
-  expect(deferred).toMatchObject({ value: "2.0", detail: "20 in queue" });
+  expect(deferred).toMatchObject({ value: "2.0", detail: "20 deferrals" });
   expect(deferred?.tone).toBeUndefined();
   expect(returned).toMatchObject({ value: "1.0", detail: "+0.5 pt", tone: "fail" });
   expect(delivered?.spark).toEqual([100, 80]);
+  expect(sent?.spark).toEqual([10, 10]);
   const better = metrics(stats(counts(1000, 10, 2), counts(1000, 10, 5)));
   expect(better[1]?.tone).toBe("ok");
   expect(better[3]?.tone).toBe("ok");

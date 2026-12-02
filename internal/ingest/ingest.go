@@ -146,8 +146,9 @@ func StoreIn(ctx context.Context, tx pgx.Tx, e delivery.Event) (bool, error) {
 		return false, fmt.Errorf("ingest: insert message: %w", err)
 	}
 	sentAt := e.Mail.SentAt
+	var m store.Message
 	if n == 0 {
-		m, err := q.GetMessageForUpdate(ctx, store.GetMessageForUpdateParams{ConnectionID: conn, ProviderMessageID: e.ProviderMessageID, Recipient: e.Recipient})
+		m, err = q.GetMessageForUpdate(ctx, store.GetMessageForUpdateParams{ConnectionID: conn, ProviderMessageID: e.ProviderMessageID, Recipient: e.Recipient})
 		if err != nil {
 			return false, fmt.Errorf("ingest: lock message: %w", err)
 		}
@@ -185,6 +186,11 @@ func StoreIn(ctx context.Context, tx pgx.Tx, e delivery.Event) (bool, error) {
 	key := rollups.KeyOf(e.At, e.Recipient, e.Identity, e.Mail.From)
 	if err := rollups.Add(ctx, q, key, counts); err != nil {
 		return false, fmt.Errorf("ingest: %w", err)
+	}
+	if m.SourceType != nil && m.SourceID != nil {
+		if err := rollups.AddSource(ctx, q, e.At, *m.SourceType, *m.SourceID, counts); err != nil {
+			return false, fmt.Errorf("ingest: %w", err)
+		}
 	}
 	if e.Reply.Code >= 200 && e.Reply.Code <= 599 {
 		r := rollups.Reply{Code: e.Reply.Code, Enhanced: e.Reply.Enhanced, Category: e.Classification.Category, At: e.At}

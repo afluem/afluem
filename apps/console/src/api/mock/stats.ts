@@ -88,6 +88,7 @@ export function deliveryStats(log: Log, window: StatsWindow): DeliveryStats {
     const o = outcomes(log, inside);
     buckets.push({
       start: iso(start),
+      sent: inside.length,
       delivered: o.delivered,
       deferred: o.deferred,
       returned: o.returned,

@@ -38,6 +38,8 @@ export const SERVED = [
   "listMessages",
   "getMessage",
   "getStatsMetrics",
+  "getDeliveryStats",
+  "listSourceStats",
   "listReplyStats",
   "getStatsQueue",
   "listFindings",

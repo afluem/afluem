@@ -2430,6 +2430,7 @@ type DeliveryBucket struct {
 	Deferred  int       `json:"deferred"`
 	Delivered int       `json:"delivered"`
 	Returned  int       `json:"returned"`
+	Sent      int       `json:"sent"`
 	Start     time.Time `json:"start"`
 }
 
@@ -5960,7 +5961,7 @@ type ServerInterface interface {
 	// UpdateSignUpSettings Change who may sign up
 	// (PUT /v1/settings/sign-up)
 	UpdateSignUpSettings(w http.ResponseWriter, r *http.Request)
-	// GetDeliveryStats Count messages by outcome over a window
+	// GetDeliveryStats Count delivery events over a window
 	// (GET /v1/stats/delivery)
 	GetDeliveryStats(w http.ResponseWriter, r *http.Request, params GetDeliveryStatsParams)
 	// GetStatsMetrics Compute delivery metrics over time or by dimension
@@ -5972,7 +5973,7 @@ type ServerInterface interface {
 	// ListReplyStats Count delivery attempts by reply over a window
 	// (GET /v1/stats/replies)
 	ListReplyStats(w http.ResponseWriter, r *http.Request, params ListReplyStatsParams)
-	// ListSourceStats Count messages by source over a window
+	// ListSourceStats Count delivery events by source over a window
 	// (GET /v1/stats/sources)
 	ListSourceStats(w http.ResponseWriter, r *http.Request, params ListSourceStatsParams)
 	// ListSuppressions List suppressed recipients
@@ -13588,7 +13589,7 @@ type StrictServerInterface interface {
 	// UpdateSignUpSettings Change who may sign up
 	// (PUT /v1/settings/sign-up)
 	UpdateSignUpSettings(ctx context.Context, request UpdateSignUpSettingsRequestObject) (UpdateSignUpSettingsResponseObject, error)
-	// GetDeliveryStats Count messages by outcome over a window
+	// GetDeliveryStats Count delivery events over a window
 	// (GET /v1/stats/delivery)
 	GetDeliveryStats(ctx context.Context, request GetDeliveryStatsRequestObject) (GetDeliveryStatsResponseObject, error)
 	// GetStatsMetrics Compute delivery metrics over time or by dimension
@@ -13600,7 +13601,7 @@ type StrictServerInterface interface {
 	// ListReplyStats Count delivery attempts by reply over a window
 	// (GET /v1/stats/replies)
 	ListReplyStats(ctx context.Context, request ListReplyStatsRequestObject) (ListReplyStatsResponseObject, error)
-	// ListSourceStats Count messages by source over a window
+	// ListSourceStats Count delivery events by source over a window
 	// (GET /v1/stats/sources)
 	ListSourceStats(ctx context.Context, request ListSourceStatsRequestObject) (ListSourceStatsResponseObject, error)
 	// ListSuppressions List suppressed recipients

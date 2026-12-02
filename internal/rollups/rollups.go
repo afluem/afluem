@@ -146,6 +146,23 @@ func Add(ctx context.Context, q *store.Queries, k Key, c Counts) error {
 	return nil
 }
 
+// AddSource adds the sent, delivered, deferred and returned counts of c
+// to the source row of the bucket holding at, with q, which should be the
+// transaction that stored what c counts.
+func AddSource(ctx context.Context, q *store.Queries, at time.Time, sourceType, sourceID string, c Counts) error {
+	if c.Sent == 0 && c.Delivered == 0 && c.Deferred == 0 && c.Returned == 0 {
+		return nil
+	}
+	err := q.AddSourceRollup(ctx, store.AddSourceRollupParams{
+		Bucket: pgtype.Timestamptz{Time: at.UTC().Truncate(Bucket), Valid: true}, SourceType: sourceType, SourceID: sourceID,
+		Sent: c.Sent, Delivered: c.Delivered, Deferred: c.Deferred, Returned: c.Returned,
+	})
+	if err != nil {
+		return fmt.Errorf("rollups: add source: %w", err)
+	}
+	return nil
+}
+
 // Row returns the key and counts of a stored row.
 func Row(r store.DeliveryRollup) (Key, Counts) {
 	k := Key{Bucket: r.Bucket.Time.UTC(), Mailbox: r.Mailbox, SendingDomain: r.SendingDomain}

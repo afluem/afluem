@@ -54,14 +54,16 @@ paths:
   /v1/stats/delivery:
     get:
       operationId: getDeliveryStats
-      summary: Count messages by outcome over a window
+      summary: Count delivery events over a window
       description: >-
-        Counts the messages accepted for delivery in the window by their
-        outcome now, for the window and for the window before it, and per
-        bucket of time. A message counts once, in the bucket of the time it
-        was accepted.
+        Counts delivery events by the time they happened, for the window,
+        for the window before it and per bucket, as getStatsMetrics does:
+        sent counts messages accepted, delivered 2xx replies, deferred 4xx
+        replies (a message deferred twice counts twice), returned bounces,
+        rejections and expiries. A message accepted in one bucket and
+        delivered in the next counts in each, so sent is not the sum of the
+        others.
       tags: [Stats]
-      x-stability-level: alpha
       parameters:
         - $ref: "#/components/parameters/Window"
       responses:
@@ -76,12 +78,15 @@ paths:
   /v1/stats/sources:
     get:
       operationId: listSourceStats
-      summary: Count messages by source over a window
+      summary: Count delivery events by source over a window
       description: >-
-        The API keys, SMTP credentials and journeys that sent mail in the
-        window, the most messages first, with the outcome of their messages.
+        The sources whose mail had delivery events in the window, the most
+        messages sent first, with their events counted as getDeliveryStats
+        counts them. A source is the API key, SMTP credential, journey,
+        newsletter, test send or account email that queued the message
+        through the instance's own delivery; mail observed through a
+        provider connection has none.
       tags: [Stats]
-      x-stability-level: alpha
       parameters:
         - $ref: "#/components/parameters/Window"
         - $ref: "#/components/parameters/TopLimit"
@@ -2758,11 +2763,14 @@ components:
             lifetime ran out.
     DeliveryBucket:
       type: object
-      required: [start, delivered, deferred, returned]
+      required: [start, sent, delivered, deferred, returned]
       properties:
         start:
           type: string
           format: date-time
+        sent:
+          type: integer
+          minimum: 0
         delivered:
           type: integer
           minimum: 0
