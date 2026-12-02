@@ -25,6 +25,7 @@ import (
 	"github.com/afluem/afluem/internal/httpapi"
 	"github.com/afluem/afluem/internal/ingest"
 	"github.com/afluem/afluem/internal/ips"
+	"github.com/afluem/afluem/internal/mta"
 	"github.com/afluem/afluem/internal/provider/ses"
 	"github.com/afluem/afluem/internal/secrets"
 	"github.com/afluem/afluem/internal/send"
@@ -114,6 +115,11 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		workers = append(workers, reconciler.Run)
 		domainChecker := &domains.Checker{Pool: pool, Resolver: net.DefaultResolver, Hostname: cfg.Hostname, Log: log, Interval: 15 * time.Minute, Now: time.Now}
 		workers = append(workers, domainChecker.Run)
+		deliverer := &mta.Deliverer{
+			Pool: pool, Resolver: net.DefaultResolver, Hostname: cfg.Hostname, Port: 25, Log: log,
+			Interval: cfg.SendPollInterval, Batch: cfg.SendBatchSize, Retry: cfg.SendRetryBase, Lease: cfg.SendSendingTimeout, Now: time.Now,
+		}
+		workers = append(workers, deliverer.Run)
 	}
 	return serve(ctx, cfg.ShutdownTimeout, log, servers, workers)
 }

@@ -131,8 +131,20 @@ tools without shell activation; call tools directly only inside
   the `provider_connections` row with `provider = 'afluem'`, created on
   first use (`EnsureLocalConnection`); the SES columns are nullable for
   it only (`provider_connections_account_fields`), and
-  `ListActiveProviderConnections` leaves it out. Delivery to the MX is
-  next.
+  `ListActiveProviderConnections` leaves it out. `Deliverer` claims due
+  rows (`FOR UPDATE SKIP LOCKED`, a lease of `AFLUEM_SEND_SENDING_TIMEOUT`
+  in `next_attempt_at`, taken back when it runs out), picks a random
+  address of the row's pool whose reverse DNS is confirmed and that is
+  not paused (`ListSendingIPs`), and sends from its private address with
+  its own name in EHLO through `provider/smtp` (`Dial`, `LocalAddr`,
+  `NoTLS` until STARTTLS lands). MX hosts go by preference, shuffled
+  within one; no MX falls back to the domain's address; a null MX or a
+  domain with neither bounces at once (556 5.1.10, 550 5.1.2). A failure
+  without a reply tries the next address or host. Delivered and bounced
+  rows are deleted with their event in one transaction; a deferred row
+  waits `AFLUEM_SEND_RETRY_BASE`; a pool with no address ready waits
+  without an event. IPv6 MX addresses are skipped, since the sending
+  addresses are IPv4.
 - `internal/suppressions`: the suppression records of the instance
   (`suppression_records`, tenant `default`) behind the
   `github.com/afluem/suppression` `List`: `Store` meets the library's

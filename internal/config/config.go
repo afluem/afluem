@@ -38,15 +38,15 @@ type Config struct {
 	SpamhausDQSKey  string        `env:"AFLUEM_SPAMHAUS_DQS_KEY" doc:"Key of the Spamhaus Data Query Service. Spamhaus answers no data to queries from Amazon's resolvers, so without the key sending addresses are checked against SpamCop, Barracuda and PSBL only."`
 	AWSPrincipalARN string        `env:"AFLUEM_AWS_PRINCIPAL_ARN" doc:"ARN of the IAM role or user whose credentials the instance uses to assume the roles of provider connections, as their trust policies name it, such as arn:aws:iam::111122223333:role/afluem. Empty asks sts:GetCallerIdentity once and turns an assumed-role session into its role, which drops a role path."`
 
-	SendBatchSize          int           `env:"AFLUEM_SEND_BATCH_SIZE" default:"50" doc:"Outbox messages a worker claims for one connection at a time."`
-	SendPollInterval       time.Duration `env:"AFLUEM_SEND_POLL_INTERVAL" default:"1s" doc:"How often a worker looks for outbox messages that are due."`
+	SendBatchSize          int           `env:"AFLUEM_SEND_BATCH_SIZE" default:"50" doc:"Outbox messages a worker claims for one connection at a time, and queued messages it delivers to MX hosts at once."`
+	SendPollInterval       time.Duration `env:"AFLUEM_SEND_POLL_INTERVAL" default:"1s" doc:"How often a worker looks for outbox and queued messages that are due."`
 	SendConcurrency        int           `env:"AFLUEM_SEND_CONCURRENCY" default:"4" doc:"Messages a worker sends at once through one connection, and the SMTP sessions it keeps open to one relay."`
 	SendRate               float64       `env:"AFLUEM_SEND_RATE" default:"10" doc:"Messages per second through one connection, shared by every worker, when the connection sets no rate of its own. Through Amazon SES it stays at or below 80% of the account's max send rate when that is known."`
 	SendDomainRate         float64       `env:"AFLUEM_SEND_DOMAIN_RATE" default:"5" doc:"Messages per second from one worker to one recipient domain through one connection."`
 	SendRetryBase          time.Duration `env:"AFLUEM_SEND_RETRY_BASE" default:"1m" doc:"Wait before the first retry of a message the provider deferred; each retry doubles it, with jitter."`
 	SendRetryMax           time.Duration `env:"AFLUEM_SEND_RETRY_MAX" default:"1h" doc:"Longest wait between two tries of one message."`
 	SendGiveUpAfter        time.Duration `env:"AFLUEM_SEND_GIVE_UP_AFTER" default:"72h" doc:"Age at which a message that keeps being deferred fails instead of being retried."`
-	SendSendingTimeout     time.Duration `env:"AFLUEM_SEND_SENDING_TIMEOUT" default:"10m" doc:"How long a message may stay claimed by a worker before another worker retries it, as after a crash."`
+	SendSendingTimeout     time.Duration `env:"AFLUEM_SEND_SENDING_TIMEOUT" default:"10m" doc:"How long a message may stay claimed by a worker, in the outbox or the delivery queue, before another worker retries it, as after a crash."`
 	SendPauseWindow        time.Duration `env:"AFLUEM_SEND_PAUSE_WINDOW" default:"24h" doc:"Rolling window over which the bounce and complaint rates of a connection are computed."`
 	SendPauseMinSent       int           `env:"AFLUEM_SEND_PAUSE_MIN_SENT" default:"200" doc:"Messages a connection must have sent in the window before its rates can pause it."`
 	SendPauseBounceRate    float64       `env:"AFLUEM_SEND_PAUSE_BOUNCE_RATE" default:"0.05" doc:"Bounce rate, as a fraction, above which a connection stops sending until a person resumes it. Amazon SES reviews an account at 0.05."`

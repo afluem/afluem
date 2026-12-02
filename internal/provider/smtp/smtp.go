@@ -62,6 +62,17 @@ type Config struct {
 	DataTimeout    time.Duration
 	// IdleTimeout is how long an unused session stays open.
 	IdleTimeout time.Duration
+	// Dial, when set, is the address to connect to instead of Host and
+	// Port, such as one address of an MX host; Host still names the
+	// server for TLS.
+	Dial string
+	// LocalAddr, when set, is the local address the connection leaves
+	// from, such as the private address of a sending address.
+	LocalAddr net.Addr
+	// NoTLS skips STARTTLS. Only the instance's own delivery to an MX uses
+	// it, until it starts TLS where the server offers it; a relay always
+	// needs TLS, and a username needs TLS.
+	NoTLS bool
 }
 
 // Transport implements delivery.Transport over a pool of SMTP sessions.
@@ -91,6 +102,9 @@ func New(cfg Config) (*Transport, error) {
 	if cfg.Username != "" && cfg.Password == "" {
 		return nil, errors.New("smtp: a username needs a password")
 	}
+	if cfg.Username != "" && cfg.NoTLS {
+		return nil, errors.New("smtp: authentication needs TLS")
+	}
 	if cfg.PoolSize <= 0 {
 		cfg.PoolSize = DefaultPoolSize
 	}
@@ -115,9 +129,13 @@ func New(cfg Config) (*Transport, error) {
 			cfg.HELO = h
 		}
 	}
+	addr := net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port))
+	if cfg.Dial != "" {
+		addr = cfg.Dial
+	}
 	return &Transport{
 		cfg:   cfg,
-		addr:  net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port)),
+		addr:  addr,
 		slots: make(chan struct{}, cfg.PoolSize),
 	}, nil
 }
@@ -214,7 +232,7 @@ type session struct {
 }
 
 func (t *Transport) dial(ctx context.Context) (*session, error) {
-	d := net.Dialer{Timeout: t.cfg.DialTimeout}
+	d := net.Dialer{Timeout: t.cfg.DialTimeout, LocalAddr: t.cfg.LocalAddr}
 	conn, err := d.DialContext(ctx, "tcp", t.addr)
 	if err != nil {
 		return nil, &delivery.SendError{Temporary: true, Err: fmt.Errorf("smtp: connect to %s: %w", t.addr, err)}
@@ -241,6 +259,9 @@ func (s *session) setup(ctx context.Context, cfg Config) error {
 	}
 	if err := s.ehlo(ctx, cfg); err != nil {
 		return temporary(bounce.StageHELO, err)
+	}
+	if cfg.NoTLS {
+		return nil
 	}
 	if _, ok := s.ext["STARTTLS"]; !ok {
 		return &delivery.SendError{Temporary: true, Err: errors.New("smtp: the relay does not offer STARTTLS, which is required")}
@@ -421,4 +442,11 @@ func stageName(s bounce.Stage) string {
 		return "end of data"
 	}
 	return strings.ToUpper(string(s))
+}
+
+// ErrorOf maps a failed command at stage as Send does: a 4xx reply is
+// temporary, a 5xx reply permanent unless the bounce library finds it
+// temporary, and an error without a reply temporary.
+func ErrorOf(stage bounce.Stage, remote string, err error) *delivery.SendError {
+	return sendError(stage, remote, err)
 }

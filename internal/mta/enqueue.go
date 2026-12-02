@@ -149,7 +149,7 @@ func (e *Enqueuer) Enqueue(ctx context.Context, m Message) ([]Queued, error) {
 			_, rcptDomain, _ := strings.Cut(rcpt, "@")
 			if _, err := tq.InsertMTAQueue(ctx, store.InsertMTAQueueParams{
 				ID: pgtype.UUID{Bytes: id, Valid: true}, Recipient: rcpt, RecipientDomain: rcptDomain,
-				MailFrom: envelope, SendingDomain: domain.Name, PoolID: poolID, Raw: signed.Bytes(),
+				MailFrom: envelope, SendingDomain: domain.Name, PoolID: poolID, Raw: signed.Bytes(), At: pgtype.Timestamptz{Time: now, Valid: true},
 			}); err != nil {
 				return fmt.Errorf("mta: queue: %w", err)
 			}

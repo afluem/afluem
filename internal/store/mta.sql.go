@@ -11,6 +11,66 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const claimMTAQueue = `-- name: ClaimMTAQueue :many
+UPDATE mta_queue SET state = 'sending', attempts = attempts + 1, next_attempt_at = $1::timestamptz
+WHERE id IN (
+    SELECT id FROM mta_queue
+    WHERE state = 'queued' AND next_attempt_at <= $2::timestamptz
+    ORDER BY next_attempt_at
+    LIMIT $3
+    FOR UPDATE SKIP LOCKED
+)
+RETURNING id, recipient, recipient_domain, mail_from, sending_domain, pool_id, raw, state, attempts, next_attempt_at, last_error, created_at
+`
+
+type ClaimMTAQueueParams struct {
+	LeaseUntil pgtype.Timestamptz
+	Now        pgtype.Timestamptz
+	Max        int32
+}
+
+func (q *Queries) ClaimMTAQueue(ctx context.Context, arg ClaimMTAQueueParams) ([]MtaQueue, error) {
+	rows, err := q.db.Query(ctx, claimMTAQueue, arg.LeaseUntil, arg.Now, arg.Max)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MtaQueue
+	for rows.Next() {
+		var i MtaQueue
+		if err := rows.Scan(
+			&i.ID,
+			&i.Recipient,
+			&i.RecipientDomain,
+			&i.MailFrom,
+			&i.SendingDomain,
+			&i.PoolID,
+			&i.Raw,
+			&i.State,
+			&i.Attempts,
+			&i.NextAttemptAt,
+			&i.LastError,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const deleteMTAQueue = `-- name: DeleteMTAQueue :exec
+DELETE FROM mta_queue WHERE id = $1
+`
+
+func (q *Queries) DeleteMTAQueue(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteMTAQueue, id)
+	return err
+}
+
 const domainForSending = `-- name: DomainForSending :one
 SELECT id, name, dkim_selector, dkim_public_key, dkim_private_key, checked_at, last_check, created_at FROM domains WHERE name = ANY($1::text[])
 ORDER BY length(name) DESC
@@ -69,8 +129,8 @@ func (q *Queries) GetMTAQueue(ctx context.Context, id pgtype.UUID) (MtaQueue, er
 }
 
 const insertMTAQueue = `-- name: InsertMTAQueue :one
-INSERT INTO mta_queue (id, recipient, recipient_domain, mail_from, sending_domain, pool_id, raw)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO mta_queue (id, recipient, recipient_domain, mail_from, sending_domain, pool_id, raw, next_attempt_at, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
 RETURNING id, recipient, recipient_domain, mail_from, sending_domain, pool_id, state, attempts, next_attempt_at, created_at
 `
 
@@ -82,6 +142,7 @@ type InsertMTAQueueParams struct {
 	SendingDomain   string
 	PoolID          pgtype.UUID
 	Raw             []byte
+	At              pgtype.Timestamptz
 }
 
 type InsertMTAQueueRow struct {
@@ -106,6 +167,7 @@ func (q *Queries) InsertMTAQueue(ctx context.Context, arg InsertMTAQueueParams) 
 		arg.SendingDomain,
 		arg.PoolID,
 		arg.Raw,
+		arg.At,
 	)
 	var i InsertMTAQueueRow
 	err := row.Scan(
@@ -121,4 +183,84 @@ func (q *Queries) InsertMTAQueue(ctx context.Context, arg InsertMTAQueueParams) 
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const listSendingIPs = `-- name: ListSendingIPs :many
+SELECT id, pool_id, public_address, private_address, network_interface_id, allocation_id, association_id, state, allocated_at, reverse_dns_at, spf_at, blocklists_at, warmup_started_at, ptr, ptr_checked_at, next_attempt_at, last_error, created_at, number, hostname, ptr_requested_at, managed_by, paused_at, paused_reason FROM ips
+WHERE pool_id = $1 AND reverse_dns_at IS NOT NULL AND paused_at IS NULL AND private_address IS NOT NULL
+ORDER BY public_address
+`
+
+func (q *Queries) ListSendingIPs(ctx context.Context, poolID pgtype.UUID) ([]Ip, error) {
+	rows, err := q.db.Query(ctx, listSendingIPs, poolID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Ip
+	for rows.Next() {
+		var i Ip
+		if err := rows.Scan(
+			&i.ID,
+			&i.PoolID,
+			&i.PublicAddress,
+			&i.PrivateAddress,
+			&i.NetworkInterfaceID,
+			&i.AllocationID,
+			&i.AssociationID,
+			&i.State,
+			&i.AllocatedAt,
+			&i.ReverseDnsAt,
+			&i.SpfAt,
+			&i.BlocklistsAt,
+			&i.WarmupStartedAt,
+			&i.Ptr,
+			&i.PtrCheckedAt,
+			&i.NextAttemptAt,
+			&i.LastError,
+			&i.CreatedAt,
+			&i.Number,
+			&i.Hostname,
+			&i.PtrRequestedAt,
+			&i.ManagedBy,
+			&i.PausedAt,
+			&i.PausedReason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const reapMTAQueue = `-- name: ReapMTAQueue :execrows
+UPDATE mta_queue SET state = 'queued'
+WHERE state = 'sending' AND next_attempt_at < $1::timestamptz
+`
+
+func (q *Queries) ReapMTAQueue(ctx context.Context, now pgtype.Timestamptz) (int64, error) {
+	result, err := q.db.Exec(ctx, reapMTAQueue, now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const rescheduleMTAQueue = `-- name: RescheduleMTAQueue :exec
+UPDATE mta_queue SET state = 'queued', next_attempt_at = $2, last_error = $3
+WHERE id = $1
+`
+
+type RescheduleMTAQueueParams struct {
+	ID            pgtype.UUID
+	NextAttemptAt pgtype.Timestamptz
+	LastError     *string
+}
+
+func (q *Queries) RescheduleMTAQueue(ctx context.Context, arg RescheduleMTAQueueParams) error {
+	_, err := q.db.Exec(ctx, rescheduleMTAQueue, arg.ID, arg.NextAttemptAt, arg.LastError)
+	return err
 }
