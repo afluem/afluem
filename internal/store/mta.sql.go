@@ -12,8 +12,8 @@ import (
 )
 
 const addIPSend = `-- name: AddIPSend :exec
-INSERT INTO ip_sends (ip_id, hour, sent) VALUES ($1, $2, 1)
-ON CONFLICT (ip_id, hour) DO UPDATE SET sent = ip_sends.sent + 1
+INSERT INTO ip_sends (ip_id, hour, shard, sent) VALUES ($1, $2, pg_backend_pid() % 16, 1)
+ON CONFLICT (ip_id, hour, shard) DO UPDATE SET sent = ip_sends.sent + 1
 `
 
 type AddIPSendParams struct {

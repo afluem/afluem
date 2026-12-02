@@ -12,9 +12,9 @@ import (
 )
 
 const addIPOutcome = `-- name: AddIPOutcome :exec
-INSERT INTO ip_rollups (ip_id, hour, mailbox, delivered, deferred, returned)
-VALUES ($1, $3, $2, $4, $5, $6)
-ON CONFLICT (ip_id, hour, mailbox) DO UPDATE SET
+INSERT INTO ip_rollups (ip_id, hour, mailbox, shard, delivered, deferred, returned)
+VALUES ($1, $3, $2, pg_backend_pid() % 16, $4, $5, $6)
+ON CONFLICT (ip_id, hour, mailbox, shard) DO UPDATE SET
     delivered = ip_rollups.delivered + excluded.delivered,
     deferred = ip_rollups.deferred + excluded.deferred,
     returned = ip_rollups.returned + excluded.returned

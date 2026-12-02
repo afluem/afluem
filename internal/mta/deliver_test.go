@@ -603,8 +603,8 @@ func TestSessionsAreRecorded(t *testing.T) {
 
 	var mailbox string
 	var delivered, deferred, returned int
-	if err := pool.QueryRow(t.Context(), `SELECT mailbox, delivered, deferred, returned FROM ip_rollups`).Scan(&mailbox, &delivered, &deferred, &returned); err != nil {
-		t.Fatalf("one rollup row for the address and provider: %v", err)
+	if err := pool.QueryRow(t.Context(), `SELECT mailbox, sum(delivered)::int, sum(deferred)::int, sum(returned)::int FROM ip_rollups GROUP BY mailbox`).Scan(&mailbox, &delivered, &deferred, &returned); err != nil {
+		t.Fatalf("the rollup of the address and provider: %v", err)
 	}
 	if mailbox != "other" || delivered != 1 || deferred != 1 || returned != 0 {
 		t.Errorf("rollup %s %d %d %d, want other 1 1 0", mailbox, delivered, deferred, returned)

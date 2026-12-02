@@ -139,6 +139,10 @@ tools without shell activation; call tools directly only inside
   attempts of each address per hour, and `ip_rollups` what each attempt
   ended in (delivered, deferred, returned) per address, hour and mailbox
   provider, added by the `mta.Deliverer` in the event's transaction.
+  Both split each key into 16 `shard` rows like the rollups in
+  `internal/rollups`, and every reader sums them; the warm-up limit
+  stays exact because it serializes on the address row (`LockIP`), not
+  on an `ip_sends` row.
 - `internal/secrets`: `Box` seals values kept in the database (AES-256-GCM
   under `AFLUEM_SECRET_KEY`, a version byte, the storage label as
   additional data so a value copied to another row does not open); nil

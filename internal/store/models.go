@@ -205,12 +205,14 @@ type IpRollup struct {
 	Delivered int32
 	Deferred  int32
 	Returned  int32
+	Shard     int16
 }
 
 type IpSend struct {
-	IpID pgtype.UUID
-	Hour pgtype.Timestamptz
-	Sent int32
+	IpID  pgtype.UUID
+	Hour  pgtype.Timestamptz
+	Sent  int32
+	Shard int16
 }
 
 type Listener struct {

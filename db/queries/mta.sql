@@ -89,8 +89,8 @@ SELECT id FROM ips WHERE id = $1 FOR UPDATE;
 SELECT coalesce(sum(sent), 0)::bigint FROM ip_sends WHERE ip_id = $1 AND hour >= sqlc.arg(since)::timestamptz;
 
 -- name: AddIPSend :exec
-INSERT INTO ip_sends (ip_id, hour, sent) VALUES ($1, sqlc.arg(hour), 1)
-ON CONFLICT (ip_id, hour) DO UPDATE SET sent = ip_sends.sent + 1;
+INSERT INTO ip_sends (ip_id, hour, shard, sent) VALUES ($1, sqlc.arg(hour), pg_backend_pid() % 16, 1)
+ON CONFLICT (ip_id, hour, shard) DO UPDATE SET sent = ip_sends.sent + 1;
 
 -- name: SetMessageOrigin :one
 UPDATE messages SET source_type = sqlc.narg(source_type), source_id = sqlc.narg(source_id), ip_pool_id = sqlc.arg(ip_pool_id)

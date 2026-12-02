@@ -129,9 +129,9 @@ WHERE id = $1;
 SELECT public_address::text FROM ips WHERE public_address IS NOT NULL ORDER BY public_address;
 
 -- name: AddIPOutcome :exec
-INSERT INTO ip_rollups (ip_id, hour, mailbox, delivered, deferred, returned)
-VALUES ($1, sqlc.arg(hour), $2, sqlc.arg(delivered), sqlc.arg(deferred), sqlc.arg(returned))
-ON CONFLICT (ip_id, hour, mailbox) DO UPDATE SET
+INSERT INTO ip_rollups (ip_id, hour, mailbox, shard, delivered, deferred, returned)
+VALUES ($1, sqlc.arg(hour), $2, pg_backend_pid() % 16, sqlc.arg(delivered), sqlc.arg(deferred), sqlc.arg(returned))
+ON CONFLICT (ip_id, hour, mailbox, shard) DO UPDATE SET
     delivered = ip_rollups.delivered + excluded.delivered,
     deferred = ip_rollups.deferred + excluded.deferred,
     returned = ip_rollups.returned + excluded.returned;

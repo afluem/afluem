@@ -96,3 +96,47 @@ func TestShardedRollupsSum(t *testing.T) {
 		t.Errorf("reply groups %+v %v", replies, err)
 	}
 }
+
+func TestShardedIPCountsSum(t *testing.T) {
+	pool := connectiontest.Database(t)
+	var ip pgtype.UUID
+	if err := pool.QueryRow(t.Context(), `INSERT INTO ips (pool_id, network_interface_id, public_address) SELECT id, 'eni-1', '203.0.113.10' FROM ip_pools WHERE name = 'default' RETURNING id`).Scan(&ip); err != nil {
+		t.Fatal(err)
+	}
+	a, b := twoShards(t, pool)
+	hour := pgtype.Timestamptz{Time: time.Now().UTC().Truncate(time.Hour), Valid: true}
+	for _, q := range []*store.Queries{a, b, b} {
+		if err := q.AddIPSend(t.Context(), store.AddIPSendParams{IpID: ip, Hour: hour}); err != nil {
+			t.Fatal(err)
+		}
+		if err := q.AddIPOutcome(t.Context(), store.AddIPOutcomeParams{IpID: ip, Hour: hour, Mailbox: "gmail", Delivered: 1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := a.AddIPOutcome(t.Context(), store.AddIPOutcomeParams{IpID: ip, Hour: hour, Mailbox: "gmail", Deferred: 1}); err != nil {
+		t.Fatal(err)
+	}
+	var sends, outcomes int
+	_ = pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM ip_sends), (SELECT count(*) FROM ip_rollups)`).Scan(&sends, &outcomes)
+	if sends != 2 || outcomes != 2 {
+		t.Errorf("rows %d %d, want each key in two shards", sends, outcomes)
+	}
+
+	q := store.New(pool)
+	since := pgtype.Timestamptz{Time: hour.Time.Add(-time.Hour), Valid: true}
+	if sent, err := q.IPSentSince(t.Context(), store.IPSentSinceParams{IpID: ip, Since: since}); err != nil || sent != 3 {
+		t.Errorf("IPSentSince %d %v", sent, err)
+	}
+	if all, err := q.ListIPSentSince(t.Context(), since); err != nil || len(all) != 1 || all[0].Sent != 3 {
+		t.Errorf("ListIPSentSince %+v %v", all, err)
+	}
+	if days, err := q.ListIPDailySent(t.Context(), store.ListIPDailySentParams{IpID: ip, Since: since}); err != nil || len(days) != 1 || days[0].Sent != 3 {
+		t.Errorf("ListIPDailySent %+v %v", days, err)
+	}
+	if out, err := q.ListIPOutcomesSince(t.Context(), since); err != nil || len(out) != 1 || out[0].Deferred != 1 || out[0].Attempts != 4 {
+		t.Errorf("ListIPOutcomesSince %+v %v", out, err)
+	}
+	if p, err := q.ListIPProviders(t.Context(), store.ListIPProvidersParams{IpID: ip, Since: since}); err != nil || len(p) != 1 || p[0].Delivered != 3 || p[0].Deferred != 1 {
+		t.Errorf("ListIPProviders %+v %v", p, err)
+	}
+}
