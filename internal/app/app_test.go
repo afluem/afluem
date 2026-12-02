@@ -5,7 +5,10 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"runtime"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -13,7 +16,9 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 
+	"github.com/afluem/afluem/internal/config"
 	"github.com/afluem/afluem/internal/database"
+	"github.com/afluem/afluem/internal/httpapi"
 )
 
 func TestDatabaseLifecycle(t *testing.T) {
@@ -102,5 +107,14 @@ func TestServeRunsWorkersUntilShutdown(t *testing.T) {
 	failing := func(context.Context) error { return errors.New("worker failed") }
 	if err := serve(context.Background(), time.Second, log, nil, []func(context.Context) error{failing}); err == nil || err.Error() != "worker failed" {
 		t.Fatalf("serve = %v, want the worker's error", err)
+	}
+}
+
+func TestPublicHandlerServesMCP(t *testing.T) {
+	h := publicHandler(config.Config{PublicURL: "http://localhost:8080"}, httpapi.Deps{})
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)))
+	if rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Header().Get("WWW-Authenticate"), "Bearer") {
+		t.Fatalf("POST /mcp without a key: %d %q", rec.Code, rec.Header().Get("WWW-Authenticate"))
 	}
 }

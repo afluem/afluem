@@ -134,7 +134,7 @@ func (s Server) SendEmail(ctx context.Context, req SendEmailRequestObject) (Send
 		Origin: mta.Origin{Type: string(SourceTypeApiKey), ID: key.ID.String(), MessagesPerHour: int(deref(key.MessagesPerHour))},
 		Within: func(ctx context.Context, tx pgx.Tx, queued []mta.Queued) error {
 			for _, row := range queued {
-				out.Data = append(out.Data, QueuedEmail{Id: row.ID, To: row.Recipient})
+				out.Data = append(out.Data, QueuedEmail{Id: row.MessageID, To: row.Recipient})
 			}
 			if idem == "" {
 				return nil

@@ -148,7 +148,10 @@ tools without shell activation; call tools directly only inside
   first use (`EnsureLocalConnection`, through `localConnection`, which
   reads it again when a concurrent transaction created it); `Message.Origin`
   records `messages.source_type` and `source_id` on each recipient's
-  message, and `Message.Within` runs in the queuing transaction; the SES columns are nullable for
+  message (`SetMessageOrigin`, which returns `messages.id`), and
+  `Message.Within` runs in the queuing transaction with each `Queued`
+  row: `ID` is the queue row and the provider message id, `MessageID`
+  the message that `GET /v1/messages/{id}` and `POST /v1/emails` use; the SES columns are nullable for
   it only (`provider_connections_account_fields`), and
   `ListActiveProviderConnections` leaves it out. `Deliverer` claims due
   rows (`FOR UPDATE SKIP LOCKED`, a lease of `AFLUEM_SEND_SENDING_TIMEOUT`
@@ -242,7 +245,16 @@ tools without shell activation; call tools directly only inside
 - `internal/config`: the `Config` struct; its tags are the only definition
   of each `AFLUEM_*` variable.
 - `internal/httpapi`: the API. `api.gen.go` is generated; `httpapi.go`
-  implements `StrictServerInterface`, with the Providers operations in
+  implements `StrictServerInterface`; `MCP` in `mcp.go` serves the MCP
+  server at `/mcp` (`github.com/modelcontextprotocol/go-sdk`, Streamable
+  HTTP, stateless, JSON responses) behind the SDK's
+  `auth.RequireBearerToken`: `verifyKey` takes an active key
+  (`apikeys.Verify`) with its permission as the scope, and the scope
+  `full_access` is required, so a `sending_access` key gets 403. Each
+  tool calls the `Server` operation of the same name with the key in the
+  context and answers its JSON body; a `badRequest`, `problem`,
+  `tooMany` or not implemented error is a tool error with its detail,
+  any other is logged and answered without it. The Providers operations are in
   `providers.go`, the Messages operations in `messages.go`,
   `getStatsMetrics` in `metrics.go` (two static queries over
   `delivery_rollups`, `RollupGroups` by slot, mailbox provider and
@@ -765,7 +777,7 @@ outside it.
   at creation (`apikeys.Create` refuses any other value, as does the
   column's CHECK); keys authenticate only `POST /v1/emails` and SMTP
   submission (`internal/submission`), where `last_used_at` is set, and
-  `full_access` keys will also authenticate the MCP server; the rest of
+  `full_access` keys also authenticate the MCP server; the rest of
   `/v1` needs a console session.
 - Sign up settings (`settings/sign-up.tsx`, `/settings/sign-up`, from
   `/v1/settings/sign-up`, served): the allowed domains, comma separated,

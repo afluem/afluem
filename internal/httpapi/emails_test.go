@@ -122,7 +122,7 @@ func TestSendEmailQueuesEachRecipientAndLeavesOutTheSuppressed(t *testing.T) {
 		t.Fatalf("suppressed %+v", out.Suppressed)
 	}
 	var raw string
-	if err := s.pool.QueryRow(t.Context(), `SELECT convert_from(raw, 'UTF8') FROM mta_queue WHERE id = $1`, out.Data[0].Id).Scan(&raw); err != nil {
+	if err := s.pool.QueryRow(t.Context(), `SELECT convert_from(raw, 'UTF8') FROM mta_queue WHERE id::text = (SELECT provider_message_id FROM messages WHERE id = $1)`, out.Data[0].Id).Scan(&raw); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"DKIM-Signature:", "From: \"Acme\" <billing@example.com>", "Reply-To: <help@example.com>", "X-Invoice: 42",
@@ -131,7 +131,7 @@ func TestSendEmailQueuesEachRecipientAndLeavesOutTheSuppressed(t *testing.T) {
 			t.Errorf("message lacks %q:\n%s", want, raw)
 		}
 	}
-	rows, err := s.pool.Query(t.Context(), `SELECT source_type, source_id FROM messages WHERE provider_message_id = ANY($1)`, []string{out.Data[0].Id, out.Data[1].Id})
+	rows, err := s.pool.Query(t.Context(), `SELECT source_type, source_id FROM messages WHERE id::text = ANY($1)`, []string{out.Data[0].Id, out.Data[1].Id})
 	if err != nil {
 		t.Fatal(err)
 	}

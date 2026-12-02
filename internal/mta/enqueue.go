@@ -87,7 +87,11 @@ func (e *SourceLimitError) Error() string {
 
 // Queued is one recipient's row in the queue.
 type Queued struct {
-	ID, Recipient, MailFrom string
+	// ID is the queue row, the provider message id of the message.
+	ID string
+	// MessageID is the message, as GET /v1/messages/{id} takes it.
+	MessageID           string
+	Recipient, MailFrom string
 }
 
 // Enqueuer signs and queues messages.
@@ -195,7 +199,8 @@ func (e *Enqueuer) Enqueue(ctx context.Context, m Message) ([]Queued, error) {
 			if m.Origin.Type != "" {
 				origin.SourceType, origin.SourceID = &m.Origin.Type, &m.Origin.ID
 			}
-			if err := tq.SetMessageOrigin(ctx, origin); err != nil {
+			message, err := tq.SetMessageOrigin(ctx, origin)
+			if err != nil {
 				return fmt.Errorf("mta: origin: %w", err)
 			}
 			if m.Origin.Type != "" {
@@ -203,7 +208,7 @@ func (e *Enqueuer) Enqueue(ctx context.Context, m Message) ([]Queued, error) {
 					return fmt.Errorf("mta: %w", err)
 				}
 			}
-			out = append(out, Queued{ID: id.String(), Recipient: rcpt, MailFrom: envelope})
+			out = append(out, Queued{ID: id.String(), MessageID: message.String(), Recipient: rcpt, MailFrom: envelope})
 		}
 		if m.Within != nil {
 			return m.Within(ctx, tx, out)

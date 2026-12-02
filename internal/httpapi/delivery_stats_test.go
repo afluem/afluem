@@ -27,8 +27,12 @@ func TestDeliveryAndSourceStats(t *testing.T) {
 	if err := s.pool.QueryRow(t.Context(), `SELECT id::text FROM provider_connections WHERE provider = 'afluem'`).Scan(&conn); err != nil {
 		t.Fatal(err)
 	}
-	event := func(key, id, rcpt string, typ delivery.Type) {
+	event := func(key, message, rcpt string, typ delivery.Type) {
 		t.Helper()
+		var id string
+		if err := s.pool.QueryRow(t.Context(), `SELECT provider_message_id FROM messages WHERE id = $1`, message).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
 		err := pgx.BeginFunc(t.Context(), s.pool, func(tx pgx.Tx) error {
 			_, err := ingest.StoreIn(t.Context(), tx, delivery.Event{
 				Key: key, Source: mta.Source, ConnectionID: conn, At: time.Now(), ProviderMessageID: id, MessageID: id, Recipient: rcpt, Type: typ,

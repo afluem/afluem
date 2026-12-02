@@ -383,16 +383,7 @@ func (Server) PutBrand(_ context.Context, req PutBrandRequestObject) (PutBrandRe
 // New returns the API handler over d, with RFC 9457 problem details for
 // malformed requests, handler errors and paths the API does not define.
 func New(d Deps) http.Handler {
-	log := d.Log
-	if log == nil {
-		log = slog.New(slog.DiscardHandler)
-	}
-	giveUp := d.GiveUpAfter
-	if giveUp == 0 {
-		giveUp = 72 * time.Hour
-	}
-	srv := Server{pool: d.Pool, aws: d.AWS, principal: d.Principal, giveUp: giveUp, instance: d,
-		checker: &connection.Checker{Pool: d.Pool, AWS: d.AWS, Principal: d.Principal, Log: log}}
+	srv, log := newServer(d)
 	api := HandlerWithOptions(NewStrictHandlerWithOptions(srv, []StrictMiddlewareFunc{authenticate(srv), sessions(srv)}, StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			WriteProblem(w, r, http.StatusBadRequest, err.Error())
@@ -479,4 +470,17 @@ func ptr(s string) *string {
 		return nil
 	}
 	return &s
+}
+
+func newServer(d Deps) (Server, *slog.Logger) {
+	log := d.Log
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	giveUp := d.GiveUpAfter
+	if giveUp == 0 {
+		giveUp = 72 * time.Hour
+	}
+	return Server{pool: d.Pool, aws: d.AWS, principal: d.Principal, giveUp: giveUp, instance: d,
+		checker: &connection.Checker{Pool: d.Pool, AWS: d.AWS, Principal: d.Principal, Log: log}}, log
 }

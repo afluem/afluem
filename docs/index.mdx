@@ -18,8 +18,8 @@ PostgreSQL.
   Afluem is in development and has no release yet. Delivery to the MX,
   session transcripts, sending domains with DKIM and SPF, IP pools on
   Amazon EC2 with warm-up, bounces, suppressions, queue control, API keys
-  the sending API (`POST /v1/emails`), SMTP submission and webhooks work
-  today. DMARC monitoring and an MCP server come next.
+  the sending API (`POST /v1/emails`), SMTP submission, webhooks and the
+  MCP server work today. DMARC monitoring comes next.
 </Note>
 
 ## What Afluem covers
@@ -28,7 +28,7 @@ PostgreSQL.
   <Card title="Deliver" href="/self-hosting/architecture">Direct MX delivery with opportunistic TLS, retries, and the SMTP transcript of every attempt.</Card>
   <Card title="Run your IPs" href="/self-hosting/amazon-ec2">Elastic IPs in pools, blocklist and reverse DNS checks, and a daily warm-up limit per IP.</Card>
   <Card title="Authenticate domains" href="/api-reference">DKIM keys, one SPF record for every sending address, and DMARC monitoring (planned).</Card>
-  <Card title="Build on it" href="/api-reference">An OpenAPI contract with a TypeScript client and API keys; an MCP server for coding agents is planned.</Card>
+  <Card title="Build on it" href="/api-reference">An OpenAPI contract with a TypeScript client and API keys, and an MCP server at /mcp for coding agents.</Card>
 </CardGroup>
 
 ## What you run

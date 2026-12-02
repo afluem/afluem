@@ -734,9 +734,10 @@ func (q *Queries) ReturnSendTokens(ctx context.Context, arg ReturnSendTokensPara
 	return err
 }
 
-const setMessageOrigin = `-- name: SetMessageOrigin :exec
+const setMessageOrigin = `-- name: SetMessageOrigin :one
 UPDATE messages SET source_type = $3, source_id = $4, ip_pool_id = $5
 WHERE connection_id = $1 AND provider_message_id = $2
+RETURNING id
 `
 
 type SetMessageOriginParams struct {
@@ -747,15 +748,17 @@ type SetMessageOriginParams struct {
 	IpPoolID          pgtype.UUID
 }
 
-func (q *Queries) SetMessageOrigin(ctx context.Context, arg SetMessageOriginParams) error {
-	_, err := q.db.Exec(ctx, setMessageOrigin,
+func (q *Queries) SetMessageOrigin(ctx context.Context, arg SetMessageOriginParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, setMessageOrigin,
 		arg.ConnectionID,
 		arg.ProviderMessageID,
 		arg.SourceType,
 		arg.SourceID,
 		arg.IpPoolID,
 	)
-	return err
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const sourceSendsSince = `-- name: SourceSendsSince :one

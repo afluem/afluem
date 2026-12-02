@@ -100,6 +100,22 @@ a suppression record left out. A retry with the same `Idempotency-Key`
 within 24 hours answers the same ids, with `Idempotent-Replayed: true`,
 and queues nothing.
 
+## Connect a coding agent
+
+The MCP server answers at `/mcp` on the API port, over Streamable HTTP.
+Create a key with Full access under Settings > API keys; a key with
+Sending access gets 403. For Claude Code:
+
+```bash
+claude mcp add --transport http afluem http://localhost:8080/mcp \
+  --header "Authorization: Bearer $AFLUEM_API_KEY"
+```
+
+The tools list and check domains, list and read messages with each
+delivery attempt, read IP pools and an address's warm-up, read
+suppressions, delivery and source stats and the sending limits, and
+send an email as `POST /v1/emails` does with the same key.
+
 ## Take mail over SMTP
 
 Applications that speak SMTP send through port 587 with STARTTLS and an

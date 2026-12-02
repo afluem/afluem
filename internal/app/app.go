@@ -183,6 +183,7 @@ func sendConfig(cfg config.Config) send.Config {
 func publicHandler(cfg config.Config, deps httpapi.Deps) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/v1/", httpapi.New(deps))
+	mux.Handle("/mcp", httpapi.MCP(deps))
 	mux.Handle("/", web.Handler(web.RuntimeConfig{Version: version.String(), PublicURL: cfg.PublicURL, API: "server"}))
 	return mux
 }

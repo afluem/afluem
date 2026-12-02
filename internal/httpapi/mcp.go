@@ -1,0 +1,211 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"reflect"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/auth"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/afluem/afluem/internal/apikeys"
+	"github.com/afluem/afluem/internal/store"
+	"github.com/afluem/afluem/internal/version"
+)
+
+// MCP returns the MCP server, served over Streamable HTTP at /mcp. Each
+// request carries an API key with full_access as a bearer token; a key
+// with sending_access gets 403. Each tool calls the operation of the same
+// name, so it answers what the API answers.
+func MCP(d Deps) http.Handler {
+	srv, log := newServer(d)
+	m := mcp.NewServer(&mcp.Implementation{Name: "afluem", Title: "Afluem", Version: version.String()}, &mcp.ServerOptions{
+		Instructions: "Tools of one Afluem instance, the open-source email infrastructure platform: sending domains and their DNS records, messages with each delivery attempt and reply, IP pools and warm-up, suppressions, delivery stats and sending limits, and send_email.",
+	})
+	srv.tools(m, log)
+	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return m }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, Logger: log})
+	return auth.RequireBearerToken(srv.verifyKey, &auth.RequireBearerTokenOptions{
+		Scopes: []string{string(apikeys.FullAccess)}, AllowMissingExpiration: true,
+	})(h)
+}
+
+func (s Server) verifyKey(ctx context.Context, token string, _ *http.Request) (*auth.TokenInfo, error) {
+	key, err := apikeys.Verify(ctx, store.New(s.pool), token, time.Now())
+	if errors.Is(err, apikeys.ErrUnauthorized) {
+		return nil, fmt.Errorf("%w: send an active API key with full_access", auth.ErrInvalidToken)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("mcp: %w", err)
+	}
+	return &auth.TokenInfo{Scopes: []string{key.Permission}, UserID: key.ID.String(), Extra: map[string]any{"key": key}}, nil
+}
+
+var (
+	readOnly = &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: new(false)}
+	checks   = &mcp.ToolAnnotations{IdempotentHint: true, DestructiveHint: new(false), OpenWorldHint: new(true)}
+	sends    = &mcp.ToolAnnotations{DestructiveHint: new(false), OpenWorldHint: new(true)}
+)
+
+// tool adds a tool whose handler calls one operation and answers its JSON
+// body, or its problem detail as a tool error.
+func tool[In any](m *mcp.Server, log *slog.Logger, name, description string, hints *mcp.ToolAnnotations, call func(context.Context, In) (any, error)) {
+	mcp.AddTool(m, &mcp.Tool{Name: name, Description: description, Annotations: hints}, func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
+		if info := req.Extra.TokenInfo; info != nil {
+			if key, ok := info.Extra["key"].(store.ApiKey); ok {
+				ctx = context.WithValue(ctx, apiKeyContext{}, key)
+			}
+		}
+		out, err := call(ctx, in)
+		if err != nil {
+			return toolError(err, name, log), nil, nil
+		}
+		body, err := json.Marshal(bodyOf(out))
+		if err != nil {
+			return toolError(err, name, log), nil, nil
+		}
+		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(body)}}}, nil, nil
+	})
+}
+
+func toolError(err error, name string, log *slog.Logger) *mcp.CallToolResult {
+	text := ""
+	switch {
+	case errors.As(err, new(badRequest)), errors.As(err, new(problem)), errors.As(err, new(tooMany)), errors.Is(err, errNotImplemented):
+		text = err.Error()
+	default:
+		log.Error("mcp: tool failed", "tool", name, "error", err)
+		text = "the instance failed to answer; its log has the error"
+	}
+	return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: text}}}
+}
+
+// bodyOf returns the Body of a response that also sets headers, or the
+// response itself.
+func bodyOf(out any) any {
+	v := reflect.ValueOf(out)
+	if v.Kind() == reflect.Struct {
+		if b := v.FieldByName("Body"); b.IsValid() {
+			return b.Interface()
+		}
+	}
+	return out
+}
+
+func window(w string) *Window {
+	if w == "" {
+		return nil
+	}
+	return new(Window(w))
+}
+
+func optional[T comparable](v T) *T {
+	var zero T
+	if v == zero {
+		return nil
+	}
+	return &v
+}
+
+type (
+	noInput struct{}
+	idInput struct {
+		ID string `json:"id" jsonschema:"the id the list answered"`
+	}
+	windowInput struct {
+		Window string `json:"window,omitempty" jsonschema:"how far back: 1h, 24h (the default) or 7d"`
+	}
+	messagesInput struct {
+		Q      string   `json:"q,omitempty" jsonschema:"words that must all appear in the recipient, the subject or the message id"`
+		Status []string `json:"status,omitempty" jsonschema:"keep messages in any of these states: sent, delivered, deferred, returned"`
+		Window string   `json:"window,omitempty" jsonschema:"how far back: 1h, 24h (the default) or 7d"`
+		Limit  int      `json:"limit,omitempty" jsonschema:"the most messages to answer, 1 to 100"`
+		Cursor string   `json:"cursor,omitempty" jsonschema:"next_cursor of the previous page"`
+	}
+	ipInput struct {
+		Address string `json:"address" jsonschema:"the public IPv4 address"`
+	}
+	suppressionsInput struct {
+		Q      string `json:"q,omitempty" jsonschema:"part of the recipient address"`
+		Limit  int    `json:"limit,omitempty" jsonschema:"the most records to answer, 1 to 100"`
+		Cursor string `json:"cursor,omitempty" jsonschema:"next_cursor of the previous page"`
+	}
+	recipientInput struct {
+		Recipient string `json:"recipient" jsonschema:"the email address"`
+	}
+	sourcesInput struct {
+		Window string `json:"window,omitempty" jsonschema:"how far back: 1h, 24h (the default) or 7d"`
+		Limit  int    `json:"limit,omitempty" jsonschema:"the most sources to answer, 1 to 100"`
+	}
+	sendInput struct {
+		EmailRequest
+		IdempotencyKey string `json:"idempotency_key,omitempty" jsonschema:"a value unique to this send; a retry with it within 24 hours queues nothing and answers the same ids"`
+	}
+)
+
+func (s Server) tools(m *mcp.Server, log *slog.Logger) {
+	tool(m, log, "list_domains", "Lists the sending domains with their verification status.", readOnly,
+		func(ctx context.Context, _ noInput) (any, error) {
+			return s.ListDomains(ctx, ListDomainsRequestObject{})
+		})
+	tool(m, log, "get_domain", "Shows a sending domain with each DNS record to publish, what DNS answers now and why a record fails.", readOnly,
+		func(ctx context.Context, in idInput) (any, error) {
+			return s.GetDomain(ctx, GetDomainRequestObject{Id: in.ID})
+		})
+	tool(m, log, "check_domain", "Checks a sending domain's DNS records now and answers the result.", checks,
+		func(ctx context.Context, in idInput) (any, error) {
+			return s.CheckDomain(ctx, CheckDomainRequestObject{Id: in.ID})
+		})
+	tool(m, log, "list_messages", "Lists messages, newest first, with their status, provider and last reply.", readOnly,
+		func(ctx context.Context, in messagesInput) (any, error) {
+			p := ListMessagesParams{Window: window(in.Window), Q: optional(in.Q), Limit: optional(in.Limit), Cursor: optional(in.Cursor)}
+			if len(in.Status) > 0 {
+				st := MessageStatusFilter{}
+				for _, v := range in.Status {
+					st = append(st, MessageStatus(v))
+				}
+				p.Status = &st
+			}
+			return s.ListMessages(ctx, ListMessagesRequestObject{Params: p})
+		})
+	tool(m, log, "get_message", "Shows one message with its events and the SMTP session of each delivery attempt: why it bounced or was deferred.", readOnly,
+		func(ctx context.Context, in idInput) (any, error) {
+			return s.GetMessage(ctx, GetMessageRequestObject{Id: in.ID})
+		})
+	tool(m, log, "list_ip_pools", "Lists the IP pools with their sending addresses.", readOnly,
+		func(ctx context.Context, _ noInput) (any, error) {
+			return s.ListIpPools(ctx, ListIpPoolsRequestObject{})
+		})
+	tool(m, log, "get_ip", "Shows a sending address: its provisioning, warm-up day and limit, blocklist listings and recent sends.", readOnly,
+		func(ctx context.Context, in ipInput) (any, error) {
+			return s.GetIp(ctx, GetIpRequestObject(in))
+		})
+	tool(m, log, "list_suppressions", "Lists suppression records: addresses the instance does not send to, and why.", readOnly,
+		func(ctx context.Context, in suppressionsInput) (any, error) {
+			return s.ListSuppressions(ctx, ListSuppressionsRequestObject{Params: ListSuppressionsParams{Q: optional(in.Q), Limit: optional(in.Limit), Cursor: optional(in.Cursor)}})
+		})
+	tool(m, log, "get_suppression", "Shows whether an address is suppressed, on which mail and why.", readOnly,
+		func(ctx context.Context, in recipientInput) (any, error) {
+			return s.GetSuppression(ctx, GetSuppressionRequestObject(in))
+		})
+	tool(m, log, "get_delivery_stats", "Counts sent, delivered, deferred and returned by the time they happened, for a window, the window before it and each bucket.", readOnly,
+		func(ctx context.Context, in windowInput) (any, error) {
+			return s.GetDeliveryStats(ctx, GetDeliveryStatsRequestObject{Params: GetDeliveryStatsParams{Window: window(in.Window)}})
+		})
+	tool(m, log, "list_source_stats", "Counts delivery events by source (API key, test send, account email), the most mail first.", readOnly,
+		func(ctx context.Context, in sourcesInput) (any, error) {
+			return s.ListSourceStats(ctx, ListSourceStatsRequestObject{Params: ListSourceStatsParams{Window: window(in.Window), Limit: optional(in.Limit)}})
+		})
+	tool(m, log, "get_sending_limits", "Shows the instance's sending rate, each provider's limits and backoff, and the API keys' hourly limits with what they sent.", readOnly,
+		func(ctx context.Context, _ noInput) (any, error) {
+			return s.GetSendingLimits(ctx, GetSendingLimitsRequestObject{})
+		})
+	tool(m, log, "send_email", "Queues an email from a verified sending domain to up to 50 recipients, as POST /v1/emails does with this key: suppressed recipients are left out and listed, and the key's hourly limit applies.", sends,
+		func(ctx context.Context, in sendInput) (any, error) {
+			return s.SendEmail(ctx, SendEmailRequestObject{Body: &in.EmailRequest, Params: SendEmailParams{IdempotencyKey: optional(in.IdempotencyKey)}})
+		})
+}

@@ -92,9 +92,10 @@ SELECT coalesce(sum(sent), 0)::bigint FROM ip_sends WHERE ip_id = $1 AND hour >=
 INSERT INTO ip_sends (ip_id, hour, sent) VALUES ($1, sqlc.arg(hour), 1)
 ON CONFLICT (ip_id, hour) DO UPDATE SET sent = ip_sends.sent + 1;
 
--- name: SetMessageOrigin :exec
+-- name: SetMessageOrigin :one
 UPDATE messages SET source_type = sqlc.narg(source_type), source_id = sqlc.narg(source_id), ip_pool_id = sqlc.arg(ip_pool_id)
-WHERE connection_id = $1 AND provider_message_id = $2;
+WHERE connection_id = $1 AND provider_message_id = $2
+RETURNING id;
 
 -- name: TouchPoolSource :exec
 INSERT INTO pool_sources (pool_id, source_type, source_id, last_sent_at) VALUES ($1, $2, $3, sqlc.arg(at))
