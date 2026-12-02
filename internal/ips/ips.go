@@ -42,7 +42,7 @@ type Cloud interface {
 	// ReverseDNS returns the reverse DNS record of an Elastic IP and
 	// whether a requested change is still pending.
 	ReverseDNS(ctx context.Context, allocationID string) (ptr string, pending bool, err error)
-	// ListAddresses returns the Elastic IPs tagged afluem=sending.
+	// ListAddresses returns the Elastic IPs of the Region.
 	ListAddresses(ctx context.Context) ([]Address, error)
 	// PrivateAddresses returns the secondary private addresses of eni.
 	PrivateAddresses(ctx context.Context, eni string) ([]string, error)
@@ -53,6 +53,9 @@ type Address struct {
 	AllocationID, Public string
 	// IPID is the afluem-ip tag: the row the address was allocated for.
 	IPID string
+	// Tagged is whether it carries afluem=sending, the tag the instance's
+	// role needs to act on it.
+	Tagged bool
 	// Interface and Private are where it is associated; empty when it is
 	// not.
 	Interface, Private, AssociationID string
@@ -294,6 +297,9 @@ func Replace(ctx context.Context, pool *pgxpool.Pool, cloud Cloud, address strin
 	ip, err := q.GetIPByAddress(ctx, &address)
 	if err != nil {
 		return store.Ip{}, err
+	}
+	if ip.ManagedBy == ManagedExternal {
+		return store.Ip{}, ErrAdopted
 	}
 	if ip.PtrRequestedAt.Valid || ip.ReverseDnsAt.Valid {
 		return store.Ip{}, ErrHasReverseDNS

@@ -110,3 +110,44 @@ func TestIPs(t *testing.T) {
 	off := &api{t: t, h: New(Deps{Pool: pool}), pool: pool}
 	off.do(http.MethodPost, "/v1/ip-pools/"+id+"/ips", "", http.StatusServiceUnavailable, nil)
 }
+
+func TestAdoptIp(t *testing.T) {
+	pool := connectiontest.Database(t)
+	cloud := ipstest.New()
+	a := &api{t: t, h: New(Deps{Pool: pool, Hostname: "mail.example.com", IPs: cloud}), pool: pool}
+	var pools IpPoolList
+	a.do(http.MethodGet, "/v1/ip-pools", "", http.StatusOK, &pools)
+	id := pools.Data[0].Id
+
+	warmed := cloud.Foreign("198.51.100.20", true)
+	cloud.Reverse[warmed] = "mta7.example.org"
+	untagged := cloud.Foreign("198.51.100.22", false)
+
+	var found DiscoveredIpList
+	a.do(http.MethodGet, "/v1/ips/discovered", "", http.StatusOK, &found)
+	if len(found.Data) != 2 || !found.Data[0].Adoptable || found.Data[1].Adoptable || found.Data[1].Tagged || found.Data[1].Reason == nil {
+		t.Fatalf("discovered %+v", found.Data)
+	}
+
+	a.do(http.MethodPost, "/v1/ip-pools/"+id+"/adopt", `{"allocation_id":"`+untagged+`"}`, http.StatusConflict, nil)
+	a.do(http.MethodPost, "/v1/ip-pools/"+id+"/adopt", `{"allocation_id":"eipalloc-none"}`, http.StatusNotFound, nil)
+	a.do(http.MethodPost, "/v1/ip-pools/00000000-0000-0000-0000-000000000000/adopt", `{"allocation_id":"`+warmed+`"}`, http.StatusNotFound, nil)
+	var adopted IpAddress
+	a.do(http.MethodPost, "/v1/ip-pools/"+id+"/adopt", `{"allocation_id":"`+warmed+`"}`, http.StatusCreated, &adopted)
+	if adopted.Address != "198.51.100.20" || adopted.ManagedBy == nil || *adopted.ManagedBy != IpAddressManagedByExternal || adopted.State != IpStateProvisioning {
+		t.Fatalf("adopted %+v", adopted)
+	}
+	var detail IpDetail
+	a.do(http.MethodGet, "/v1/ips/198.51.100.20", "", http.StatusOK, &detail)
+	if detail.Helo != "mta7.example.org" || detail.ManagedBy == nil || *detail.ManagedBy != IpDetailManagedByExternal {
+		t.Errorf("detail %+v", detail)
+	}
+	a.do(http.MethodPost, "/v1/ips/198.51.100.20/replace", "", http.StatusConflict, nil)
+	a.do(http.MethodGet, "/v1/ips/discovered", "", http.StatusOK, &found)
+	if len(found.Data) != 1 {
+		t.Errorf("an adopted address is still discovered: %+v", found.Data)
+	}
+
+	off := &api{t: t, h: New(Deps{Pool: pool}), pool: pool}
+	off.do(http.MethodGet, "/v1/ips/discovered", "", http.StatusServiceUnavailable, nil)
+}

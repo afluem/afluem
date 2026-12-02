@@ -283,3 +283,85 @@ func TestBlocklistsRunBeforeReverseDNSAndAListedAddressIsReplaced(t *testing.T) 
 		t.Fatalf("an address with reverse DNS requested was replaced: %v", err)
 	}
 }
+
+func TestAdoptRecordsATaggedAddressAndNeverReleasesIt(t *testing.T) {
+	pool := connectiontest.Database(t)
+	q := store.New(pool)
+	id := defaultPool(t, q)
+	cloud := ipstest.New()
+	now := time.Now()
+
+	warmed := cloud.Foreign("198.51.100.20", true)
+	cloud.Reverse[warmed] = "mta7.example.org"
+	private, _ := cloud.AssignPrivateAddress(t.Context(), "eni-1")
+	if _, err := cloud.AssociateAddress(t.Context(), warmed, "eni-1", private); err != nil {
+		t.Fatal(err)
+	}
+	loose := cloud.Foreign("198.51.100.21", true)
+	untagged := cloud.Foreign("198.51.100.22", false)
+	elsewhere := cloud.Foreign("198.51.100.23", true)
+	cloud.Elsewhere[elsewhere] = "eni-other"
+
+	found, err := ips.Discover(t.Context(), pool, cloud)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(found) != 4 || found[0].Public != "198.51.100.20" || !found[0].Adoptable || found[2].Adoptable || found[3].Adoptable ||
+		!strings.Contains(found[2].Reason, "create-tags --resources "+untagged) || !strings.Contains(found[3].Reason, "eni-other") {
+		t.Fatalf("discovered %+v", found)
+	}
+
+	for alloc, want := range map[string]error{untagged: ips.ErrUntagged, elsewhere: ips.ErrElsewhere, "eipalloc-none": ips.ErrNoAddress} {
+		if _, err := ips.Adopt(t.Context(), pool, cloud, id, alloc, now); !errors.Is(err, want) {
+			t.Errorf("adopt %s: %v, want %v", alloc, err, want)
+		}
+	}
+
+	ip, err := ips.Adopt(t.Context(), pool, cloud, id, warmed, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ip.ManagedBy != ips.ManagedExternal || deref(ip.PrivateAddress) != private || deref(ip.Hostname) != "mta7.example.org" || !ip.PtrRequestedAt.Valid ||
+		deref(ip.AssociationID) != "eipassoc-"+warmed || len(cloud.Private) != 1 {
+		t.Fatalf("adopted with its reverse DNS %+v", ip)
+	}
+	if _, err := ips.Adopt(t.Context(), pool, cloud, id, warmed, now); !errors.Is(err, ips.ErrRecorded) {
+		t.Errorf("adopting twice: %v", err)
+	}
+
+	cloud.Fail["associate"] = true
+	if _, err := ips.Adopt(t.Context(), pool, cloud, id, loose, now); err == nil {
+		t.Fatal("a failed association adopted the address")
+	}
+	if _, ok := cloud.Allocated[loose]; !ok || len(cloud.Private) != 1 {
+		t.Fatalf("the failed adoption released the Elastic IP or left a private address: %+v", cloud)
+	}
+	delete(cloud.Fail, "associate")
+	fresh, err := ips.Adopt(t.Context(), pool, cloud, id, loose, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fresh.Hostname != nil || fresh.PtrRequestedAt.Valid || cloud.Associated[loose] != deref(fresh.PrivateAddress) {
+		t.Fatalf("adopted without reverse DNS %+v", fresh)
+	}
+	if _, err := ips.Replace(t.Context(), pool, cloud, "198.51.100.21", now); !errors.Is(err, ips.ErrAdopted) {
+		t.Fatalf("replace of an adopted address: %v", err)
+	}
+	if _, ok := cloud.Allocated[loose]; !ok {
+		t.Fatal("an adopted address was released")
+	}
+
+	r := &ips.Reconciler{Pool: pool, Cloud: cloud, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Interval: time.Minute, Now: func() time.Time { return now }}
+	cloud.Untagged[loose] = true
+	if err := r.Once(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	drift, _ := q.ListIPDrift(t.Context())
+	kinds := map[string]string{}
+	for _, d := range drift {
+		kinds[d.Address] = d.Kind
+	}
+	if kinds["198.51.100.21"] != ips.DriftMissing || kinds["198.51.100.23"] != ips.DriftOrphan || kinds["198.51.100.22"] != "" || len(kinds) != 2 {
+		t.Fatalf("drift %v: an adopted address that lost its tag, the tagged one elsewhere, and nothing for the untagged", kinds)
+	}
+}

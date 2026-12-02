@@ -17,6 +17,17 @@ SELECT * FROM ips WHERE public_address = $1;
 INSERT INTO ips (pool_id, network_interface_id) VALUES ($1, $2)
 RETURNING *;
 
+-- name: InsertAdoptedIP :one
+INSERT INTO ips (pool_id, network_interface_id, allocation_id, public_address, managed_by)
+VALUES ($1, $2, $3, $4, 'external')
+RETURNING *;
+
+-- name: SetIPAdoptedReverseDNS :exec
+UPDATE ips SET hostname = $2, ptr_requested_at = sqlc.arg(at) WHERE id = $1;
+
+-- name: GetIPByAllocation :one
+SELECT * FROM ips WHERE allocation_id = $1;
+
 -- name: SetIPPrivate :exec
 UPDATE ips SET private_address = $2 WHERE id = $1;
 

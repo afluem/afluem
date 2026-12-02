@@ -34,6 +34,35 @@ a finding: an Elastic IP no record knows, a recorded one that is gone, an
 association that was lost, or a private address no record uses. The
 worker never releases or unassigns anything.
 
+## Adopt an address you already have
+
+An Elastic IP that already sends mail, such as one warmed on another
+server, can join a pool instead of a new one. `GET /v1/ips/discovered`
+lists the Elastic IPs of the Region that no sending address records and
+says which can be adopted.
+
+1. Tag the Elastic IP `afluem=sending` with your own credentials. The
+   instance role acts only on tagged addresses and cannot tag one it did
+   not allocate.
+
+   ```bash
+   aws ec2 create-tags --resources eipalloc-0123456789abcdef0 --tags Key=afluem,Value=sending
+   ```
+
+2. Disassociate it if it is associated with another instance.
+3. Adopt it into a pool with `POST /v1/ip-pools/{id}/adopt` and its
+   allocation ID. Afluem associates it with a new secondary private
+   address of the instance, or keeps the association when it is already
+   on the instance.
+
+An adopted address keeps the reverse DNS it has: that name becomes its
+HELO name, and the reverse DNS step only confirms that DNS answers both
+ways, so the name's A record must return the address. Without reverse
+DNS, it gets an `o<n>` name like a new address. It is checked against
+the blocklists like a new address. Afluem never releases an adopted
+address, and Replace refuses it. If its tag is removed, the worker
+reports it as gone, since the role can no longer act on it.
+
 ## The instance role
 
 The instance profile's role needs these actions, each limited to the
@@ -91,7 +120,8 @@ allocation. The role has no `ec2:ResetAddressAttribute`, so it cannot
 remove a reverse DNS record, and Amazon EC2 does not release an Elastic IP
 that has one: an address that finished provisioning stays in the account.
 The `Describe` actions do not support resource-level permissions, so they
-take `*`.
+take `*`; `ec2:DescribeAddresses` lists every Elastic IP of the Region so
+that untagged ones can be discovered.
 
 Afluem reads the instance's network interface and region from
 the instance metadata (IMDSv2); set `AFLUEM_EC2_NETWORK_INTERFACE` to use

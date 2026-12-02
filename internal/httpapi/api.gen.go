@@ -366,6 +366,42 @@ func (e HealthStatus) Valid() bool {
 	}
 }
 
+// Defines values for IpAddressManagedBy.
+const (
+	IpAddressManagedByAfluem   IpAddressManagedBy = "afluem"
+	IpAddressManagedByExternal IpAddressManagedBy = "external"
+)
+
+// Valid indicates whether the value is a known member of the IpAddressManagedBy enum.
+func (e IpAddressManagedBy) Valid() bool {
+	switch e {
+	case IpAddressManagedByAfluem:
+		return true
+	case IpAddressManagedByExternal:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IpDetailManagedBy.
+const (
+	IpDetailManagedByAfluem   IpDetailManagedBy = "afluem"
+	IpDetailManagedByExternal IpDetailManagedBy = "external"
+)
+
+// Valid indicates whether the value is a known member of the IpDetailManagedBy enum.
+func (e IpDetailManagedBy) Valid() bool {
+	switch e {
+	case IpDetailManagedByAfluem:
+		return true
+	case IpDetailManagedByExternal:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for IpProvisioningStepState.
 const (
 	IpProvisioningStepStateDone    IpProvisioningStepState = "done"
@@ -2168,6 +2204,32 @@ type DimensionValue struct {
 	Label string `json:"label"`
 }
 
+// DiscoveredIp defines model for DiscoveredIp.
+type DiscoveredIp struct {
+	// Address Examples: 203.0.113.40
+	Address string `json:"address"`
+
+	// Adoptable Whether Adopt accepts it now.
+	Adoptable bool `json:"adoptable"`
+
+	// AllocationId Examples: eipalloc-0123456789abcdef0
+	AllocationId string `json:"allocation_id"`
+
+	// NetworkInterfaceId The interface it is associated with, when it is.
+	NetworkInterfaceId *string `json:"network_interface_id,omitempty"`
+
+	// Reason When it cannot be adopted, why and what to do.
+	Reason *string `json:"reason,omitempty"`
+
+	// Tagged Whether it carries afluem=sending.
+	Tagged bool `json:"tagged"`
+}
+
+// DiscoveredIpList defines model for DiscoveredIpList.
+type DiscoveredIpList struct {
+	Data []DiscoveredIp `json:"data"`
+}
+
 // DnsQuery defines model for DnsQuery.
 type DnsQuery struct {
 	// Answer The answer as DNS gave it, or NXDOMAIN.
@@ -2419,6 +2481,9 @@ type IpAddress struct {
 	// DeferredRate24h Deferred attempts over attempts, 0 to 1.
 	DeferredRate24h *float32 `json:"deferred_rate_24h,omitempty"`
 
+	// ManagedBy afluem when the instance allocated the address and may release it before its reverse DNS is set; external when it was adopted, and only its owner releases it.
+	ManagedBy *IpAddressManagedBy `json:"managed_by,omitempty"`
+
 	// Provisioning The steps that make a new address ready to send; present while it provisions.
 	Provisioning *[]IpProvisioningStep `json:"provisioning,omitempty"`
 
@@ -2439,6 +2504,9 @@ type IpAddress struct {
 	} `json:"warmup,omitempty"`
 }
 
+// IpAddressManagedBy afluem when the instance allocated the address and may release it before its reverse DNS is set; external when it was adopted, and only its owner releases it.
+type IpAddressManagedBy string
+
 // IpDetail defines model for IpDetail.
 type IpDetail struct {
 	// Address Examples: 203.0.113.25
@@ -2456,7 +2524,10 @@ type IpDetail struct {
 
 	// Helo The name the instance gives in HELO; the PTR should equal it or a name in its domain.
 	Helo string `json:"helo"`
-	Pool struct {
+
+	// ManagedBy afluem when the instance allocated the address and may release it before its reverse DNS is set; external when it was adopted, and only its owner releases it.
+	ManagedBy *IpDetailManagedBy `json:"managed_by,omitempty"`
+	Pool      struct {
 		Id   string `json:"id"`
 		Name string `json:"name"`
 	} `json:"pool"`
@@ -2496,6 +2567,9 @@ type IpDetail struct {
 		Sent       int                `json:"sent"`
 	} `json:"warmup_days,omitempty"`
 }
+
+// IpDetailManagedBy afluem when the instance allocated the address and may release it before its reverse DNS is set; external when it was adopted, and only its owner releases it.
+type IpDetailManagedBy string
 
 // IpPool defines model for IpPool.
 type IpPool struct {
@@ -4763,6 +4837,12 @@ type AddDomainJSONBody struct {
 	Name string `json:"name"`
 }
 
+// AdoptIpJSONBody defines parameters for AdoptIp.
+type AdoptIpJSONBody struct {
+	// AllocationId Examples: eipalloc-0123456789abcdef0
+	AllocationId string `json:"allocation_id"`
+}
+
 // ListJourneysParams defines parameters for ListJourneys.
 type ListJourneysParams struct {
 	// Status Keep journeys in this status.
@@ -5060,6 +5140,9 @@ type UpdateContactJSONRequestBody = ContactUpdate
 // AddDomainJSONRequestBody defines body for AddDomain for application/json ContentType.
 type AddDomainJSONRequestBody AddDomainJSONBody
 
+// AdoptIpJSONRequestBody defines body for AdoptIp for application/json ContentType.
+type AdoptIpJSONRequestBody AdoptIpJSONBody
+
 // CreateJourneyJSONRequestBody defines body for CreateJourney for application/json ContentType.
 type CreateJourneyJSONRequestBody = JourneyRequest
 
@@ -5149,9 +5232,15 @@ type ServerInterface interface {
 	// ListIpPools List IP pools and their addresses
 	// (GET /v1/ip-pools)
 	ListIpPools(w http.ResponseWriter, r *http.Request)
+	// AdoptIp Adopt an Elastic IP into a pool
+	// (POST /v1/ip-pools/{id}/adopt)
+	AdoptIp(w http.ResponseWriter, r *http.Request, id string)
 	// AddIp Add an address to a pool
 	// (POST /v1/ip-pools/{id}/ips)
 	AddIp(w http.ResponseWriter, r *http.Request, id string)
+	// ListDiscoveredIps List the Elastic IPs no sending address records
+	// (GET /v1/ips/discovered)
+	ListDiscoveredIps(w http.ResponseWriter, r *http.Request)
 	// GetIp Show one sending address
 	// (GET /v1/ips/{address})
 	GetIp(w http.ResponseWriter, r *http.Request, address string)
@@ -5703,6 +5792,32 @@ func (siw *ServerInterfaceWrapper) ListIpPools(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// AdoptIp operation middleware
+func (siw *ServerInterfaceWrapper) AdoptIp(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdoptIp(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // AddIp operation middleware
 func (siw *ServerInterfaceWrapper) AddIp(w http.ResponseWriter, r *http.Request) {
 
@@ -5720,6 +5835,20 @@ func (siw *ServerInterfaceWrapper) AddIp(w http.ResponseWriter, r *http.Request)
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AddIp(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListDiscoveredIps operation middleware
+func (siw *ServerInterfaceWrapper) ListDiscoveredIps(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListDiscoveredIps(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8246,6 +8375,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/webhooks/{id}/enable", wrapper.EnableWebhook)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/webhooks/{id}/deliveries/{delivery_id}/redeliver", wrapper.RedeliverWebhook)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/ip-pools/{id}/ips", wrapper.AddIp)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/ip-pools/{id}/adopt", wrapper.AdoptIp)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/ips/discovered", wrapper.ListDiscoveredIps)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/stats/metrics", wrapper.GetStatsMetrics)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/stats/queue", wrapper.GetStatsQueue)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/newsletters", wrapper.ListNewsletters)
@@ -8875,6 +9006,46 @@ func (response ListIpPoolsdefaultApplicationProblemPlusJSONResponse) VisitListIp
 	return err
 }
 
+type AdoptIpRequestObject struct {
+	Id   string `json:"id"`
+	Body *AdoptIpJSONRequestBody
+}
+
+type AdoptIpResponseObject interface {
+	VisitAdoptIpResponse(w http.ResponseWriter) error
+}
+
+type AdoptIp201JSONResponse IpAddress
+
+func (response AdoptIp201JSONResponse) VisitAdoptIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdoptIpdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AdoptIpdefaultApplicationProblemPlusJSONResponse) VisitAdoptIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type AddIpRequestObject struct {
 	Id string `json:"id"`
 }
@@ -8903,6 +9074,44 @@ type AddIpdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response AddIpdefaultApplicationProblemPlusJSONResponse) VisitAddIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDiscoveredIpsRequestObject struct {
+}
+
+type ListDiscoveredIpsResponseObject interface {
+	VisitListDiscoveredIpsResponse(w http.ResponseWriter) error
+}
+
+type ListDiscoveredIps200JSONResponse DiscoveredIpList
+
+func (response ListDiscoveredIps200JSONResponse) VisitListDiscoveredIpsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDiscoveredIpsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListDiscoveredIpsdefaultApplicationProblemPlusJSONResponse) VisitListDiscoveredIpsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -11220,9 +11429,15 @@ type StrictServerInterface interface {
 	// ListIpPools List IP pools and their addresses
 	// (GET /v1/ip-pools)
 	ListIpPools(ctx context.Context, request ListIpPoolsRequestObject) (ListIpPoolsResponseObject, error)
+	// AdoptIp Adopt an Elastic IP into a pool
+	// (POST /v1/ip-pools/{id}/adopt)
+	AdoptIp(ctx context.Context, request AdoptIpRequestObject) (AdoptIpResponseObject, error)
 	// AddIp Add an address to a pool
 	// (POST /v1/ip-pools/{id}/ips)
 	AddIp(ctx context.Context, request AddIpRequestObject) (AddIpResponseObject, error)
+	// ListDiscoveredIps List the Elastic IPs no sending address records
+	// (GET /v1/ips/discovered)
+	ListDiscoveredIps(ctx context.Context, request ListDiscoveredIpsRequestObject) (ListDiscoveredIpsResponseObject, error)
 	// GetIp Show one sending address
 	// (GET /v1/ips/{address})
 	GetIp(ctx context.Context, request GetIpRequestObject) (GetIpResponseObject, error)
@@ -11847,6 +12062,39 @@ func (sh *strictHandler) ListIpPools(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// AdoptIp operation middleware
+func (sh *strictHandler) AdoptIp(w http.ResponseWriter, r *http.Request, id string) {
+	var request AdoptIpRequestObject
+
+	request.Id = id
+
+	var body AdoptIpJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdoptIp(ctx, request.(AdoptIpRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdoptIp")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdoptIpResponseObject); ok {
+		if err := validResponse.VisitAdoptIpResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // AddIp operation middleware
 func (sh *strictHandler) AddIp(w http.ResponseWriter, r *http.Request, id string) {
 	var request AddIpRequestObject
@@ -11866,6 +12114,30 @@ func (sh *strictHandler) AddIp(w http.ResponseWriter, r *http.Request, id string
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AddIpResponseObject); ok {
 		if err := validResponse.VisitAddIpResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListDiscoveredIps operation middleware
+func (sh *strictHandler) ListDiscoveredIps(w http.ResponseWriter, r *http.Request) {
+	var request ListDiscoveredIpsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListDiscoveredIps(ctx, request.(ListDiscoveredIpsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListDiscoveredIps")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListDiscoveredIpsResponseObject); ok {
+		if err := validResponse.VisitListDiscoveredIpsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

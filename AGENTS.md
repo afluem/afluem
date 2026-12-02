@@ -96,8 +96,12 @@ tools without shell activation; call tools directly only inside
   of its row (by the tag), drops rows that never got an Elastic IP, and
   writes the rest to `ip_drift` (orphan, missing, association_lost,
   orphan_private), which `listFindings` shows; it never releases
-  anything. Tables `ip_pools` (a `default` pool), `ips` and `ip_drift`;
-  the SPF, blocklists and warm-up steps are next.
+  anything. `Discover` lists the Region's Elastic IPs no row records;
+  `Adopt` records one tagged `afluem=sending` (the role cannot tag an
+  existing address, so its owner tags it) with `managed_by = external`,
+  keeps its reverse DNS as its hostname, and never releases it; Replace
+  refuses adopted rows. Tables `ip_pools` (a `default` pool), `ips`,
+  `ip_blocklists` and `ip_drift`; the SPF and warm-up steps are next.
 - `internal/suppressions`: the suppression records of the instance
   (`suppression_records`, tenant `default`) behind the
   `github.com/afluem/suppression` `List`: `Store` meets the library's

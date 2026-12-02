@@ -26,7 +26,8 @@ func empty[S ~[]E, E any](S) S { return make(S, 0) }
 // own name, which the reverse DNS step records only once DNS answers both
 // ways.
 func (s Server) ipOf(ip store.Ip) IpAddress {
-	out := IpAddress{Address: deref(ip.PublicAddress), State: IpState(ip.State), Ptr: ip.Ptr, PtrState: IpPtrStateMissing}
+	managed := IpAddressManagedBy(ip.ManagedBy)
+	out := IpAddress{Address: deref(ip.PublicAddress), State: IpState(ip.State), Ptr: ip.Ptr, PtrState: IpPtrStateMissing, ManagedBy: &managed}
 	if ip.Ptr != nil {
 		out.PtrState = IpPtrStateMismatch
 		if ip.Hostname != nil && *ip.Ptr == *ip.Hostname {
@@ -102,7 +103,7 @@ func (s Server) GetIp(ctx context.Context, req GetIpRequestObject) (GetIpRespons
 	a := s.ipOf(ip)
 	out := GetIp200JSONResponse{
 		Address: a.Address, Ptr: a.Ptr, PtrState: a.PtrState, State: a.State, Provisioning: a.Provisioning, Sent24h: a.Sent24h,
-		Helo: helo(ip, s.instance.Hostname),
+		Helo: helo(ip, s.instance.Hostname), ManagedBy: (*IpDetailManagedBy)(a.ManagedBy),
 	}
 	out.Pool.Id, out.Pool.Name = pool.ID.String(), pool.Name
 	out.Providers = empty(out.Providers)
@@ -125,17 +126,9 @@ func (s Server) GetIp(ctx context.Context, req GetIpRequestObject) (GetIpRespons
 // provisioning; the worker sets its reverse DNS once the hostname's A
 // record names it.
 func (s Server) AddIp(ctx context.Context, req AddIpRequestObject) (AddIpResponseObject, error) {
-	var id pgtype.UUID
-	if err := id.Scan(req.Id); err != nil {
-		return nil, notFound("no IP pool " + req.Id)
-	}
-	if _, err := store.New(s.pool).GetIPPool(ctx, id); errors.Is(err, pgx.ErrNoRows) {
-		return nil, notFound("no IP pool " + req.Id)
-	} else if err != nil {
-		return nil, fmt.Errorf("add ip: %w", err)
-	}
-	if s.instance.IPs == nil {
-		return nil, problem{http.StatusServiceUnavailable, "adding an address needs the instance on Amazon EC2"}
+	id, err := s.ipPool(ctx, req.Id, "adding")
+	if err != nil {
+		return nil, err
 	}
 	ip, err := ips.Allocate(ctx, s.pool, s.instance.IPs, id, time.Now().UTC())
 	if err != nil {
@@ -163,10 +156,71 @@ func (s Server) ReplaceIp(ctx context.Context, req ReplaceIpRequestObject) (Repl
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return nil, notFound("no sending address " + req.Address)
-	case errors.Is(err, ips.ErrHasReverseDNS):
+	case errors.Is(err, ips.ErrHasReverseDNS), errors.Is(err, ips.ErrAdopted):
 		return nil, problem{http.StatusConflict, err.Error()}
 	case err != nil:
 		return nil, problem{http.StatusBadGateway, err.Error()}
 	}
 	return ReplaceIp201JSONResponse(s.ipOf(ip)), nil
+}
+
+// ipPool resolves a pool for an action on Amazon EC2: 404 when it does
+// not exist, 503 when the instance does not run there.
+func (s Server) ipPool(ctx context.Context, raw, action string) (pgtype.UUID, error) {
+	var id pgtype.UUID
+	if err := id.Scan(raw); err != nil {
+		return id, notFound("no IP pool " + raw)
+	}
+	if _, err := store.New(s.pool).GetIPPool(ctx, id); errors.Is(err, pgx.ErrNoRows) {
+		return id, notFound("no IP pool " + raw)
+	} else if err != nil {
+		return id, fmt.Errorf("ip pool: %w", err)
+	}
+	if s.instance.IPs == nil {
+		return id, problem{http.StatusServiceUnavailable, action + " an address needs the instance on Amazon EC2"}
+	}
+	return id, nil
+}
+
+// AdoptIp records an Elastic IP tagged afluem=sending that no sending
+// address records.
+func (s Server) AdoptIp(ctx context.Context, req AdoptIpRequestObject) (AdoptIpResponseObject, error) {
+	id, err := s.ipPool(ctx, req.Id, "adopting")
+	if err != nil {
+		return nil, err
+	}
+	ip, err := ips.Adopt(ctx, s.pool, s.instance.IPs, id, req.Body.AllocationId, time.Now().UTC())
+	switch {
+	case errors.Is(err, ips.ErrNoAddress):
+		return nil, notFound(err.Error())
+	case errors.Is(err, ips.ErrUntagged), errors.Is(err, ips.ErrRecorded), errors.Is(err, ips.ErrElsewhere):
+		return nil, problem{http.StatusConflict, err.Error()}
+	case err != nil:
+		return nil, problem{http.StatusBadGateway, err.Error()}
+	}
+	return AdoptIp201JSONResponse(s.ipOf(ip)), nil
+}
+
+// ListDiscoveredIps lists the Elastic IPs of the Region that no sending
+// address records.
+func (s Server) ListDiscoveredIps(ctx context.Context, _ ListDiscoveredIpsRequestObject) (ListDiscoveredIpsResponseObject, error) {
+	if s.instance.IPs == nil {
+		return nil, problem{http.StatusServiceUnavailable, "discovering addresses needs the instance on Amazon EC2"}
+	}
+	found, err := ips.Discover(ctx, s.pool, s.instance.IPs)
+	if err != nil {
+		return nil, problem{http.StatusBadGateway, err.Error()}
+	}
+	out := ListDiscoveredIps200JSONResponse{Data: make([]DiscoveredIp, 0, len(found))}
+	for _, d := range found {
+		ip := DiscoveredIp{Address: d.Public, AllocationId: d.AllocationID, Tagged: d.Tagged, Adoptable: d.Adoptable}
+		if d.Interface != "" {
+			ip.NetworkInterfaceId = &d.Interface
+		}
+		if d.Reason != "" {
+			ip.Reason = &d.Reason
+		}
+		out.Data = append(out.Data, ip)
+	}
+	return out, nil
 }

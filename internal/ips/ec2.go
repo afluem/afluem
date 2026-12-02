@@ -158,14 +158,12 @@ const (
 	TagIPKey = "afluem-ip"
 )
 
-// ListAddresses returns the Elastic IPs tagged afluem=sending.
+// ListAddresses returns the Elastic IPs of the Region.
 func (c *EC2) ListAddresses(ctx context.Context) ([]Address, error) {
 	if err := c.init(ctx); err != nil {
 		return nil, err
 	}
-	out, err := c.client.DescribeAddresses(ctx, &ec2.DescribeAddressesInput{
-		Filters: []types.Filter{{Name: aws.String("tag:" + TagKey), Values: []string{TagValue}}},
-	})
+	out, err := c.client.DescribeAddresses(ctx, &ec2.DescribeAddressesInput{})
 	if err != nil {
 		return nil, err
 	}
@@ -176,8 +174,11 @@ func (c *EC2) ListAddresses(ctx context.Context) ([]Address, error) {
 			Interface: aws.ToString(a.NetworkInterfaceId), Private: aws.ToString(a.PrivateIpAddress), AssociationID: aws.ToString(a.AssociationId),
 		}
 		for _, t := range a.Tags {
-			if aws.ToString(t.Key) == TagIPKey {
+			switch aws.ToString(t.Key) {
+			case TagIPKey:
 				addr.IPID = aws.ToString(t.Value)
+			case TagKey:
+				addr.Tagged = aws.ToString(t.Value) == TagValue
 			}
 		}
 		addrs = append(addrs, addr)

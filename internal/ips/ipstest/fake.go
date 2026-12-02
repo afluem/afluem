@@ -30,12 +30,16 @@ type Cloud struct {
 	Associated map[string]string
 	// Pending holds allocations whose reverse DNS change has not applied.
 	Pending map[string]bool
-	next    int
+	// Untagged holds allocations without afluem=sending; Elsewhere maps
+	// allocations to another instance's interface.
+	Untagged  map[string]bool
+	Elsewhere map[string]string
+	next      int
 }
 
 // New returns an empty cloud.
 func New() *Cloud {
-	return &Cloud{Fail: map[string]bool{}, Allocated: map[string]string{}, Reverse: map[string]string{}, Tags: map[string]string{}, Associated: map[string]string{}, Pending: map[string]bool{}}
+	return &Cloud{Fail: map[string]bool{}, Allocated: map[string]string{}, Reverse: map[string]string{}, Tags: map[string]string{}, Associated: map[string]string{}, Pending: map[string]bool{}, Untagged: map[string]bool{}, Elsewhere: map[string]string{}}
 }
 
 func (c *Cloud) fail(call string) error {
@@ -114,6 +118,17 @@ func (c *Cloud) ReverseDNS(_ context.Context, allocationID string) (string, bool
 	return c.Reverse[allocationID], c.Pending[allocationID], nil
 }
 
+// Foreign adds an Elastic IP that Afluem did not allocate, with or without
+// the afluem=sending tag, and returns its allocation ID.
+func (c *Cloud) Foreign(public string, tagged bool) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	id := "eipalloc-ext-" + public
+	c.Allocated[id] = public
+	c.Untagged[id] = !tagged
+	return id
+}
+
 // ListAddresses returns every allocation.
 func (c *Cloud) ListAddresses(context.Context) ([]ips.Address, error) {
 	c.mu.Lock()
@@ -123,9 +138,12 @@ func (c *Cloud) ListAddresses(context.Context) ([]ips.Address, error) {
 	}
 	var out []ips.Address
 	for id, public := range c.Allocated {
-		a := ips.Address{AllocationID: id, Public: public, IPID: c.Tags[id]}
+		a := ips.Address{AllocationID: id, Public: public, IPID: c.Tags[id], Tagged: !c.Untagged[id]}
 		if p, ok := c.Associated[id]; ok {
 			a.Interface, a.Private, a.AssociationID = "eni-1", p, "eipassoc-"+id
+		}
+		if eni, ok := c.Elsewhere[id]; ok {
+			a.Interface, a.Private, a.AssociationID = eni, "10.0.9.9", "eipassoc-"+id
 		}
 		out = append(out, a)
 	}

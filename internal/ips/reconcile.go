@@ -96,6 +96,14 @@ func (r *Reconciler) Once(ctx context.Context) error {
 	}
 
 	for _, a := range addrs {
+		if !a.Tagged {
+			if row, ok := byAllocation[a.AllocationID]; ok && row.ManagedBy == ManagedExternal {
+				seen[a.AllocationID] = true
+				found = append(found, drift{DriftMissing, a.Public, fmt.Sprintf(
+					"%s (%s) lost its afluem=sending tag; the instance cannot associate it or set its reverse DNS until it is tagged again.", a.Public, a.AllocationID)})
+			}
+			continue
+		}
 		seen[a.AllocationID] = true
 		if a.Private != "" {
 			owned[a.Private] = true

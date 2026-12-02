@@ -839,6 +839,68 @@ paths:
                 $ref: "#/components/schemas/IpAddress"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/ip-pools/{id}/adopt:
+    post:
+      operationId: adoptIp
+      summary: Adopt an Elastic IP into a pool
+      description: >-
+        Records an Elastic IP of the instance's Region that is tagged
+        afluem=sending and that no sending address records, such as an
+        address warmed elsewhere. An address that is not associated is
+        associated with a new private address of the instance; one
+        associated with another network interface answers 409. An address
+        whose reverse DNS is set keeps that name, which it then gives in
+        HELO. The address provisions like an added one. Afluem never
+        releases an adopted address.
+      tags: [IPs]
+      x-stability-level: alpha
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [allocation_id]
+              properties:
+                allocation_id:
+                  type: string
+                  maxLength: 64
+                  examples: [eipalloc-0123456789abcdef0]
+      responses:
+        "201":
+          description: The address, provisioning.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IpAddress"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/ips/discovered:
+    get:
+      operationId: listDiscoveredIps
+      summary: List the Elastic IPs no sending address records
+      description: >-
+        The Elastic IPs of the instance's Region that no sending address
+        records. One tagged afluem=sending can be adopted; one without
+        the tag needs it first, because the instance's role acts only on
+        tagged addresses.
+      tags: [IPs]
+      x-stability-level: alpha
+      responses:
+        "200":
+          description: The addresses, by public address.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscoveredIpList"
+        default:
+          $ref: "#/components/responses/Problem"
   /v1/stats/metrics:
     get:
       operationId: getStatsMetrics
@@ -2949,6 +3011,13 @@ components:
         address:
           type: string
           examples: [203.0.113.25]
+        managed_by:
+          type: string
+          enum: [afluem, external]
+          description: >-
+            afluem when the instance allocated the address and may release
+            it before its reverse DNS is set; external when it was adopted,
+            and only its owner releases it.
         ptr:
           type: string
           description: What reverse DNS returns for the address, when it returns anything.
@@ -2978,6 +3047,36 @@ components:
         deferred_rate_24h:
           type: number
           description: Deferred attempts over attempts, 0 to 1.
+    DiscoveredIpList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/DiscoveredIp"
+    DiscoveredIp:
+      type: object
+      required: [address, allocation_id, tagged, adoptable]
+      properties:
+        address:
+          type: string
+          examples: [203.0.113.40]
+        allocation_id:
+          type: string
+          examples: [eipalloc-0123456789abcdef0]
+        tagged:
+          type: boolean
+          description: Whether it carries afluem=sending.
+        adoptable:
+          type: boolean
+          description: Whether Adopt accepts it now.
+        network_interface_id:
+          type: string
+          description: The interface it is associated with, when it is.
+        reason:
+          type: string
+          description: When it cannot be adopted, why and what to do.
     IpPool:
       type: object
       required: [id, name, ips, sources]

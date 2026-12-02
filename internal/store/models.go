@@ -91,6 +91,7 @@ type Ip struct {
 	Number             int32
 	Hostname           *string
 	PtrRequestedAt     pgtype.Timestamptz
+	ManagedBy          string
 }
 
 type IpBlocklist struct {

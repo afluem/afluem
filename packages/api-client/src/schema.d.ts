@@ -604,6 +604,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/ip-pools/{id}/adopt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Adopt an Elastic IP into a pool
+         * @description Records an Elastic IP of the instance's Region that is tagged afluem=sending and that no sending address records, such as an address warmed elsewhere. An address that is not associated is associated with a new private address of the instance; one associated with another network interface answers 409. An address whose reverse DNS is set keeps that name, which it then gives in HELO. The address provisions like an added one. Afluem never releases an adopted address.
+         */
+        post: operations["adoptIp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ips/discovered": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the Elastic IPs no sending address records
+         * @description The Elastic IPs of the instance's Region that no sending address records. One tagged afluem=sending can be adopted; one without the tag needs it first, because the instance's role acts only on tagged addresses.
+         */
+        get: operations["listDiscoveredIps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/stats/metrics": {
         parameters: {
             query?: never;
@@ -1777,6 +1817,11 @@ export interface components {
         IpAddress: {
             /** @example 203.0.113.25 */
             address: string;
+            /**
+             * @description afluem when the instance allocated the address and may release it before its reverse DNS is set; external when it was adopted, and only its owner releases it.
+             * @enum {string}
+             */
+            managed_by?: "afluem" | "external";
             /** @description What reverse DNS returns for the address, when it returns anything. */
             ptr?: string;
             ptr_state: components["schemas"]["IpPtrState"];
@@ -1793,6 +1838,23 @@ export interface components {
             sent_24h: number;
             /** @description Deferred attempts over attempts, 0 to 1. */
             deferred_rate_24h?: number;
+        };
+        DiscoveredIpList: {
+            data: components["schemas"]["DiscoveredIp"][];
+        };
+        DiscoveredIp: {
+            /** @example 203.0.113.40 */
+            address: string;
+            /** @example eipalloc-0123456789abcdef0 */
+            allocation_id: string;
+            /** @description Whether it carries afluem=sending. */
+            tagged: boolean;
+            /** @description Whether Adopt accepts it now. */
+            adoptable: boolean;
+            /** @description The interface it is associated with, when it is. */
+            network_interface_id?: string;
+            /** @description When it cannot be adopted, why and what to do. */
+            reason?: string;
         };
         IpPool: {
             id: string;
@@ -4251,6 +4313,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IpAddress"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    adoptIp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @example eipalloc-0123456789abcdef0 */
+                    allocation_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The address, provisioning. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IpAddress"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listDiscoveredIps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The addresses, by public address. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscoveredIpList"];
                 };
             };
             default: components["responses"]["Problem"];
