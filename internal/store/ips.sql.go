@@ -352,6 +352,30 @@ func (q *Queries) ListAllIPs(ctx context.Context) ([]Ip, error) {
 	return items, nil
 }
 
+const listIPAddresses = `-- name: ListIPAddresses :many
+SELECT public_address::text FROM ips WHERE public_address IS NOT NULL ORDER BY public_address
+`
+
+func (q *Queries) ListIPAddresses(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, listIPAddresses)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var public_address string
+		if err := rows.Scan(&public_address); err != nil {
+			return nil, err
+		}
+		items = append(items, public_address)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listIPBlocklists = `-- name: ListIPBlocklists :many
 SELECT ip_id, zone, listed, answer, checked_at FROM ip_blocklists WHERE ip_id = $1 ORDER BY zone
 `
@@ -802,6 +826,21 @@ type SetIPReverseDNSRequestedParams struct {
 
 func (q *Queries) SetIPReverseDNSRequested(ctx context.Context, arg SetIPReverseDNSRequestedParams) error {
 	_, err := q.db.Exec(ctx, setIPReverseDNSRequested, arg.ID, arg.At, arg.NextAttemptAt)
+	return err
+}
+
+const setIPSPF = `-- name: SetIPSPF :exec
+UPDATE ips SET spf_at = $2, last_error = NULL, next_attempt_at = $2
+WHERE id = $1
+`
+
+type SetIPSPFParams struct {
+	ID pgtype.UUID
+	At pgtype.Timestamptz
+}
+
+func (q *Queries) SetIPSPF(ctx context.Context, arg SetIPSPFParams) error {
+	_, err := q.db.Exec(ctx, setIPSPF, arg.ID, arg.At)
 	return err
 }
 

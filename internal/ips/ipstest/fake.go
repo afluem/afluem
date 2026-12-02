@@ -168,14 +168,22 @@ func (c *Cloud) SetReverseDNS(_ context.Context, allocationID, name string) erro
 	return nil
 }
 
-// Resolver answers A lookups (name to addresses) and PTR lookups (address
-// to names) from one map.
+// Resolver answers A lookups (name to addresses), PTR lookups (address to
+// names) and TXT lookups (name to strings) from one map.
 type Resolver map[string][]string
 
 // LookupHost returns the addresses of name.
 func (r Resolver) LookupHost(_ context.Context, name string) ([]string, error) {
 	if a, ok := r[name]; ok {
 		return a, nil
+	}
+	return nil, &net.DNSError{Err: "no such host", Name: name, IsNotFound: true}
+}
+
+// LookupTXT returns the TXT strings of name.
+func (r Resolver) LookupTXT(_ context.Context, name string) ([]string, error) {
+	if t, ok := r[name]; ok {
+		return t, nil
 	}
 	return nil, &net.DNSError{Err: "no such host", Name: name, IsNotFound: true}
 }

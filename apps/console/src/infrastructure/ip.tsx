@@ -48,9 +48,11 @@ const stepDetail = (s: Step, d: IpDetail) => {
   if (s.state !== "done") return undefined;
   if (s.step === "allocate") return d.address;
   if (s.step === "reverse_dns") return `PTR ${d.ptr ?? "-"}`;
-  if (s.step === "spf") return `ip4:${d.address} in _spf.${d.helo}`;
+  if (s.step === "spf") return `ip4:${d.address} in the SPF record`;
   if (s.step === "blocklists") return "Not listed";
-  return "Day 1 of 30, 50 a day";
+  return d.warmup
+    ? `Day ${d.warmup.day} of ${d.warmup.days}, ${d.warmup.daily_limit.toLocaleString("en-US")} a day`
+    : "Started";
 };
 
 const stepItem = (s: Step, d: IpDetail): TimelineItem => ({

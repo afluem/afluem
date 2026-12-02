@@ -65,6 +65,7 @@ type Address struct {
 type Resolver interface {
 	LookupHost(ctx context.Context, name string) ([]string, error)
 	LookupAddr(ctx context.Context, address string) ([]string, error)
+	LookupTXT(ctx context.Context, name string) ([]string, error)
 }
 
 // HostnameOf is the name of the address numbered n under the instance's
@@ -193,6 +194,8 @@ func (p *Provisioner) Step(ctx context.Context) (bool, error) {
 			return p.blocklists(ctx, q, ip, now)
 		case !ip.ReverseDnsAt.Valid:
 			return p.reverseDNS(ctx, q, ip, now)
+		case !ip.SpfAt.Valid:
+			return p.spf(ctx, q, ip, now)
 		}
 		return q.StartIPWarmup(ctx, store.StartIPWarmupParams{ID: ip.ID, At: pgtype.Timestamptz{Time: now, Valid: true}})
 	})
@@ -283,6 +286,26 @@ func (p *Provisioner) reverseDNS(ctx context.Context, q *store.Queries, ip store
 		return later(fmt.Sprintf("the A record %s no longer returns %s", name, public))
 	}
 	return q.SetIPReverseDNS(ctx, store.SetIPReverseDNSParams{ID: ip.ID, Ptr: &name, At: pgtype.Timestamptz{Time: now, Valid: true}})
+}
+
+// spf waits until the instance's SPF record holds the address, so mail
+// from it passes SPF at every domain that includes the record.
+func (p *Provisioner) spf(ctx context.Context, q *store.Queries, ip store.Ip, now time.Time) error {
+	if p.Hostname == "" {
+		msg := ErrNoHostname.Error()
+		return q.PostponeIP(ctx, store.PostponeIPParams{ID: ip.ID, LastError: &msg, NextAttemptAt: pgtype.Timestamptz{Time: now.Add(p.Retry), Valid: true}})
+	}
+	host, public := SPFHost(p.Hostname), deref(ip.PublicAddress)
+	txts, err := p.Resolver.LookupTXT(ctx, host)
+	if err == nil && SPFCovers(txts, public) {
+		return q.SetIPSPF(ctx, store.SetIPSPFParams{ID: ip.ID, At: pgtype.Timestamptz{Time: now, Valid: true}})
+	}
+	addrs, err := q.ListIPAddresses(ctx)
+	if err != nil {
+		return err
+	}
+	msg := fmt.Sprintf("publish the TXT record %s: %s", host, SPFRecord(addrs))
+	return q.PostponeIP(ctx, store.PostponeIPParams{ID: ip.ID, LastError: &msg, NextAttemptAt: pgtype.Timestamptz{Time: now.Add(p.Retry), Valid: true}})
 }
 
 func deref(s *string) string {

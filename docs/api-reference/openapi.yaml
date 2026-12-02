@@ -951,8 +951,9 @@ paths:
       summary: Add an address to a pool
       description: >-
         The instance allocates an address, checks it against the
-        blocklists, sets its reverse DNS to a name of the instance, adds it
-        to the instance's SPF record, and starts its warm-up, which limits
+        blocklists, sets its reverse DNS to a name of the instance, waits
+        until the instance's SPF record holds it, and starts its warm-up,
+        which limits
         what it sends on each UTC day (AFLUEM_WARMUP_SCHEDULE). The
         address is provisioning until the warm-up starts; an address
         on a blocklist waits, and Replace swaps it before its reverse DNS

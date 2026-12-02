@@ -107,14 +107,18 @@ tools without shell activation; call tools directly only inside
   pause is `paused_at` and `paused_reason`, apart from the lifecycle
   `state`, and the API answers `paused` while it is set. Tables
   `ip_pools` (a `default` pool), `ips`,
-  `ip_blocklists`, `ip_drift` and `ip_sends`. Once the blocklists and the
-  reverse DNS pass, the `Provisioner` starts the warm-up: `state`
+  `ip_blocklists`, `ip_drift` and `ip_sends`. After the reverse DNS the
+  `Provisioner` waits until the TXT record `_spf.<AFLUEM_HOSTNAME>`
+  (`SPFHost`) holds the address in an `ip4` term or range (`SPFCovers`;
+  includes are not followed), with the whole record to publish
+  (`SPFRecord`, every recorded address) in `last_error`, and records
+  `spf_at`. Then it starts the warm-up: `state`
   becomes `warming` with `warmup_started_at`, or `active` for an
   address adopted with `warmed`; it turns `warming` into `active` after
   the last day of `Warmup` (`AFLUEM_WARMUP_SCHEDULE`, the most messages
   per UTC day from the day it starts, by default Twilio SendGrid's
   generic schedule from 50 to 4,000,000). `ip_sends` counts the
-  attempts of each address per hour. The SPF step is next.
+  attempts of each address per hour.
 - `internal/secrets`: `Box` seals values kept in the database (AES-256-GCM
   under `AFLUEM_SECRET_KEY`, a version byte, the storage label as
   additional data so a value copied to another row does not open); nil
@@ -443,7 +447,8 @@ action, on the Overview and under `C`.
   day, what each provider did with its mail, and Messages filtered by
   `ip`. Add IP (`POST /v1/ip-pools/{id}/ips`) asks only for the pool: the
   instance allocates the address, sets its PTR, adds it to the instance's
-  SPF record, checks the blocklists and starts its warm-up; the
+  SPF record (the operator publishes it), checks the blocklists and
+  starts its warm-up; the
   address is `provisioning`, with those steps, until the warm-up starts,
   and its page opens to follow them.
 - Suppressions (`suppressions.tsx`, from `/v1/suppressions`): the records
@@ -618,8 +623,8 @@ outside it.
   authentication, certificate, queue lifetime and retries, the SPF record
   `_spf.<hostname>` with every sending address, the database; the
   server answers it from `AFLUEM_HOSTNAME`, the send settings and
-  `pg_database_size`, with no listener and an SPF record without
-  addresses until the instance has them; the console reads it from
+  `pg_database_size`, with no listener and the SPF record built from
+  every recorded address, `warn` while there is none; the console reads it from
   the server) and Sending
   limits (`settings/sending-limits.tsx`, from
   `/v1/settings/sending-limits`: the instance rate and connections, the

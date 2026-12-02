@@ -59,10 +59,10 @@ func TestIPs(t *testing.T) {
 	a.do(http.MethodPost, "/v1/ips/198.51.100.9/replace", "", http.StatusNotFound, nil)
 
 	name := ""
-	resolver := ipstest.Resolver{}
+	resolver := ipstest.Resolver{"_spf.mail.example.com": {"v=spf1 ip4:" + added.Address + " -all"}}
 	p := &ips.Provisioner{Pool: pool, Cloud: cloud, Resolver: resolver, Hostname: "mail.example.com",
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Interval: time.Second, Retry: time.Nanosecond, Warmup: ips.Warmup{50, 100}, Now: time.Now}
-	for range 10 {
+	for range 20 {
 		if _, err := p.Step(t.Context()); err != nil {
 			t.Fatal(err)
 		}

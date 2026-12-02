@@ -120,3 +120,10 @@ WHERE state = 'warming' AND warmup_started_at < sqlc.arg(before)::timestamptz;
 
 -- name: ListIPSentSince :many
 SELECT ip_id, sum(sent)::bigint AS sent FROM ip_sends WHERE hour >= sqlc.arg(since)::timestamptz GROUP BY ip_id;
+
+-- name: SetIPSPF :exec
+UPDATE ips SET spf_at = sqlc.arg(at), last_error = NULL, next_attempt_at = sqlc.arg(at)
+WHERE id = $1;
+
+-- name: ListIPAddresses :many
+SELECT public_address::text FROM ips WHERE public_address IS NOT NULL ORDER BY public_address;

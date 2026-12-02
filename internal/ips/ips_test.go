@@ -379,7 +379,8 @@ func TestWarmupStartsOnceReadyAndEnds(t *testing.T) {
 	ready("198.51.100.30", false)
 	ready("198.51.100.31", true)
 	now := time.Date(2026, 12, 2, 23, 0, 0, 0, time.UTC)
-	p := &ips.Provisioner{Pool: pool, Cloud: ipstest.New(), Resolver: ipstest.Resolver{}, Hostname: "mail.example.com",
+	resolver := ipstest.Resolver{"_spf.mail.example.com": {"v=spf1 ip4:198.51.100.31 -all"}}
+	p := &ips.Provisioner{Pool: pool, Cloud: ipstest.New(), Resolver: resolver, Hostname: "mail.example.com",
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Interval: time.Second, Retry: time.Minute,
 		Warmup: ips.Warmup{50, 100}, Now: func() time.Time { return now }}
 	state := func(address string) store.Ip {
@@ -391,6 +392,20 @@ func TestWarmupStartsOnceReadyAndEnds(t *testing.T) {
 		return got
 	}
 	for range 3 {
+		if _, err := p.Step(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := state("198.51.100.30"); got.State != "provisioning" || got.SpfAt.Valid ||
+		deref(got.LastError) != "publish the TXT record _spf.mail.example.com: v=spf1 ip4:198.51.100.30 ip4:198.51.100.31 -all" {
+		t.Fatalf("an address the SPF record leaves out: %q %+v", deref(got.LastError), got)
+	}
+	if got := state("198.51.100.31"); got.State != "active" || !got.SpfAt.Valid {
+		t.Fatalf("a warmed address in the SPF record did not become active: %+v", got)
+	}
+	resolver["_spf.mail.example.com"] = []string{"google-site-verification=x", "v=spf1 ip4:198.51.100.0/24 -all"}
+	now = now.Add(2 * time.Minute)
+	for range 2 {
 		if _, err := p.Step(t.Context()); err != nil {
 			t.Fatal(err)
 		}

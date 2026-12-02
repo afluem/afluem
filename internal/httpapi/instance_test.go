@@ -27,6 +27,13 @@ func TestInstanceSettings(t *testing.T) {
 	if s.Database.Name == "" || s.Database.SizeBytes <= 0 || s.Database.Status != CheckStatusOk {
 		t.Errorf("database %+v", s.Database)
 	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO ips (pool_id, network_interface_id, public_address) SELECT id, 'eni-1', a FROM ip_pools, unnest(ARRAY['203.0.113.25', '203.0.113.24']) a WHERE name = 'default'`); err != nil {
+		t.Fatal(err)
+	}
+	a.do(http.MethodGet, "/v1/settings/instance", "", http.StatusOK, &s)
+	if s.Spf.Value != "v=spf1 ip4:203.0.113.24 ip4:203.0.113.25 -all" || s.Spf.Status != CheckStatusOk {
+		t.Errorf("spf with two addresses %+v", s.Spf)
+	}
 
 	unnamed := &api{t: t, h: New(Deps{Pool: pool}), pool: pool}
 	var u InstanceSettings

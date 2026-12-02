@@ -26,11 +26,25 @@ change pending, and records it only when DNS answers both ways: the
 address's reverse DNS returns the name and the name's A record returns
 the address.
 
+Then the address waits for the instance's SPF record. Every sending
+domain's SPF includes `_spf.<hostname>`, such as `_spf.mail.example.com`,
+so that one TXT record must list every sending address, each as an
+`ip4:` term or within an `ip4:` range. While the record does not hold
+the new address, the address shows the whole record to publish, as
+Settings > Instance also shows it:
+
+```text
+_spf.mail.example.com  TXT  "v=spf1 ip4:203.0.113.24 ip4:203.0.113.25 -all"
+```
+
+Afluem reads the record every minute and does not follow `include:`
+terms in it.
+
 ## Warm-up
 
 Mailbox providers distrust a new address that sends a large volume at
-once, so a new address warms up: once its blocklist check and its
-reverse DNS pass, it may send at most a set number of messages on each
+once, so a new address warms up: once its blocklist check, its
+reverse DNS and the SPF record pass, it may send at most a set number of messages on each
 UTC day, counted from the day the warm-up starts. When every address of
 a pool reached its limit for the day, its mail waits in the queue until
 the next UTC midnight; past `AFLUEM_SEND_GIVE_UP_AFTER` it is returned
