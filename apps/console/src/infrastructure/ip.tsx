@@ -24,6 +24,7 @@ import { ApiError, api, type IpDetail } from "../api/index.ts";
 import { findingsQuery, ipQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
 import { failure } from "./copy.ts";
+import { MoveIp, PauseIp, ResumeIp } from "./ip-actions.tsx";
 import { IPS_PATH, ipState } from "./ips.tsx";
 import { listHref, stamp } from "./messages-model.ts";
 import { formatCount, formatPercent } from "./metric-model.ts";
@@ -241,6 +242,8 @@ export function IpPage({
         actions={
           <>
             {d && replaceable(d) ? <ReplaceIp d={d} onReplaced={onReplaced} /> : null}
+            {d ? <MoveIp ip={d} pool={d.pool.id} /> : null}
+            {d ? d.paused ? <ResumeIp ip={d} /> : <PauseIp ip={d} /> : null}
             <Button render={<a href={listHref({ window: "24h", ip: [address] })} />}>
               Messages
               <ArrowRight size={16} aria-hidden />
@@ -310,6 +313,14 @@ export function IpPage({
               { label: "Pool", value: d?.pool.name ?? "-", mono: true },
               { label: "PTR", value: d?.ptr ?? "None", mono: true },
               { label: "HELO", value: d?.helo ?? "-", mono: true },
+              ...(d?.paused
+                ? [
+                    {
+                      label: "Paused",
+                      value: `${stamp(d.paused.at)} UTC${d.paused.reason ? `, ${d.paused.reason}` : ""}`,
+                    },
+                  ]
+                : []),
               {
                 label: "Managed by",
                 value:

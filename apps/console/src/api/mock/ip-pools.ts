@@ -1,5 +1,12 @@
 import { ApiError } from "../errors.ts";
-import type { DiscoveredIp, DiscoveredIpList, IpAddress, IpDetail, IpPoolList } from "../types.ts";
+import type {
+  DiscoveredIp,
+  DiscoveredIpList,
+  IpAddress,
+  IpDetail,
+  IpPool,
+  IpPoolList,
+} from "../types.ts";
 import { IPS, type MockIp, PROVIDERS, SOURCES } from "./catalog.ts";
 import { DEFERRED, deferralAttempts, ipOf, type Log, RETURNED } from "./engine.ts";
 import { resolveRange } from "./stats.ts";
@@ -11,6 +18,11 @@ const POOLS = [
   { id: "pool_01", name: "transactional" },
   { id: "pool_02", name: "bulk" },
 ];
+
+/** Pools moved to and pauses set from the console, kept apart from the catalog the log is built from. */
+const moved = new Map<string, string>();
+const paused = new Map<string, { at: number; reason?: string }>();
+const poolOf = (ip: MockIp) => moved.get(ip.address) ?? ip.pool;
 
 const BLOCKLISTS = ["zen.spamhaus.org", "b.barracudacentral.org", "bl.spamcop.net"];
 
@@ -102,12 +114,16 @@ function toAddress(log: Log, ip: MockIp, now = log.now): IpAddress {
   const sent = t?.sent ?? 0;
   const steps = provisioning(ip, now);
   const ptr = ip.addedAt !== undefined && now < ip.addedAt + PTR_AFTER ? undefined : ip.ptr;
+  const pause = paused.get(ip.address);
   return {
     address: ip.address,
     managed_by: ip.adopted ? "external" : "afluem",
     ...(ptr ? { ptr } : {}),
     ptr_state: ptr ? "matches" : "missing",
-    state: steps ? "provisioning" : ip.warmup ? "warming" : "active",
+    state: pause ? "paused" : steps ? "provisioning" : ip.warmup ? "warming" : "active",
+    ...(pause
+      ? { paused: { at: iso(pause.at), ...(pause.reason ? { reason: pause.reason } : {}) } }
+      : {}),
     ...(steps ? { provisioning: steps } : {}),
     ...(ip.warmup && !steps ? { warmup: ip.warmup } : {}),
     sent_24h: ip.warmup ? Math.min(sent, ip.warmup.daily_limit) : sent,
@@ -127,7 +143,7 @@ export function ipPools(log: Log, now = log.now): IpPoolList {
         name: s.name,
       })),
       ips: all()
-        .filter((ip) => ip.pool === pool.name)
+        .filter((ip) => poolOf(ip) === pool.name)
         .map((ip) => toAddress(log, ip, now)),
     })),
   };
@@ -137,7 +153,7 @@ export function ipPools(log: Log, now = log.now): IpPoolList {
 export function ipDetail(log: Log, address: string, now = log.now): IpDetail {
   const ip = all().find((x) => x.address === address);
   if (!ip) throw new ApiError(404, `No IP ${address} on this instance.`);
-  const pool = POOLS.find((p) => p.name === ip.pool) ?? { id: "", name: ip.pool };
+  const pool = POOLS.find((p) => p.name === poolOf(ip)) ?? { id: "", name: poolOf(ip) };
   const t = tally(log).get(ip.address);
   const today = log.now - (log.now % DAY);
   const warmupDays =
@@ -222,7 +238,7 @@ export function replaceIp(log: Log, address: string, now: number): IpAddress {
       409,
       "ips: the address has reverse DNS; release it outside Afluem once its record is removed",
     );
-  const pool = POOLS.find((p) => p.name === ip.pool);
+  const pool = POOLS.find((p) => p.name === poolOf(ip));
   const next = addIp(log, pool?.id ?? "", now);
   added.splice(k, 1);
   return next;
@@ -282,5 +298,66 @@ export function adoptIp(log: Log, poolId: string, allocationId: string, now: num
     adopted: true,
   };
   added.push(ip);
+  return toAddress(log, ip, now);
+}
+
+const findIp = (address: string) => {
+  const ip = all().find((x) => x.address === address);
+  if (!ip) throw new ApiError(404, `no sending address ${address}`);
+  return ip;
+};
+
+/** Creates an empty pool. */
+export function createIpPool(name: string): IpPool {
+  if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(name))
+    throw new ApiError(
+      400,
+      "a pool name is lowercase letters, digits and hyphens, at most 63, starting with a letter or digit",
+    );
+  if (POOLS.some((p) => p.name === name))
+    throw new ApiError(409, `a pool is already named ${name}`);
+  const pool = { id: `pool_${String(POOLS.length + 1).padStart(2, "0")}`, name };
+  POOLS.push(pool);
+  return { ...pool, sources: [], ips: [] };
+}
+
+/** Deletes a pool with no addresses and no sources. */
+export function deleteIpPool(id: string): void {
+  const k = POOLS.findIndex((p) => p.id === id);
+  const pool = POOLS[k];
+  if (!pool) throw new ApiError(404, `no IP pool ${id}`);
+  if (all().some((ip) => poolOf(ip) === pool.name) || SOURCES.some((s) => s.pool === pool.name))
+    throw new ApiError(
+      409,
+      "the pool has addresses or is the default pool; move its addresses first",
+    );
+  POOLS.splice(k, 1);
+}
+
+/** Moves an address to another pool. */
+export function moveIp(log: Log, address: string, poolId: string, now: number): IpAddress {
+  const pool = POOLS.find((p) => p.id === poolId);
+  if (!pool) throw new ApiError(404, `no IP pool ${poolId}`);
+  const ip = findIp(address);
+  moved.set(address, pool.name);
+  return toAddress(log, ip, now);
+}
+
+/** Stops sending from an address; pausing again keeps when it was paused. */
+export function pauseIp(
+  log: Log,
+  address: string,
+  reason: string | undefined,
+  now: number,
+): IpAddress {
+  const ip = findIp(address);
+  paused.set(address, { at: paused.get(address)?.at ?? now, ...(reason ? { reason } : {}) });
+  return toAddress(log, ip, now);
+}
+
+/** Sends from a paused address again. */
+export function resumeIp(log: Log, address: string, now: number): IpAddress {
+  const ip = findIp(address);
+  paused.delete(address);
   return toAddress(log, ip, now);
 }

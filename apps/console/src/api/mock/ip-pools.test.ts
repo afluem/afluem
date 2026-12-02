@@ -123,3 +123,29 @@ test("Adopt takes a discovered address that can be adopted and refuses the rest"
   expect(() => adoptIp(log, "pool_01", ok.allocation_id, at)).toThrow(/already records/);
   expect(() => replaceIp(log, ok.address, at)).toThrow(/adopted/);
 });
+
+test("pools are created and deleted when empty; addresses move, pause and resume", async () => {
+  const { createIpPool, deleteIpPool, ipDetail, ipPools, moveIp, pauseIp, resumeIp } = await import(
+    "./ip-pools.ts"
+  );
+  const at = log.now;
+  expect(() => createIpPool("Bulk Mail")).toThrow(/lowercase/);
+  expect(() => createIpPool("bulk")).toThrow(/already named/);
+  const spare = createIpPool("spare");
+  expect(() => deleteIpPool("pool_01")).toThrow(/move its addresses/);
+  moveIp(log, "203.0.113.25", spare.id, at);
+  expect(ipDetail(log, "203.0.113.25", at).pool.name).toBe("spare");
+  expect(() => deleteIpPool(spare.id)).toThrow(/move its addresses/);
+  expect(() => moveIp(log, "203.0.113.25", "pool_99", at)).toThrow(/no IP pool/);
+  const first = pauseIp(log, "203.0.113.25", "Listed on zen.spamhaus.org", at);
+  expect(first).toMatchObject({
+    state: "paused",
+    paused: { reason: "Listed on zen.spamhaus.org" },
+  });
+  expect(pauseIp(log, "203.0.113.25", undefined, at + 60).paused?.at).toBe(first.paused?.at);
+  expect(resumeIp(log, "203.0.113.25", at).state).toBe("active");
+  moveIp(log, "203.0.113.25", "pool_01", at);
+  deleteIpPool(spare.id);
+  expect(ipPools(log, at).data.map((p) => p.name)).toEqual(["transactional", "bulk"]);
+  expect(() => pauseIp(log, "198.51.100.9", undefined, at)).toThrow(/no sending address/);
+});

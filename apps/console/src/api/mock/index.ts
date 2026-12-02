@@ -15,7 +15,19 @@ import { addDomain, checkDomain, getDomain, listDomains } from "./domains.ts";
 import { logAt } from "./engine.ts";
 import { findings } from "./findings.ts";
 import { instance } from "./instance.ts";
-import { addIp, adoptIp, discoveredIps, ipDetail, ipPools, replaceIp } from "./ip-pools.ts";
+import {
+  addIp,
+  adoptIp,
+  createIpPool,
+  deleteIpPool,
+  discoveredIps,
+  ipDetail,
+  ipPools,
+  moveIp,
+  pauseIp,
+  replaceIp,
+  resumeIp,
+} from "./ip-pools.ts";
 import { isJourneyMessage, journeyMessageDetail, listJourneyMessages } from "./journey-messages.ts";
 import {
   activateJourney,
@@ -209,6 +221,11 @@ export const mockApi: Api = {
   addIp: (pool) => answer(() => addIp(log(), pool, seconds())),
   replaceIp: (address) => answer(() => replaceIp(log(), address, seconds())),
   listDiscoveredIps: () => answer(() => discoveredIps()),
+  createIpPool: (name) => answer(() => createIpPool(name)),
+  deleteIpPool: (id) => answer(() => deleteIpPool(id)),
+  moveIp: (address, pool) => answer(() => moveIp(log(), address, pool, seconds())),
+  pauseIp: (address, reason) => answer(() => pauseIp(log(), address, reason, seconds())),
+  resumeIp: (address) => answer(() => resumeIp(log(), address, seconds())),
   adoptIp: (pool, allocationId) => answer(() => adoptIp(log(), pool, allocationId, seconds())),
   listDomains: () => answer(() => listDomains(mockNow())),
   getDomain: (id) => answer(() => getDomain(id, mockNow())),

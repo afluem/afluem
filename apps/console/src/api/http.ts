@@ -80,6 +80,29 @@ export function createHttpApi(baseUrl = window.location.origin): Api {
     addIp: async (pool) =>
       unwrap(await client.POST("/v1/ip-pools/{id}/ips", { params: { path: { id: pool } } })),
     listDiscoveredIps: async () => unwrap(await client.GET("/v1/ips/discovered")),
+    createIpPool: async (name) => unwrap(await client.POST("/v1/ip-pools", { body: { name } })),
+    deleteIpPool: async (id) => {
+      const { error, response } = await client.DELETE("/v1/ip-pools/{id}", {
+        params: { path: { id } },
+      });
+      if (error || !response.ok) unwrap({ error, response });
+    },
+    moveIp: async (address, pool) =>
+      unwrap(
+        await client.POST("/v1/ips/{address}/move", {
+          params: { path: { address } },
+          body: { pool_id: pool },
+        }),
+      ),
+    pauseIp: async (address, reason) =>
+      unwrap(
+        await client.POST("/v1/ips/{address}/pause", {
+          params: { path: { address } },
+          body: reason ? { reason } : {},
+        }),
+      ),
+    resumeIp: async (address) =>
+      unwrap(await client.POST("/v1/ips/{address}/resume", { params: { path: { address } } })),
     adoptIp: async (pool, allocationId) =>
       unwrap(
         await client.POST("/v1/ip-pools/{id}/adopt", {

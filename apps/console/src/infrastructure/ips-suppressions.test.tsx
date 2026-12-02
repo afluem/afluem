@@ -55,7 +55,7 @@ test("a provisioning IP says what it waits for and Replace swaps it after confir
   const confirm = await screen.findByRole("dialog", { name: `Replace ${added.address}?` });
   fireEvent.click(within(confirm).getByRole("button", { name: "Replace address" }));
   expect(await screen.findByText(new RegExp(`^Replaced ${added.address} with `))).toBeTruthy();
-  expect(replacedWith).not.toBe("");
+  await waitFor(() => expect(replacedWith).not.toBe(""));
   expect(replacedWith).not.toBe(added.address);
   await expect(api.getIp(added.address)).rejects.toThrow();
   cleanup();
@@ -83,6 +83,56 @@ test("Adopt IP lists the Elastic IPs, says why some wait, and adopts one keeping
   expect(await screen.findByText("Adopted, released only by its owner")).toBeTruthy();
   expect(screen.getByText("mta7.example.org")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Replace" })).toBeNull();
+});
+
+test("an address moves to a new pool, pauses with a reason and resumes, and the empty pool goes", async () => {
+  wrap(<Ips />);
+  fireEvent.click(await screen.findByRole("button", { name: "New pool" }));
+  const create = await screen.findByRole("dialog", { name: "New pool" });
+  fireEvent.change(within(create).getByRole("textbox", { name: "Name" }), {
+    target: { value: "spare" },
+  });
+  fireEvent.click(within(create).getByRole("button", { name: "Create pool" }));
+  expect(await screen.findByText("Created pool spare")).toBeTruthy();
+  cleanup();
+
+  wrap(<IpPage address="203.0.113.24" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Move" }));
+  const move = await screen.findByRole("dialog", { name: "Move 203.0.113.24" });
+  const to = await within(move).findByRole("combobox", { name: "To pool" });
+  const spare = within(to)
+    .getAllByRole("option")
+    .find((o) => o.textContent?.startsWith("spare"));
+  fireEvent.change(to, { target: { value: spare?.getAttribute("value") } });
+  fireEvent.click(within(move).getByRole("button", { name: "Move" }));
+  expect(await screen.findByText("Moved 203.0.113.24 to spare")).toBeTruthy();
+
+  fireEvent.click(await screen.findByRole("button", { name: "Pause" }));
+  const pause = await screen.findByRole("dialog", { name: "Pause 203.0.113.24?" });
+  fireEvent.change(within(pause).getByRole("textbox", { name: "Reason" }), {
+    target: { value: "Gmail deferrals" },
+  });
+  fireEvent.click(within(pause).getByRole("button", { name: "Pause" }));
+  expect(await screen.findByText(/UTC, Gmail deferrals$/)).toBeTruthy();
+  fireEvent.click(await screen.findByRole("button", { name: "Resume" }));
+  expect(await screen.findByRole("button", { name: "Pause" })).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "Move" }));
+  const back = await screen.findByRole("dialog", { name: "Move 203.0.113.24" });
+  const pick = await within(back).findByRole("combobox", { name: "To pool" });
+  const transactional = within(pick)
+    .getAllByRole("option")
+    .find((o) => o.textContent?.startsWith("transactional"));
+  fireEvent.change(pick, { target: { value: transactional?.getAttribute("value") } });
+  fireEvent.click(within(back).getByRole("button", { name: "Move" }));
+  expect(await screen.findByText("Moved 203.0.113.24 to transactional")).toBeTruthy();
+  cleanup();
+
+  wrap(<Ips />);
+  fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+  const remove = await screen.findByRole("dialog", { name: "Delete pool spare?" });
+  fireEvent.click(within(remove).getByRole("button", { name: "Delete pool" }));
+  expect(await screen.findByText("Deleted pool spare")).toBeTruthy();
 });
 
 test("a suppressed address links from its row and says what the next message does", async () => {

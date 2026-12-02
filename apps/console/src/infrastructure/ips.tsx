@@ -15,6 +15,7 @@ import type { IpAddress, IpPool } from "../api/index.ts";
 import { ipPoolsQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
 import { failure } from "./copy.ts";
+import { DeletePool, NewPool } from "./ip-actions.tsx";
 import { formatCount, formatPercent } from "./metric-model.ts";
 import { dash, placeholder } from "./placeholder.tsx";
 import { AddIp, AdoptIp } from "./setup-actions.tsx";
@@ -26,11 +27,11 @@ export const ipPath = (address: string) => `${IPS_PATH}/${address}`;
 type Row = IpAddress & { pool: string };
 
 export function ipState(ip: IpAddress): { kind: StatusKind; word: string } {
+  if (ip.state === "paused") return { kind: "unknown", word: "Paused" };
   if (ip.state === "provisioning") return { kind: "info", word: "Provisioning" };
   if (ip.ptr_state === "missing") return { kind: "warn", word: "No PTR" };
   if (ip.ptr_state === "mismatch") return { kind: "warn", word: "PTR mismatch" };
   if (ip.state === "warming") return { kind: "info", word: "Warming" };
-  if (ip.state === "paused") return { kind: "unknown", word: "Paused" };
   return { kind: "ok", word: "Active" };
 }
 
@@ -101,6 +102,11 @@ function PoolCard({ pool }: { pool: IpPool }) {
           { label: "Sources", value: pool.sources.map((s) => s.name).join(", ") || "-" },
         ]}
       />
+      {pool.ips.length === 0 && pool.sources.length === 0 && pool.name !== "default" ? (
+        <div>
+          <DeletePool pool={pool} />
+        </div>
+      ) : null}
     </Card>
   );
 }
@@ -122,6 +128,7 @@ export function Ips({ onAdded }: { onAdded?: (address: string) => void } = {}) {
         title="IPs and pools"
         actions={
           <>
+            <NewPool />
             <AdoptIp onAdopted={onAdded} />
             <AddIp onAdded={onAdded} />
           </>

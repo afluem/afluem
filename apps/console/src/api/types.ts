@@ -17,6 +17,7 @@ import type {
   InstanceSettings,
   IpAddress,
   IpDetail,
+  IpPool,
   IpPoolList,
   JourneyActivation,
   JourneyChecks,
@@ -294,6 +295,11 @@ export interface Api {
   replaceIp(address: string): Promise<IpAddress>;
   listDiscoveredIps(): Promise<DiscoveredIpList>;
   adoptIp(pool: string, allocationId: string): Promise<IpAddress>;
+  createIpPool(name: string): Promise<IpPool>;
+  deleteIpPool(id: string): Promise<void>;
+  moveIp(address: string, pool: string): Promise<IpAddress>;
+  pauseIp(address: string, reason?: string): Promise<IpAddress>;
+  resumeIp(address: string): Promise<IpAddress>;
   sendTest(request: TestSendRequest): Promise<TestSend>;
   retryQueue(provider: string): Promise<QueueRetry>;
   pauseQueue(provider: string): Promise<QueueState>;
