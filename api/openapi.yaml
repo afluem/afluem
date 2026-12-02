@@ -247,7 +247,6 @@ paths:
         record it needs and when it was last checked. Failing first, then
         needing attention, pending and verified.
       tags: [Domains]
-      x-stability-level: alpha
       responses:
         "200":
           description: The domains.
@@ -261,10 +260,13 @@ paths:
       operationId: addDomain
       summary: Add a sending domain
       description: >-
+        The instance generates the domain's DKIM key (RSA 2048, selector
+        afl1) and keeps its private half sealed under AFLUEM_SECRET_KEY.
         The domain starts pending, with the records to publish; Check DNS
-        now verifies them. A domain already on the instance answers 409.
+        now verifies them. A domain already on the instance answers 409;
+        an instance without AFLUEM_SECRET_KEY or AFLUEM_HOSTNAME answers
+        503.
       tags: [Domains]
-      x-stability-level: alpha
       requestBody:
         required: true
         content:
@@ -291,7 +293,6 @@ paths:
       operationId: getDomain
       summary: Show a domain, its DNS records and the last check
       tags: [Domains]
-      x-stability-level: alpha
       parameters:
         - name: id
           in: path
@@ -315,7 +316,6 @@ paths:
         Queries every record the domain needs and returns the domain with
         the result. Checks also run on their own every 15 minutes.
       tags: [Domains]
-      x-stability-level: alpha
       parameters:
         - name: id
           in: path

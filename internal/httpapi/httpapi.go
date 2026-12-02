@@ -14,7 +14,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/afluem/afluem/internal/connection"
+	"github.com/afluem/afluem/internal/domains"
 	"github.com/afluem/afluem/internal/ips"
+	"github.com/afluem/afluem/internal/secrets"
 	"github.com/afluem/afluem/internal/version"
 )
 
@@ -41,6 +43,10 @@ type Deps struct {
 	// IPs allocates the instance's sending addresses on Amazon EC2; nil
 	// answers 503 to Add IP.
 	IPs ips.Cloud
+	// Secrets seals DKIM keys; nil answers 503 to Add domain.
+	Secrets *secrets.Box
+	// DNS checks the records of domains; nil uses the system resolver.
+	DNS domains.Resolver
 }
 
 // Server implements the generated StrictServerInterface.
@@ -171,18 +177,6 @@ func (Server) ListSourceStats(_ context.Context, req ListSourceStatsRequestObjec
 	return nil, notImplemented(checkWindow(req.Params.Window), checkLimit(req.Params.Limit))
 }
 
-func (Server) ListDomains(context.Context, ListDomainsRequestObject) (ListDomainsResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (Server) GetDomain(context.Context, GetDomainRequestObject) (GetDomainResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (Server) CheckDomain(context.Context, CheckDomainRequestObject) (CheckDomainResponseObject, error) {
-	return nil, errNotImplemented
-}
-
 func (Server) ListWebhooks(context.Context, ListWebhooksRequestObject) (ListWebhooksResponseObject, error) {
 	return nil, errNotImplemented
 }
@@ -233,10 +227,6 @@ func (Server) EnableWebhook(context.Context, EnableWebhookRequestObject) (Enable
 
 func (Server) RedeliverWebhook(context.Context, RedeliverWebhookRequestObject) (RedeliverWebhookResponseObject, error) {
 	return nil, errNotImplemented
-}
-
-func (Server) AddDomain(_ context.Context, req AddDomainRequestObject) (AddDomainResponseObject, error) {
-	return nil, notImplemented(check(req.Body != nil && req.Body.Name != "", "name is required"))
 }
 
 func (Server) ListNewsletters(_ context.Context, req ListNewslettersRequestObject) (ListNewslettersResponseObject, error) {

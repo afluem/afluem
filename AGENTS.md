@@ -106,6 +106,19 @@ tools without shell activation; call tools directly only inside
   `state`, and the API answers `paused` while it is set. Tables
   `ip_pools` (a `default` pool), `ips`,
   `ip_blocklists` and `ip_drift`; the SPF and warm-up steps are next.
+- `internal/secrets`: `Box` seals values kept in the database (AES-256-GCM
+  under `AFLUEM_SECRET_KEY`, a version byte, the storage label as
+  additional data so a value copied to another row does not open); nil
+  without the key, and what needs it answers 503.
+- `internal/domains`: the sending domains. `Add` generates an RSA 2048
+  DKIM key (selector `afl1`) and stores its private half sealed with the
+  domain name as label; `Expected` lists the records (SPF include of
+  `_spf.<AFLUEM_HOSTNAME>`, DKIM, DMARC, the `bounce` CNAME to the
+  hostname; no tracking record until click tracking exists); `Check`
+  queries them, stores each state in `domain_records` and the questions
+  in `domains.last_check`; `Checker` checks what is 15 minutes old.
+  SPF passes when a single `v=spf1` record includes the instance's,
+  DKIM when `p=` is the domain's key, DMARC when a policy exists.
 - `internal/suppressions`: the suppression records of the instance
   (`suppression_records`, tenant `default`) behind the
   `github.com/afluem/suppression` `List`: `Store` meets the library's
@@ -348,13 +361,15 @@ action, on the Overview and under `C`.
   each to now; Pause and Resume (`/pause`, `/resume`) hold and release the
   provider. A paused provider has no next try, refuses Retry now and shows
   as paused in Queues.
-- Domains (`domains.tsx`, `domain.tsx`, from `/v1/domains`): each sending
+- Domains (`domains.tsx`, `domain.tsx`, from `/v1/domains`, read from the
+  server; a record kind no domain carries has no column): each sending
   domain with the state of its SPF, DKIM, DMARC and Return-Path records; a
   domain shows what to publish, what DNS returned and the last check, and
   Check DNS now runs one. A domain's SPF only includes the instance's
   (`include:_spf.<hostname>`), so adding an address changes no domain's
-  record. Each domain also has a tracking record, the CNAME
-  `click.<domain>` to `track.<hostname>`, which only warns when missing.
+  record. The mock also has a tracking record, the CNAME
+  `click.<domain>` to `track.<hostname>`, which only warns when missing;
+  the server has none until click tracking exists.
   Add domain (`POST /v1/domains`) takes a domain or a subdomain such as
   `news.example.net`, creates it pending and opens it.
 - IPs and pools (`ips.tsx`, from `/v1/ip-pools`): each pool with its

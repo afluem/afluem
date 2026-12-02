@@ -16,6 +16,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/afluem/afluem/internal/secrets"
 )
 
 // Config is the configuration of one afluem process.
@@ -32,6 +34,7 @@ type Config struct {
 	ShutdownTimeout time.Duration `env:"AFLUEM_SHUTDOWN_TIMEOUT" default:"30s" doc:"How long to wait for in-flight requests when stopping."`
 	Hostname        string        `env:"AFLUEM_HOSTNAME" doc:"The instance's fully qualified name, such as mail.example.com: the name in HELO and EHLO, the name under which the instance keeps the SPF record every domain includes (_spf.mail.example.com), and the target of each domain's bounce CNAME. Each sending address is named under it (o1.mail.example.com), and that name is its reverse DNS and its HELO."`
 	EC2Interface    string        `env:"AFLUEM_EC2_NETWORK_INTERFACE" doc:"The Amazon EC2 network interface Add IP gives sending addresses to, such as eni-0123456789abcdef0. Empty reads the instance's primary interface from the instance metadata."`
+	SecretKey       string        `env:"AFLUEM_SECRET_KEY" secret:"true" doc:"32 random bytes in base64, such as the output of openssl rand -base64 32. The instance seals DKIM private keys with it before storing them, so a copy of the database alone does not reveal them; adding a domain needs it. Keep it apart from database backups: losing it loses every domain's signing key."`
 	SpamhausDQSKey  string        `env:"AFLUEM_SPAMHAUS_DQS_KEY" doc:"Key of the Spamhaus Data Query Service. Spamhaus answers no data to queries from Amazon's resolvers, so without the key sending addresses are checked against SpamCop, Barracuda and PSBL only."`
 	AWSPrincipalARN string        `env:"AFLUEM_AWS_PRINCIPAL_ARN" doc:"ARN of the IAM role or user whose credentials the instance uses to assume the roles of provider connections, as their trust policies name it, such as arn:aws:iam::111122223333:role/afluem. Empty asks sts:GetCallerIdentity once and turns an assumed-role session into its role, which drops a role path."`
 
@@ -208,6 +211,11 @@ func (c Config) validate() []error {
 	}
 	if c.Hostname != "" && (len(c.Hostname) > 253 || !hostnamePattern.MatchString(c.Hostname)) {
 		errs = append(errs, errors.New("AFLUEM_HOSTNAME is not a fully qualified name, such as mail.example.com"))
+	}
+	if c.SecretKey != "" {
+		if _, err := secrets.ParseKey(c.SecretKey); err != nil {
+			errs = append(errs, errors.New("AFLUEM_SECRET_KEY must be 32 bytes in base64, such as the output of openssl rand -base64 32"))
+		}
 	}
 	if c.AWSPrincipalARN != "" && !principalARN.MatchString(c.AWSPrincipalARN) {
 		errs = append(errs, errors.New("AFLUEM_AWS_PRINCIPAL_ARN is not an IAM role or user ARN, such as arn:aws:iam::111122223333:role/afluem"))

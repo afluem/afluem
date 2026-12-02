@@ -25,3 +25,23 @@ helm install afluem oci://ghcr.io/afluem/charts/afluem --version 0.1.0 \
 
 Pods probe `/livez` and `/readyz` on the admin port, which the Service does
 not expose.
+
+Adding a sending domain needs `AFLUEM_SECRET_KEY`, which seals each
+domain's DKIM key in the database. Keep it in its own Secret and pass it
+through `env`:
+
+```bash
+kubectl create secret generic afluem-secret-key --from-literal=key="$(openssl rand -base64 32)"
+```
+
+```yaml
+env:
+  - name: AFLUEM_SECRET_KEY
+    valueFrom:
+      secretKeyRef:
+        name: afluem-secret-key
+        key: key
+```
+
+Back the Secret up apart from the database: a database backup cannot sign
+mail without it.

@@ -27,12 +27,16 @@ below use `v0.1.0`.
     cat > .env <<EOF
     AFLUEM_VERSION=v0.1.0
     POSTGRES_PASSWORD=$(openssl rand -hex 24)
+    AFLUEM_SECRET_KEY=$(openssl rand -base64 32)
     EOF
     chmod 600 .env
     ```
 
     Compose reads `.env` from the directory you run it in. Keep the file:
-    the password in it is the only copy.
+    the password and the secret key in it are the only copies. The secret
+    key seals each sending domain's DKIM key in the database; keep a copy
+    apart from database backups, since a backup cannot sign mail without
+    it.
   </Step>
   <Step title="Start it">
     ```bash

@@ -14,7 +14,10 @@ const KINDS: RecordKind[] = ["spf", "dkim", "dmarc", "return_path", "tracking"];
 
 const time = (iso?: string) => (iso ? `${iso.slice(11, 16)} UTC` : "-");
 
-function columns(sent: (name: string) => number | undefined): Column<Domain>[] {
+function columns(
+  sent: (name: string) => number | undefined,
+  kinds: RecordKind[],
+): Column<Domain>[] {
   return [
     { id: "name", header: "Domain", mono: true, cell: (d) => d.name },
     {
@@ -30,7 +33,7 @@ function columns(sent: (name: string) => number | undefined): Column<Domain>[] {
         </Status>
       ),
     },
-    ...KINDS.map((kind) => ({
+    ...kinds.map((kind) => ({
       id: kind,
       header: RECORD_LABEL[kind],
       width: 116,
@@ -74,7 +77,10 @@ export function Domains({ onAdded }: { onAdded?: (id: string) => void } = {}) {
   );
   const sent = (name: string) =>
     volume.data?.rows.find((r) => r.key?.id === name)?.values.sent ?? undefined;
-  const cols = columns((name) => (volume.data ? (sent(name) ?? 0) : undefined));
+  const shown = domains.data?.data.length
+    ? KINDS.filter((k) => domains.data.data.some((d) => d.records.some((r) => r.kind === k)))
+    : KINDS;
+  const cols = columns((name) => (volume.data ? (sent(name) ?? 0) : undefined), shown);
 
   useTitle("Domains");
 

@@ -44,7 +44,7 @@ function expected(
 ): Record<RecordKind, { type: "TXT" | "CNAME"; host: string; value: string }> {
   return {
     spf: { type: "TXT", host: "@", value: "v=spf1 include:_spf.mail.example.com -all" },
-    dkim: { type: "TXT", host: "afl1._domainkey", value: `v=DKIM1; k=ed25519; p=${dkimKey(name)}` },
+    dkim: { type: "TXT", host: "afl1._domainkey", value: `v=DKIM1; k=rsa; p=${dkimKey(name)}` },
     dmarc: {
       type: "TXT",
       host: "_dmarc",

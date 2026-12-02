@@ -25,6 +25,7 @@ services:
     environment:
       AFLUEM_PUBLIC_URL: ${AFLUEM_PUBLIC_URL:-http://localhost:8080}
       AFLUEM_DATABASE_URL: postgres://afluem:${POSTGRES_PASSWORD}@postgres:5432/afluem?sslmode=disable
+      AFLUEM_SECRET_KEY: ${AFLUEM_SECRET_KEY:-}
     ports:
       - "${AFLUEM_HTTP_BIND:-127.0.0.1}:${AFLUEM_HTTP_PORT:-8080}:8080"
       - "127.0.0.1:${AFLUEM_ADMIN_PORT:-9090}:9090"

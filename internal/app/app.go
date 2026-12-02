@@ -20,11 +20,13 @@ import (
 	"github.com/afluem/afluem/internal/config"
 	"github.com/afluem/afluem/internal/connection"
 	"github.com/afluem/afluem/internal/database"
+	"github.com/afluem/afluem/internal/domains"
 	"github.com/afluem/afluem/internal/health"
 	"github.com/afluem/afluem/internal/httpapi"
 	"github.com/afluem/afluem/internal/ingest"
 	"github.com/afluem/afluem/internal/ips"
 	"github.com/afluem/afluem/internal/provider/ses"
+	"github.com/afluem/afluem/internal/secrets"
 	"github.com/afluem/afluem/internal/send"
 	"github.com/afluem/afluem/internal/store"
 	"github.com/afluem/afluem/internal/telemetry"
@@ -64,6 +66,10 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 
 	awsClients := connection.SES{AWS: ses.NewAWS()}
 	cloud := &ips.EC2{Interface: cfg.EC2Interface}
+	box, err := secrets.New(cfg.SecretKey)
+	if err != nil {
+		return err
+	}
 	principal := &connection.Principal{ARN: cfg.AWSPrincipalARN, AWS: awsClients}
 
 	servers := []*http.Server{{
@@ -75,7 +81,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		servers = append(servers, &http.Server{
 			Addr: cfg.HTTPAddr,
 			Handler: otelhttp.NewHandler(publicHandler(cfg, httpapi.Deps{
-				Pool: pool, AWS: awsClients, Principal: principal, Log: log, Hostname: cfg.Hostname, StartedAt: started, IPs: cloud,
+				Pool: pool, AWS: awsClients, Principal: principal, Log: log, Hostname: cfg.Hostname, StartedAt: started, IPs: cloud, Secrets: box,
 				GiveUpAfter: cfg.SendGiveUpAfter, RetryBase: cfg.SendRetryBase, RetryMax: cfg.SendRetryMax,
 			}), "afluem",
 				otelhttp.WithSpanNameFormatter(func(_ string, r *http.Request) string { return r.Method })),
@@ -106,6 +112,8 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		workers = append(workers, provisioner.Run)
 		reconciler := &ips.Reconciler{Pool: pool, Cloud: cloud, Log: log, Interval: 5 * time.Minute, Now: time.Now}
 		workers = append(workers, reconciler.Run)
+		domainChecker := &domains.Checker{Pool: pool, Resolver: net.DefaultResolver, Hostname: cfg.Hostname, Log: log, Interval: 15 * time.Minute, Now: time.Now}
+		workers = append(workers, domainChecker.Run)
 	}
 	return serve(ctx, cfg.ShutdownTimeout, log, servers, workers)
 }

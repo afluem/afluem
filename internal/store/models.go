@@ -63,6 +63,24 @@ type DeliveryRollup struct {
 	Lat11             int64
 }
 
+type Domain struct {
+	ID             pgtype.UUID
+	Name           string
+	DkimSelector   string
+	DkimPublicKey  string
+	DkimPrivateKey []byte
+	CheckedAt      pgtype.Timestamptz
+	LastCheck      []byte
+	CreatedAt      pgtype.Timestamptz
+}
+
+type DomainRecord struct {
+	DomainID pgtype.UUID
+	Kind     string
+	State    string
+	Found    *string
+}
+
 type Instance struct {
 	ID        pgtype.UUID
 	Singleton bool

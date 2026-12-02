@@ -179,7 +179,7 @@ export interface paths {
         put?: never;
         /**
          * Add a sending domain
-         * @description The domain starts pending, with the records to publish; Check DNS now verifies them. A domain already on the instance answers 409.
+         * @description The instance generates the domain's DKIM key (RSA 2048, selector afl1) and keeps its private half sealed under AFLUEM_SECRET_KEY. The domain starts pending, with the records to publish; Check DNS now verifies them. A domain already on the instance answers 409; an instance without AFLUEM_SECRET_KEY or AFLUEM_HOSTNAME answers 503.
          */
         post: operations["addDomain"];
         delete?: never;

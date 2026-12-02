@@ -30,6 +30,10 @@ export const SERVED = [
   "getStatsQueue",
   "listFindings",
   "getInstanceSettings",
+  "listDomains",
+  "addDomain",
+  "getDomain",
+  "checkDomain",
 ] as const satisfies readonly (keyof Api)[];
 
 export type ApiSource = "server" | "mock";
