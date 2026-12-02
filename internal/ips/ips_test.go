@@ -378,7 +378,7 @@ func TestWarmupStartsOnceReadyAndEnds(t *testing.T) {
 	}
 	ready("198.51.100.30", false)
 	ready("198.51.100.31", true)
-	now := time.Date(2026, 12, 2, 23, 0, 0, 0, time.UTC)
+	now := time.Now().UTC().Truncate(24 * time.Hour).Add(47 * time.Hour)
 	resolver := ipstest.Resolver{"_spf.mail.example.com": {"v=spf1 ip4:198.51.100.31 -all"}}
 	p := &ips.Provisioner{Pool: pool, Cloud: ipstest.New(), Resolver: resolver, Hostname: "mail.example.com",
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Interval: time.Second, Retry: time.Minute,
