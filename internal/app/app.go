@@ -117,7 +117,8 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		workers = append(workers, domainChecker.Run)
 		deliverer := &mta.Deliverer{
 			Pool: pool, Resolver: net.DefaultResolver, Hostname: cfg.Hostname, Port: 25, Log: log,
-			Interval: cfg.SendPollInterval, Batch: cfg.SendBatchSize, Retry: cfg.SendRetryBase, Lease: cfg.SendSendingTimeout, Now: time.Now,
+			Interval: cfg.SendPollInterval, Batch: cfg.SendBatchSize, RetryBase: cfg.SendRetryBase, RetryMax: cfg.SendRetryMax,
+			GiveUpAfter: cfg.SendGiveUpAfter, Lease: cfg.SendSendingTimeout, Now: time.Now,
 		}
 		workers = append(workers, deliverer.Run)
 	}

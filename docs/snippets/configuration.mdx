@@ -20,9 +20,9 @@
 | `AFLUEM_SEND_CONCURRENCY` | `4` | Messages a worker sends at once through one connection, and the SMTP sessions it keeps open to one relay. |
 | `AFLUEM_SEND_RATE` | `10` | Messages per second through one connection, shared by every worker, when the connection sets no rate of its own. Through Amazon SES it stays at or below 80% of the account's max send rate when that is known. |
 | `AFLUEM_SEND_DOMAIN_RATE` | `5` | Messages per second from one worker to one recipient domain through one connection. |
-| `AFLUEM_SEND_RETRY_BASE` | `1m` | Wait before the first retry of a message the provider deferred; each retry doubles it, with jitter. |
+| `AFLUEM_SEND_RETRY_BASE` | `1m` | Wait before the first retry of a message the provider or the receiving server deferred; each retry doubles it, with jitter. |
 | `AFLUEM_SEND_RETRY_MAX` | `1h` | Longest wait between two tries of one message. |
-| `AFLUEM_SEND_GIVE_UP_AFTER` | `72h` | Age at which a message that keeps being deferred fails instead of being retried. |
+| `AFLUEM_SEND_GIVE_UP_AFTER` | `72h` | Age at which a message that keeps being deferred fails instead of being retried; the instance's own delivery records it as an expired bounce (4.4.7). |
 | `AFLUEM_SEND_SENDING_TIMEOUT` | `10m` | How long a message may stay claimed by a worker, in the outbox or the delivery queue, before another worker retries it, as after a crash. |
 | `AFLUEM_SEND_PAUSE_WINDOW` | `24h` | Rolling window over which the bounce and complaint rates of a connection are computed. |
 | `AFLUEM_SEND_PAUSE_MIN_SENT` | `200` | Messages a connection must have sent in the window before its rates can pause it. |

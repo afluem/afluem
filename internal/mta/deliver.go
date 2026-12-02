@@ -44,8 +44,17 @@ type Deliverer struct {
 	// pass claims and delivers at once.
 	Interval time.Duration
 	Batch    int
-	// Retry is the wait after a temporary failure.
-	Retry time.Duration
+	// RetryBase and RetryMax bound the wait after a temporary failure:
+	// RetryBase doubled per attempt, capped at RetryMax, with jitter.
+	RetryBase, RetryMax time.Duration
+	// GiveUpAfter is the age at which a message still not delivered
+	// bounces as expired.
+	GiveUpAfter time.Duration
+	// PerDomain is how many sessions one pass opens at once to one
+	// recipient domain; zero means 5.
+	PerDomain int
+	// Jitter is uniform in [0, 1); nil uses math/rand.
+	Jitter func() float64
 	// Lease is how long a claimed row may stay in sending before another
 	// pass takes it back, such as after a crash.
 	Lease time.Duration
@@ -88,9 +97,22 @@ func (d *Deliverer) Once(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("mta: claim: %w", err)
 	}
+	limit := d.PerDomain
+	if limit <= 0 {
+		limit = 5
+	}
+	slots := map[string]chan struct{}{}
+	for _, row := range rows {
+		if slots[row.RecipientDomain] == nil {
+			slots[row.RecipientDomain] = make(chan struct{}, limit)
+		}
+	}
 	var wg sync.WaitGroup
 	for _, row := range rows {
+		slot := slots[row.RecipientDomain]
 		wg.Go(func() {
+			slot <- struct{}{}
+			defer func() { <-slot }()
 			if err := d.deliver(ctx, row); err != nil {
 				d.Log.ErrorContext(ctx, "delivery not recorded", "queue_id", row.ID.String(), "error", err)
 			}
@@ -113,10 +135,14 @@ type outcome struct {
 func (d *Deliverer) deliver(ctx context.Context, row store.MtaQueue) error {
 	out := d.attempt(ctx, row)
 	now := d.Now()
+	if (out.note != "" || out.typ == delivery.TypeDeferred) && d.GiveUpAfter > 0 && now.Sub(row.CreatedAt.Time) >= d.GiveUpAfter {
+		out = expired(out, d.GiveUpAfter)
+	}
+	next := pgtype.Timestamptz{Time: now.Add(d.backoff(int(row.Attempts))), Valid: true}
 	return pgx.BeginFunc(ctx, d.Pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		if out.note != "" {
-			return q.RescheduleMTAQueue(ctx, store.RescheduleMTAQueueParams{ID: row.ID, NextAttemptAt: pgtype.Timestamptz{Time: now.Add(d.Retry), Valid: true}, LastError: &out.note})
+			return q.RescheduleMTAQueue(ctx, store.RescheduleMTAQueueParams{ID: row.ID, NextAttemptAt: next, LastError: &out.note})
 		}
 		conn, err := q.EnsureLocalConnection(ctx)
 		if err != nil {
@@ -133,10 +159,34 @@ func (d *Deliverer) deliver(ctx context.Context, row store.MtaQueue) error {
 		}
 		if out.typ == delivery.TypeDeferred {
 			msg := describe(out.reply)
-			return q.RescheduleMTAQueue(ctx, store.RescheduleMTAQueueParams{ID: row.ID, NextAttemptAt: pgtype.Timestamptz{Time: now.Add(d.Retry), Valid: true}, LastError: &msg})
+			return q.RescheduleMTAQueue(ctx, store.RescheduleMTAQueueParams{ID: row.ID, NextAttemptAt: next, LastError: &msg})
 		}
 		return q.DeleteMTAQueue(ctx, row.ID)
 	})
+}
+
+func (d *Deliverer) backoff(attempts int) time.Duration {
+	jitter := rand.Float64 //nolint:gosec // G404: jitter needs no secrecy
+	if d.Jitter != nil {
+		jitter = d.Jitter
+	}
+	return delivery.Backoff(attempts, d.RetryBase, d.RetryMax, jitter())
+}
+
+// expired turns the last temporary outcome into a bounce: the message is
+// older than GiveUpAfter. The last reply stays, so the reason the
+// receiving server kept giving is what the message shows.
+func expired(last outcome, after time.Duration) outcome {
+	r := last.reply
+	if last.note != "" {
+		r = delivery.Reply{Text: last.note}
+	}
+	if r.Code == 0 {
+		r.Text = "gave up after " + after.String() + ": " + r.Text
+	}
+	return outcome{typ: delivery.TypeBounced, reply: r, classification: delivery.Classification{
+		Failure: bounce.FailurePermanent, Category: bounce.CategoryExpired, Code: "4.4.7", RulesVersion: bounce.RulesVersion,
+	}}
 }
 
 func describe(r delivery.Reply) string {
@@ -268,8 +318,8 @@ func (d *Deliverer) session(ctx context.Context, row store.MtaQueue, host, addr,
 	switch {
 	case !se.Temporary:
 		return outcome{typ: delivery.TypeBounced, reply: r, classification: se.Classification}, true
-	case se.Reply.Code == 0:
-		return outcome{typ: delivery.TypeDeferred, reply: r}, false
+	case se.Session || se.Reply.Code == 0:
+		return outcome{typ: delivery.TypeDeferred, reply: r, classification: se.Classification}, false
 	}
 	return outcome{typ: delivery.TypeDeferred, reply: r, classification: se.Classification}, true
 }

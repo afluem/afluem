@@ -367,17 +367,7 @@ func (d *Dispatcher) fail(ctx context.Context, log *slog.Logger, conn store.Prov
 // attempts times: RetryBase doubled per earlier attempt, capped at
 // RetryMax, of which a random half is taken off (equal jitter).
 func (d *Dispatcher) Backoff(attempts int) time.Duration {
-	wait := d.cfg.RetryMax
-	if attempts < 1 {
-		attempts = 1
-	}
-	if attempts <= 32 {
-		if w := d.cfg.RetryBase << (attempts - 1); w > 0 && w < wait {
-			wait = w
-		}
-	}
-	half := wait / 2
-	return half + time.Duration(d.Jitter()*float64(wait-half))
+	return delivery.Backoff(attempts, d.cfg.RetryBase, d.cfg.RetryMax, d.Jitter())
 }
 
 // Reap returns rows left in sending for longer than SendingTimeout, as

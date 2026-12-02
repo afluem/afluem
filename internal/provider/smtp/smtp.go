@@ -235,7 +235,7 @@ func (t *Transport) dial(ctx context.Context) (*session, error) {
 	d := net.Dialer{Timeout: t.cfg.DialTimeout, LocalAddr: t.cfg.LocalAddr}
 	conn, err := d.DialContext(ctx, "tcp", t.addr)
 	if err != nil {
-		return nil, &delivery.SendError{Temporary: true, Err: fmt.Errorf("smtp: connect to %s: %w", t.addr, err)}
+		return nil, &delivery.SendError{Temporary: true, Session: true, Err: fmt.Errorf("smtp: connect to %s: %w", t.addr, err)}
 	}
 	s := &session{conn: conn, text: textproto.NewConn(conn)}
 	if err := s.setup(ctx, t.cfg); err != nil {
@@ -251,7 +251,7 @@ func (t *Transport) dial(ctx context.Context) (*session, error) {
 func (s *session) setup(ctx context.Context, cfg Config) error {
 	temporary := func(stage bounce.Stage, err error) error {
 		se := sendError(stage, s.conn.RemoteAddr().String(), err)
-		se.Temporary = true
+		se.Temporary, se.Session = true, true
 		return se
 	}
 	if _, _, err := s.read(ctx, cfg.CommandTimeout, 220); err != nil {
@@ -264,7 +264,7 @@ func (s *session) setup(ctx context.Context, cfg Config) error {
 		return nil
 	}
 	if _, ok := s.ext["STARTTLS"]; !ok {
-		return &delivery.SendError{Temporary: true, Err: errors.New("smtp: the relay does not offer STARTTLS, which is required")}
+		return &delivery.SendError{Temporary: true, Session: true, Err: errors.New("smtp: the relay does not offer STARTTLS, which is required")}
 	}
 	if _, _, err := s.cmd(ctx, cfg.CommandTimeout, 220, "STARTTLS"); err != nil {
 		return temporary(bounce.StageHELO, err)
@@ -273,7 +273,7 @@ func (s *session) setup(ctx context.Context, cfg Config) error {
 	hctx, cancel := context.WithTimeout(ctx, cfg.CommandTimeout)
 	defer cancel()
 	if err := tlsConn.HandshakeContext(hctx); err != nil {
-		return &delivery.SendError{Temporary: true, Err: fmt.Errorf("smtp: TLS handshake: %w", err)}
+		return &delivery.SendError{Temporary: true, Session: true, Err: fmt.Errorf("smtp: TLS handshake: %w", err)}
 	}
 	s.conn = tlsConn
 	s.text = textproto.NewConn(tlsConn)
@@ -284,7 +284,7 @@ func (s *session) setup(ctx context.Context, cfg Config) error {
 		return nil
 	}
 	if !strings.Contains(" "+strings.ToUpper(s.ext["AUTH"])+" ", " PLAIN ") {
-		return &delivery.SendError{Temporary: true, Err: errors.New("smtp: the relay does not offer AUTH PLAIN")}
+		return &delivery.SendError{Temporary: true, Session: true, Err: errors.New("smtp: the relay does not offer AUTH PLAIN")}
 	}
 	token := base64.StdEncoding.EncodeToString([]byte("\x00" + cfg.Username + "\x00" + cfg.Password))
 	if _, _, err := s.cmd(ctx, cfg.CommandTimeout, 235, "AUTH PLAIN %s", token); err != nil {

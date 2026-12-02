@@ -43,9 +43,9 @@ type Config struct {
 	SendConcurrency        int           `env:"AFLUEM_SEND_CONCURRENCY" default:"4" doc:"Messages a worker sends at once through one connection, and the SMTP sessions it keeps open to one relay."`
 	SendRate               float64       `env:"AFLUEM_SEND_RATE" default:"10" doc:"Messages per second through one connection, shared by every worker, when the connection sets no rate of its own. Through Amazon SES it stays at or below 80% of the account's max send rate when that is known."`
 	SendDomainRate         float64       `env:"AFLUEM_SEND_DOMAIN_RATE" default:"5" doc:"Messages per second from one worker to one recipient domain through one connection."`
-	SendRetryBase          time.Duration `env:"AFLUEM_SEND_RETRY_BASE" default:"1m" doc:"Wait before the first retry of a message the provider deferred; each retry doubles it, with jitter."`
+	SendRetryBase          time.Duration `env:"AFLUEM_SEND_RETRY_BASE" default:"1m" doc:"Wait before the first retry of a message the provider or the receiving server deferred; each retry doubles it, with jitter."`
 	SendRetryMax           time.Duration `env:"AFLUEM_SEND_RETRY_MAX" default:"1h" doc:"Longest wait between two tries of one message."`
-	SendGiveUpAfter        time.Duration `env:"AFLUEM_SEND_GIVE_UP_AFTER" default:"72h" doc:"Age at which a message that keeps being deferred fails instead of being retried."`
+	SendGiveUpAfter        time.Duration `env:"AFLUEM_SEND_GIVE_UP_AFTER" default:"72h" doc:"Age at which a message that keeps being deferred fails instead of being retried; the instance's own delivery records it as an expired bounce (4.4.7)."`
 	SendSendingTimeout     time.Duration `env:"AFLUEM_SEND_SENDING_TIMEOUT" default:"10m" doc:"How long a message may stay claimed by a worker, in the outbox or the delivery queue, before another worker retries it, as after a crash."`
 	SendPauseWindow        time.Duration `env:"AFLUEM_SEND_PAUSE_WINDOW" default:"24h" doc:"Rolling window over which the bounce and complaint rates of a connection are computed."`
 	SendPauseMinSent       int           `env:"AFLUEM_SEND_PAUSE_MIN_SENT" default:"200" doc:"Messages a connection must have sent in the window before its rates can pause it."`

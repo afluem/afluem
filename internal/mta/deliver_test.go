@@ -28,6 +28,11 @@ type mx struct {
 	replies map[string]string
 	mu      sync.Mutex
 	got     []received
+	// busy is how many sessions are greeted 421 before the rest; active
+	// and peak count sessions open at once; hold keeps each one open.
+	busy         int
+	active, peak int
+	hold         time.Duration
 }
 
 type received struct {
@@ -62,6 +67,22 @@ func (m *mx) session(c net.Conn) {
 	say := func(s string) { _, _ = io.WriteString(c, s+"\r\n") }
 	var cur received
 	cur.remote = c.RemoteAddr().(*net.TCPAddr).IP.String()
+	m.mu.Lock()
+	if m.busy > 0 {
+		m.busy--
+		m.mu.Unlock()
+		say("421 4.7.0 try again later")
+		return
+	}
+	m.active++
+	m.peak = max(m.peak, m.active)
+	m.mu.Unlock()
+	defer func() {
+		m.mu.Lock()
+		m.active--
+		m.mu.Unlock()
+	}()
+	time.Sleep(m.hold)
 	say("220 mx.example.org ESMTP")
 	for {
 		line, err := r.ReadString('\n')
@@ -173,7 +194,7 @@ func TestDeliverToTheMX(t *testing.T) {
 	clock := func() time.Time { return now }
 	e := &mta.Enqueuer{Pool: pool, Secrets: box, Now: clock}
 	d := &mta.Deliverer{Pool: pool, Resolver: resolver, Hostname: "mail.example.com", Port: server.port(),
-		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Interval: time.Second, Batch: 10, Retry: time.Minute, Lease: time.Minute, Now: clock}
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Interval: time.Second, Batch: 10, RetryBase: time.Minute, RetryMax: time.Minute, GiveUpAfter: time.Hour, Lease: time.Minute, Now: clock, Jitter: func() float64 { return 0.999 }}
 
 	raw := strings.Replace(raw, "news@news.example.com", "news@example.com", 1)
 	queued, err := e.Enqueue(t.Context(), mta.Message{Raw: []byte(raw), To: []string{"ana@example.org", "full@example.org", "gone@example.org", "x@nullmx.example", "y@nowhere.example", "z@bare.example"}})
@@ -262,4 +283,115 @@ func TestDeliverToTheMX(t *testing.T) {
 		t.Errorf("attempts %d, want 3", attempts)
 	}
 
+}
+
+func setup(t *testing.T, server *mx, resolver dns, now *time.Time) (*pgxpool.Pool, *mta.Enqueuer, *mta.Deliverer) {
+	t.Helper()
+	pool := connectiontest.Database(t)
+	box, _ := secrets.New(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{5}, 32)))
+	if _, err := domains.Add(t.Context(), pool, box, "example.com", "mail.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	sendingIP(t, pool, "127.0.0.1")
+	clock := func() time.Time { return *now }
+	return pool, &mta.Enqueuer{Pool: pool, Secrets: box, Now: clock}, &mta.Deliverer{
+		Pool: pool, Resolver: resolver, Hostname: "mail.example.com", Port: server.port(),
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Interval: time.Second, Batch: 10,
+		RetryBase: time.Minute, RetryMax: time.Hour, GiveUpAfter: 3 * time.Hour, Lease: time.Minute, Now: clock,
+		Jitter: func() float64 { return 0.999 },
+	}
+}
+
+var localMX = dns{
+	mx:   map[string][]*net.MX{"example.org": {{Host: "mxa.example.org", Pref: 5}, {Host: "mxb.example.org", Pref: 10}}},
+	addr: map[string][]net.IPAddr{"mxa.example.org": {{IP: net.ParseIP("127.0.0.1")}}, "mxb.example.org": {{IP: net.ParseIP("127.0.0.1")}}},
+}
+
+func signedFrom() []byte {
+	return []byte(strings.Replace(raw, "news@news.example.com", "news@example.com", 1))
+}
+
+func TestDeferralsBackOffThenExpire(t *testing.T) {
+	server := newMX(t, map[string]string{"full@example.org": "452 4.2.2 mailbox full"})
+	now := time.Now()
+	pool, e, d := setup(t, server, localMX, &now)
+	queued, err := e.Enqueue(t.Context(), mta.Message{Raw: signedFrom(), To: []string{"full@example.org"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := func() time.Duration {
+		t.Helper()
+		var at time.Time
+		if err := pool.QueryRow(t.Context(), `SELECT next_attempt_at FROM mta_queue WHERE id = $1`, queued[0].ID).Scan(&at); err != nil {
+			t.Fatal(err)
+		}
+		return at.Sub(now).Round(time.Second)
+	}
+	var waits []time.Duration
+	for range 3 {
+		if n, err := d.Once(t.Context()); n != 1 || err != nil {
+			t.Fatalf("pass: %d %v", n, err)
+		}
+		w := next()
+		waits = append(waits, w)
+		now = now.Add(w)
+	}
+	if waits[0] != time.Minute || waits[1] != 2*time.Minute || waits[2] != 4*time.Minute {
+		t.Fatalf("waits %v, want 1m, 2m and 4m", waits)
+	}
+
+	now = now.Add(3 * time.Hour)
+	if n, _ := d.Once(t.Context()); n != 1 {
+		t.Fatal("the old row was not tried")
+	}
+	state, code := messageState(t, pool, queued[0].ID)
+	var category string
+	if err := pool.QueryRow(t.Context(), `SELECT category FROM delivery_events WHERE provider_message_id = $1 AND type = 'bounced'`, queued[0].ID).Scan(&category); err != nil {
+		t.Fatal(err)
+	}
+	if state != "bounced" || code == nil || *code != 452 || category != "expired" {
+		t.Fatalf("expired as %s %v %s", state, code, category)
+	}
+	var left int
+	_ = pool.QueryRow(t.Context(), `SELECT count(*) FROM mta_queue`).Scan(&left)
+	if left != 0 {
+		t.Errorf("%d rows left after the expiry", left)
+	}
+}
+
+func TestABusyGreetingTriesTheNextMX(t *testing.T) {
+	server := newMX(t, nil)
+	server.busy = 1
+	now := time.Now()
+	pool, e, d := setup(t, server, localMX, &now)
+	queued, err := e.Enqueue(t.Context(), mta.Message{Raw: signedFrom(), To: []string{"ana@example.org"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Once(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if state, _ := messageState(t, pool, queued[0].ID); state != "delivered" {
+		t.Fatalf("after a 421 greeting from the first MX: %s", state)
+	}
+}
+
+func TestSessionsPerDomainAreLimited(t *testing.T) {
+	server := newMX(t, nil)
+	server.hold = 100 * time.Millisecond
+	now := time.Now()
+	_, e, d := setup(t, server, localMX, &now)
+	d.PerDomain = 2
+	to := []string{"a@example.org", "b@example.org", "c@example.org", "d@example.org", "e@example.org", "f@example.org"}
+	if _, err := e.Enqueue(t.Context(), mta.Message{Raw: signedFrom(), To: to}); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := d.Once(t.Context()); n != 6 || err != nil {
+		t.Fatalf("pass: %d %v", n, err)
+	}
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	if len(server.got) != 6 || server.peak != 2 {
+		t.Fatalf("delivered %d with %d sessions at once, want 6 with 2", len(server.got), server.peak)
+	}
 }

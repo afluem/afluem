@@ -140,10 +140,15 @@ tools without shell activation; call tools directly only inside
   `NoTLS` until STARTTLS lands). MX hosts go by preference, shuffled
   within one; no MX falls back to the domain's address; a null MX or a
   domain with neither bounces at once (556 5.1.10, 550 5.1.2). A failure
-  without a reply tries the next address or host. Delivered and bounced
-  rows are deleted with their event in one transaction; a deferred row
-  waits `AFLUEM_SEND_RETRY_BASE`; a pool with no address ready waits
-  without an event. IPv6 MX addresses are skipped, since the sending
+  without a reply, or before MAIL (`SendError.Session`: connect,
+  greeting, EHLO), tries the next address or host. One pass opens at
+  most `PerDomain` (5) sessions to one recipient domain. Delivered and
+  bounced rows are deleted with their event in one transaction; a
+  deferred row waits `delivery.Backoff` (the outbox's equal-jitter
+  doubling from `AFLUEM_SEND_RETRY_BASE` to `AFLUEM_SEND_RETRY_MAX`); a
+  pool with no address ready waits the same, without an event; past
+  `AFLUEM_SEND_GIVE_UP_AFTER` either bounces as expired (category
+  `expired`, 4.4.7) with the last reply. IPv6 MX addresses are skipped, since the sending
   addresses are IPv4.
 - `internal/suppressions`: the suppression records of the instance
   (`suppression_records`, tenant `default`) behind the
