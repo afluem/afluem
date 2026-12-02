@@ -1,5 +1,5 @@
 import { ApiError } from "../errors.ts";
-import type { IpAddress, IpDetail, IpPoolList } from "../types.ts";
+import type { DiscoveredIp, DiscoveredIpList, IpAddress, IpDetail, IpPoolList } from "../types.ts";
 import { IPS, type MockIp, PROVIDERS, SOURCES } from "./catalog.ts";
 import { DEFERRED, deferralAttempts, ipOf, type Log, RETURNED } from "./engine.ts";
 import { resolveRange } from "./stats.ts";
@@ -84,7 +84,9 @@ function provisioning(ip: MockIp, now: number): IpAddress["provisioning"] {
     const running = !done && (previous === undefined || now >= start + previous.after);
     const waiting =
       running && step === "reverse_dns"
-        ? `publish an A record ${ip.ptr} -> ${ip.address}; reverse DNS waits for it`
+        ? ip.adopted
+          ? `the reverse DNS of ${ip.address} does not return ${ip.ptr} yet`
+          : `publish an A record ${ip.ptr} -> ${ip.address}; reverse DNS waits for it`
         : undefined;
     return {
       step,
@@ -102,6 +104,7 @@ function toAddress(log: Log, ip: MockIp, now = log.now): IpAddress {
   const ptr = ip.addedAt !== undefined && now < ip.addedAt + PTR_AFTER ? undefined : ip.ptr;
   return {
     address: ip.address,
+    managed_by: ip.adopted ? "external" : "afluem",
     ...(ptr ? { ptr } : {}),
     ptr_state: ptr ? "matches" : "missing",
     state: steps ? "provisioning" : ip.warmup ? "warming" : "active",
@@ -204,6 +207,8 @@ export function addIp(log: Log, poolId: string, now: number): IpAddress {
 export function replaceIp(log: Log, address: string, now: number): IpAddress {
   const k = added.findIndex((ip) => ip.address === address);
   const ip = added[k];
+  if (ip?.adopted)
+    throw new ApiError(409, "ips: the address was adopted; only its owner releases it");
   if (!ip) {
     if (IPS.some((x) => x.address === address))
       throw new ApiError(
@@ -221,4 +226,61 @@ export function replaceIp(log: Log, address: string, now: number): IpAddress {
   const next = addIp(log, pool?.id ?? "", now);
   added.splice(k, 1);
   return next;
+}
+
+/** Elastic IPs of the Region that no pool records, as an instance with a warmed address would see them. */
+const DISCOVERED: (DiscoveredIp & { ptr?: string })[] = [
+  {
+    address: "198.51.100.20",
+    allocation_id: "eipalloc-0a1b2c3d4e5f60718",
+    tagged: true,
+    adoptable: true,
+    ptr: "mta7.example.org",
+  },
+  {
+    address: "198.51.100.21",
+    allocation_id: "eipalloc-0b2c3d4e5f6071829",
+    tagged: false,
+    adoptable: false,
+    reason:
+      "Tag it afluem=sending to adopt it: aws ec2 create-tags --resources eipalloc-0b2c3d4e5f6071829 --tags Key=afluem,Value=sending",
+  },
+  {
+    address: "198.51.100.23",
+    allocation_id: "eipalloc-0c3d4e5f607182930",
+    tagged: true,
+    adoptable: false,
+    network_interface_id: "eni-0f1e2d3c4b5a69788",
+    reason: "It is associated with eni-0f1e2d3c4b5a69788; disassociate it to adopt it here.",
+  },
+];
+
+/** The discovered addresses not adopted yet. */
+export function discoveredIps(): DiscoveredIpList {
+  const taken = new Set(all().map((ip) => ip.address));
+  return {
+    data: DISCOVERED.filter((d) => !taken.has(d.address)).map(({ ptr: _, ...d }) => d),
+  };
+}
+
+/** Adopts a discovered address into a pool; it keeps its reverse DNS name. */
+export function adoptIp(log: Log, poolId: string, allocationId: string, now: number): IpAddress {
+  const pool = POOLS.find((p) => p.id === poolId);
+  if (!pool) throw new ApiError(404, `No pool ${poolId}.`);
+  const d = DISCOVERED.find((x) => x.allocation_id === allocationId);
+  if (!d) throw new ApiError(404, "ips: no Elastic IP with that allocation ID in the Region");
+  if (all().some((ip) => ip.address === d.address))
+    throw new ApiError(409, "ips: a sending address already records that Elastic IP");
+  if (!d.adoptable) throw new ApiError(409, d.reason ?? "ips: the Elastic IP cannot be adopted");
+  const ip: MockIp = {
+    address: d.address,
+    pool: pool.name,
+    ptr: d.ptr ?? `o${IPS.length + added.length + 1}.mail.example.com`,
+    share: 0,
+    warmup: { day: 1, days: 30, daily_limit: 50 },
+    addedAt: now,
+    adopted: true,
+  };
+  added.push(ip);
+  return toAddress(log, ip, now);
 }

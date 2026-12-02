@@ -17,7 +17,7 @@ import { useTitle } from "../title.ts";
 import { failure } from "./copy.ts";
 import { formatCount, formatPercent } from "./metric-model.ts";
 import { dash, placeholder } from "./placeholder.tsx";
-import { AddIp } from "./setup-actions.tsx";
+import { AddIp, AdoptIp } from "./setup-actions.tsx";
 
 export const IPS_PATH = "/infrastructure/ips";
 
@@ -120,7 +120,12 @@ export function Ips({ onAdded }: { onAdded?: (address: string) => void } = {}) {
       <PageHeader
         crumbs="Infrastructure"
         title="IPs and pools"
-        actions={<AddIp onAdded={onAdded} />}
+        actions={
+          <>
+            <AdoptIp onAdopted={onAdded} />
+            <AddIp onAdded={onAdded} />
+          </>
+        }
       />
       {pools.isError && !data ? (
         <EmptyState

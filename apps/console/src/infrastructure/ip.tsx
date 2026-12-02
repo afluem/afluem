@@ -138,9 +138,10 @@ const BLOCKLIST_COLUMNS: Column<Blocklist>[] = [
   },
 ];
 
-/** Whether the address can still be given back: its reverse DNS was not requested. */
+/** Whether the instance can still give the address back: it allocated it and its reverse DNS was not requested. */
 export const replaceable = (d: IpDetail) =>
-  d.provisioning?.some((s) => s.step === "reverse_dns" && s.state !== "done") ?? false;
+  d.managed_by !== "external" &&
+  (d.provisioning?.some((s) => s.step === "reverse_dns" && s.state !== "done") ?? false);
 
 /** Replace: releases the address and allocates another in its pool, after confirming. */
 function ReplaceIp({ d, onReplaced }: { d: IpDetail; onReplaced?: (address: string) => void }) {
@@ -309,6 +310,15 @@ export function IpPage({
               { label: "Pool", value: d?.pool.name ?? "-", mono: true },
               { label: "PTR", value: d?.ptr ?? "None", mono: true },
               { label: "HELO", value: d?.helo ?? "-", mono: true },
+              {
+                label: "Managed by",
+                value:
+                  d?.managed_by === "external"
+                    ? "Adopted, released only by its owner"
+                    : d
+                      ? "Afluem"
+                      : "-",
+              },
             ]}
           />
         </Card>

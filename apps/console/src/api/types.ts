@@ -8,6 +8,7 @@ import type {
   ContactRequest,
   ContactUpdate,
   DeliveryStats,
+  DiscoveredIpList,
   DomainDetail,
   DomainList,
   FindingList,
@@ -112,6 +113,8 @@ export type {
   DeliveryBucket,
   DeliveryStats,
   DimensionValue,
+  DiscoveredIp,
+  DiscoveredIpList,
   DnsRecordCheck,
   DnsRecordSummary,
   Domain,
@@ -289,6 +292,8 @@ export interface Api {
   getIp(address: string): Promise<IpDetail>;
   addIp(pool: string): Promise<IpAddress>;
   replaceIp(address: string): Promise<IpAddress>;
+  listDiscoveredIps(): Promise<DiscoveredIpList>;
+  adoptIp(pool: string, allocationId: string): Promise<IpAddress>;
   sendTest(request: TestSendRequest): Promise<TestSend>;
   retryQueue(provider: string): Promise<QueueRetry>;
   pauseQueue(provider: string): Promise<QueueState>;

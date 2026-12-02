@@ -45,6 +45,8 @@ export type ListWebhookDeliveriesQuery = NonNullable<
   paths["/v1/webhooks/{id}/deliveries"]["get"]["parameters"]["query"]
 >;
 export type IpPoolList = Schemas["IpPoolList"];
+export type DiscoveredIp = Schemas["DiscoveredIp"];
+export type DiscoveredIpList = Schemas["DiscoveredIpList"];
 export type IpAddress = Schemas["IpAddress"];
 export type IpDetail = Schemas["IpDetail"];
 export type Suppression = Schemas["Suppression"];

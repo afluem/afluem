@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { fixClock, wrap } from "../testing.tsx";
 import { IpPage } from "./ip.tsx";
@@ -61,6 +61,27 @@ test("a provisioning IP says what it waits for and Replace swaps it after confir
   cleanup();
   wrap(<IpPage address="203.0.113.27" />);
   await screen.findByRole("table", { name: "Warm-up of 203.0.113.27 by day" });
+  expect(screen.queryByRole("button", { name: "Replace" })).toBeNull();
+});
+
+test("Adopt IP lists the Elastic IPs, says why some wait, and adopts one keeping its PTR", async () => {
+  let adopted = "";
+  wrap(<Ips onAdded={(address) => (adopted = address)} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Adopt IP" }));
+  const dialog = await screen.findByRole("dialog", { name: "Adopt IP" });
+  const choice = await within(dialog).findByRole("combobox", { name: "Elastic IP" });
+  expect(within(choice).getAllByRole("option")).toHaveLength(1);
+  expect(within(dialog).getByText("2 more cannot be adopted yet")).toBeTruthy();
+  expect(
+    within(dialog).getByText(/create-tags --resources eipalloc-0b2c3d4e5f6071829/),
+  ).toBeTruthy();
+  fireEvent.submit(choice.closest("form") as HTMLFormElement);
+  expect(await screen.findByText(/^Adopted 198\.51\.100\.20 into /)).toBeTruthy();
+  await waitFor(() => expect(adopted).toBe("198.51.100.20"));
+  cleanup();
+  wrap(<IpPage address="198.51.100.20" />);
+  expect(await screen.findByText("Adopted, released only by its owner")).toBeTruthy();
+  expect(screen.getByText("mta7.example.org")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Replace" })).toBeNull();
 });
 

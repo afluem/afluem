@@ -225,6 +225,9 @@ export const queueRepliesQuery = (provider: string) =>
     refetchInterval: LIVE,
   });
 
+export const discoveredIpsQuery = () =>
+  queryOptions({ queryKey: key("ips", "discovered"), queryFn: () => api.listDiscoveredIps() });
+
 export const ipQuery = (address: string) =>
   queryOptions({
     queryKey: key("ips", address),

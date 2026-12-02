@@ -37,9 +37,10 @@ worker never releases or unassigns anything.
 ## Adopt an address you already have
 
 An Elastic IP that already sends mail, such as one warmed on another
-server, can join a pool instead of a new one. `GET /v1/ips/discovered`
-lists the Elastic IPs of the Region that no sending address records and
-says which can be adopted.
+server, can join a pool instead of a new one. Adopt IP on IPs and pools
+(or `GET /v1/ips/discovered`) lists the Elastic IPs of the Region that
+no sending address records and says which can be adopted and why the
+others cannot.
 
 1. Tag the Elastic IP `afluem=sending` with your own credentials. The
    instance role acts only on tagged addresses and cannot tag one it did
@@ -50,8 +51,8 @@ says which can be adopted.
    ```
 
 2. Disassociate it if it is associated with another instance.
-3. Adopt it into a pool with `POST /v1/ip-pools/{id}/adopt` and its
-   allocation ID. Afluem associates it with a new secondary private
+3. Choose it and a pool in Adopt IP, or call
+   `POST /v1/ip-pools/{id}/adopt` with its allocation ID. Afluem associates it with a new secondary private
    address of the instance, or keeps the association when it is already
    on the instance.
 

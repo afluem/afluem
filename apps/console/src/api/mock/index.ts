@@ -15,7 +15,7 @@ import { addDomain, checkDomain, getDomain, listDomains } from "./domains.ts";
 import { logAt } from "./engine.ts";
 import { findings } from "./findings.ts";
 import { instance } from "./instance.ts";
-import { addIp, ipDetail, ipPools, replaceIp } from "./ip-pools.ts";
+import { addIp, adoptIp, discoveredIps, ipDetail, ipPools, replaceIp } from "./ip-pools.ts";
 import { isJourneyMessage, journeyMessageDetail, listJourneyMessages } from "./journey-messages.ts";
 import {
   activateJourney,
@@ -208,6 +208,8 @@ export const mockApi: Api = {
   addDomain: (name) => answer(() => addDomain(name, mockNow())),
   addIp: (pool) => answer(() => addIp(log(), pool, seconds())),
   replaceIp: (address) => answer(() => replaceIp(log(), address, seconds())),
+  listDiscoveredIps: () => answer(() => discoveredIps()),
+  adoptIp: (pool, allocationId) => answer(() => adoptIp(log(), pool, allocationId, seconds())),
   listDomains: () => answer(() => listDomains(mockNow())),
   getDomain: (id) => answer(() => getDomain(id, mockNow())),
   checkDomain: (id) => answer(() => checkDomain(id, mockNow())),

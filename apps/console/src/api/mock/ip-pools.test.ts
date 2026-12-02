@@ -106,3 +106,20 @@ test("Replace swaps an address before its reverse DNS and refuses after", async 
   expect(() => replaceIp(log, "203.0.113.24", at)).toThrow(/reverse DNS/);
   expect(() => replaceIp(log, "198.51.100.9", at)).toThrow(/No sending address/);
 });
+
+test("Adopt takes a discovered address that can be adopted and refuses the rest", async () => {
+  const { adoptIp, discoveredIps, ipDetail, replaceIp } = await import("./ip-pools.ts");
+  const at = log.now;
+  const before = discoveredIps().data;
+  const ok = before.find((d) => d.adoptable);
+  const blocked = before.find((d) => !d.adoptable);
+  if (!ok || !blocked) throw new Error("the mock needs an adoptable and a blocked address");
+  expect(() => adoptIp(log, "pool_01", blocked.allocation_id, at)).toThrow(/Tag it|associated/);
+  expect(() => adoptIp(log, "pool_09", ok.allocation_id, at)).toThrow(/No pool/);
+  const ip = adoptIp(log, "pool_01", ok.allocation_id, at);
+  expect(ip).toMatchObject({ address: ok.address, managed_by: "external", state: "provisioning" });
+  expect(ipDetail(log, ok.address, at).helo).toBe("mta7.example.org");
+  expect(discoveredIps().data.map((d) => d.address)).not.toContain(ok.address);
+  expect(() => adoptIp(log, "pool_01", ok.allocation_id, at)).toThrow(/already records/);
+  expect(() => replaceIp(log, ok.address, at)).toThrow(/adopted/);
+});
