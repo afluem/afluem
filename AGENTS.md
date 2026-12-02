@@ -486,7 +486,10 @@ tools without shell activation; call tools directly only inside
 The sidebar (`views()` in `src/router.tsx`) is three groups (`{ group }`
 entries): Now (Overview, Messages, Queues), Delivery (Metrics, DMARC under `A`) and Setup
 (Domains, IPs and pools, Suppressions, Webhooks). Send test is the primary
-action, on the Overview and under `C`.
+action, on the Overview and under `C`. Its foot (`instance-health.tsx`,
+from `/v1/instance`) shows the host name, version, each listener, the
+queue (warn once the oldest message waited 3 hours) and the database
+size.
 
 - Overview: reads `/v1/stats/metrics`, `/v1/stats/queue`,
   `/v1/stats/replies` and `/v1/findings`; while `/v1/providers` lists no

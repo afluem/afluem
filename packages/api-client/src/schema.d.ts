@@ -33,7 +33,7 @@ export interface paths {
         };
         /**
          * Show the state of this instance
-         * @description The host name and version of the instance, a newer release when one exists, each SMTP listener, the delivery queue and the disk that holds it.
+         * @description The host name and version of the instance, a newer release when one exists, each SMTP listener, the delivery queue and the size of the database that holds it.
          */
         get: operations["getInstance"];
         put?: never;
@@ -1949,17 +1949,18 @@ export interface components {
              * @example v0.2.0
              */
             latest_version?: string;
+            /** @description The listeners a process in the submission mode ran; state is stopped when none reported for 90 seconds. */
             listeners: components["schemas"]["Listener"][];
+            /** @description What waits now, as getStatsQueue counts it. status is warn once the oldest message waited 3 hours. */
             queue: {
                 messages: number;
                 /** @description How long the oldest message has waited; 0 when the queue is empty. */
                 oldest_seconds: number;
                 status: components["schemas"]["CheckStatus"];
             };
-            disk: {
-                /** @description The share of the queue's volume in use. */
-                used_ratio: number;
-                status: components["schemas"]["CheckStatus"];
+            /** @description The PostgreSQL database that holds the queue. Its free space is the database host's, which the instance cannot read. */
+            database: {
+                size_bytes: number;
             };
         };
         /**

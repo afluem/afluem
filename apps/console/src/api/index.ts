@@ -10,6 +10,7 @@ export { currentScenario, SCENARIOS, type Scenario } from "./scenario.ts";
 export * from "./types.ts";
 
 export const SERVED = [
+  "getInstance",
   "getAuthState",
   "signUp",
   "verifySignUp",

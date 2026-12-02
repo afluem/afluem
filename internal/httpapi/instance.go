@@ -55,10 +55,7 @@ func (s Server) GetInstanceSettings(ctx context.Context, _ GetInstanceSettingsRe
 	}
 	now := time.Now()
 	for _, r := range rows {
-		state := ListenerStateListening
-		if now.Sub(r.SeenAt.Time) > listeners.Stale {
-			state = ListenerStateStopped
-		}
+		state := listenerState(r.SeenAt.Time, now)
 		out.Listeners = append(out.Listeners, ListenerSettings{
 			Name: ListenerSettingsName(r.Name), Address: r.Address, Port: int(r.Port), Tls: ListenerSettingsTls(r.Tls),
 			Auth: ListenerSettingsAuth(r.Auth), MaxMessageBytes: int(r.MaxMessageBytes), State: state,
@@ -81,6 +78,60 @@ func (s Server) GetInstanceSettings(ctx context.Context, _ GetInstanceSettingsRe
 	out.Database.Name = db.Name
 	out.Database.SizeBytes = int(db.SizeBytes)
 	out.Database.Status = CheckStatusOk
+	return out, nil
+}
+
+// listenerState is stopped once no process reported the listener for
+// listeners.Stale.
+func listenerState(seen, now time.Time) ListenerState {
+	if now.Sub(seen) > listeners.Stale {
+		return ListenerStateStopped
+	}
+	return ListenerStateListening
+}
+
+// queueWarnAfter is how long the oldest waiting message may wait before
+// the queue warns.
+const queueWarnAfter = 3 * time.Hour
+
+// GetInstance answers the state of the instance for the console's
+// sidebar: its listeners, what waits in the queue and the database size.
+func (s Server) GetInstance(ctx context.Context, _ GetInstanceRequestObject) (GetInstanceResponseObject, error) {
+	q := store.New(s.pool)
+	now := time.Now().UTC()
+	out := GetInstance200JSONResponse{Hostname: s.instance.Hostname, Version: version.String(), Listeners: []Listener{}}
+	rows, err := q.ListListeners(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("instance: listeners: %w", err)
+	}
+	for _, r := range rows {
+		out.Listeners = append(out.Listeners, Listener{Name: ListenerName(r.Name), Port: int(r.Port), State: listenerState(r.SeenAt.Time, now)})
+	}
+	waiting, err := q.QueueWaiting(ctx, store.QueueWaitingParams{
+		Now: ts(now), AgeBounds: []float64{}, ExpiringBefore: ts(now), SendingDomains: []string{},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("instance: queue: %w", err)
+	}
+	var oldest time.Time
+	for _, r := range waiting {
+		out.Queue.Messages += int(r.Waiting)
+		if oldest.IsZero() || r.Oldest.Time.Before(oldest) {
+			oldest = r.Oldest.Time
+		}
+	}
+	if !oldest.IsZero() {
+		out.Queue.OldestSeconds = int(now.Sub(oldest).Seconds())
+	}
+	out.Queue.Status = CheckStatusOk
+	if time.Duration(out.Queue.OldestSeconds)*time.Second >= queueWarnAfter {
+		out.Queue.Status = CheckStatusWarn
+	}
+	db, err := q.DatabaseSize(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("instance: database: %w", err)
+	}
+	out.Database.SizeBytes = int(db.SizeBytes)
 	return out, nil
 }
 

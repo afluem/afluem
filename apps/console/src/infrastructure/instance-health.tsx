@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CircleArrowUp } from "lucide-react";
 import type { CheckStatus, ListenerState } from "../api/index.ts";
 import { instanceQuery } from "../queries.ts";
+import { megabytes } from "../settings/settings-model.ts";
 import { LISTENER_LABEL } from "./copy.ts";
 import { formatCount } from "./metric-model.ts";
 import { formatAge } from "./overview-model.ts";
@@ -12,11 +13,11 @@ const LISTENER_DOT: Record<ListenerState, CheckStatus> = {
   failed: "fail",
 };
 
-/** The instance at the foot of the Infrastructure sidebar: listeners, queue, disk, version. */
+/** The instance at the foot of the Infrastructure sidebar: listeners, queue, database size, version. */
 export function InstanceHealth() {
   const { data } = useQuery(instanceQuery());
   if (!data) return null;
-  const { queue, disk } = data;
+  const { queue, database } = data;
   return (
     <div className="af-health af-health--foot">
       <header className="min-w-0 gap-2">
@@ -44,8 +45,8 @@ export function InstanceHealth() {
           </span>
         </li>
         <li>
-          <span className={`af-dot af-dot--${disk.status}`}>Disk</span>
-          <span>{Math.round(disk.used_ratio * 100)}% used</span>
+          <span className="af-dot af-dot--ok">Database</span>
+          <span>{megabytes(database.size_bytes)}</span>
         </li>
       </ul>
       {data.latest_version ? (

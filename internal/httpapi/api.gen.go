@@ -2825,13 +2825,10 @@ type HttpExchange struct {
 
 // Instance defines model for Instance.
 type Instance struct {
-	Disk struct {
-		// Status ok, or warn and fail past the thresholds set for this instance.
-		Status CheckStatus `json:"status"`
-
-		// UsedRatio The share of the queue's volume in use.
-		UsedRatio float32 `json:"used_ratio"`
-	} `json:"disk"`
+	// Database The PostgreSQL database that holds the queue. Its free space is the database host's, which the instance cannot read.
+	Database struct {
+		SizeBytes int `json:"size_bytes"`
+	} `json:"database"`
 
 	// Hostname The name the instance gives in HELO and EHLO.
 	//
@@ -2841,9 +2838,13 @@ type Instance struct {
 	// LatestVersion A newer release, when the instance knows of one.
 	//
 	// Examples: v0.2.0
-	LatestVersion *string    `json:"latest_version,omitempty"`
-	Listeners     []Listener `json:"listeners"`
-	Queue         struct {
+	LatestVersion *string `json:"latest_version,omitempty"`
+
+	// Listeners The listeners a process in the submission mode ran; state is stopped when none reported for 90 seconds.
+	Listeners []Listener `json:"listeners"`
+
+	// Queue What waits now, as getStatsQueue counts it. status is warn once the oldest message waited 3 hours.
+	Queue struct {
 		Messages int `json:"messages"`
 
 		// OldestSeconds How long the oldest message has waited; 0 when the queue is empty.

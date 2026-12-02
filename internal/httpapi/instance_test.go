@@ -131,3 +131,53 @@ func TestCertificateStatus(t *testing.T) {
 		}
 	}
 }
+
+func TestInstanceState(t *testing.T) {
+	pool := connectiontest.Database(t)
+	a := &api{t: t, h: New(Deps{Pool: pool, Hostname: "mail.example.com"}), pool: pool}
+	var i Instance
+	a.do(http.MethodGet, "/v1/instance", "", http.StatusOK, &i)
+	if i.Hostname != "mail.example.com" || i.Version == "" || i.LatestVersion != nil || len(i.Listeners) != 0 ||
+		i.Queue.Messages != 0 || i.Queue.OldestSeconds != 0 || i.Queue.Status != CheckStatusOk || i.Database.SizeBytes <= 0 {
+		t.Fatalf("an idle instance %+v", i)
+	}
+
+	now := time.Now()
+	for _, l := range []struct {
+		name string
+		port int32
+		seen time.Time
+	}{{"smtp", 25, now}, {"submission", 587, now.Add(-2 * time.Minute)}} {
+		if err := store.New(pool).SeeListener(t.Context(), store.SeeListenerParams{
+			Name: l.name, Address: "0.0.0.0", Port: l.port, Tls: "starttls_optional", Auth: "none", MaxMessageBytes: 1, SeenAt: pgtype.Timestamptz{Time: l.seen, Valid: true},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO mta_queue (recipient, recipient_domain, mail_from, sending_domain, pool_id, raw, mailbox, created_at)
+		SELECT r, split_part(r, '@', 2), 'b+x@bounce.example.com', 'example.com', id, '\x00', 'other', now() - interval '2 hours' FROM ip_pools, unnest(ARRAY['a@example.org', 'b@example.net']) r WHERE name = 'default'`); err != nil {
+		t.Fatal(err)
+	}
+	a.do(http.MethodGet, "/v1/instance", "", http.StatusOK, &i)
+	want := []Listener{{Name: ListenerNameSmtp, Port: 25, State: ListenerStateListening}, {Name: ListenerNameSubmission, Port: 587, State: ListenerStateStopped}}
+	if !reflect.DeepEqual(i.Listeners, want) {
+		t.Errorf("listeners %+v", i.Listeners)
+	}
+	if i.Queue.Messages != 2 || i.Queue.OldestSeconds < 7200 || i.Queue.OldestSeconds > 7300 || i.Queue.Status != CheckStatusOk {
+		t.Errorf("two messages 2 hours old %+v", i.Queue)
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE mta_queue SET created_at = now() - interval '3 hours 1 minute' WHERE recipient = 'a@example.org'`); err != nil {
+		t.Fatal(err)
+	}
+	a.do(http.MethodGet, "/v1/instance", "", http.StatusOK, &i)
+	if i.Queue.Messages != 2 || i.Queue.Status != CheckStatusWarn || i.Queue.OldestSeconds < 3*3600 {
+		t.Errorf("a message over 3 hours old %+v", i.Queue)
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE mta_queue SET created_at = now() - interval '2 hours' - interval '5 hours' * (recipient = 'b@example.net')::int`); err != nil {
+		t.Fatal(err)
+	}
+	a.do(http.MethodGet, "/v1/instance", "", http.StatusOK, &i)
+	if i.Queue.Status != CheckStatusWarn || i.Queue.OldestSeconds < 7*3600 {
+		t.Errorf("the other message the oldest %+v", i.Queue)
+	}
+}

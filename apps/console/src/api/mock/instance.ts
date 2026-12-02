@@ -24,6 +24,6 @@ export function instance({
       oldest_seconds: oldest,
       status: oldest > 3 * 3600 ? "warn" : "ok",
     },
-    disk: { used_ratio: 0.38, status: "ok" },
+    database: { size_bytes: 1_840_000_000 },
   };
 }

@@ -38,10 +38,9 @@ paths:
       summary: Show the state of this instance
       description: >-
         The host name and version of the instance, a newer release when one
-        exists, each SMTP listener, the delivery queue and the disk that
-        holds it.
+        exists, each SMTP listener, the delivery queue and the size of the
+        database that holds it.
       tags: [Instance]
-      x-stability-level: alpha
       responses:
         "200":
           description: The state of the instance.
@@ -3170,7 +3169,7 @@ components:
       enum: [ok, warn, fail]
     Instance:
       type: object
-      required: [hostname, version, listeners, queue, disk]
+      required: [hostname, version, listeners, queue, database]
       properties:
         hostname:
           type: string
@@ -3185,10 +3184,16 @@ components:
           examples: [v0.2.0]
         listeners:
           type: array
+          description: >-
+            The listeners a process in the submission mode ran; state is
+            stopped when none reported for 90 seconds.
           items:
             $ref: "#/components/schemas/Listener"
         queue:
           type: object
+          description: >-
+            What waits now, as getStatsQueue counts it. status is warn once
+            the oldest message waited 3 hours.
           required: [messages, oldest_seconds, status]
           properties:
             messages:
@@ -3200,17 +3205,16 @@ components:
               description: How long the oldest message has waited; 0 when the queue is empty.
             status:
               $ref: "#/components/schemas/CheckStatus"
-        disk:
+        database:
           type: object
-          required: [used_ratio, status]
+          description: >-
+            The PostgreSQL database that holds the queue. Its free space is
+            the database host's, which the instance cannot read.
+          required: [size_bytes]
           properties:
-            used_ratio:
-              type: number
+            size_bytes:
+              type: integer
               minimum: 0
-              maximum: 1
-              description: The share of the queue's volume in use.
-            status:
-              $ref: "#/components/schemas/CheckStatus"
     MessageStatus:
       type: string
       description: >-

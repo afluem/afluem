@@ -197,10 +197,6 @@ const (
 	msgDraft  = "status must be draft or in_review"
 )
 
-func (Server) GetInstance(context.Context, GetInstanceRequestObject) (GetInstanceResponseObject, error) {
-	return nil, errNotImplemented
-}
-
 func (Server) ListNewsletters(_ context.Context, req ListNewslettersRequestObject) (ListNewslettersResponseObject, error) {
 	return nil, notImplemented(checkEnum(req.Params.Status, "status must be draft, in_review, scheduled or sent"))
 }

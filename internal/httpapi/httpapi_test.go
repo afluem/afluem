@@ -45,7 +45,6 @@ func TestRouteErrorsAreProblems(t *testing.T) {
 
 func TestAlphaOperationsAnswerNotImplemented(t *testing.T) {
 	for _, path := range []string{
-		"/v1/instance",
 		"/v1/newsletters",
 		"/v1/newsletters?status=in_review",
 		"/v1/newsletters/nl_01",
