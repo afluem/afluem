@@ -527,7 +527,11 @@ export interface paths {
          */
         get: operations["listWebhooks"];
         put?: never;
-        post?: never;
+        /**
+         * Add a webhook endpoint
+         * @description The endpoint receives the events it names from now on, each signed with HMAC-SHA256 under the Standard Webhooks headers. The answer carries the signing secret, the only time the instance shows it; the instance keeps it sealed with AFLUEM_SECRET_KEY, and without that key answers 503. The URL must be https.
+         */
+        post: operations["createWebhook"];
         delete?: never;
         options?: never;
         head?: never;
@@ -545,7 +549,11 @@ export interface paths {
         get: operations["getWebhook"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Remove a webhook endpoint
+         * @description The endpoint receives nothing more, and its deliveries go with it.
+         */
+        delete: operations["deleteWebhook"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2383,6 +2391,16 @@ export interface components {
             total: number;
             has_more: boolean;
             next_cursor?: string;
+        };
+        WebhookCreate: {
+            /** @example https://hooks.example.com/afluem */
+            url: string;
+            /** @description The event types to receive; "message.*" is every message event. */
+            events: ("message.*" | "message.delivered" | "message.deferred" | "message.returned" | "message.complained" | "message.unsubscribed")[];
+        };
+        WebhookCreated: components["schemas"]["Webhook"] & {
+            /** @description The signing secret, whsec_ and 32 bytes in base64; shown only here. */
+            secret: string;
         };
         /** @enum {string} */
         WebhookEventType: "message.delivered" | "message.deferred" | "message.returned" | "message.complained" | "message.unsubscribed";
@@ -4740,6 +4758,31 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    createWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebhookCreate"];
+            };
+        };
+        responses: {
+            /** @description The endpoint, with its signing secret. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookCreated"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     getWebhook: {
         parameters: {
             query?: never;
@@ -4759,6 +4802,27 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Webhook"];
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The endpoint is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };

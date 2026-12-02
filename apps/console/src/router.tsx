@@ -665,6 +665,7 @@ const webhook = createRoute({
         id={id}
         search={parseDeliveriesSearch(raw)}
         onSearchChange={(next) => navigate({ search: { ...next, scenario }, replace: true })}
+        onRemoved={() => navigate({ to: WEBHOOKS_PATH, search: { scenario }, replace: true })}
       />
     );
   },

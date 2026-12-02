@@ -59,7 +59,23 @@
             "openapi": "api-reference/openapi.yaml",
             "pages": [
               "GET /v1/findings",
-              "GET /v1/settings/instance"
+              "GET /v1/settings/instance",
+              "GET /v1/settings/sign-up",
+              "PUT /v1/settings/sign-up"
+            ]
+          },
+          {
+            "group": "Auth",
+            "openapi": "api-reference/openapi.yaml",
+            "pages": [
+              "GET /v1/auth/state",
+              "POST /v1/auth/signup",
+              "POST /v1/auth/signup/verify",
+              "POST /v1/auth/login",
+              "GET /v1/auth/{provider}/start",
+              "GET /v1/auth/{provider}/callback",
+              "POST /v1/auth/logout",
+              "GET /v1/me"
             ]
           },
           {
@@ -134,6 +150,18 @@
               "POST /v1/suppressions",
               "GET /v1/suppressions/{recipient}",
               "DELETE /v1/suppressions/{recipient}"
+            ]
+          },
+          {
+            "group": "Webhooks",
+            "openapi": "api-reference/openapi.yaml",
+            "pages": [
+              "GET /v1/webhooks",
+              "POST /v1/webhooks",
+              "GET /v1/webhooks/{id}",
+              "DELETE /v1/webhooks/{id}",
+              "POST /v1/webhooks/{id}/disable",
+              "POST /v1/webhooks/{id}/enable"
             ]
           },
           {

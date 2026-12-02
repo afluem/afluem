@@ -1777,6 +1777,72 @@ func (e WebhookAttemptError) Valid() bool {
 	}
 }
 
+// Defines values for WebhookCreateEvents.
+const (
+	WebhookCreateEventsMessage             WebhookCreateEvents = "message.*"
+	WebhookCreateEventsMessageComplained   WebhookCreateEvents = "message.complained"
+	WebhookCreateEventsMessageDeferred     WebhookCreateEvents = "message.deferred"
+	WebhookCreateEventsMessageDelivered    WebhookCreateEvents = "message.delivered"
+	WebhookCreateEventsMessageReturned     WebhookCreateEvents = "message.returned"
+	WebhookCreateEventsMessageUnsubscribed WebhookCreateEvents = "message.unsubscribed"
+)
+
+// Valid indicates whether the value is a known member of the WebhookCreateEvents enum.
+func (e WebhookCreateEvents) Valid() bool {
+	switch e {
+	case WebhookCreateEventsMessage:
+		return true
+	case WebhookCreateEventsMessageComplained:
+		return true
+	case WebhookCreateEventsMessageDeferred:
+		return true
+	case WebhookCreateEventsMessageDelivered:
+		return true
+	case WebhookCreateEventsMessageReturned:
+		return true
+	case WebhookCreateEventsMessageUnsubscribed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WebhookCreatedDisabledReason.
+const (
+	WebhookCreatedDisabledReasonFailing  WebhookCreatedDisabledReason = "failing"
+	WebhookCreatedDisabledReasonOperator WebhookCreatedDisabledReason = "operator"
+)
+
+// Valid indicates whether the value is a known member of the WebhookCreatedDisabledReason enum.
+func (e WebhookCreatedDisabledReason) Valid() bool {
+	switch e {
+	case WebhookCreatedDisabledReasonFailing:
+		return true
+	case WebhookCreatedDisabledReasonOperator:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WebhookCreatedStatus.
+const (
+	WebhookCreatedStatusDisabled WebhookCreatedStatus = "disabled"
+	WebhookCreatedStatusEnabled  WebhookCreatedStatus = "enabled"
+)
+
+// Valid indicates whether the value is a known member of the WebhookCreatedStatus enum.
+func (e WebhookCreatedStatus) Valid() bool {
+	switch e {
+	case WebhookCreatedStatusDisabled:
+		return true
+	case WebhookCreatedStatusEnabled:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WebhookDeliveryStatus.
 const (
 	WebhookDeliveryStatusDelivered WebhookDeliveryStatus = "delivered"
@@ -4987,6 +5053,58 @@ type WebhookAttempt struct {
 // WebhookAttemptError Why there was no response.
 type WebhookAttemptError string
 
+// WebhookCreate defines model for WebhookCreate.
+type WebhookCreate struct {
+	// Events The event types to receive; "message.*" is every message event.
+	Events []WebhookCreateEvents `json:"events"`
+
+	// Url Examples: https://hooks.example.com/afluem
+	Url string `json:"url"`
+}
+
+// WebhookCreateEvents defines model for WebhookCreate.Events.
+type WebhookCreateEvents string
+
+// WebhookCreated defines model for WebhookCreated.
+type WebhookCreated struct {
+	CreatedAt     time.Time  `json:"created_at"`
+	Deliveries24h int        `json:"deliveries_24h"`
+	DisabledAt    *time.Time `json:"disabled_at,omitempty"`
+
+	// DisabledReason failing when a delivery ran out of tries; operator when a person disabled it.
+	DisabledReason *WebhookCreatedDisabledReason `json:"disabled_reason,omitempty"`
+
+	// Events The event types it receives; "message.*" is every message event.
+	Events []string `json:"events"`
+
+	// Id Examples: wh_01
+	Id             string     `json:"id"`
+	LastDeliveryAt *time.Time `json:"last_delivery_at,omitempty"`
+	Retry          struct {
+		Tries         int `json:"tries"`
+		WindowSeconds int `json:"window_seconds"`
+	} `json:"retry"`
+
+	// Secret The signing secret, whsec_ and 32 bytes in base64; shown only here.
+	Secret string `json:"secret"`
+
+	// SecretHint The signing secret's prefix and last four characters; the secret itself is never returned.
+	//
+	// Examples: whsec_...3kQe
+	SecretHint string               `json:"secret_hint"`
+	Status     WebhookCreatedStatus `json:"status"`
+
+	// SuccessRate24h Delivered over delivered, retrying and failed, 0 to 1; absent with no deliveries.
+	SuccessRate24h *float32 `json:"success_rate_24h,omitempty"`
+	Url            string   `json:"url"`
+}
+
+// WebhookCreatedDisabledReason failing when a delivery ran out of tries; operator when a person disabled it.
+type WebhookCreatedDisabledReason string
+
+// WebhookCreatedStatus defines model for WebhookCreated.Status.
+type WebhookCreatedStatus string
+
 // WebhookDelivery defines model for WebhookDelivery.
 type WebhookDelivery struct {
 	Attempts  int       `json:"attempts"`
@@ -5577,6 +5695,9 @@ type AddSuppressionJSONRequestBody = SuppressionRequest
 // SendTestJSONRequestBody defines body for SendTest for application/json ContentType.
 type SendTestJSONRequestBody = TestSendRequest
 
+// CreateWebhookJSONRequestBody defines body for CreateWebhook for application/json ContentType.
+type CreateWebhookJSONRequestBody = WebhookCreate
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// ListApiKeys List API keys
@@ -5846,6 +5967,12 @@ type ServerInterface interface {
 	// ListWebhooks List webhook endpoints
 	// (GET /v1/webhooks)
 	ListWebhooks(w http.ResponseWriter, r *http.Request)
+	// CreateWebhook Add a webhook endpoint
+	// (POST /v1/webhooks)
+	CreateWebhook(w http.ResponseWriter, r *http.Request)
+	// DeleteWebhook Remove a webhook endpoint
+	// (DELETE /v1/webhooks/{id})
+	DeleteWebhook(w http.ResponseWriter, r *http.Request, id string)
 	// GetWebhook Show a webhook endpoint
 	// (GET /v1/webhooks/{id})
 	GetWebhook(w http.ResponseWriter, r *http.Request, id string)
@@ -8874,6 +9001,46 @@ func (siw *ServerInterfaceWrapper) ListWebhooks(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// CreateWebhook operation middleware
+func (siw *ServerInterfaceWrapper) CreateWebhook(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateWebhook(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteWebhook operation middleware
+func (siw *ServerInterfaceWrapper) DeleteWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteWebhook(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetWebhook operation middleware
 func (siw *ServerInterfaceWrapper) GetWebhook(w http.ResponseWriter, r *http.Request) {
 
@@ -9240,6 +9407,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/suppressions", wrapper.ListSuppressions)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/suppressions", wrapper.AddSuppression)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/webhooks", wrapper.ListWebhooks)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/webhooks", wrapper.CreateWebhook)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/webhooks/{id}", wrapper.DeleteWebhook)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/webhooks/{id}", wrapper.GetWebhook)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/webhooks/{id}/deliveries", wrapper.ListWebhookDeliveries)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/webhooks/{id}/deliveries/{delivery_id}", wrapper.GetWebhookDelivery)
@@ -12778,6 +12947,78 @@ func (response ListWebhooksdefaultApplicationProblemPlusJSONResponse) VisitListW
 	return err
 }
 
+type CreateWebhookRequestObject struct {
+	Body *CreateWebhookJSONRequestBody
+}
+
+type CreateWebhookResponseObject interface {
+	VisitCreateWebhookResponse(w http.ResponseWriter) error
+}
+
+type CreateWebhook201JSONResponse WebhookCreated
+
+func (response CreateWebhook201JSONResponse) VisitCreateWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateWebhookdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateWebhookdefaultApplicationProblemPlusJSONResponse) VisitCreateWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteWebhookRequestObject struct {
+	Id string `json:"id"`
+}
+
+type DeleteWebhookResponseObject interface {
+	VisitDeleteWebhookResponse(w http.ResponseWriter) error
+}
+
+type DeleteWebhook204Response struct {
+}
+
+func (response DeleteWebhook204Response) VisitDeleteWebhookResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteWebhookdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteWebhookdefaultApplicationProblemPlusJSONResponse) VisitDeleteWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetWebhookRequestObject struct {
 	Id string `json:"id"`
 }
@@ -13284,6 +13525,12 @@ type StrictServerInterface interface {
 	// ListWebhooks List webhook endpoints
 	// (GET /v1/webhooks)
 	ListWebhooks(ctx context.Context, request ListWebhooksRequestObject) (ListWebhooksResponseObject, error)
+	// CreateWebhook Add a webhook endpoint
+	// (POST /v1/webhooks)
+	CreateWebhook(ctx context.Context, request CreateWebhookRequestObject) (CreateWebhookResponseObject, error)
+	// DeleteWebhook Remove a webhook endpoint
+	// (DELETE /v1/webhooks/{id})
+	DeleteWebhook(ctx context.Context, request DeleteWebhookRequestObject) (DeleteWebhookResponseObject, error)
 	// GetWebhook Show a webhook endpoint
 	// (GET /v1/webhooks/{id})
 	GetWebhook(ctx context.Context, request GetWebhookRequestObject) (GetWebhookResponseObject, error)
@@ -15797,6 +16044,63 @@ func (sh *strictHandler) ListWebhooks(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListWebhooksResponseObject); ok {
 		if err := validResponse.VisitListWebhooksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateWebhook operation middleware
+func (sh *strictHandler) CreateWebhook(w http.ResponseWriter, r *http.Request) {
+	var request CreateWebhookRequestObject
+
+	var body CreateWebhookJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateWebhook(ctx, request.(CreateWebhookRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateWebhook")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateWebhookResponseObject); ok {
+		if err := validResponse.VisitCreateWebhookResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteWebhook operation middleware
+func (sh *strictHandler) DeleteWebhook(w http.ResponseWriter, r *http.Request, id string) {
+	var request DeleteWebhookRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteWebhook(ctx, request.(DeleteWebhookRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteWebhook")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteWebhookResponseObject); ok {
+		if err := validResponse.VisitDeleteWebhookResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

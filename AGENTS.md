@@ -502,7 +502,16 @@ action, on the Overview and under `C`.
   with Undo; events while it is off are not sent and its pending tries
   stop. Redeliver now (`.../deliveries/{delivery_id}/redeliver`) adds one
   attempt outside the schedule, marked as redelivered; a disabled endpoint
-  refuses it.
+  refuses it. Add endpoint (URL, events, `message.*` by default) shows the
+  signing secret once in a `SecretDialog`; Remove asks first. Served: the
+  endpoints (`internal/httpapi/webhooks.go`, `webhooks` table): list, get,
+  create, delete, disable (keeps the first time and reason) and enable;
+  the URL must be https without credentials, and a host of localhost, a
+  loopback, link-local or unspecified literal is refused; the secret
+  (`whsec_` and 32 bytes in base64) is sealed with `AFLUEM_SECRET_KEY`
+  under the label `webhook:<id>` (503 without the key), and only its hint
+  is shown again; at most 20 endpoints (409). Deliveries, their list and
+  Redeliver stay alpha until the delivery worker; `deliveries_24h` is 0.
 - Send test (`infrastructure/send-test.tsx`, `POST /v1/test-sends`): To
   (an `EmailInput` that offers the instance's domains after "@"), From
   (postmaster at the hostname and at each domain that is not pending) and

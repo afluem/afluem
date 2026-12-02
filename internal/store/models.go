@@ -435,3 +435,14 @@ type User struct {
 	FailedSince  pgtype.Timestamptz
 	CreatedAt    pgtype.Timestamptz
 }
+
+type Webhook struct {
+	ID             pgtype.UUID
+	Url            string
+	Events         []string
+	Secret         []byte
+	SecretHint     string
+	DisabledAt     pgtype.Timestamptz
+	DisabledReason *string
+	CreatedAt      pgtype.Timestamptz
+}

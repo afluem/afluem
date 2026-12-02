@@ -2,6 +2,7 @@ import {
   Button,
   type Column,
   DataTable,
+  Dialog,
   EmptyState,
   FilterChip,
   KeyValue,
@@ -15,7 +16,7 @@ import {
   useToast,
 } from "@afluem/react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CloudOff, Pause, Play, RefreshCw, Webhook as WebhookIcon } from "lucide-react";
+import { CloudOff, Pause, Play, RefreshCw, Trash2, Webhook as WebhookIcon } from "lucide-react";
 import { ApiError, api, type WebhookDelivery } from "../api/index.ts";
 import { useWantedPages, webhookDeliveriesQuery, webhookQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
@@ -87,10 +88,54 @@ export interface WebhookPageProps {
   id: string;
   search: DeliveriesSearch;
   onSearchChange: (next: DeliveriesSearch) => void;
+  /** Called once the endpoint is removed, to leave its page. */
+  onRemoved: () => void;
+}
+
+function DeleteWebhook({ id, url, onRemoved }: { id: string; url: string; onRemoved: () => void }) {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const remove = useMutation({
+    mutationFn: () => api.deleteWebhook(id),
+    onSuccess: () => {
+      toast.add({ kind: "ok", title: `Removed ${hostOf(url)}` });
+      onRemoved();
+      return queryClient.invalidateQueries({ queryKey: ["webhooks"] });
+    },
+    onError: (error: Error) =>
+      toast.add({
+        kind: "fail",
+        title: "The webhook was not removed.",
+        description: error.message,
+      }),
+  });
+  return (
+    <Dialog.Root>
+      <Dialog.Trigger render={<Button variant="ghost" loading={remove.isPending} />}>
+        <Trash2 size={16} aria-hidden />
+        Remove
+      </Dialog.Trigger>
+      <Dialog.Popup>
+        <Dialog.Body>
+          <Dialog.Title>{`Remove ${hostOf(url)}?`}</Dialog.Title>
+          <Dialog.Description>
+            The endpoint receives no more events and its deliveries are deleted. A removed endpoint
+            cannot be restored; add it again for a new signing secret.
+          </Dialog.Description>
+        </Dialog.Body>
+        <Dialog.Footer>
+          <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
+          <Dialog.Close render={<Button variant="danger" onClick={() => remove.mutate()} />}>
+            Remove endpoint
+          </Dialog.Close>
+        </Dialog.Footer>
+      </Dialog.Popup>
+    </Dialog.Root>
+  );
 }
 
 /** One endpoint: its deliveries over the last 24 hours and how it is set up. */
-export function WebhookPage({ id, search, onSearchChange }: WebhookPageProps) {
+export function WebhookPage({ id, search, onSearchChange, onRemoved }: WebhookPageProps) {
   const hook = useQuery(webhookQuery(id));
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -149,17 +194,20 @@ export function WebhookPage({ id, search, onSearchChange }: WebhookPageProps) {
         mono
         actions={
           w ? (
-            <Button
-              onClick={() => toggle.mutate(w.status === "enabled")}
-              loading={toggle.isPending}
-            >
-              {w.status === "enabled" ? (
-                <Pause size={16} aria-hidden />
-              ) : (
-                <Play size={16} aria-hidden />
-              )}
-              {w.status === "enabled" ? "Disable" : "Enable"}
-            </Button>
+            <>
+              <DeleteWebhook id={id} url={w.url} onRemoved={onRemoved} />
+              <Button
+                onClick={() => toggle.mutate(w.status === "enabled")}
+                loading={toggle.isPending}
+              >
+                {w.status === "enabled" ? (
+                  <Pause size={16} aria-hidden />
+                ) : (
+                  <Play size={16} aria-hidden />
+                )}
+                {w.status === "enabled" ? "Disable" : "Enable"}
+              </Button>
+            </>
           ) : undefined
         }
       />

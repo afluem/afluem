@@ -96,6 +96,8 @@ import {
 } from "./suppressions.ts";
 import { sendTest, testMessage } from "./test-sends.ts";
 import {
+  createWebhook,
+  deleteWebhook,
   disableWebhook,
   enableWebhook,
   getWebhook,
@@ -215,6 +217,8 @@ export const mockApi: Api = {
     answer(() => instanceSettings(log(), currentScenario() === "update", seconds())),
   getSendingLimits: () => answer(() => sendingLimits(log())),
   listWebhooks: () => answer(() => listWebhooks(log())),
+  createWebhook: (request) => answer(() => createWebhook(log(), request)),
+  deleteWebhook: (id) => answer(() => deleteWebhook(id)),
   getWebhook: (id) => answer(() => getWebhook(log(), id)),
   listWebhookDeliveries: (id, query) => answer(() => listWebhookDeliveries(log(), id, query)),
   disableWebhook: (id) => answer(() => disableWebhook(log(), id, seconds())),

@@ -3,6 +3,8 @@ import type {
   ListWebhookDeliveriesQuery,
   Webhook,
   WebhookAttempt,
+  WebhookCreate,
+  WebhookCreated,
   WebhookDelivery,
   WebhookDeliveryDetail,
   WebhookDeliveryList,
@@ -28,7 +30,7 @@ interface MockWebhook {
   disabledHoursAgo?: number;
 }
 
-const HOOKS: MockWebhook[] = [
+const SEEDED: MockWebhook[] = [
   {
     id: "wh_01",
     url: "https://hooks.example.com/afluem",
@@ -47,6 +49,50 @@ const HOOKS: MockWebhook[] = [
     disabledHoursAgo: 3,
   },
 ];
+
+let HOOKS: MockWebhook[] = [...SEEDED];
+
+const MESSAGE_TYPES: WebhookEventType[] = [
+  "message.delivered",
+  "message.deferred",
+  "message.returned",
+];
+
+/** Adds an endpoint; the mock shows its secret once, as the server does. */
+export function createWebhook(log: Log, request: WebhookCreate): WebhookCreated {
+  const url = request.url.trim();
+  if (!/^https:\/\/[^/\s:@]+/.test(url))
+    throw new ApiError(400, "url must be an https URL, such as https://hooks.example.com/afluem");
+  if (request.events.length === 0)
+    throw new ApiError(400, "events must name at least one event type");
+  const events = request.events.includes("message.*")
+    ? ["message.*"]
+    : [...new Set(request.events)].sort();
+  const n = HOOKS.reduce((max, h) => Math.max(max, Number(h.id.slice(3))), 0) + 1;
+  const secret = `whsec_${"k3V8sQ2mXo9TzR4pLw7NbY1cHd6EfGjA5uIqZr0Ue8M".slice(0, 40)}${String(n).padStart(4, "0")}`;
+  const hook: MockWebhook = {
+    id: `wh_${String(n).padStart(2, "0")}`,
+    url,
+    events,
+    types: events.includes("message.*")
+      ? MESSAGE_TYPES
+      : MESSAGE_TYPES.filter((t) => events.includes(t)),
+    secret: `whsec_...${secret.slice(-4)}`,
+    createdDaysAgo: 0,
+  };
+  HOOKS = [...HOOKS, hook];
+  return { ...toWebhook(log, hook), secret };
+}
+
+export function deleteWebhook(id: string) {
+  find(id);
+  HOOKS = HOOKS.filter((h) => h.id !== id);
+}
+
+export function resetWebhooks() {
+  HOOKS = [...SEEDED];
+  toggles.clear();
+}
 
 const KIND: Record<string, WebhookEventType> = {
   D: "message.delivered",
@@ -226,7 +272,10 @@ function toDelivery(log: Log, hook: MockWebhook, e: Event, p: Plan): WebhookDeli
 
 function hookEvents(log: Log, hook: MockWebhook) {
   const offs = offIntervals(log, hook);
-  return events(log).filter((e) => hook.types.includes(e.type) && !offAt(offs, e.at));
+  const since = log.now - hook.createdDaysAgo * DAY;
+  return events(log).filter(
+    (e) => e.at >= since && hook.types.includes(e.type) && !offAt(offs, e.at),
+  );
 }
 
 function toWebhook(log: Log, hook: MockWebhook): Webhook {

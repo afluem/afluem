@@ -755,7 +755,6 @@ paths:
         Each endpoint with the events it receives, whether it is enabled
         and how its deliveries went over the last 24 hours.
       tags: [Webhooks]
-      x-stability-level: alpha
       responses:
         "200":
           description: The endpoints.
@@ -765,12 +764,36 @@ paths:
                 $ref: "#/components/schemas/WebhookList"
         default:
           $ref: "#/components/responses/Problem"
+    post:
+      operationId: createWebhook
+      summary: Add a webhook endpoint
+      description: >-
+        The endpoint receives the events it names from now on, each signed
+        with HMAC-SHA256 under the Standard Webhooks headers. The answer
+        carries the signing secret, the only time the instance shows it;
+        the instance keeps it sealed with AFLUEM_SECRET_KEY, and without
+        that key answers 503. The URL must be https.
+      tags: [Webhooks]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebhookCreate"
+      responses:
+        "201":
+          description: The endpoint, with its signing secret.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookCreated"
+        default:
+          $ref: "#/components/responses/Problem"
   /v1/webhooks/{id}:
     get:
       operationId: getWebhook
       summary: Show a webhook endpoint
       tags: [Webhooks]
-      x-stability-level: alpha
       parameters:
         - name: id
           in: path
@@ -784,6 +807,22 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Webhook"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteWebhook
+      summary: Remove a webhook endpoint
+      description: The endpoint receives nothing more, and its deliveries go with it.
+      tags: [Webhooks]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: The endpoint is gone.
         default:
           $ref: "#/components/responses/Problem"
   /v1/webhooks/{id}/deliveries:
@@ -1213,7 +1252,6 @@ paths:
       summary: Stop sending events to an endpoint
       description: Events that happen while it is disabled are not sent, and pending tries stop.
       tags: [Webhooks]
-      x-stability-level: alpha
       parameters:
         - name: id
           in: path
@@ -1235,7 +1273,6 @@ paths:
       summary: Send events to an endpoint again
       description: Events from now on are sent; those that happened while it was disabled are not.
       tags: [Webhooks]
-      x-stability-level: alpha
       parameters:
         - name: id
           in: path
@@ -3891,6 +3928,31 @@ components:
           type: boolean
         next_cursor:
           type: string
+    WebhookCreate:
+      type: object
+      required: [url, events]
+      properties:
+        url:
+          type: string
+          maxLength: 2048
+          examples: [https://hooks.example.com/afluem]
+        events:
+          type: array
+          minItems: 1
+          maxItems: 6
+          description: The event types to receive; "message.*" is every message event.
+          items:
+            type: string
+            enum: ["message.*", message.delivered, message.deferred, message.returned, message.complained, message.unsubscribed]
+    WebhookCreated:
+      allOf:
+        - $ref: "#/components/schemas/Webhook"
+        - type: object
+          required: [secret]
+          properties:
+            secret:
+              type: string
+              description: The signing secret, whsec_ and 32 bytes in base64; shown only here.
     WebhookEventType:
       type: string
       enum: [message.delivered, message.deferred, message.returned, message.complained, message.unsubscribed]

@@ -195,14 +195,6 @@ func (Server) ListSourceStats(_ context.Context, req ListSourceStatsRequestObjec
 	return nil, notImplemented(checkWindow(req.Params.Window), checkLimit(req.Params.Limit))
 }
 
-func (Server) ListWebhooks(context.Context, ListWebhooksRequestObject) (ListWebhooksResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (Server) GetWebhook(context.Context, GetWebhookRequestObject) (GetWebhookResponseObject, error) {
-	return nil, errNotImplemented
-}
-
 func (Server) ListWebhookDeliveries(_ context.Context, req ListWebhookDeliveriesRequestObject) (ListWebhookDeliveriesResponseObject, error) {
 	return nil, notImplemented(
 		checkLimit(req.Params.Limit),
@@ -215,14 +207,6 @@ func (Server) GetWebhookDelivery(context.Context, GetWebhookDeliveryRequestObjec
 }
 
 func (Server) GetSendingLimits(context.Context, GetSendingLimitsRequestObject) (GetSendingLimitsResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (Server) DisableWebhook(context.Context, DisableWebhookRequestObject) (DisableWebhookResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (Server) EnableWebhook(context.Context, EnableWebhookRequestObject) (EnableWebhookResponseObject, error) {
 	return nil, errNotImplemented
 }
 

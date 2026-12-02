@@ -89,6 +89,8 @@ import type {
   TopicList,
   User,
   Webhook,
+  WebhookCreate,
+  WebhookCreated,
   WebhookDeliveryDetail,
   WebhookDeliveryList,
   WebhookList,
@@ -287,6 +289,8 @@ export type {
   User,
   Webhook,
   WebhookAttempt,
+  WebhookCreate,
+  WebhookCreated,
   WebhookDelivery,
   WebhookDeliveryDetail,
   WebhookDeliveryList,
@@ -340,6 +344,8 @@ export interface Api {
   getInstanceSettings(): Promise<InstanceSettings>;
   getSendingLimits(): Promise<SendingLimits>;
   listWebhooks(): Promise<WebhookList>;
+  createWebhook(request: WebhookCreate): Promise<WebhookCreated>;
+  deleteWebhook(id: string): Promise<void>;
   getWebhook(id: string): Promise<Webhook>;
   listWebhookDeliveries(
     id: string,
