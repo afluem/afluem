@@ -146,6 +146,16 @@ type (
 		Window string `json:"window,omitempty" jsonschema:"how far back: 1h, 24h (the default) or 7d"`
 		Limit  int    `json:"limit,omitempty" jsonschema:"the most sources to answer, 1 to 100"`
 	}
+	queueInput struct {
+		Provider      []string `json:"provider,omitempty" jsonschema:"keep mail to any of these mailbox providers, by provider id: gmail, outlook, yahoo, icloud, proton, other"`
+		SendingDomain []string `json:"sending_domain,omitempty" jsonschema:"keep mail sent from any of these domains"`
+	}
+	repliesInput struct {
+		Window  string `json:"window,omitempty" jsonschema:"how far back: 1h, 24h (the default) or 7d"`
+		Class   string `json:"class,omitempty" jsonschema:"keep deferred (4xx) or returned (5xx and expiries) replies"`
+		Limit   int    `json:"limit,omitempty" jsonschema:"the most rows to answer, largest first, 1 to 100"`
+		Samples int    `json:"samples,omitempty" jsonschema:"how many reply texts to answer with each row, 0 to 5"`
+	}
 	sendInput struct {
 		EmailRequest
 		IdempotencyKey string `json:"idempotency_key,omitempty" jsonschema:"a value unique to this send; a retry with it within 24 hours queues nothing and answers the same ids"`
@@ -204,6 +214,33 @@ func (s Server) tools(m *mcp.Server, log *slog.Logger) {
 	tool(m, log, "list_source_stats", "Counts delivery events by source (API key, test send, account email), the most mail first.", readOnly,
 		func(ctx context.Context, in sourcesInput) (any, error) {
 			return s.ListSourceStats(ctx, ListSourceStatsRequestObject{Params: ListSourceStatsParams{Window: window(in.Window), Limit: optional(in.Limit)}})
+		})
+	tool(m, log, "list_reply_stats", "Counts delivery attempts by the reply receiving servers gave (SMTP code, enhanced code and provider), the most first, with sample reply texts: why mail is deferred or returned.", readOnly,
+		func(ctx context.Context, in repliesInput) (any, error) {
+			p := ListReplyStatsParams{Window: window(in.Window), Limit: optional(in.Limit), Samples: optional(in.Samples)}
+			if in.Class != "" {
+				p.Class = new(ListReplyStatsParamsClass(in.Class))
+			}
+			return s.ListReplyStats(ctx, ListReplyStatsRequestObject{Params: p})
+		})
+	tool(m, log, "get_queue", "Shows what waits to be delivered now: by mailbox provider and age, the oldest message, what expires within 24 hours and the providers paused.", readOnly,
+		func(ctx context.Context, in queueInput) (any, error) {
+			p := GetStatsQueueParams{}
+			if len(in.Provider) > 0 {
+				p.Provider = &in.Provider
+			}
+			if len(in.SendingDomain) > 0 {
+				p.SendingDomain = &in.SendingDomain
+			}
+			return s.GetStatsQueue(ctx, GetStatsQueueRequestObject{Params: p})
+		})
+	tool(m, log, "get_instance", "Shows the instance's host name and version, each SMTP listener, what waits in the queue and the database size.", readOnly,
+		func(ctx context.Context, _ noInput) (any, error) {
+			return s.GetInstance(ctx, GetInstanceRequestObject{})
+		})
+	tool(m, log, "list_findings", "Lists what needs an operator now, failing first and then warnings, each with its code, subject and detail.", readOnly,
+		func(ctx context.Context, _ noInput) (any, error) {
+			return s.ListFindings(ctx, ListFindingsRequestObject{})
 		})
 	tool(m, log, "list_dmarc_sources", "Lists who sends as the instance's domains, from the DMARC aggregate reports receivers sent: by domain and source IP, with the messages that passed DMARC, DKIM and SPF aligned, and whether the IP is the instance's.", readOnly,
 		func(ctx context.Context, in dmarcInput) (any, error) {

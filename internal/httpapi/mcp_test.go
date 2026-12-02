@@ -134,8 +134,8 @@ func TestMCPTools(t *testing.T) {
 		}
 	}
 	slices.Sort(names)
-	want := []string{"check_domain", "get_delivery_stats", "get_domain", "get_ip", "get_message", "get_sending_limits", "get_suppression",
-		"list_dmarc_reports", "list_dmarc_sources", "list_domains", "list_ip_pools", "list_messages", "list_source_stats", "list_suppressions", "send_email"}
+	want := []string{"check_domain", "get_delivery_stats", "get_domain", "get_instance", "get_ip", "get_message", "get_queue", "get_sending_limits", "get_suppression",
+		"list_dmarc_reports", "list_dmarc_sources", "list_domains", "list_findings", "list_ip_pools", "list_messages", "list_reply_stats", "list_source_stats", "list_suppressions", "send_email"}
 	if !slices.Equal(names, want) {
 		t.Fatalf("tools %v", names)
 	}
@@ -193,7 +193,35 @@ func TestMCPTools(t *testing.T) {
 	if text, isErr := call(t, cs, "list_dmarc_reports", map[string]any{"window": "1h"}); !isErr || !strings.Contains(text, "7d, 30d") {
 		t.Errorf("list_dmarc_reports with a wrong window: %v %s", isErr, text)
 	}
-	for _, name := range []string{"list_ip_pools", "get_delivery_stats", "get_sending_limits", "list_suppressions", "list_dmarc_reports"} {
+	text, isErr = call(t, cs, "get_queue", map[string]any{"provider": []string{"other"}, "sending_domain": []string{"example.com"}})
+	var queue QueueSnapshot
+	if err := json.Unmarshal([]byte(text), &queue); isErr || err != nil || queue.Total != 1 || len(queue.Providers) != 1 || queue.Providers[0].Provider.Id != "other" {
+		t.Fatalf("get_queue %v %s", isErr, text)
+	}
+	if text, isErr = call(t, cs, "get_queue", map[string]any{"provider": []string{"gmail"}}); isErr || !strings.Contains(text, `"total":0`) {
+		t.Errorf("get_queue for gmail: %v %s", isErr, text)
+	}
+	if text, isErr = call(t, cs, "get_queue", map[string]any{"sending_domain": []string{"example.net"}}); isErr || !strings.Contains(text, `"total":0`) {
+		t.Errorf("get_queue for example.net: %v %s", isErr, text)
+	}
+	text, isErr = call(t, cs, "get_instance", map[string]any{})
+	var inst Instance
+	if err := json.Unmarshal([]byte(text), &inst); isErr || err != nil || inst.Hostname != "mail.example.com" || inst.Queue.Messages != 1 {
+		t.Fatalf("get_instance %v %s", isErr, text)
+	}
+	if text, isErr = call(t, cs, "list_reply_stats", map[string]any{"class": "deferred", "window": "1h", "limit": 5, "samples": 2}); isErr || !strings.Contains(text, `"window":"1h"`) {
+		t.Errorf("list_reply_stats: %v %s", isErr, text)
+	}
+	if text, isErr = call(t, cs, "list_reply_stats", map[string]any{"class": "bounced"}); !isErr || !strings.Contains(text, "class") {
+		t.Errorf("list_reply_stats with a wrong class: %v %s", isErr, text)
+	}
+	if text, isErr = call(t, cs, "list_reply_stats", map[string]any{"limit": 101}); !isErr || !strings.Contains(text, "limit") {
+		t.Errorf("list_reply_stats with a wrong limit: %v %s", isErr, text)
+	}
+	if text, isErr = call(t, cs, "list_reply_stats", map[string]any{"samples": 6}); !isErr || !strings.Contains(text, "samples") {
+		t.Errorf("list_reply_stats with too many samples: %v %s", isErr, text)
+	}
+	for _, name := range []string{"list_ip_pools", "get_delivery_stats", "get_sending_limits", "list_suppressions", "list_dmarc_reports", "list_findings"} {
 		if text, isErr := call(t, cs, name, map[string]any{}); isErr || !json.Valid([]byte(text)) {
 			t.Errorf("%s: %v %s", name, isErr, text)
 		}
