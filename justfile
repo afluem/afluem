@@ -102,7 +102,7 @@ api-breaking base="origin/main":
     git show "{{base}}:api/openapi.yaml" > "${TMPDIR:-/tmp}/afluem-base-openapi.yaml"
     levels=()
     if [ -f api/oasdiff-levels.txt ]; then levels=(--severity-levels api/oasdiff-levels.txt); fi
-    oasdiff breaking --fail-on ERR "${levels[@]}" "${TMPDIR:-/tmp}/afluem-base-openapi.yaml" api/openapi.yaml
+    oasdiff breaking --fail-on ERR ${levels[@]+"${levels[@]}"} "${TMPDIR:-/tmp}/afluem-base-openapi.yaml" api/openapi.yaml
 
 [doc("Lint and render the Helm chart")]
 chart-check:
