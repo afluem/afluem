@@ -87,8 +87,9 @@ receiving server's last answer.
 - **MCP server**: the same operations as tools for coding agents, so an
   agent can check a domain, read why a message bounced or watch a
   warm-up. Planned.
-- **Webhooks**: signed delivery events to your endpoints. Endpoints and
-  their signing secrets work today; sending the events is planned.
+- **Webhooks**: delivery, deferral, bounce and complaint events, signed
+  under Standard Webhooks and retried for 24 hours. Works today; the
+  console's delivery log is planned.
 
 ### Platform
 

@@ -161,6 +161,49 @@ a person resumes it, and the log says why. `afluem_send_accepted_total`,
 `afluem_send_failed_total`, `afluem_send_retried_total` and
 `afluem_send_paused_total` count by provider.
 
+## Webhooks
+
+Each stored event that an enabled endpoint asked for, by type or with
+`message.*`, queues one delivery in the transaction that stores the
+event: `message.delivered`, `message.deferred`, `message.returned` (a
+bounce or a rejection), `message.complained` and `message.unsubscribed`.
+A worker sends it as a JSON `POST`:
+
+```json
+{
+  "type": "message.returned",
+  "timestamp": "2026-12-02T14:03:11Z",
+  "data": {
+    "event_id": "81234",
+    "message_id": "0f3c...",
+    "recipient": "ana@example.org",
+    "from": "billing@example.com",
+    "subject": "Your invoice",
+    "reply": { "code": 550, "enhanced": "5.1.1", "text": "User unknown", "server": "mx.example.org" },
+    "category": "bad_mailbox"
+  }
+}
+```
+
+Requests follow Standard Webhooks: `webhook-id` (the delivery, the same
+on every try), `webhook-timestamp` (Unix seconds) and `webhook-signature`,
+`v1,` and the base64 HMAC-SHA256 of `<webhook-id>.<webhook-timestamp>.<body>`
+under the key the endpoint's secret carries after `whsec_` (base64).
+Verify the signature over the raw body and refuse a timestamp more than a
+few minutes old; the Standard Webhooks libraries do both.
+
+A 2xx answer delivers it. Otherwise it is tried again 2 minutes, 30
+minutes, 6 hours and 24 hours after the event, or later when the
+endpoint answers `Retry-After`; a delivery that fails its fifth try, or
+whose next try would fall past the 24 hours, fails and disables its
+endpoint with the reason `failing`. A disabled endpoint gets no new
+deliveries, and its queued ones wait until it is enabled or they expire.
+The worker follows no redirect, uses no proxy and does not connect to a
+loopback, link-local, unspecified or multicast address, after DNS
+resolution; private addresses are allowed, for endpoints on the same
+network. Deliveries and their tries are kept 72 hours. Without
+`AFLUEM_SECRET_KEY` no webhook is sent.
+
 ## Console and telemetry
 
 The console is a React app compiled into the binary. The values it needs

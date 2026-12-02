@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/afluem/afluem/internal/store"
+	"github.com/afluem/afluem/internal/webhooks"
 )
 
 // webhookTries and webhookWindow are how often and for how long a
@@ -29,9 +30,6 @@ const (
 )
 
 const allEvents = "message.*"
-
-// webhookSecretLabel binds a sealed secret to its endpoint.
-func webhookSecretLabel(id uuid.UUID) string { return "webhook:" + id.String() }
 
 func webhookOf(w store.Webhook) Webhook {
 	out := Webhook{
@@ -71,7 +69,7 @@ func checkWebhookURL(raw string) (string, error) {
 	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
 		return "", badRequest("url must not point at this machine")
 	}
-	if ip := net.ParseIP(host); ip != nil && (ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() || ip.IsMulticast()) {
+	if ip := net.ParseIP(host); ip != nil && webhooks.Blocked(ip) {
 		return "", badRequest("url must not point at a loopback, link-local or unspecified address")
 	}
 	return u.String(), nil
@@ -149,7 +147,7 @@ func (s Server) CreateWebhook(ctx context.Context, req CreateWebhookRequestObjec
 		return nil, fmt.Errorf("create webhook: %w", err)
 	}
 	id := uuid.New()
-	sealed, err := s.instance.Secrets.Seal([]byte(secret), webhookSecretLabel(id))
+	sealed, err := s.instance.Secrets.Seal([]byte(secret), webhooks.SecretLabel(id.String()))
 	if err != nil {
 		return nil, fmt.Errorf("create webhook: %w", err)
 	}

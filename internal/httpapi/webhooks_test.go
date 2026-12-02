@@ -11,6 +11,7 @@ import (
 
 	"github.com/afluem/afluem/internal/connection/connectiontest"
 	"github.com/afluem/afluem/internal/secrets"
+	"github.com/afluem/afluem/internal/webhooks"
 )
 
 func TestWebhookEndpoints(t *testing.T) {
@@ -48,7 +49,7 @@ func TestWebhookEndpoints(t *testing.T) {
 	if err := pool.QueryRow(t.Context(), `SELECT secret FROM webhooks`).Scan(&sealed); err != nil || bytes.Contains(sealed, []byte(created.Secret[6:])) {
 		t.Fatalf("the secret is stored in the clear: %v", err)
 	}
-	plain, err := box.Open(sealed, webhookSecretLabel(uuid.MustParse(created.Id)))
+	plain, err := box.Open(sealed, webhooks.SecretLabel(created.Id))
 	if err != nil || string(plain) != created.Secret {
 		t.Fatalf("the sealed secret does not open to the shown one: %v", err)
 	}

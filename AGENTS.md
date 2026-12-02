@@ -510,8 +510,18 @@ action, on the Overview and under `C`.
   loopback, link-local or unspecified literal is refused; the secret
   (`whsec_` and 32 bytes in base64) is sealed with `AFLUEM_SECRET_KEY`
   under the label `webhook:<id>` (503 without the key), and only its hint
-  is shown again; at most 20 endpoints (409). Deliveries, their list and
-  Redeliver stay alpha until the delivery worker; `deliveries_24h` is 0.
+  is shown again; at most 20 endpoints (409). Delivery
+  (`internal/webhooks`): `ingest.StoreIn` calls `webhooks.FanOut`, which
+  queues one `webhook_deliveries` row per enabled endpoint whose events
+  match (`TypeOf`: bounced and rejected are `message.returned`, accepted
+  sends nothing), with the payload built in SQL; `Sender` (worker mode)
+  reaps stalled rows, fails expired ones, deletes rows older than 72
+  hours, claims due ones with `SKIP LOCKED`, signs them (`Sign`, Standard
+  Webhooks) and records each try in `webhook_attempts`; `Schedule` is 0,
+  2m, 30m, 6h and 24h after the event, `Retry-After` can push a try later,
+  and the fifth failure disables the endpoint (`failing`). `SafeClient`
+  refuses `Blocked` addresses at dial time and follows no redirect. The
+  delivery list, detail and Redeliver stay alpha; `deliveries_24h` is 0.
 - Send test (`infrastructure/send-test.tsx`, `POST /v1/test-sends`): To
   (an `EmailInput` that offers the instance's domains after "@"), From
   (postmaster at the hostname and at each domain that is not pending) and

@@ -34,6 +34,7 @@ import (
 	"github.com/afluem/afluem/internal/telemetry"
 	"github.com/afluem/afluem/internal/version"
 	"github.com/afluem/afluem/internal/web"
+	"github.com/afluem/afluem/internal/webhooks"
 	"github.com/afluem/afluem/internal/worker"
 )
 
@@ -128,6 +129,8 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		domainChecker := &domains.Checker{Pool: pool, Resolver: net.DefaultResolver, Hostname: cfg.Hostname, Log: log, Interval: 15 * time.Minute, Now: time.Now}
 		workers = append(workers, domainChecker.Run)
 		workers = append(workers, deliverer.Run)
+		hooks := &webhooks.Sender{Pool: pool, Secrets: box, Log: log, Interval: time.Second, Batch: 50, Concurrency: 8, Lease: 2 * time.Minute, Now: time.Now}
+		workers = append(workers, hooks.Run)
 	}
 	return serve(ctx, cfg.ShutdownTimeout, log, servers, workers)
 }

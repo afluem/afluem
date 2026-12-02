@@ -446,3 +446,34 @@ type Webhook struct {
 	DisabledReason *string
 	CreatedAt      pgtype.Timestamptz
 }
+
+type WebhookAttempt struct {
+	DeliveryID        pgtype.UUID
+	Number            int32
+	StartedAt         pgtype.Timestamptz
+	DurationMs        int32
+	ResponseCode      *int32
+	Error             *string
+	Redelivered       bool
+	RetryAfterSeconds *int32
+	RequestHeaders    []byte
+	ResponseStatus    *string
+	ResponseHeaders   []byte
+	ResponseBody      *string
+}
+
+type WebhookDelivery struct {
+	ID            pgtype.UUID
+	WebhookID     pgtype.UUID
+	EventID       int64
+	EventType     string
+	MessageID     pgtype.UUID
+	Payload       []byte
+	State         string
+	Attempts      int32
+	NextAttemptAt pgtype.Timestamptz
+	ResponseCode  *int32
+	DurationMs    *int32
+	ExpiresAt     pgtype.Timestamptz
+	CreatedAt     pgtype.Timestamptz
+}

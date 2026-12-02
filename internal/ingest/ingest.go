@@ -24,6 +24,7 @@ import (
 	"github.com/afluem/afluem/internal/rollups"
 	"github.com/afluem/afluem/internal/store"
 	"github.com/afluem/afluem/internal/suppressions"
+	"github.com/afluem/afluem/internal/webhooks"
 )
 
 // Metrics counts what ingestion did, by provider.
@@ -89,7 +90,9 @@ func New(pool *pgxpool.Pool, metrics *Metrics) *Ingester {
 // with "fbl:<feedback type>" ("fbl:unknown" without one), through the
 // suppression List in the same transaction. A revoked record becomes
 // active again only through an event that happened after the revocation.
-// An address the List cannot normalize is stored without a record.
+// An address the List cannot normalize is stored without a record. A new
+// event also queues one webhook delivery to each enabled endpoint that
+// receives its type (webhooks.FanOut).
 func (in *Ingester) Store(ctx context.Context, e delivery.Event) error {
 	tx, err := in.pool.Begin(ctx)
 	if err != nil {
@@ -202,6 +205,9 @@ func StoreIn(ctx context.Context, tx pgx.Tx, e delivery.Event) (bool, error) {
 		}
 	}
 
+	if _, err := webhooks.FanOut(ctx, q, conn, e, time.Now()); err != nil {
+		return false, fmt.Errorf("ingest: %w", err)
+	}
 	return true, nil
 }
 
