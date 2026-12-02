@@ -184,7 +184,12 @@ tools without shell activation; call tools directly only inside
   mode, from `Deliverer.Policies` (`mtasts.Policies` in production), only
   the MX hosts `Policy.Matches` keeps are tried, with `TLSRequired`, a
   certificate verified against `RootCAs` for the host and no clear-text
-  retry, and none matching defers the row). `smtp.Config.Trace` and `OnTLS` expose
+  retry, and none matching defers the row). Each session that reaches
+  STARTTLS (`OnTLS`, `OnNoStartTLS` or `smtp.ErrTLSHandshake`) adds one
+  to its UTC day's `tlsrpt_results` row (`countTLS`, `tlsResult`): the
+  RFC 8460 result type, "" for a success (counted without address and
+  host), `sts` with the policy id in enforce or testing mode, else
+  `no-policy-found`. `smtp.Config.Trace` and `OnTLS` expose
   each line and the TLS state; AUTH credentials and the body are not
   traced. Every session, the broken handshake included, becomes an
   `mta_sessions` row of its `messages` row (MX and port, public address,

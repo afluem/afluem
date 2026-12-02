@@ -190,8 +190,16 @@ A recipient domain that publishes an MTA-STS policy (RFC 8461) in
   with the policy's `mx` list in the reply.
 - Each session under the policy starts its transcript with the line
   `MTA-STS policy <id> of <domain> enforced`.
-- A policy in `testing` or `none` mode changes nothing: Afluem sends no
-  TLS-RPT reports.
+- A policy in `testing` or `none` mode changes nothing for delivery.
+
+Each session that reaches STARTTLS is counted per UTC day and recipient
+domain for SMTP TLS Reporting (RFC 8460), in the result types of its
+section 4.3. Without a policy a session succeeds once TLS starts; under
+a policy in `enforce` or `testing` mode the host must also match the
+policy and present a certificate valid for its name. A failure keeps
+the sending address and the MX host; the clear-text retry after a
+broken handshake is not counted. The reports themselves are not sent
+yet.
 
 ## SMTP submission
 

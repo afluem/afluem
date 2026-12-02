@@ -82,6 +82,9 @@ type Config struct {
 	// OnTLS, when set, receives the TLS state once the handshake is done,
 	// and whether the certificate chain is valid for Host.
 	OnTLS func(state tls.ConnectionState, verified bool)
+	// OnNoStartTLS, when set, is called when the server's EHLO reply does
+	// not offer STARTTLS and the session would start it.
+	OnNoStartTLS func()
 }
 
 // StartTLS is when a session starts TLS.
@@ -103,6 +106,10 @@ const (
 // ErrTLSHandshake wraps a failed TLS handshake; with TLSOpportunistic the
 // caller may try the same server again with TLSOff, as MTAs do.
 var ErrTLSHandshake = errors.New("smtp: TLS handshake failed")
+
+// ErrNoStartTLS is returned with TLSRequired when the server does not
+// offer STARTTLS.
+var ErrNoStartTLS = errors.New("smtp: the server does not offer STARTTLS, which is required")
 
 // Transport implements delivery.Transport over a pool of SMTP sessions.
 type Transport struct {
@@ -316,10 +323,13 @@ func (s *session) setup(ctx context.Context, cfg Config) error {
 		return nil
 	}
 	if _, ok := s.ext["STARTTLS"]; !ok {
+		if cfg.OnNoStartTLS != nil {
+			cfg.OnNoStartTLS()
+		}
 		if cfg.StartTLS == TLSOpportunistic {
 			return nil
 		}
-		return &delivery.SendError{Temporary: true, Session: true, Err: errors.New("smtp: the relay does not offer STARTTLS, which is required")}
+		return &delivery.SendError{Temporary: true, Session: true, Err: ErrNoStartTLS}
 	}
 	if _, _, err := s.cmd(ctx, cfg.CommandTimeout, 220, "STARTTLS"); err != nil {
 		return temporary(bounce.StageHELO, err)
@@ -464,15 +474,21 @@ func (s *session) read(ctx context.Context, timeout time.Duration, expect int) (
 // verify reports whether the server's chain is valid for host under roots
 // (the system's when nil).
 func verify(state tls.ConnectionState, host string, roots *x509.CertPool) bool {
+	return Verify(state, host, roots) == nil
+}
+
+// Verify checks the server's certificate chain in state for host against
+// roots, or the system's roots when nil.
+func Verify(state tls.ConnectionState, host string, roots *x509.CertPool) error {
 	if len(state.PeerCertificates) == 0 {
-		return false
+		return errors.New("smtp: the server sent no certificate")
 	}
 	inter := x509.NewCertPool()
 	for _, c := range state.PeerCertificates[1:] {
 		inter.AddCert(c)
 	}
 	_, err := state.PeerCertificates[0].Verify(x509.VerifyOptions{DNSName: host, Intermediates: inter, Roots: roots})
-	return err == nil
+	return err
 }
 
 // tlsVersion names a TLS version as the console shows it, such as 1.3.

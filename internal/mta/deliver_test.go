@@ -12,10 +12,12 @@ import (
 	"crypto/x509/pkix"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"math/big"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -766,4 +768,101 @@ func TestAnEnforcedMTASTSPolicy(t *testing.T) {
 			t.Fatalf("%s, %d sessions", state, len(got))
 		}
 	})
+}
+
+func tlsResults(t *testing.T, pool *pgxpool.Pool) []string {
+	t.Helper()
+	rows, err := pool.Query(t.Context(), `SELECT domain, policy_type, policy_id, result, sending_ip, mx_host, sessions, day = (now() AT TIME ZONE 'UTC')::date
+		FROM tlsrpt_results ORDER BY policy_type, result, mx_host`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var domain, typ, id, result, ip, host string
+		var n int64
+		var today bool
+		if err := rows.Scan(&domain, &typ, &id, &result, &ip, &host, &n, &today); err != nil {
+			t.Fatal(err)
+		}
+		if !today {
+			t.Errorf("%s counted on another day", domain)
+		}
+		out = append(out, fmt.Sprintf("%s %s %s %q %s %s %d", domain, typ, id, result, ip, host, n))
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestTLSResultsAreCounted(t *testing.T) {
+	roots, valid := ststest.Certificate(t, "mxa.example.org", "mxb.example.org")
+	_, expired := ststest.CertificateUntil(t, time.Now().Add(-time.Hour), "mxa.example.org", "mxb.example.org")
+	_, elsewhere := ststest.Certificate(t, "mx.other.example")
+	test := func(mx ...string) *mtasts.Policy {
+		return &mtasts.Policy{ID: "t1", Mode: mtasts.ModeTesting, MX: mx}
+	}
+	enforce := &mtasts.Policy{ID: "e1", Mode: mtasts.ModeEnforce, MX: []string{"*.example.org"}}
+	for _, c := range []struct {
+		name   string
+		server func(*mx)
+		policy *mtasts.Policy
+		roots  bool
+		want   []string
+	}{
+		{"TLS without a policy", func(m *mx) { m.tls = valid }, nil, true,
+			[]string{`example.org no-policy-found  ""   1`}},
+		{"TLS without a policy needs no valid certificate", func(m *mx) { m.tls = valid }, nil, false,
+			[]string{`example.org no-policy-found  ""   1`}},
+		{"no STARTTLS", func(*mx) {}, nil, true,
+			[]string{`example.org no-policy-found  "starttls-not-supported" 203.0.113.10 mxa.example.org 1`}},
+		{"a broken handshake, then clear text", func(m *mx) { m.badTLS = true }, nil, true,
+			[]string{`example.org no-policy-found  "validation-failure" 203.0.113.10 mxa.example.org 1`}},
+		{"a busy greeting is no TLS result", func(m *mx) { m.tls, m.busy = valid, 1 }, nil, true,
+			[]string{`example.org no-policy-found  ""   1`}},
+		{"testing, valid", func(m *mx) { m.tls = valid }, test("*.example.org"), true,
+			[]string{`example.org sts t1 ""   1`}},
+		{"testing, untrusted", func(m *mx) { m.tls = valid }, test("*.example.org"), false,
+			[]string{`example.org sts t1 "certificate-not-trusted" 203.0.113.10 mxa.example.org 1`}},
+		{"testing, expired", func(m *mx) { m.tls = expired }, test("*.example.org"), true,
+			[]string{`example.org sts t1 "certificate-expired" 203.0.113.10 mxa.example.org 1`}},
+		{"testing, another name", func(m *mx) { m.tls = elsewhere }, test("*.example.org"), false,
+			[]string{`example.org sts t1 "certificate-host-mismatch" 203.0.113.10 mxa.example.org 1`}},
+		{"testing, an MX the policy does not name", func(m *mx) { m.tls = valid }, test("mx.other.example"), true,
+			[]string{`example.org sts t1 "validation-failure" 203.0.113.10 mxa.example.org 1`}},
+		{"enforce, untrusted", func(m *mx) { m.tls = valid }, enforce, false, []string{
+			`example.org sts e1 "certificate-not-trusted" 203.0.113.10 mxa.example.org 1`,
+			`example.org sts e1 "certificate-not-trusted" 203.0.113.10 mxb.example.org 1`,
+		}},
+		{"enforce, valid", func(m *mx) { m.tls = valid }, enforce, true,
+			[]string{`example.org sts e1 ""   1`}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			server := newMX(t, nil)
+			c.server(server)
+			now := time.Now()
+			pool, e, d := setup(t, server, dns{
+				mx:   map[string][]*net.MX{"example.org": {{Host: "mxa.example.org", Pref: 5}, {Host: "mxb.example.org", Pref: 10}}},
+				addr: localMX.addr,
+			}, &now)
+			d.RootCAs = x509.NewCertPool()
+			if c.roots {
+				d.RootCAs = roots
+			}
+			if c.policy != nil {
+				d.Policies = policies{c.policy}
+			}
+			if _, err := e.Enqueue(t.Context(), mta.Message{Raw: signedFrom(), To: []string{"ana@Example.org"}}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := d.Once(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if got := tlsResults(t, pool); !slices.Equal(got, c.want) {
+				t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(c.want, "\n"))
+			}
+		})
+	}
 }

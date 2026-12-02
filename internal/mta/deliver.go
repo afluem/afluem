@@ -414,6 +414,9 @@ func (d *Deliverer) attempt(ctx context.Context, row store.MtaQueue, force bool,
 		if err != nil {
 			return outcome{note: "read the MTA-STS policy of " + row.RecipientDomain + ": " + err.Error()}
 		}
+		if policy != nil && policy.Mode != mtasts.ModeNone {
+			r.sts = policy
+		}
 		if policy.Enforced() {
 			hosts = slices.DeleteFunc(hosts, func(h string) bool { return !policy.Matches(h) })
 			if len(hosts) == 0 {
@@ -540,6 +543,9 @@ type route struct {
 	public string
 	// policy describes the MTA-STS policy the session enforces, if any.
 	policy string
+	// sts is the recipient domain's MTA-STS policy in enforce or testing
+	// mode, which the session's TLS result is reported against.
+	sts *mtasts.Policy
 }
 
 // session runs the transaction with one address of one host and adds
@@ -559,6 +565,7 @@ func (d *Deliverer) session(ctx context.Context, row store.MtaQueue, r route, mo
 	out, final, clear := d.exchange(ctx, row, r, port, mode, l)
 	l.took, l.out = time.Since(start), out
 	*logs = append(*logs, l)
+	d.countTLS(ctx, row.RecipientDomain, r, l)
 	if clear {
 		return d.session(ctx, row, r, smtp.TLSOff, logs)
 	}
@@ -571,10 +578,12 @@ func (d *Deliverer) exchange(ctx context.Context, row store.MtaQueue, r route, p
 	cfg := smtp.Config{
 		Host: r.host, Port: port, Dial: net.JoinHostPort(r.addr, strconv.Itoa(port)), LocalAddr: r.local, HELO: r.helo, PoolSize: 1, StartTLS: mode,
 		Trace: l.line,
-		OnTLS: func(state tls.ConnectionState, _ bool) { l.setTLS(tls.VersionName(state.Version)) },
-	}
-	if mode == smtp.TLSRequired {
-		cfg.TLS = &tls.Config{ServerName: r.host, RootCAs: d.RootCAs, MinVersion: tls.VersionTLS12}
+		OnTLS: func(state tls.ConnectionState, _ bool) {
+			l.setTLS(tls.VersionName(state.Version))
+			l.state = &state
+		},
+		OnNoStartTLS: func() { l.noStartTLS = true },
+		TLS:          &tls.Config{ServerName: r.host, RootCAs: d.RootCAs, MinVersion: tls.VersionTLS12},
 	}
 	t, err := smtp.New(cfg)
 	if err != nil {
@@ -587,6 +596,9 @@ func (d *Deliverer) exchange(ctx context.Context, row store.MtaQueue, r route, p
 			reply.RemoteMTA = r.host
 		}
 		return outcome{typ: delivery.TypeDelivered, reply: reply}, true, false
+	}
+	if errors.Is(err, smtp.ErrTLSHandshake) {
+		l.handshake = err
 	}
 	clear = mode == smtp.TLSOpportunistic && errors.Is(err, smtp.ErrTLSHandshake)
 	var se *delivery.SendError
@@ -626,9 +638,84 @@ type sessionLog struct {
 	out       outcome
 	next      pgtype.Timestamptz
 
+	// state, noStartTLS and handshake are what the session's STARTTLS
+	// came to, for TLS reporting.
+	state      *tls.ConnectionState
+	noStartTLS bool
+	handshake  error
+
 	mu    sync.Mutex
 	tls   string
 	lines []TranscriptLine
+}
+
+// The result types of RFC 8460 section 4.3 a session can come to.
+const (
+	TLSStartTLSNotSupported = "starttls-not-supported"
+	TLSHostMismatch         = "certificate-host-mismatch"
+	TLSExpired              = "certificate-expired"
+	TLSNotTrusted           = "certificate-not-trusted"
+	TLSValidationFailure    = "validation-failure"
+)
+
+// tlsResult is the RFC 8460 result type of a session to host, "" for a
+// success, and false when the session ended before STARTTLS. Without a
+// policy a session succeeds once TLS starts; under a policy the host
+// must match it and present a certificate valid for its name.
+func tlsResult(l *sessionLog, host string, sts *mtasts.Policy, roots *x509.CertPool) (string, bool) {
+	switch {
+	case l.noStartTLS:
+		return TLSStartTLSNotSupported, true
+	case l.handshake != nil:
+		return certificateResult(l.handshake), true
+	case l.state == nil:
+		return "", false
+	case sts == nil:
+		return "", true
+	case !sts.Matches(host):
+		return TLSValidationFailure, true
+	}
+	if err := smtp.Verify(*l.state, host, roots); err != nil {
+		return certificateResult(err), true
+	}
+	return "", true
+}
+
+func certificateResult(err error) string {
+	var host x509.HostnameError
+	var invalid x509.CertificateInvalidError
+	var unknown x509.UnknownAuthorityError
+	switch {
+	case errors.As(err, &host):
+		return TLSHostMismatch
+	case errors.As(err, &invalid) && invalid.Reason == x509.Expired:
+		return TLSExpired
+	case errors.As(err, &unknown):
+		return TLSNotTrusted
+	}
+	return TLSValidationFailure
+}
+
+// countTLS adds the session's TLS result to its UTC day's count for the
+// recipient domain; a success is counted without the addresses.
+func (d *Deliverer) countTLS(ctx context.Context, domain string, r route, l *sessionLog) {
+	result, ok := tlsResult(l, r.host, r.sts, d.RootCAs)
+	if !ok {
+		return
+	}
+	p := store.AddTLSResultParams{
+		Day: pgtype.Date{Time: l.started.UTC().Truncate(24 * time.Hour), Valid: true}, Domain: domain,
+		PolicyType: "no-policy-found", Result: result,
+	}
+	if r.sts != nil {
+		p.PolicyType, p.PolicyID = "sts", r.sts.ID
+	}
+	if result != "" {
+		p.SendingIp, p.MxHost = r.public, r.host
+	}
+	if err := store.New(d.Pool).AddTLSResult(context.WithoutCancel(ctx), p); err != nil {
+		d.Log.Error("mta: count the TLS result", "domain", domain, "error", err)
+	}
 }
 
 func (l *sessionLog) line(from, text string, took time.Duration) {

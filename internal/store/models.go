@@ -510,6 +510,17 @@ type SuppressionRecord struct {
 	MessageID  pgtype.UUID
 }
 
+type TlsrptResult struct {
+	Day        pgtype.Date
+	Domain     string
+	PolicyType string
+	PolicyID   string
+	Result     string
+	SendingIp  string
+	MxHost     string
+	Sessions   int64
+}
+
 type User struct {
 	ID           pgtype.UUID
 	Email        string
