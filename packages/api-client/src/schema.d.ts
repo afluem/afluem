@@ -238,8 +238,32 @@ export interface paths {
          */
         get: operations["listIpPools"];
         put?: never;
-        post?: never;
+        /**
+         * Create an IP pool
+         * @description An empty pool; Add IP, Adopt IP or Move fill it.
+         */
+        post: operations["createIpPool"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ip-pools/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete an empty IP pool
+         * @description A pool with addresses, or the default pool, answers 409.
+         */
+        delete: operations["deleteIpPool"];
         options?: never;
         head?: never;
         patch?: never;
@@ -417,6 +441,63 @@ export interface paths {
         get: operations["getIp"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ips/{address}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move an address to another pool
+         * @description The address sends for its new pool from its next message. Its warm-up goes on where it was.
+         */
+        post: operations["moveIp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ips/{address}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop sending from an address
+         * @description The address sends nothing until it is resumed; its pool sends from its other addresses. Provisioning goes on.
+         */
+        post: operations["pauseIp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/ips/{address}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send from a paused address again */
+        post: operations["resumeIp"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1838,6 +1919,12 @@ export interface components {
             sent_24h: number;
             /** @description Deferred attempts over attempts, 0 to 1. */
             deferred_rate_24h?: number;
+            /** @description Present while the address is paused; state is then paused. */
+            paused?: {
+                /** Format: date-time */
+                at: string;
+                reason?: string;
+            };
         };
         DiscoveredIpList: {
             data: components["schemas"]["DiscoveredIp"][];
@@ -3846,6 +3933,55 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    createIpPool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @example transactional */
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The pool. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IpPool"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteIpPool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     listSuppressions: {
         parameters: {
             query?: {
@@ -4082,6 +4218,88 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IpDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    moveIp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                address: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    pool_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The address. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IpAddress"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    pauseIp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                address: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @example Listed on zen.spamhaus.org */
+                    reason?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The address. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IpAddress"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    resumeIp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                address: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The address. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IpAddress"];
                 };
             };
             default: components["responses"]["Problem"];

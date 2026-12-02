@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"time"
 
@@ -2484,6 +2485,12 @@ type IpAddress struct {
 	// ManagedBy afluem when the instance allocated the address and may release it before its reverse DNS is set; external when it was adopted, and only its owner releases it.
 	ManagedBy *IpAddressManagedBy `json:"managed_by,omitempty"`
 
+	// Paused Present while the address is paused; state is then paused.
+	Paused *struct {
+		At     time.Time `json:"at"`
+		Reason *string   `json:"reason,omitempty"`
+	} `json:"paused,omitempty"`
+
 	// Provisioning The steps that make a new address ready to send; present while it provisions.
 	Provisioning *[]IpProvisioningStep `json:"provisioning,omitempty"`
 
@@ -2527,7 +2534,13 @@ type IpDetail struct {
 
 	// ManagedBy afluem when the instance allocated the address and may release it before its reverse DNS is set; external when it was adopted, and only its owner releases it.
 	ManagedBy *IpDetailManagedBy `json:"managed_by,omitempty"`
-	Pool      struct {
+
+	// Paused Present while the address is paused; state is then paused.
+	Paused *struct {
+		At     time.Time `json:"at"`
+		Reason *string   `json:"reason,omitempty"`
+	} `json:"paused,omitempty"`
+	Pool struct {
 		Id   string `json:"id"`
 		Name string `json:"name"`
 	} `json:"pool"`
@@ -4837,10 +4850,27 @@ type AddDomainJSONBody struct {
 	Name string `json:"name"`
 }
 
+// CreateIpPoolJSONBody defines parameters for CreateIpPool.
+type CreateIpPoolJSONBody struct {
+	// Name Examples: transactional
+	Name string `json:"name"`
+}
+
 // AdoptIpJSONBody defines parameters for AdoptIp.
 type AdoptIpJSONBody struct {
 	// AllocationId Examples: eipalloc-0123456789abcdef0
 	AllocationId string `json:"allocation_id"`
+}
+
+// MoveIpJSONBody defines parameters for MoveIp.
+type MoveIpJSONBody struct {
+	PoolId string `json:"pool_id"`
+}
+
+// PauseIpJSONBody defines parameters for PauseIp.
+type PauseIpJSONBody struct {
+	// Reason Examples: Listed on zen.spamhaus.org
+	Reason *string `json:"reason,omitempty"`
 }
 
 // ListJourneysParams defines parameters for ListJourneys.
@@ -5140,8 +5170,17 @@ type UpdateContactJSONRequestBody = ContactUpdate
 // AddDomainJSONRequestBody defines body for AddDomain for application/json ContentType.
 type AddDomainJSONRequestBody AddDomainJSONBody
 
+// CreateIpPoolJSONRequestBody defines body for CreateIpPool for application/json ContentType.
+type CreateIpPoolJSONRequestBody CreateIpPoolJSONBody
+
 // AdoptIpJSONRequestBody defines body for AdoptIp for application/json ContentType.
 type AdoptIpJSONRequestBody AdoptIpJSONBody
+
+// MoveIpJSONRequestBody defines body for MoveIp for application/json ContentType.
+type MoveIpJSONRequestBody MoveIpJSONBody
+
+// PauseIpJSONRequestBody defines body for PauseIp for application/json ContentType.
+type PauseIpJSONRequestBody PauseIpJSONBody
 
 // CreateJourneyJSONRequestBody defines body for CreateJourney for application/json ContentType.
 type CreateJourneyJSONRequestBody = JourneyRequest
@@ -5232,6 +5271,12 @@ type ServerInterface interface {
 	// ListIpPools List IP pools and their addresses
 	// (GET /v1/ip-pools)
 	ListIpPools(w http.ResponseWriter, r *http.Request)
+	// CreateIpPool Create an IP pool
+	// (POST /v1/ip-pools)
+	CreateIpPool(w http.ResponseWriter, r *http.Request)
+	// DeleteIpPool Delete an empty IP pool
+	// (DELETE /v1/ip-pools/{id})
+	DeleteIpPool(w http.ResponseWriter, r *http.Request, id string)
 	// AdoptIp Adopt an Elastic IP into a pool
 	// (POST /v1/ip-pools/{id}/adopt)
 	AdoptIp(w http.ResponseWriter, r *http.Request, id string)
@@ -5244,9 +5289,18 @@ type ServerInterface interface {
 	// GetIp Show one sending address
 	// (GET /v1/ips/{address})
 	GetIp(w http.ResponseWriter, r *http.Request, address string)
+	// MoveIp Move an address to another pool
+	// (POST /v1/ips/{address}/move)
+	MoveIp(w http.ResponseWriter, r *http.Request, address string)
+	// PauseIp Stop sending from an address
+	// (POST /v1/ips/{address}/pause)
+	PauseIp(w http.ResponseWriter, r *http.Request, address string)
 	// ReplaceIp Replace an address that has no reverse DNS yet
 	// (POST /v1/ips/{address}/replace)
 	ReplaceIp(w http.ResponseWriter, r *http.Request, address string)
+	// ResumeIp Send from a paused address again
+	// (POST /v1/ips/{address}/resume)
+	ResumeIp(w http.ResponseWriter, r *http.Request, address string)
 	// ListJourneys List journeys
 	// (GET /v1/journeys)
 	ListJourneys(w http.ResponseWriter, r *http.Request, params ListJourneysParams)
@@ -5792,6 +5846,46 @@ func (siw *ServerInterfaceWrapper) ListIpPools(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// CreateIpPool operation middleware
+func (siw *ServerInterfaceWrapper) CreateIpPool(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateIpPool(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteIpPool operation middleware
+func (siw *ServerInterfaceWrapper) DeleteIpPool(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteIpPool(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // AdoptIp operation middleware
 func (siw *ServerInterfaceWrapper) AdoptIp(w http.ResponseWriter, r *http.Request) {
 
@@ -5884,6 +5978,58 @@ func (siw *ServerInterfaceWrapper) GetIp(w http.ResponseWriter, r *http.Request)
 	handler.ServeHTTP(w, r)
 }
 
+// MoveIp operation middleware
+func (siw *ServerInterfaceWrapper) MoveIp(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "address" -------------
+	var address string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "address", r.PathValue("address"), &address, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "address", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MoveIp(w, r, address)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PauseIp operation middleware
+func (siw *ServerInterfaceWrapper) PauseIp(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "address" -------------
+	var address string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "address", r.PathValue("address"), &address, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "address", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PauseIp(w, r, address)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ReplaceIp operation middleware
 func (siw *ServerInterfaceWrapper) ReplaceIp(w http.ResponseWriter, r *http.Request) {
 
@@ -5901,6 +6047,32 @@ func (siw *ServerInterfaceWrapper) ReplaceIp(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ReplaceIp(w, r, address)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ResumeIp operation middleware
+func (siw *ServerInterfaceWrapper) ResumeIp(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "address" -------------
+	var address string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "address", r.PathValue("address"), &address, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "address", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResumeIp(w, r, address)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8355,6 +8527,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/domains/{id}", wrapper.GetDomain)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/domains/{id}/check", wrapper.CheckDomain)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/ip-pools", wrapper.ListIpPools)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/ip-pools", wrapper.CreateIpPool)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/ip-pools/{id}", wrapper.DeleteIpPool)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/suppressions", wrapper.ListSuppressions)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/suppressions", wrapper.AddSuppression)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/webhooks", wrapper.ListWebhooks)
@@ -8365,6 +8539,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/settings/sending-limits", wrapper.GetSendingLimits)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/test-sends", wrapper.SendTest)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/ips/{address}", wrapper.GetIp)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/ips/{address}/move", wrapper.MoveIp)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/ips/{address}/pause", wrapper.PauseIp)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/ips/{address}/resume", wrapper.ResumeIp)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/ips/{address}/replace", wrapper.ReplaceIp)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/suppressions/{recipient}", wrapper.RemoveSuppression)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/suppressions/{recipient}", wrapper.GetSuppression)
@@ -9006,6 +9183,78 @@ func (response ListIpPoolsdefaultApplicationProblemPlusJSONResponse) VisitListIp
 	return err
 }
 
+type CreateIpPoolRequestObject struct {
+	Body *CreateIpPoolJSONRequestBody
+}
+
+type CreateIpPoolResponseObject interface {
+	VisitCreateIpPoolResponse(w http.ResponseWriter) error
+}
+
+type CreateIpPool201JSONResponse IpPool
+
+func (response CreateIpPool201JSONResponse) VisitCreateIpPoolResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIpPooldefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateIpPooldefaultApplicationProblemPlusJSONResponse) VisitCreateIpPoolResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIpPoolRequestObject struct {
+	Id string `json:"id"`
+}
+
+type DeleteIpPoolResponseObject interface {
+	VisitDeleteIpPoolResponse(w http.ResponseWriter) error
+}
+
+type DeleteIpPool204Response struct {
+}
+
+func (response DeleteIpPool204Response) VisitDeleteIpPoolResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteIpPooldefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteIpPooldefaultApplicationProblemPlusJSONResponse) VisitDeleteIpPoolResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type AdoptIpRequestObject struct {
 	Id   string `json:"id"`
 	Body *AdoptIpJSONRequestBody
@@ -9162,6 +9411,86 @@ func (response GetIpdefaultApplicationProblemPlusJSONResponse) VisitGetIpRespons
 	return err
 }
 
+type MoveIpRequestObject struct {
+	Address string `json:"address"`
+	Body    *MoveIpJSONRequestBody
+}
+
+type MoveIpResponseObject interface {
+	VisitMoveIpResponse(w http.ResponseWriter) error
+}
+
+type MoveIp200JSONResponse IpAddress
+
+func (response MoveIp200JSONResponse) VisitMoveIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveIpdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response MoveIpdefaultApplicationProblemPlusJSONResponse) VisitMoveIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseIpRequestObject struct {
+	Address string `json:"address"`
+	Body    *PauseIpJSONRequestBody
+}
+
+type PauseIpResponseObject interface {
+	VisitPauseIpResponse(w http.ResponseWriter) error
+}
+
+type PauseIp200JSONResponse IpAddress
+
+func (response PauseIp200JSONResponse) VisitPauseIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseIpdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response PauseIpdefaultApplicationProblemPlusJSONResponse) VisitPauseIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ReplaceIpRequestObject struct {
 	Address string `json:"address"`
 }
@@ -9190,6 +9519,45 @@ type ReplaceIpdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ReplaceIpdefaultApplicationProblemPlusJSONResponse) VisitReplaceIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeIpRequestObject struct {
+	Address string `json:"address"`
+}
+
+type ResumeIpResponseObject interface {
+	VisitResumeIpResponse(w http.ResponseWriter) error
+}
+
+type ResumeIp200JSONResponse IpAddress
+
+func (response ResumeIp200JSONResponse) VisitResumeIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeIpdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ResumeIpdefaultApplicationProblemPlusJSONResponse) VisitResumeIpResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -11429,6 +11797,12 @@ type StrictServerInterface interface {
 	// ListIpPools List IP pools and their addresses
 	// (GET /v1/ip-pools)
 	ListIpPools(ctx context.Context, request ListIpPoolsRequestObject) (ListIpPoolsResponseObject, error)
+	// CreateIpPool Create an IP pool
+	// (POST /v1/ip-pools)
+	CreateIpPool(ctx context.Context, request CreateIpPoolRequestObject) (CreateIpPoolResponseObject, error)
+	// DeleteIpPool Delete an empty IP pool
+	// (DELETE /v1/ip-pools/{id})
+	DeleteIpPool(ctx context.Context, request DeleteIpPoolRequestObject) (DeleteIpPoolResponseObject, error)
 	// AdoptIp Adopt an Elastic IP into a pool
 	// (POST /v1/ip-pools/{id}/adopt)
 	AdoptIp(ctx context.Context, request AdoptIpRequestObject) (AdoptIpResponseObject, error)
@@ -11441,9 +11815,18 @@ type StrictServerInterface interface {
 	// GetIp Show one sending address
 	// (GET /v1/ips/{address})
 	GetIp(ctx context.Context, request GetIpRequestObject) (GetIpResponseObject, error)
+	// MoveIp Move an address to another pool
+	// (POST /v1/ips/{address}/move)
+	MoveIp(ctx context.Context, request MoveIpRequestObject) (MoveIpResponseObject, error)
+	// PauseIp Stop sending from an address
+	// (POST /v1/ips/{address}/pause)
+	PauseIp(ctx context.Context, request PauseIpRequestObject) (PauseIpResponseObject, error)
 	// ReplaceIp Replace an address that has no reverse DNS yet
 	// (POST /v1/ips/{address}/replace)
 	ReplaceIp(ctx context.Context, request ReplaceIpRequestObject) (ReplaceIpResponseObject, error)
+	// ResumeIp Send from a paused address again
+	// (POST /v1/ips/{address}/resume)
+	ResumeIp(ctx context.Context, request ResumeIpRequestObject) (ResumeIpResponseObject, error)
 	// ListJourneys List journeys
 	// (GET /v1/journeys)
 	ListJourneys(ctx context.Context, request ListJourneysRequestObject) (ListJourneysResponseObject, error)
@@ -12062,6 +12445,63 @@ func (sh *strictHandler) ListIpPools(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// CreateIpPool operation middleware
+func (sh *strictHandler) CreateIpPool(w http.ResponseWriter, r *http.Request) {
+	var request CreateIpPoolRequestObject
+
+	var body CreateIpPoolJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateIpPool(ctx, request.(CreateIpPoolRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateIpPool")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateIpPoolResponseObject); ok {
+		if err := validResponse.VisitCreateIpPoolResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteIpPool operation middleware
+func (sh *strictHandler) DeleteIpPool(w http.ResponseWriter, r *http.Request, id string) {
+	var request DeleteIpPoolRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteIpPool(ctx, request.(DeleteIpPoolRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteIpPool")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteIpPoolResponseObject); ok {
+		if err := validResponse.VisitDeleteIpPoolResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // AdoptIp operation middleware
 func (sh *strictHandler) AdoptIp(w http.ResponseWriter, r *http.Request, id string) {
 	var request AdoptIpRequestObject
@@ -12171,6 +12611,75 @@ func (sh *strictHandler) GetIp(w http.ResponseWriter, r *http.Request, address s
 	}
 }
 
+// MoveIp operation middleware
+func (sh *strictHandler) MoveIp(w http.ResponseWriter, r *http.Request, address string) {
+	var request MoveIpRequestObject
+
+	request.Address = address
+
+	var body MoveIpJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.MoveIp(ctx, request.(MoveIpRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "MoveIp")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(MoveIpResponseObject); ok {
+		if err := validResponse.VisitMoveIpResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PauseIp operation middleware
+func (sh *strictHandler) PauseIp(w http.ResponseWriter, r *http.Request, address string) {
+	var request PauseIpRequestObject
+
+	request.Address = address
+
+	var body PauseIpJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PauseIp(ctx, request.(PauseIpRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PauseIp")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PauseIpResponseObject); ok {
+		if err := validResponse.VisitPauseIpResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ReplaceIp operation middleware
 func (sh *strictHandler) ReplaceIp(w http.ResponseWriter, r *http.Request, address string) {
 	var request ReplaceIpRequestObject
@@ -12190,6 +12699,32 @@ func (sh *strictHandler) ReplaceIp(w http.ResponseWriter, r *http.Request, addre
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ReplaceIpResponseObject); ok {
 		if err := validResponse.VisitReplaceIpResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ResumeIp operation middleware
+func (sh *strictHandler) ResumeIp(w http.ResponseWriter, r *http.Request, address string) {
+	var request ResumeIpRequestObject
+
+	request.Address = address
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ResumeIp(ctx, request.(ResumeIpRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ResumeIp")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ResumeIpResponseObject); ok {
+		if err := validResponse.VisitResumeIpResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

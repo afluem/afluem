@@ -92,6 +92,8 @@ type Ip struct {
 	Hostname           *string
 	PtrRequestedAt     pgtype.Timestamptz
 	ManagedBy          string
+	PausedAt           pgtype.Timestamptz
+	PausedReason       *string
 }
 
 type IpBlocklist struct {

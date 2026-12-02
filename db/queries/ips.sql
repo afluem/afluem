@@ -83,3 +83,25 @@ SELECT * FROM ip_blocklists WHERE ip_id = $1 ORDER BY zone;
 -- name: SetIPBlocklistsClear :exec
 UPDATE ips SET blocklists_at = sqlc.arg(at), last_error = NULL, next_attempt_at = sqlc.arg(at)
 WHERE id = $1;
+
+-- name: InsertIPPool :one
+INSERT INTO ip_pools (name) VALUES ($1)
+ON CONFLICT (name) DO NOTHING
+RETURNING *;
+
+-- name: DeleteEmptyIPPool :execrows
+DELETE FROM ip_pools p
+WHERE p.id = $1 AND p.name <> 'default' AND NOT EXISTS (SELECT 1 FROM ips WHERE ips.pool_id = p.id);
+
+-- name: MoveIP :one
+UPDATE ips SET pool_id = sqlc.arg(pool_id) WHERE public_address = sqlc.arg(address)
+RETURNING *;
+
+-- name: PauseIP :one
+UPDATE ips SET paused_at = COALESCE(paused_at, sqlc.arg(at)), paused_reason = sqlc.narg(reason)
+WHERE public_address = sqlc.arg(address)
+RETURNING *;
+
+-- name: ResumeIP :one
+UPDATE ips SET paused_at = NULL, paused_reason = NULL WHERE public_address = sqlc.arg(address)
+RETURNING *;

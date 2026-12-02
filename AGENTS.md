@@ -100,7 +100,11 @@ tools without shell activation; call tools directly only inside
   `Adopt` records one tagged `afluem=sending` (the role cannot tag an
   existing address, so its owner tags it) with `managed_by = external`,
   keeps its reverse DNS as its hostname, and never releases it; Replace
-  refuses adopted rows. Tables `ip_pools` (a `default` pool), `ips`,
+  refuses adopted rows. Pools are created, deleted when empty (never
+  `default`), and addresses move between them, in `httpapi/ips.go`; a
+  pause is `paused_at` and `paused_reason`, apart from the lifecycle
+  `state`, and the API answers `paused` while it is set. Tables
+  `ip_pools` (a `default` pool), `ips`,
   `ip_blocklists` and `ip_drift`; the SPF and warm-up steps are next.
 - `internal/suppressions`: the suppression records of the instance
   (`suppression_records`, tenant `default`) behind the

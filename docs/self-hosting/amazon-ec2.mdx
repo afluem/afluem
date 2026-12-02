@@ -64,6 +64,19 @@ the blocklists like a new address. Afluem never releases an adopted
 address, and Replace refuses it. If its tag is removed, the worker
 reports it as gone, since the role can no longer act on it.
 
+## Pools
+
+Every address belongs to one pool; the instance starts with `default`.
+Pools change only Afluem's records, not Amazon EC2:
+
+- Create a pool with a name of lowercase letters, digits and hyphens.
+  Delete one once it has no addresses; `default` stays.
+- Move an address to another pool. It sends for the new pool from its
+  next message, and its warm-up goes on where it was.
+- Pause an address, with a reason, to stop sending from it while its
+  pool sends from its other addresses; Resume sends from it again.
+  Provisioning goes on while it is paused.
+
 ## The instance role
 
 The instance profile's role needs these actions, each limited to the

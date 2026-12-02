@@ -349,6 +349,51 @@ paths:
                 $ref: "#/components/schemas/IpPoolList"
         default:
           $ref: "#/components/responses/Problem"
+    post:
+      operationId: createIpPool
+      summary: Create an IP pool
+      description: An empty pool; Add IP, Adopt IP or Move fill it.
+      tags: [IPs]
+      x-stability-level: alpha
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  pattern: "^[a-z0-9][a-z0-9-]{0,62}$"
+                  examples: [transactional]
+      responses:
+        "201":
+          description: The pool.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IpPool"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/ip-pools/{id}:
+    delete:
+      operationId: deleteIpPool
+      summary: Delete an empty IP pool
+      description: A pool with addresses, or the default pool, answers 409.
+      tags: [IPs]
+      x-stability-level: alpha
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted.
+        default:
+          $ref: "#/components/responses/Problem"
   /v1/suppressions:
     get:
       operationId: listSuppressions
@@ -591,6 +636,98 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/IpDetail"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/ips/{address}/move:
+    post:
+      operationId: moveIp
+      summary: Move an address to another pool
+      description: >-
+        The address sends for its new pool from its next message. Its
+        warm-up goes on where it was.
+      tags: [IPs]
+      x-stability-level: alpha
+      parameters:
+        - name: address
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 45
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pool_id]
+              properties:
+                pool_id:
+                  type: string
+      responses:
+        "200":
+          description: The address.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IpAddress"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/ips/{address}/pause:
+    post:
+      operationId: pauseIp
+      summary: Stop sending from an address
+      description: >-
+        The address sends nothing until it is resumed; its pool sends from
+        its other addresses. Provisioning goes on.
+      tags: [IPs]
+      x-stability-level: alpha
+      parameters:
+        - name: address
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 45
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  maxLength: 200
+                  examples: [Listed on zen.spamhaus.org]
+      responses:
+        "200":
+          description: The address.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IpAddress"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/ips/{address}/resume:
+    post:
+      operationId: resumeIp
+      summary: Send from a paused address again
+      tags: [IPs]
+      x-stability-level: alpha
+      parameters:
+        - name: address
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 45
+      responses:
+        "200":
+          description: The address.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IpAddress"
         default:
           $ref: "#/components/responses/Problem"
   /v1/ips/{address}/replace:
@@ -3047,6 +3184,16 @@ components:
         deferred_rate_24h:
           type: number
           description: Deferred attempts over attempts, 0 to 1.
+        paused:
+          type: object
+          required: [at]
+          description: Present while the address is paused; state is then paused.
+          properties:
+            at:
+              type: string
+              format: date-time
+            reason:
+              type: string
     DiscoveredIpList:
       type: object
       required: [data]

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -33,6 +34,13 @@ func (s Server) ipOf(ip store.Ip) IpAddress {
 		if ip.Hostname != nil && *ip.Ptr == *ip.Hostname {
 			out.PtrState = IpPtrStateMatches
 		}
+	}
+	if ip.PausedAt.Valid {
+		out.State = IpStatePaused
+		out.Paused = &struct {
+			At     time.Time `json:"at"`
+			Reason *string   `json:"reason,omitempty"`
+		}{At: ip.PausedAt.Time.UTC(), Reason: ip.PausedReason}
 	}
 	if ip.State != string(IpStateProvisioning) {
 		return out
@@ -103,7 +111,7 @@ func (s Server) GetIp(ctx context.Context, req GetIpRequestObject) (GetIpRespons
 	a := s.ipOf(ip)
 	out := GetIp200JSONResponse{
 		Address: a.Address, Ptr: a.Ptr, PtrState: a.PtrState, State: a.State, Provisioning: a.Provisioning, Sent24h: a.Sent24h,
-		Helo: helo(ip, s.instance.Hostname), ManagedBy: (*IpDetailManagedBy)(a.ManagedBy),
+		Helo: helo(ip, s.instance.Hostname), ManagedBy: (*IpDetailManagedBy)(a.ManagedBy), Paused: a.Paused,
 	}
 	out.Pool.Id, out.Pool.Name = pool.ID.String(), pool.Name
 	out.Providers = empty(out.Providers)
@@ -223,4 +231,96 @@ func (s Server) ListDiscoveredIps(ctx context.Context, _ ListDiscoveredIpsReques
 		out.Data = append(out.Data, ip)
 	}
 	return out, nil
+}
+
+var poolName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
+
+// CreateIpPool creates an empty pool.
+func (s Server) CreateIpPool(ctx context.Context, req CreateIpPoolRequestObject) (CreateIpPoolResponseObject, error) {
+	if !poolName.MatchString(req.Body.Name) {
+		return nil, badRequest("a pool name is lowercase letters, digits and hyphens, at most 63, starting with a letter or digit")
+	}
+	p, err := store.New(s.pool).InsertIPPool(ctx, req.Body.Name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, conflict("a pool is already named " + req.Body.Name)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("create ip pool: %w", err)
+	}
+	return CreateIpPool201JSONResponse{Id: p.ID.String(), Name: p.Name, Sources: []Source{}, Ips: []IpAddress{}}, nil
+}
+
+// DeleteIpPool deletes a pool with no addresses, other than the default.
+func (s Server) DeleteIpPool(ctx context.Context, req DeleteIpPoolRequestObject) (DeleteIpPoolResponseObject, error) {
+	var id pgtype.UUID
+	if err := id.Scan(req.Id); err != nil {
+		return nil, notFound("no IP pool " + req.Id)
+	}
+	q := store.New(s.pool)
+	if _, err := q.GetIPPool(ctx, id); errors.Is(err, pgx.ErrNoRows) {
+		return nil, notFound("no IP pool " + req.Id)
+	} else if err != nil {
+		return nil, fmt.Errorf("delete ip pool: %w", err)
+	}
+	n, err := q.DeleteEmptyIPPool(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("delete ip pool: %w", err)
+	}
+	if n == 0 {
+		return nil, conflict("the pool has addresses or is the default pool; move its addresses first")
+	}
+	return DeleteIpPool204Response{}, nil
+}
+
+// MoveIp moves an address to another pool.
+func (s Server) MoveIp(ctx context.Context, req MoveIpRequestObject) (MoveIpResponseObject, error) {
+	var id pgtype.UUID
+	if err := id.Scan(req.Body.PoolId); err != nil {
+		return nil, notFound("no IP pool " + req.Body.PoolId)
+	}
+	q := store.New(s.pool)
+	if _, err := q.GetIPPool(ctx, id); errors.Is(err, pgx.ErrNoRows) {
+		return nil, notFound("no IP pool " + req.Body.PoolId)
+	} else if err != nil {
+		return nil, fmt.Errorf("move ip: %w", err)
+	}
+	ip, err := q.MoveIP(ctx, store.MoveIPParams{PoolID: id, Address: &req.Address})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, notFound("no sending address " + req.Address)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("move ip: %w", err)
+	}
+	return MoveIp200JSONResponse(s.ipOf(ip)), nil
+}
+
+// PauseIp stops sending from an address; pausing a paused one keeps when
+// it was paused and replaces the reason.
+func (s Server) PauseIp(ctx context.Context, req PauseIpRequestObject) (PauseIpResponseObject, error) {
+	var reason *string
+	if req.Body != nil && req.Body.Reason != nil && *req.Body.Reason != "" {
+		reason = req.Body.Reason
+	}
+	ip, err := store.New(s.pool).PauseIP(ctx, store.PauseIPParams{
+		At: pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true}, Reason: reason, Address: &req.Address,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, notFound("no sending address " + req.Address)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("pause ip: %w", err)
+	}
+	return PauseIp200JSONResponse(s.ipOf(ip)), nil
+}
+
+// ResumeIp sends from a paused address again.
+func (s Server) ResumeIp(ctx context.Context, req ResumeIpRequestObject) (ResumeIpResponseObject, error) {
+	ip, err := store.New(s.pool).ResumeIP(ctx, &req.Address)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, notFound("no sending address " + req.Address)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("resume ip: %w", err)
+	}
+	return ResumeIp200JSONResponse(s.ipOf(ip)), nil
 }

@@ -151,3 +151,59 @@ func TestAdoptIp(t *testing.T) {
 	off := &api{t: t, h: New(Deps{Pool: pool}), pool: pool}
 	off.do(http.MethodGet, "/v1/ips/discovered", "", http.StatusServiceUnavailable, nil)
 }
+
+func TestIpPoolsMovePauseResume(t *testing.T) {
+	pool := connectiontest.Database(t)
+	cloud := ipstest.New()
+	a := &api{t: t, h: New(Deps{Pool: pool, Hostname: "mail.example.com", IPs: cloud}), pool: pool}
+	var pools IpPoolList
+	a.do(http.MethodGet, "/v1/ip-pools", "", http.StatusOK, &pools)
+	def := pools.Data[0].Id
+	var ip IpAddress
+	a.do(http.MethodPost, "/v1/ip-pools/"+def+"/ips", "", http.StatusCreated, &ip)
+
+	var bulk IpPool
+	a.do(http.MethodPost, "/v1/ip-pools", `{"name":"bulk"}`, http.StatusCreated, &bulk)
+	if bulk.Name != "bulk" || len(bulk.Ips) != 0 {
+		t.Fatalf("created %+v", bulk)
+	}
+	a.do(http.MethodPost, "/v1/ip-pools", `{"name":"bulk"}`, http.StatusConflict, nil)
+	a.do(http.MethodPost, "/v1/ip-pools", `{"name":"Bulk Mail"}`, http.StatusBadRequest, nil)
+
+	a.do(http.MethodPost, "/v1/ips/"+ip.Address+"/move", `{"pool_id":"`+bulk.Id+`"}`, http.StatusOK, nil)
+	a.do(http.MethodGet, "/v1/ip-pools", "", http.StatusOK, &pools)
+	for _, p := range pools.Data {
+		if want := map[string]int{"bulk": 1, "default": 0}[p.Name]; len(p.Ips) != want {
+			t.Errorf("pool %s has %d addresses after the move, want %d", p.Name, len(p.Ips), want)
+		}
+	}
+	a.do(http.MethodPost, "/v1/ips/"+ip.Address+"/move", `{"pool_id":"00000000-0000-0000-0000-000000000000"}`, http.StatusNotFound, nil)
+	a.do(http.MethodPost, "/v1/ips/198.51.100.9/move", `{"pool_id":"`+bulk.Id+`"}`, http.StatusNotFound, nil)
+	a.do(http.MethodDelete, "/v1/ip-pools/"+bulk.Id, "", http.StatusConflict, nil)
+	a.do(http.MethodDelete, "/v1/ip-pools/"+def, "", http.StatusConflict, nil)
+
+	var paused, again, resumed IpAddress
+	a.do(http.MethodPost, "/v1/ips/"+ip.Address+"/pause", `{"reason":"Listed on zen.spamhaus.org"}`, http.StatusOK, &paused)
+	if paused.State != IpStatePaused || paused.Paused == nil || deref(paused.Paused.Reason) != "Listed on zen.spamhaus.org" {
+		t.Fatalf("paused %+v", paused)
+	}
+	a.do(http.MethodPost, "/v1/ips/"+ip.Address+"/pause", "", http.StatusOK, &again)
+	if again.Paused == nil || !again.Paused.At.Equal(paused.Paused.At) || again.Paused.Reason != nil {
+		t.Errorf("pausing again %+v, want the first time kept", again.Paused)
+	}
+	var detail IpDetail
+	a.do(http.MethodGet, "/v1/ips/"+ip.Address, "", http.StatusOK, &detail)
+	if detail.State != IpStatePaused || detail.Paused == nil {
+		t.Errorf("detail of a paused address %+v", detail)
+	}
+	a.do(http.MethodPost, "/v1/ips/"+ip.Address+"/resume", "", http.StatusOK, &resumed)
+	if resumed.State != IpStateProvisioning || resumed.Paused != nil {
+		t.Errorf("resumed %+v", resumed)
+	}
+	a.do(http.MethodPost, "/v1/ips/198.51.100.9/pause", "", http.StatusNotFound, nil)
+	a.do(http.MethodPost, "/v1/ips/198.51.100.9/resume", "", http.StatusNotFound, nil)
+
+	a.do(http.MethodPost, "/v1/ips/"+ip.Address+"/move", `{"pool_id":"`+def+`"}`, http.StatusOK, nil)
+	a.do(http.MethodDelete, "/v1/ip-pools/"+bulk.Id, "", http.StatusNoContent, nil)
+	a.do(http.MethodDelete, "/v1/ip-pools/"+bulk.Id, "", http.StatusNotFound, nil)
+}
