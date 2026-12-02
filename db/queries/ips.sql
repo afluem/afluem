@@ -91,7 +91,8 @@ RETURNING *;
 
 -- name: DeleteEmptyIPPool :execrows
 DELETE FROM ip_pools p
-WHERE p.id = $1 AND p.name <> 'default' AND NOT EXISTS (SELECT 1 FROM ips WHERE ips.pool_id = p.id);
+WHERE p.id = $1 AND p.name <> 'default' AND NOT EXISTS (SELECT 1 FROM ips WHERE ips.pool_id = p.id)
+    AND NOT EXISTS (SELECT 1 FROM mta_queue m WHERE m.pool_id = p.id);
 
 -- name: MoveIP :one
 UPDATE ips SET pool_id = sqlc.arg(pool_id) WHERE public_address = sqlc.arg(address)

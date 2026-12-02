@@ -30,7 +30,7 @@ func TestTransportByProvider(t *testing.T) {
 	if _, err := Transport(t.Context(), store.ProviderConnection{Provider: smtp.Name, SmtpHost: s("relay.example.com"), SmtpUsername: s("afluem"), SmtpPasswordFile: s(filepath.Join(dir, "missing"))}, 2); err == nil {
 		t.Error("built an SMTP transport without its password file")
 	}
-	tr, err = Transport(t.Context(), store.ProviderConnection{Provider: ses.Name, Region: "us-east-1", SesConfigurationSet: s("afluem-events")}, 2)
+	tr, err = Transport(t.Context(), store.ProviderConnection{Provider: ses.Name, Region: s("us-east-1"), SesConfigurationSet: s("afluem-events")}, 2)
 	if err != nil || tr.Name() != ses.Name {
 		t.Fatalf("ses transport %v, %v", tr, err)
 	}

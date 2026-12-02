@@ -757,8 +757,8 @@ func (s Server) PutProviderEventStream(ctx context.Context, req PutProviderEvent
 		return nil, fmt.Errorf("store event stream: %w", err)
 	}
 	if err := q.InsertProviderConnection(ctx, store.InsertProviderConnectionParams{
-		ID: id, Provider: st.Provider, AccountID: deref(st.AccountID), Region: queueRegion,
-		RoleArn: st.RoleArn, ExternalID: st.ExternalID, QueueUrl: queue,
+		ID: id, Provider: st.Provider, AccountID: st.AccountID, Region: &queueRegion,
+		RoleArn: st.RoleArn, ExternalID: &st.ExternalID, QueueUrl: &queue,
 	}); err != nil {
 		return nil, fmt.Errorf("store connection: %w", err)
 	}

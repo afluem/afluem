@@ -51,11 +51,11 @@ func TestNewReadsActiveConnections(t *testing.T) {
 	role := "arn:aws:iam::123456789012:role/afluem-observe"
 	params := store.CreateProviderConnectionParams{
 		Provider:   ses.Name,
-		AccountID:  "123456789012",
-		Region:     "us-east-1",
+		AccountID:  new("123456789012"),
+		Region:     new("us-east-1"),
 		RoleArn:    &role,
-		ExternalID: "afluem-ext-example",
-		QueueUrl:   "https://sqs.us-east-1.amazonaws.com/123456789012/afluem-ses-events",
+		ExternalID: new("afluem-ext-example"),
+		QueueUrl:   new("https://sqs.us-east-1.amazonaws.com/123456789012/afluem-ses-events"),
 	}
 	active, err := q.CreateProviderConnection(ctx, params)
 	if err != nil {
@@ -67,6 +67,13 @@ func TestNewReadsActiveConnections(t *testing.T) {
 	}
 	if err := q.DisconnectProviderConnection(ctx, gone.ID); err != nil {
 		t.Fatal(err)
+	}
+	local, err := q.EnsureLocalConnection(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, err := q.EnsureLocalConnection(ctx); err != nil || again != local {
+		t.Fatalf("a second local connection: %v %v", again, err)
 	}
 	if active.Mode != "observe" {
 		t.Errorf("mode %q, want observe", active.Mode)
@@ -81,7 +88,7 @@ func TestNewReadsActiveConnections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Connection{ID: active.ID.String(), Provider: ses.Name, Region: "us-east-1", QueueURL: params.QueueUrl, RoleARN: role, ExternalID: "afluem-ext-example"}
+	want := Connection{ID: active.ID.String(), Provider: ses.Name, Region: "us-east-1", QueueURL: *params.QueueUrl, RoleARN: role, ExternalID: "afluem-ext-example"}
 	if len(conns) != 1 || conns[0] != want {
 		t.Fatalf("connections %+v, want only %+v", conns, want)
 	}

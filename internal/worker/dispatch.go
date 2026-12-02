@@ -45,7 +45,7 @@ func Transport(ctx context.Context, c store.ProviderConnection, poolSize int) (d
 		}
 		return smtp.New(cfg)
 	case ses.Name:
-		return ses.NewSender(ctx, ses.Access{Region: c.Region, RoleARN: value(c.RoleArn), ExternalID: c.ExternalID}, value(c.SesConfigurationSet))
+		return ses.NewSender(ctx, ses.Access{Region: value(c.Region), RoleARN: value(c.RoleArn), ExternalID: value(c.ExternalID)}, value(c.SesConfigurationSet))
 	}
 	return nil, fmt.Errorf("worker: provider %q cannot send", c.Provider)
 }

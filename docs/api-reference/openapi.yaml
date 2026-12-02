@@ -380,7 +380,7 @@ paths:
     delete:
       operationId: deleteIpPool
       summary: Delete an empty IP pool
-      description: A pool with addresses, or the default pool, answers 409.
+      description: A pool with addresses or mail waiting in its queue, or the default pool, answers 409.
       tags: [IPs]
       x-stability-level: alpha
       parameters:

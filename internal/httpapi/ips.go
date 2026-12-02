@@ -267,7 +267,7 @@ func (s Server) DeleteIpPool(ctx context.Context, req DeleteIpPoolRequestObject)
 		return nil, fmt.Errorf("delete ip pool: %w", err)
 	}
 	if n == 0 {
-		return nil, conflict("the pool has addresses or is the default pool; move its addresses first")
+		return nil, conflict("the pool has addresses or mail waiting in its queue, or is the default pool; move its addresses first")
 	}
 	return DeleteIpPool204Response{}, nil
 }

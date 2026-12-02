@@ -261,7 +261,7 @@ export interface paths {
         post?: never;
         /**
          * Delete an empty IP pool
-         * @description A pool with addresses, or the default pool, answers 409.
+         * @description A pool with addresses or mail waiting in its queue, or the default pool, answers 409.
          */
         delete: operations["deleteIpPool"];
         options?: never;

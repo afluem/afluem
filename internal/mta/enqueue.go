@@ -1,0 +1,197 @@
+// Package mta is the instance's own mail transfer agent: it queues
+// signed messages per recipient and delivers them to each recipient
+// domain's MX from the addresses of a pool. Its events go through the
+// same ingest path as a provider's, under the local connection.
+package mta
+
+import (
+	"bytes"
+	"context"
+	"crypto"
+	"errors"
+	"fmt"
+	"mime"
+	"net/mail"
+	"strings"
+	"time"
+
+	"github.com/emersion/go-msgauth/dkim"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/afluem/afluem/internal/delivery"
+	"github.com/afluem/afluem/internal/domains"
+	"github.com/afluem/afluem/internal/ingest"
+	"github.com/afluem/afluem/internal/secrets"
+	"github.com/afluem/afluem/internal/store"
+)
+
+// Source names the events of the instance's own MTA.
+const Source = "afluem"
+
+// MaxSize is the largest message the queue takes, header and body.
+const MaxSize = 10 << 20
+
+// Errors of Enqueue.
+var (
+	ErrFrom          = errors.New("mta: the message needs one From address")
+	ErrUnknownDomain = errors.New("mta: the From domain is not a sending domain of this instance; add it on Domains")
+	ErrRecipient     = errors.New("mta: a recipient is not an email address")
+	ErrNoRecipient   = errors.New("mta: the message needs a recipient")
+	ErrTooLarge      = errors.New("mta: the message is larger than 10 MiB")
+)
+
+// signedHeaders are the header fields the DKIM signature covers, after
+// RFC 6376 section 5.4.1; one absent when signing cannot be added later
+// without breaking the signature.
+var signedHeaders = []string{
+	"From", "Reply-To", "Subject", "Date", "To", "Cc", "Message-ID", "In-Reply-To", "References",
+	"MIME-Version", "Content-Type", "Content-Transfer-Encoding", "List-Unsubscribe", "List-Unsubscribe-Post", "Feedback-ID",
+}
+
+// Message is a message to queue: the RFC 5322 text, unsigned, and its
+// recipients. PoolID zero means the default pool.
+type Message struct {
+	Raw    []byte
+	To     []string
+	PoolID pgtype.UUID
+}
+
+// Queued is one recipient's row in the queue.
+type Queued struct {
+	ID, Recipient, MailFrom string
+}
+
+// Enqueuer signs and queues messages.
+type Enqueuer struct {
+	Pool    *pgxpool.Pool
+	Secrets *secrets.Box
+	Now     func() time.Time
+}
+
+// Enqueue signs m with the DKIM key of its From domain (or the closest
+// parent domain the instance sends from) and queues one row per
+// recipient, each with the envelope sender b+<row id>@bounce.<domain>, so
+// a bounce names its row. Each row's accepted event is stored in the same
+// transaction, so the message appears in Messages at once.
+func (e *Enqueuer) Enqueue(ctx context.Context, m Message) ([]Queued, error) {
+	if len(m.Raw) > MaxSize {
+		return nil, ErrTooLarge
+	}
+	if len(m.To) == 0 {
+		return nil, ErrNoRecipient
+	}
+	parsed, err := mail.ReadMessage(bytes.NewReader(m.Raw))
+	if err != nil {
+		return nil, fmt.Errorf("mta: read message: %w", err)
+	}
+	from, err := parsed.Header.AddressList("From")
+	if err != nil || len(from) != 1 {
+		return nil, ErrFrom
+	}
+	_, fromDomain, _ := strings.Cut(strings.ToLower(from[0].Address), "@")
+	recipients := make([]string, 0, len(m.To))
+	for _, to := range m.To {
+		a, err := mail.ParseAddress(to)
+		if err != nil || !strings.Contains(a.Address, "@") {
+			return nil, ErrRecipient
+		}
+		recipients = append(recipients, strings.ToLower(a.Address))
+	}
+
+	q := store.New(e.Pool)
+	domain, err := q.DomainForSending(ctx, parents(fromDomain))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrUnknownDomain
+	}
+	if err != nil {
+		return nil, fmt.Errorf("mta: sending domain: %w", err)
+	}
+	key, err := domains.PrivateKey(e.Secrets, domain)
+	if err != nil {
+		return nil, fmt.Errorf("mta: key of %s: %w", domain.Name, err)
+	}
+	var signed bytes.Buffer
+	if err := dkim.Sign(&signed, bytes.NewReader(m.Raw), &dkim.SignOptions{
+		Domain: domain.Name, Selector: domain.DkimSelector, Signer: key, Hash: crypto.SHA256,
+		HeaderCanonicalization: dkim.CanonicalizationRelaxed, BodyCanonicalization: dkim.CanonicalizationRelaxed,
+		HeaderKeys: signedHeaders,
+	}); err != nil {
+		return nil, fmt.Errorf("mta: sign: %w", err)
+	}
+	poolID := m.PoolID
+	if !poolID.Valid {
+		def, err := q.GetDefaultIPPool(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("mta: default pool: %w", err)
+		}
+		poolID = def.ID
+	}
+
+	now := e.Now()
+	subject := parsed.Header.Get("Subject")
+	if dec, err := new(mime.WordDecoder).DecodeHeader(subject); err == nil {
+		subject = dec
+	}
+	headers := headerList(m.Raw)
+	var out []Queued
+	err = pgx.BeginFunc(ctx, e.Pool, func(tx pgx.Tx) error {
+		tq := store.New(tx)
+		conn, err := tq.EnsureLocalConnection(ctx)
+		if err != nil {
+			return fmt.Errorf("mta: local connection: %w", err)
+		}
+		for _, rcpt := range recipients {
+			id := uuid.New()
+			envelope := "b+" + id.String() + "@bounce." + domain.Name
+			_, rcptDomain, _ := strings.Cut(rcpt, "@")
+			if _, err := tq.InsertMTAQueue(ctx, store.InsertMTAQueueParams{
+				ID: pgtype.UUID{Bytes: id, Valid: true}, Recipient: rcpt, RecipientDomain: rcptDomain,
+				MailFrom: envelope, SendingDomain: domain.Name, PoolID: poolID, Raw: signed.Bytes(),
+			}); err != nil {
+				return fmt.Errorf("mta: queue: %w", err)
+			}
+			if _, err := ingest.StoreIn(ctx, tx, delivery.Event{
+				Key: "accepted:" + id.String(), Source: Source, ConnectionID: conn.String(), At: now,
+				ProviderMessageID: id.String(), MessageID: id.String(), Recipient: rcpt, Type: delivery.TypeAccepted,
+				Identity: domain.Name,
+				Mail:     delivery.Mail{From: envelope, Subject: subject, HeaderMessageID: parsed.Header.Get("Message-ID"), SentAt: now, Headers: headers},
+			}); err != nil {
+				return err
+			}
+			out = append(out, Queued{ID: id.String(), Recipient: rcpt, MailFrom: envelope})
+		}
+		return nil
+	})
+	return out, err
+}
+
+// parents lists name and each parent domain with at least two labels:
+// news.example.com, example.com.
+func parents(name string) []string {
+	labels := strings.Split(name, ".")
+	var out []string
+	for i := 0; i+2 <= len(labels); i++ {
+		out = append(out, strings.Join(labels[i:], "."))
+	}
+	return out
+}
+
+// headerList returns the header fields of raw in order, each unfolded.
+func headerList(raw []byte) []delivery.Header {
+	head, _, _ := bytes.Cut(raw, []byte("\r\n\r\n"))
+	var out []delivery.Header
+	for _, line := range strings.Split(string(head), "\r\n") {
+		if (strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t")) && len(out) > 0 {
+			out[len(out)-1].Value += " " + strings.TrimSpace(line)
+			continue
+		}
+		name, value, ok := strings.Cut(line, ":")
+		if ok {
+			out = append(out, delivery.Header{Name: name, Value: strings.TrimSpace(value)})
+		}
+	}
+	return out
+}

@@ -70,7 +70,8 @@ Every address belongs to one pool; the instance starts with `default`.
 Pools change only Afluem's records, not Amazon EC2:
 
 - Create a pool with a name of lowercase letters, digits and hyphens.
-  Delete one once it has no addresses; `default` stays.
+  Delete one once it has no addresses and no mail waiting in its queue;
+  `default` stays.
 - Move an address to another pool. It sends for the new pool from its
   next message, and its warm-up goes on where it was.
 - Pause an address, with a reason, to stop sending from it while its

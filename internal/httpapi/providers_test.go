@@ -275,7 +275,7 @@ func TestProviders(t *testing.T) {
 		_ = id.Scan(c.Id)
 		conns, err := q.ListActiveProviderConnections(t.Context())
 		if err != nil || !slices.ContainsFunc(conns, func(pc store.ProviderConnection) bool {
-			return pc.ID == id && pc.QueueUrl == testQueue && pc.Region == "us-east-1"
+			return pc.ID == id && deref(pc.QueueUrl) == testQueue && deref(pc.Region) == "us-east-1"
 		}) {
 			t.Fatalf("the worker does not read it: %v %+v", err, conns)
 		}

@@ -61,10 +61,10 @@ func connection(t *testing.T, q *store.Queries) string {
 	t.Helper()
 	c, err := q.CreateProviderConnection(t.Context(), store.CreateProviderConnectionParams{
 		Provider:   ses.Name,
-		AccountID:  "123456789012",
-		Region:     "us-east-1",
-		ExternalID: "afluem-ext-example",
-		QueueUrl:   "https://sqs.us-east-1.amazonaws.com/123456789012/afluem-ses-events",
+		AccountID:  new("123456789012"),
+		Region:     new("us-east-1"),
+		ExternalID: new("afluem-ext-example"),
+		QueueUrl:   new("https://sqs.us-east-1.amazonaws.com/123456789012/afluem-ses-events"),
 	})
 	if err != nil {
 		t.Fatal(err)

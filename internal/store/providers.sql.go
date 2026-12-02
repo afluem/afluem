@@ -260,11 +260,11 @@ VALUES ($1, $2, $3, $4, $5, $6, $7)
 type InsertProviderConnectionParams struct {
 	ID         pgtype.UUID
 	Provider   string
-	AccountID  string
-	Region     string
+	AccountID  *string
+	Region     *string
 	RoleArn    *string
-	ExternalID string
-	QueueUrl   string
+	ExternalID *string
+	QueueUrl   *string
 }
 
 func (q *Queries) InsertProviderConnection(ctx context.Context, arg InsertProviderConnectionParams) error {

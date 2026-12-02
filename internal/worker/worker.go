@@ -169,7 +169,7 @@ func New(pool *pgxpool.Pool, log *slog.Logger, metrics *ingest.Metrics) *Supervi
 				if r.Provider != ses.Name {
 					continue
 				}
-				c := Connection{ID: r.ID.String(), Provider: r.Provider, Region: r.Region, QueueURL: r.QueueUrl, ExternalID: r.ExternalID}
+				c := Connection{ID: r.ID.String(), Provider: r.Provider, Region: value(r.Region), QueueURL: value(r.QueueUrl), ExternalID: value(r.ExternalID)}
 				if r.RoleArn != nil {
 					c.RoleARN = *r.RoleArn
 				}

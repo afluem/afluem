@@ -91,26 +91,43 @@ func New(pool *pgxpool.Pool, metrics *Metrics) *Ingester {
 // active again only through an event that happened after the revocation.
 // An address the List cannot normalize is stored without a record.
 func (in *Ingester) Store(ctx context.Context, e delivery.Event) error {
-	var conn pgtype.UUID
-	if err := conn.Scan(e.ConnectionID); err != nil {
-		return fmt.Errorf("ingest: connection id: %w", err)
-	}
-	at := pgtype.Timestamptz{Time: e.At, Valid: true}
-
 	tx, err := in.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("ingest: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	stored, err := StoreIn(ctx, tx, e)
+	if err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("ingest: commit: %w", err)
+	}
+	if !stored {
+		in.metrics.Duplicates.WithLabelValues(e.Source).Inc()
+		return nil
+	}
+	in.metrics.Ingested.WithLabelValues(e.Source).Inc()
+	return nil
+}
+
+// StoreIn stores e in tx, as Store does, for a caller that writes its own
+// rows in the same transaction, such as the instance's own MTA. It
+// reports false when the event was already stored.
+func StoreIn(ctx context.Context, tx pgx.Tx, e delivery.Event) (bool, error) {
+	var conn pgtype.UUID
+	if err := conn.Scan(e.ConnectionID); err != nil {
+		return false, fmt.Errorf("ingest: connection id: %w", err)
+	}
+	at := pgtype.Timestamptz{Time: e.At, Valid: true}
 	q := store.New(tx)
 
 	n, err := q.InsertDeliveryEvent(ctx, eventParams(conn, at, e))
 	if err != nil {
-		return fmt.Errorf("ingest: insert event: %w", err)
+		return false, fmt.Errorf("ingest: insert event: %w", err)
 	}
 	if n == 0 {
-		in.metrics.Duplicates.WithLabelValues(e.Source).Inc()
-		return nil
+		return false, nil
 	}
 
 	n, err = q.InsertMessage(ctx, store.InsertMessageParams{
@@ -123,16 +140,16 @@ func (in *Ingester) Store(ctx context.Context, e delivery.Event) error {
 		Mailbox:           new(delivery.MailboxOf(e.Recipient).ID),
 	})
 	if err != nil {
-		return fmt.Errorf("ingest: insert message: %w", err)
+		return false, fmt.Errorf("ingest: insert message: %w", err)
 	}
 	sentAt := e.Mail.SentAt
 	if n == 0 {
 		m, err := q.GetMessageForUpdate(ctx, store.GetMessageForUpdateParams{ConnectionID: conn, ProviderMessageID: e.ProviderMessageID, Recipient: e.Recipient})
 		if err != nil {
-			return fmt.Errorf("ingest: lock message: %w", err)
+			return false, fmt.Errorf("ingest: lock message: %w", err)
 		}
 		if err := q.UpdateMessageState(ctx, store.UpdateMessageStateParams{ID: m.ID, State: string(delivery.Next(delivery.State(m.State), e)), EventAt: at}); err != nil {
-			return fmt.Errorf("ingest: update message: %w", err)
+			return false, fmt.Errorf("ingest: update message: %w", err)
 		}
 		if m.SentAt.Valid {
 			sentAt = m.SentAt.Time
@@ -140,7 +157,7 @@ func (in *Ingester) Store(ctx context.Context, e delivery.Event) error {
 	}
 
 	if err := fillMail(ctx, q, conn, e); err != nil {
-		return err
+		return false, err
 	}
 	if e.Reply.Code >= 200 && e.Reply.Code <= 599 {
 		err := q.SetMessageReply(ctx, store.SetMessageReplyParams{
@@ -148,7 +165,7 @@ func (in *Ingester) Store(ctx context.Context, e delivery.Event) error {
 			Code: new(int32(e.Reply.Code)), Enhanced: text(e.Reply.Enhanced), Category: text(string(e.Classification.Category)), At: at, //nolint:gosec // G115: bounded above
 		})
 		if err != nil {
-			return fmt.Errorf("ingest: set reply: %w", err)
+			return false, fmt.Errorf("ingest: set reply: %w", err)
 		}
 	}
 
@@ -156,7 +173,7 @@ func (in *Ingester) Store(ctx context.Context, e delivery.Event) error {
 	if reason, source, ok := Suppression(e); ok {
 		added, err := suppress(ctx, q, tx, conn, e, reason, source)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if added {
 			counts.SuppressionsAdded = 1
@@ -164,7 +181,7 @@ func (in *Ingester) Store(ctx context.Context, e delivery.Event) error {
 	}
 	key := rollups.KeyOf(e.At, e.Recipient, e.Identity, e.Mail.From)
 	if err := rollups.Add(ctx, q, key, counts); err != nil {
-		return fmt.Errorf("ingest: %w", err)
+		return false, fmt.Errorf("ingest: %w", err)
 	}
 	if e.Reply.Code >= 200 && e.Reply.Code <= 599 {
 		r := rollups.Reply{Code: e.Reply.Code, Enhanced: e.Reply.Enhanced, Category: e.Classification.Category, At: e.At}
@@ -172,24 +189,20 @@ func (in *Ingester) Store(ctx context.Context, e delivery.Event) error {
 			if r.DeferredFirst, err = q.DeferredWithCategory(ctx, store.DeferredWithCategoryParams{
 				ConnectionID: conn, ProviderMessageID: e.ProviderMessageID, Recipient: e.Recipient, Category: string(r.Category), Before: at,
 			}); err != nil {
-				return fmt.Errorf("ingest: earlier deferral: %w", err)
+				return false, fmt.Errorf("ingest: earlier deferral: %w", err)
 			}
 		}
 		if err := rollups.AddReply(ctx, q, key, r); err != nil {
-			return fmt.Errorf("ingest: %w", err)
+			return false, fmt.Errorf("ingest: %w", err)
 		}
 		if e.Type == delivery.TypeDeferred && r.Category != "" {
 			if err := lateDeferral(ctx, q, conn, e, r.Category); err != nil {
-				return err
+				return false, err
 			}
 		}
 	}
 
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("ingest: commit: %w", err)
-	}
-	in.metrics.Ingested.WithLabelValues(e.Source).Inc()
-	return nil
+	return true, nil
 }
 
 // fillMail stores what e says about its message in the columns of the

@@ -63,6 +63,7 @@ func (q *Queries) ClearIPDrift(ctx context.Context, keep []string) error {
 const deleteEmptyIPPool = `-- name: DeleteEmptyIPPool :execrows
 DELETE FROM ip_pools p
 WHERE p.id = $1 AND p.name <> 'default' AND NOT EXISTS (SELECT 1 FROM ips WHERE ips.pool_id = p.id)
+    AND NOT EXISTS (SELECT 1 FROM mta_queue m WHERE m.pool_id = p.id)
 `
 
 func (q *Queries) DeleteEmptyIPPool(ctx context.Context, id pgtype.UUID) (int64, error) {

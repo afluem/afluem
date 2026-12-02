@@ -163,6 +163,21 @@ type Message struct {
 	SearchText        *string
 }
 
+type MtaQueue struct {
+	ID              pgtype.UUID
+	Recipient       string
+	RecipientDomain string
+	MailFrom        string
+	SendingDomain   string
+	PoolID          pgtype.UUID
+	Raw             []byte
+	State           string
+	Attempts        int32
+	NextAttemptAt   pgtype.Timestamptz
+	LastError       *string
+	CreatedAt       pgtype.Timestamptz
+}
+
 type Outbox struct {
 	ID                pgtype.UUID
 	ConnectionID      pgtype.UUID
@@ -196,11 +211,11 @@ type ProviderCheckRun struct {
 type ProviderConnection struct {
 	ID                  pgtype.UUID
 	Provider            string
-	AccountID           string
-	Region              string
+	AccountID           *string
+	Region              *string
 	RoleArn             *string
-	ExternalID          string
-	QueueUrl            string
+	ExternalID          *string
+	QueueUrl            *string
 	Mode                string
 	CreatedAt           pgtype.Timestamptz
 	DisconnectedAt      pgtype.Timestamptz

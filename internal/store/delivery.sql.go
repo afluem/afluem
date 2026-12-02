@@ -19,11 +19,11 @@ RETURNING id, provider, account_id, region, role_arn, external_id, queue_url, mo
 
 type CreateProviderConnectionParams struct {
 	Provider   string
-	AccountID  string
-	Region     string
+	AccountID  *string
+	Region     *string
 	RoleArn    *string
-	ExternalID string
-	QueueUrl   string
+	ExternalID *string
+	QueueUrl   *string
 }
 
 func (q *Queries) CreateProviderConnection(ctx context.Context, arg CreateProviderConnectionParams) (ProviderConnection, error) {
@@ -71,6 +71,25 @@ WHERE id = $1 AND disconnected_at IS NULL
 func (q *Queries) DisconnectProviderConnection(ctx context.Context, id pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, disconnectProviderConnection, id)
 	return err
+}
+
+const ensureLocalConnection = `-- name: EnsureLocalConnection :one
+WITH inserted AS (
+    INSERT INTO provider_connections (provider) VALUES ('afluem')
+    ON CONFLICT (provider) WHERE provider = 'afluem' DO NOTHING
+    RETURNING id
+)
+SELECT id FROM inserted
+UNION ALL
+SELECT id FROM provider_connections WHERE provider = 'afluem'
+LIMIT 1
+`
+
+func (q *Queries) EnsureLocalConnection(ctx context.Context) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, ensureLocalConnection)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const fillMessageMail = `-- name: FillMessageMail :exec
@@ -318,7 +337,7 @@ func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) (i
 
 const listActiveProviderConnections = `-- name: ListActiveProviderConnections :many
 SELECT id, provider, account_id, region, role_arn, external_id, queue_url, mode, created_at, disconnected_at, smtp_host, smtp_port, smtp_username, smtp_password_file, ses_configuration_set, bounce_domain, send_rate, max_send_rate, send_tokens, send_tokens_at, send_paused_at, send_paused_reason FROM provider_connections
-WHERE disconnected_at IS NULL
+WHERE disconnected_at IS NULL AND provider <> 'afluem'
 ORDER BY created_at, id
 `
 

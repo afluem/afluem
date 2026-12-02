@@ -329,7 +329,7 @@ export function deleteIpPool(id: string): void {
   if (all().some((ip) => poolOf(ip) === pool.name) || SOURCES.some((s) => s.pool === pool.name))
     throw new ApiError(
       409,
-      "the pool has addresses or is the default pool; move its addresses first",
+      "the pool has addresses or mail waiting in its queue, or is the default pool; move its addresses first",
     );
   POOLS.splice(k, 1);
 }

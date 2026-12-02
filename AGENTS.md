@@ -64,6 +64,8 @@ tools without shell activation; call tools directly only inside
   empty mail columns (sender, subject, Message-ID, send time, headers,
   region, identity, configuration set) from `delivery.Event.Mail` and the
   event, and records suppressions; the Prometheus counters by provider.
+  `StoreIn` does the same inside a caller's transaction (the MTA queues a
+  row and its accepted event together).
 - `internal/rollups`: `delivery_rollups`, the delivery counters of each
   5-minute bucket, mailbox provider and sending domain, counted by event
   time (an accepted event is sent, a delivered one a delivery with its
@@ -119,6 +121,18 @@ tools without shell activation; call tools directly only inside
   in `domains.last_check`; `Checker` checks what is 15 minutes old.
   SPF passes when a single `v=spf1` record includes the instance's,
   DKIM when `p=` is the domain's key, DMARC when a policy exists.
+- `internal/mta`: the instance's own MTA. `Enqueuer.Enqueue` takes an
+  unsigned RFC 5322 message and its recipients, finds the From domain or
+  its closest parent among `domains`, signs with that domain's DKIM key
+  (relaxed/relaxed, rsa-sha256, `signedHeaders`), and in one transaction
+  writes one `mta_queue` row per recipient (envelope sender
+  `b+<row id>@bounce.<domain>`) and its accepted event through
+  `ingest.StoreIn` under the local connection. The local connection is
+  the `provider_connections` row with `provider = 'afluem'`, created on
+  first use (`EnsureLocalConnection`); the SES columns are nullable for
+  it only (`provider_connections_account_fields`), and
+  `ListActiveProviderConnections` leaves it out. Delivery to the MX is
+  next.
 - `internal/suppressions`: the suppression records of the instance
   (`suppression_records`, tenant `default`) behind the
   `github.com/afluem/suppression` `List`: `Store` meets the library's

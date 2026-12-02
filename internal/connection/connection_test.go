@@ -144,8 +144,8 @@ func TestCheckDue(t *testing.T) {
 		t.Fatal(err)
 	}
 	queue := "https://sqs.us-east-1.amazonaws.com/123456789012/afluem-ses-events"
-	if err := q.InsertProviderConnection(ctx, store.InsertProviderConnectionParams{ID: st.ID, Provider: ses.Name, AccountID: account, Region: "us-east-1",
-		RoleArn: &role, ExternalID: "afl-ext-1", QueueUrl: queue}); err != nil {
+	if err := q.InsertProviderConnection(ctx, store.InsertProviderConnectionParams{ID: st.ID, Provider: ses.Name, AccountID: &account, Region: new("us-east-1"),
+		RoleArn: &role, ExternalID: new("afl-ext-1"), QueueUrl: &queue}); err != nil {
 		t.Fatal(err)
 	}
 	if err := q.SetProviderEventStream(ctx, store.SetProviderEventStreamParams{ID: st.ID, QueueUrl: &queue, ConfigurationSets: []string{}, EventDestinations: []byte("[]")}); err != nil {

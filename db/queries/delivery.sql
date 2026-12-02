@@ -9,7 +9,7 @@ WHERE id = $1 AND disconnected_at IS NULL;
 
 -- name: ListActiveProviderConnections :many
 SELECT * FROM provider_connections
-WHERE disconnected_at IS NULL
+WHERE disconnected_at IS NULL AND provider <> 'afluem'
 ORDER BY created_at, id;
 
 -- name: InsertDeliveryEvent :execrows
@@ -70,3 +70,14 @@ UPDATE messages SET
     last_reply_at = sqlc.arg(at)
 WHERE connection_id = $1 AND provider_message_id = $2 AND recipient = $3
     AND (last_reply_at IS NULL OR last_reply_at <= sqlc.arg(at));
+
+-- name: EnsureLocalConnection :one
+WITH inserted AS (
+    INSERT INTO provider_connections (provider) VALUES ('afluem')
+    ON CONFLICT (provider) WHERE provider = 'afluem' DO NOTHING
+    RETURNING id
+)
+SELECT id FROM inserted
+UNION ALL
+SELECT id FROM provider_connections WHERE provider = 'afluem'
+LIMIT 1;
