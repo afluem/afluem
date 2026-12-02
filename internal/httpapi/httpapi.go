@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/afluem/afluem/internal/mta"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/afluem/afluem/internal/connection"
@@ -47,6 +49,10 @@ type Deps struct {
 	Secrets *secrets.Box
 	// DNS checks the records of domains; nil uses the system resolver.
 	DNS domains.Resolver
+	// Enqueuer and Deliverer queue and deliver a test send at once; nil
+	// answers 503 to Send test.
+	Enqueuer  *mta.Enqueuer
+	Deliverer *mta.Deliverer
 }
 
 // Server implements the generated StrictServerInterface.
@@ -198,11 +204,6 @@ func (Server) GetWebhookDelivery(context.Context, GetWebhookDeliveryRequestObjec
 
 func (Server) GetSendingLimits(context.Context, GetSendingLimitsRequestObject) (GetSendingLimitsResponseObject, error) {
 	return nil, errNotImplemented
-}
-
-func (Server) SendTest(_ context.Context, req SendTestRequestObject) (SendTestResponseObject, error) {
-	b := req.Body
-	return nil, notImplemented(check(b != nil && b.To != "" && b.From != "" && b.IpPool != "", "to, from and ip_pool are required"))
 }
 
 func (Server) DisableWebhook(context.Context, DisableWebhookRequestObject) (DisableWebhookResponseObject, error) {

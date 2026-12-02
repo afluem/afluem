@@ -106,3 +106,6 @@ RETURNING *;
 -- name: ResumeIP :one
 UPDATE ips SET paused_at = NULL, paused_reason = NULL WHERE public_address = sqlc.arg(address)
 RETURNING *;
+
+-- name: GetIPPoolByName :one
+SELECT * FROM ip_pools WHERE name = $1;

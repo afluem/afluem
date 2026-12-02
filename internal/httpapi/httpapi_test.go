@@ -143,7 +143,7 @@ func TestWritesCheckTheirBody(t *testing.T) {
 		method, path, body string
 		want               int
 	}{
-		{http.MethodPost, "/v1/test-sends", `{"to":"ops@example.org","from":"postmaster@mail.example.com","ip_pool":"transactional"}`, http.StatusNotImplemented},
+		{http.MethodPost, "/v1/test-sends", `{"to":"ops@example.org","from":"postmaster@mail.example.com","ip_pool":"transactional"}`, http.StatusServiceUnavailable},
 		{http.MethodPost, "/v1/test-sends", `{"to":"ops@example.org","from":"postmaster@mail.example.com","ip_pool":""}`, http.StatusBadRequest},
 		{http.MethodPost, "/v1/webhooks/wh_01/disable", ``, http.StatusNotImplemented},
 		{http.MethodPost, "/v1/webhooks/wh_01/enable", ``, http.StatusNotImplemented},

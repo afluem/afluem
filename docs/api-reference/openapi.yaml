@@ -339,7 +339,6 @@ paths:
         Each pool with the sources that send through it and its addresses,
         with reverse DNS, state, warm-up and the mail of the last 24 hours.
       tags: [IPs]
-      x-stability-level: alpha
       responses:
         "200":
           description: The pools.
@@ -596,7 +595,6 @@ paths:
         IP pool and answers when the receiving server replies to it, with
         the whole SMTP session. The message is kept like any other.
       tags: [Messages]
-      x-stability-level: alpha
       requestBody:
         required: true
         content:

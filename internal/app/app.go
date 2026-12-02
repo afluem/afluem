@@ -72,6 +72,15 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		return err
 	}
 	principal := &connection.Principal{ARN: cfg.AWSPrincipalARN, AWS: awsClients}
+	deliverer := &mta.Deliverer{
+		Pool: pool, Resolver: net.DefaultResolver, Hostname: cfg.Hostname, Port: 25, Log: log,
+		Interval: cfg.SendPollInterval, Batch: cfg.SendBatchSize, RetryBase: cfg.SendRetryBase, RetryMax: cfg.SendRetryMax,
+		GiveUpAfter: cfg.SendGiveUpAfter, Lease: cfg.SendSendingTimeout, Now: time.Now,
+	}
+	var enqueuer *mta.Enqueuer
+	if box != nil {
+		enqueuer = &mta.Enqueuer{Pool: pool, Secrets: box, Now: time.Now}
+	}
 
 	servers := []*http.Server{{
 		Addr:              cfg.AdminAddr,
@@ -84,6 +93,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 			Handler: otelhttp.NewHandler(publicHandler(cfg, httpapi.Deps{
 				Pool: pool, AWS: awsClients, Principal: principal, Log: log, Hostname: cfg.Hostname, StartedAt: started, IPs: cloud, Secrets: box,
 				GiveUpAfter: cfg.SendGiveUpAfter, RetryBase: cfg.SendRetryBase, RetryMax: cfg.SendRetryMax,
+				Enqueuer: enqueuer, Deliverer: deliverer,
 			}), "afluem",
 				otelhttp.WithSpanNameFormatter(func(_ string, r *http.Request) string { return r.Method })),
 			ReadHeaderTimeout: 10 * time.Second,
@@ -115,11 +125,6 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		workers = append(workers, reconciler.Run)
 		domainChecker := &domains.Checker{Pool: pool, Resolver: net.DefaultResolver, Hostname: cfg.Hostname, Log: log, Interval: 15 * time.Minute, Now: time.Now}
 		workers = append(workers, domainChecker.Run)
-		deliverer := &mta.Deliverer{
-			Pool: pool, Resolver: net.DefaultResolver, Hostname: cfg.Hostname, Port: 25, Log: log,
-			Interval: cfg.SendPollInterval, Batch: cfg.SendBatchSize, RetryBase: cfg.SendRetryBase, RetryMax: cfg.SendRetryMax,
-			GiveUpAfter: cfg.SendGiveUpAfter, Lease: cfg.SendSendingTimeout, Now: time.Now,
-		}
 		workers = append(workers, deliverer.Run)
 	}
 	return serve(ctx, cfg.ShutdownTimeout, log, servers, workers)

@@ -64,6 +64,38 @@ func (q *Queries) ClaimMTAQueue(ctx context.Context, arg ClaimMTAQueueParams) ([
 	return items, nil
 }
 
+const claimMTAQueueRow = `-- name: ClaimMTAQueueRow :one
+UPDATE mta_queue SET state = 'sending', attempts = attempts + 1, next_attempt_at = $2::timestamptz
+WHERE id = $1 AND state = 'queued'
+RETURNING id, recipient, recipient_domain, mail_from, sending_domain, pool_id, raw, state, attempts, next_attempt_at, last_error, created_at, mailbox
+`
+
+type ClaimMTAQueueRowParams struct {
+	ID         pgtype.UUID
+	LeaseUntil pgtype.Timestamptz
+}
+
+func (q *Queries) ClaimMTAQueueRow(ctx context.Context, arg ClaimMTAQueueRowParams) (MtaQueue, error) {
+	row := q.db.QueryRow(ctx, claimMTAQueueRow, arg.ID, arg.LeaseUntil)
+	var i MtaQueue
+	err := row.Scan(
+		&i.ID,
+		&i.Recipient,
+		&i.RecipientDomain,
+		&i.MailFrom,
+		&i.SendingDomain,
+		&i.PoolID,
+		&i.Raw,
+		&i.State,
+		&i.Attempts,
+		&i.NextAttemptAt,
+		&i.LastError,
+		&i.CreatedAt,
+		&i.Mailbox,
+	)
+	return i, err
+}
+
 const deleteMTAQueue = `-- name: DeleteMTAQueue :exec
 DELETE FROM mta_queue WHERE id = $1
 `
@@ -103,6 +135,45 @@ func (q *Queries) GetDefaultIPPool(ctx context.Context) (IpPool, error) {
 	row := q.db.QueryRow(ctx, getDefaultIPPool)
 	var i IpPool
 	err := row.Scan(&i.ID, &i.Name, &i.CreatedAt)
+	return i, err
+}
+
+const getLocalMessage = `-- name: GetLocalMessage :one
+SELECT m.id, m.connection_id, m.provider_message_id, m.recipient, m.state, m.external, m.first_event_at, m.last_event_at, m.outbox_id, m.from_address, m.subject, m.header_message_id, m.sent_at, m.headers, m.region, m.identity, m.configuration_set, m.mailbox, m.sending_domain, m.last_reply_code, m.last_reply_enhanced, m.last_reply_category, m.last_reply_at, m.created_at, m.search_text FROM messages m
+JOIN provider_connections c ON c.id = m.connection_id
+WHERE c.provider = 'afluem' AND m.provider_message_id = $1
+`
+
+func (q *Queries) GetLocalMessage(ctx context.Context, providerMessageID string) (Message, error) {
+	row := q.db.QueryRow(ctx, getLocalMessage, providerMessageID)
+	var i Message
+	err := row.Scan(
+		&i.ID,
+		&i.ConnectionID,
+		&i.ProviderMessageID,
+		&i.Recipient,
+		&i.State,
+		&i.External,
+		&i.FirstEventAt,
+		&i.LastEventAt,
+		&i.OutboxID,
+		&i.FromAddress,
+		&i.Subject,
+		&i.HeaderMessageID,
+		&i.SentAt,
+		&i.Headers,
+		&i.Region,
+		&i.Identity,
+		&i.ConfigurationSet,
+		&i.Mailbox,
+		&i.SendingDomain,
+		&i.LastReplyCode,
+		&i.LastReplyEnhanced,
+		&i.LastReplyCategory,
+		&i.LastReplyAt,
+		&i.CreatedAt,
+		&i.SearchText,
+	)
 	return i, err
 }
 

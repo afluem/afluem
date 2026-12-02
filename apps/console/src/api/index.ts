@@ -37,6 +37,8 @@ export const SERVED = [
   "retryQueue",
   "pauseQueue",
   "resumeQueue",
+  "listIpPools",
+  "sendTest",
 ] as const satisfies readonly (keyof Api)[];
 
 export type ApiSource = "server" | "mock";

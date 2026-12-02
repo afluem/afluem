@@ -125,6 +125,26 @@ func (d *Deliverer) Once(ctx context.Context) (int, error) {
 	return len(rows), nil
 }
 
+// DeliverNow claims the queued row id and delivers it at once, whatever
+// its next try and whether its mailbox provider is paused, as a test send
+// asks. It reports false when the row is not queued, such as while a pass
+// holds it.
+func (d *Deliverer) DeliverNow(ctx context.Context, id string) (bool, error) {
+	var key pgtype.UUID
+	if err := key.Scan(id); err != nil {
+		return false, fmt.Errorf("mta: queue id: %w", err)
+	}
+	now := d.Now()
+	row, err := store.New(d.Pool).ClaimMTAQueueRow(ctx, store.ClaimMTAQueueRowParams{ID: key, LeaseUntil: pgtype.Timestamptz{Time: now.Add(d.Lease), Valid: true}})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("mta: claim: %w", err)
+	}
+	return true, d.deliver(ctx, row)
+}
+
 // outcome is what one attempt ended in.
 type outcome struct {
 	typ            delivery.Type
@@ -135,6 +155,8 @@ type outcome struct {
 	note string
 }
 
+// deliver makes one attempt and records it; the record is written even
+// when ctx ends during the attempt.
 func (d *Deliverer) deliver(ctx context.Context, row store.MtaQueue) error {
 	var logs []*sessionLog
 	out := d.attempt(ctx, row, &logs)
@@ -146,6 +168,7 @@ func (d *Deliverer) deliver(ctx context.Context, row store.MtaQueue) error {
 	if out.typ == delivery.TypeDeferred && len(logs) > 0 {
 		logs[len(logs)-1].next = next
 	}
+	ctx = context.WithoutCancel(ctx)
 	return pgx.BeginFunc(ctx, d.Pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		if out.note != "" {

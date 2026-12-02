@@ -85,11 +85,19 @@
             ]
           },
           {
+            "group": "IPs",
+            "openapi": "api-reference/openapi.yaml",
+            "pages": [
+              "GET /v1/ip-pools"
+            ]
+          },
+          {
             "group": "Messages",
             "openapi": "api-reference/openapi.yaml",
             "pages": [
               "GET /v1/messages",
-              "GET /v1/messages/{id}"
+              "GET /v1/messages/{id}",
+              "POST /v1/test-sends"
             ]
           },
           {

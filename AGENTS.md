@@ -160,7 +160,9 @@ tools without shell activation; call tools directly only inside
   `AFLUEM_SEND_GIVE_UP_AFTER` either bounces as expired (category
   `expired`, 4.4.7) with the last reply. A row whose `mailbox` is in
   `mta_pauses` is not claimed. IPv6 MX addresses are skipped, since the sending
-  addresses are IPv4.
+  addresses are IPv4. `DeliverNow` claims one queued row by id and makes
+  its attempt at once, paused or not, for a test send; the attempt's
+  record is written even when the caller's context ends.
 - `internal/suppressions`: the suppression records of the instance
   (`suppression_records`, tenant `default`) behind the
   `github.com/afluem/suppression` `List`: `Store` meets the library's
@@ -421,7 +423,8 @@ action, on the Overview and under `C`.
   `news.example.net`, creates it pending and opens it.
 - IPs and pools (`ips.tsx`, from `/v1/ip-pools`): each pool with its
   sources and warm-up, each address with its PTR, 24-hour sent count and
-  deferral rate. An address opens `ip.tsx` (`/infrastructure/ips/<address>`,
+  deferral rate. The list is read from the server, which answers no sources,
+  warm-up or sent count until sends and the warm-up record them. An address opens `ip.tsx` (`/infrastructure/ips/<address>`,
   from `/v1/ips/{address}`): PTR and HELO, the blocklists, the warm-up by
   day, what each provider did with its mail, and Messages filtered by
   `ip`. Add IP (`POST /v1/ip-pools/{id}/ips`) asks only for the pool: the
@@ -455,7 +458,16 @@ action, on the Overview and under `C`.
   (an `EmailInput` that offers the instance's domains after "@"), From
   (postmaster at the hostname and at each domain that is not pending) and
   IP pool; while it sends, the stages of the session; then the stamp, the
-  message it made, how long it took and the session receipt.
+  message it made, how long it took and the session receipt. The server
+  answers it (`httpapi/testsend.go`): it finds the pool by name (404),
+  refuses a pool with no address ready to send (409) and a From outside
+  the instance's domains (422), queues a short message through
+  `mta.Enqueuer`, delivers it with `Deliverer.DeliverNow` within 45
+  seconds and answers the last recorded session; without
+  `AFLUEM_SECRET_KEY` it answers 503. A deferred test stays in the queue
+  like any other message. `listIpPools` is served too, so the dialog
+  offers the instance's pools; the IP page (`getIp`) and the IP actions
+  stay on the mock until the warm-up exists.
 
 ### Messaging view
 

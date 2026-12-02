@@ -166,6 +166,17 @@ func (q *Queries) GetIPPool(ctx context.Context, id pgtype.UUID) (IpPool, error)
 	return i, err
 }
 
+const getIPPoolByName = `-- name: GetIPPoolByName :one
+SELECT id, name, created_at FROM ip_pools WHERE name = $1
+`
+
+func (q *Queries) GetIPPoolByName(ctx context.Context, name string) (IpPool, error) {
+	row := q.db.QueryRow(ctx, getIPPoolByName, name)
+	var i IpPool
+	err := row.Scan(&i.ID, &i.Name, &i.CreatedAt)
+	return i, err
+}
+
 const insertAdoptedIP = `-- name: InsertAdoptedIP :one
 INSERT INTO ips (pool_id, network_interface_id, allocation_id, public_address, managed_by)
 VALUES ($1, $2, $3, $4, 'external')

@@ -66,3 +66,13 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12);
 
 -- name: ListMTASessions :many
 SELECT * FROM mta_sessions WHERE message_id = $1 ORDER BY started_at, id;
+
+-- name: ClaimMTAQueueRow :one
+UPDATE mta_queue SET state = 'sending', attempts = attempts + 1, next_attempt_at = sqlc.arg(lease_until)::timestamptz
+WHERE id = $1 AND state = 'queued'
+RETURNING *;
+
+-- name: GetLocalMessage :one
+SELECT m.* FROM messages m
+JOIN provider_connections c ON c.id = m.connection_id
+WHERE c.provider = 'afluem' AND m.provider_message_id = $1;
