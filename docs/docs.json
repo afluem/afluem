@@ -58,7 +58,8 @@
             "group": "Instance",
             "openapi": "api-reference/openapi.yaml",
             "pages": [
-              "GET /v1/findings"
+              "GET /v1/findings",
+              "GET /v1/settings/instance"
             ]
           },
           {

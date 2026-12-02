@@ -559,7 +559,6 @@ paths:
         authentication, the certificate it presents, how long the queue
         keeps a message and how it retries, and its database.
       tags: [Settings]
-      x-stability-level: alpha
       responses:
         "200":
           description: The settings of the instance.

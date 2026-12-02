@@ -531,8 +531,8 @@ outside it.
   `_spf.<hostname>` with every sending address, the database; the
   server answers it from `AFLUEM_HOSTNAME`, the send settings and
   `pg_database_size`, with no listener and an SPF record without
-  addresses until the instance has them; the operation stays alpha
-  until its database field reaches origin/main) and Sending
+  addresses until the instance has them; the console reads it from
+  the server) and Sending
   limits (`settings/sending-limits.tsx`, from
   `/v1/settings/sending-limits`: the instance rate and connections, the
   limits per provider with any backoff, and per source, each with its use
