@@ -31,6 +31,9 @@ func TestWebhookEndpoints(t *testing.T) {
 		`{"url":"https://127.0.0.1/a","events":["message.*"]}`,
 		`{"url":"https://169.254.169.254/latest/meta-data","events":["message.*"]}`,
 		`{"url":"https://[::1]/a","events":["message.*"]}`,
+		`{"url":"https://10.0.0.5/a","events":["message.*"]}`,
+		`{"url":"https://100.64.0.1/a","events":["message.*"]}`,
+		`{"url":"https://[fd00::1]/a","events":["message.*"]}`,
 		`{"url":"https://hooks.example.com/a","events":[]}`,
 		`{"url":"https://hooks.example.com/a","events":["message.opened"]}`,
 		`{"url":"https://hooks.example.com/` + strings.Repeat("a", 2048) + `","events":["message.*"]}`,
@@ -107,4 +110,18 @@ func TestWebhookNeedsTheSecretKey(t *testing.T) {
 	pool := connectiontest.Database(t)
 	a := &api{t: t, pool: pool, h: New(Deps{Pool: pool})}
 	a.do(http.MethodPost, "/v1/webhooks", `{"url":"https://hooks.example.com/a","events":["message.*"]}`, http.StatusServiceUnavailable, nil)
+}
+
+func TestWebhookPrivateAddressesNeedTheOptIn(t *testing.T) {
+	pool := connectiontest.Database(t)
+	box, _ := secrets.New(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32)))
+	closed := &api{t: t, pool: pool, h: New(Deps{Pool: pool, Secrets: box})}
+	var refused struct{ Detail string }
+	closed.do(http.MethodPost, "/v1/webhooks", `{"url":"https://10.0.0.5/a","events":["message.*"]}`, http.StatusBadRequest, &refused)
+	if !strings.Contains(refused.Detail, "AFLUEM_WEBHOOK_ALLOW_PRIVATE") {
+		t.Fatalf("private without the opt-in: %s", refused.Detail)
+	}
+	open := &api{t: t, pool: pool, h: New(Deps{Pool: pool, Secrets: box, WebhookAllowPrivate: true})}
+	open.do(http.MethodPost, "/v1/webhooks", `{"url":"https://10.0.0.5/a","events":["message.*"]}`, http.StatusCreated, nil)
+	open.do(http.MethodPost, "/v1/webhooks", `{"url":"https://127.0.0.1/a","events":["message.*"]}`, http.StatusBadRequest, nil)
 }

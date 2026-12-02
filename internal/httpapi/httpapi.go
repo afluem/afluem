@@ -65,6 +65,9 @@ type Deps struct {
 	OAuth map[string]oauth.Provider
 	// WebhookClient sends Redeliver requests; nil uses webhooks.SafeClient.
 	WebhookClient *http.Client
+	// WebhookAllowPrivate lets endpoints and Redeliver use private
+	// addresses.
+	WebhookAllowPrivate bool
 	// Session resolves the signed-in user of a request; nil reads the
 	// session cookie from the database.
 	Session func(*http.Request) (store.User, error)

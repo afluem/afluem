@@ -97,7 +97,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		servers = append(servers, &http.Server{
 			Addr: cfg.HTTPAddr,
 			Handler: otelhttp.NewHandler(publicHandler(cfg, httpapi.Deps{
-				Pool: pool, AWS: awsClients, Principal: principal, Log: log, Hostname: cfg.Hostname, StartedAt: started, IPs: cloud, Secrets: box,
+				Pool: pool, AWS: awsClients, Principal: principal, Log: log, Hostname: cfg.Hostname, StartedAt: started, IPs: cloud, Secrets: box, WebhookAllowPrivate: cfg.WebhookAllowPrivate,
 				GiveUpAfter: cfg.SendGiveUpAfter, RetryBase: cfg.SendRetryBase, RetryMax: cfg.SendRetryMax,
 				Enqueuer: enqueuer, Deliverer: deliverer, Warmup: ips.Warmup(cfg.WarmupSchedule), PublicURL: cfg.PublicURL,
 				OAuth: oauthProviders(cfg),
@@ -133,7 +133,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		domainChecker := &domains.Checker{Pool: pool, Resolver: net.DefaultResolver, Hostname: cfg.Hostname, Log: log, Interval: 15 * time.Minute, Now: time.Now}
 		workers = append(workers, domainChecker.Run)
 		workers = append(workers, deliverer.Run)
-		hooks := &webhooks.Sender{Pool: pool, Secrets: box, Log: log, Interval: time.Second, Batch: 50, Concurrency: 8, Lease: 2 * time.Minute, Now: time.Now}
+		hooks := &webhooks.Sender{Pool: pool, Secrets: box, Log: log, AllowPrivate: cfg.WebhookAllowPrivate, Interval: time.Second, Batch: 50, Concurrency: 8, Lease: 2 * time.Minute, Now: time.Now}
 		workers = append(workers, hooks.Run)
 	}
 	if cfg.Has(config.ModeSubmission) {

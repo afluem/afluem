@@ -2,6 +2,7 @@ package webhooks_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -36,24 +37,36 @@ func TestSignFollowsStandardWebhooks(t *testing.T) {
 }
 
 func TestSafeClientRefusesBlockedAddresses(t *testing.T) {
-	for addr, blocked := range map[string]bool{
-		"127.0.0.1": true, "::1": true, "169.254.169.254": true, "fe80::1": true, "0.0.0.0": true, "224.0.0.1": true,
-		"10.0.0.5": false, "192.168.1.10": false, "203.0.113.7": false, "2001:db8::1": false,
-	} {
-		if webhooks.Blocked(net.ParseIP(addr)) != blocked {
-			t.Errorf("webhooks.Blocked(%s) != %v", addr, blocked)
+	always := []string{"127.0.0.1", "::1", "169.254.169.254", "fe80::1", "0.0.0.0", "::", "224.0.0.1", "ff02::1", "::ffff:127.0.0.1"}
+	private := []string{"10.0.0.5", "172.16.0.1", "172.31.255.255", "192.168.1.10", "100.64.0.1", "100.127.255.254", "fc00::1", "fd12:3456::1", "::ffff:10.0.0.5"}
+	public := []string{"203.0.113.7", "2001:db8::1", "172.32.0.1", "100.128.0.1", "100.63.255.255", "8.8.8.8"}
+	for _, allow := range []bool{false, true} {
+		for _, addr := range always {
+			if !webhooks.Blocked(net.ParseIP(addr), allow) {
+				t.Errorf("Blocked(%s, %v) = false", addr, allow)
+			}
+		}
+		for _, addr := range private {
+			if webhooks.Blocked(net.ParseIP(addr), allow) == allow {
+				t.Errorf("Blocked(%s, %v) = %v", addr, allow, allow)
+			}
+		}
+		for _, addr := range public {
+			if webhooks.Blocked(net.ParseIP(addr), allow) {
+				t.Errorf("Blocked(%s, %v) = true", addr, allow)
+			}
 		}
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	defer srv.Close()
-	resp, err := webhooks.SafeClient().Get(srv.URL)
+	resp, err := webhooks.SafeClient(true).Get(srv.URL)
 	if err == nil {
 		_ = resp.Body.Close()
 	}
 	if !errors.Is(err, webhooks.ErrBlockedAddress) {
 		t.Fatalf("SafeClient reached %s: %v", srv.URL, err)
 	}
-	if !errors.Is(webhooks.SafeClient().CheckRedirect(nil, nil), http.ErrUseLastResponse) {
+	if !errors.Is(webhooks.SafeClient(false).CheckRedirect(nil, nil), http.ErrUseLastResponse) {
 		t.Fatal("SafeClient follows redirects")
 	}
 }
@@ -329,5 +342,24 @@ func TestTimeoutAndTLSFailures(t *testing.T) {
 	_ = h.pool.QueryRow(t.Context(), `SELECT COALESCE(error, '') FROM webhook_attempts`).Scan(&errText)
 	if errText != webhooks.ErrorTLS {
 		t.Fatalf("an untrusted certificate is recorded as %q", errText)
+	}
+}
+
+func TestSafeClientReachesPrivateAddressesOnlyWhenAllowed(t *testing.T) {
+	get := func(allow bool) error {
+		ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+		defer cancel()
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://10.255.255.1/", nil)
+		resp, err := webhooks.SafeClient(allow).Do(req)
+		if err == nil {
+			_ = resp.Body.Close()
+		}
+		return err
+	}
+	if err := get(false); !errors.Is(err, webhooks.ErrBlockedAddress) {
+		t.Fatalf("without the opt-in: %v", err)
+	}
+	if err := get(true); errors.Is(err, webhooks.ErrBlockedAddress) {
+		t.Fatalf("with the opt-in: %v", err)
 	}
 }

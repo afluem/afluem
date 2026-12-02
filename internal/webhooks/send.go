@@ -51,14 +51,21 @@ var ErrBlockedAddress = errors.New("webhooks: the endpoint resolves to a blocked
 // SecretLabel binds the sealed signing secret of an endpoint to its id.
 func SecretLabel(id string) string { return "webhook:" + id }
 
-// Blocked reports whether ip is an address webhooks never go to.
-func Blocked(ip net.IP) bool {
-	return ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified() || ip.IsMulticast()
+var sharedAddressSpace = &net.IPNet{IP: net.IPv4(100, 64, 0, 0).To4(), Mask: net.CIDRMask(10, 32)}
+
+// Blocked reports whether webhooks may not go to ip: a loopback,
+// link-local, unspecified or multicast address always, and a private one
+// (RFC 1918, 100.64.0.0/10, fc00::/7) unless allowPrivate.
+func Blocked(ip net.IP, allowPrivate bool) bool {
+	if ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified() || ip.IsMulticast() {
+		return true
+	}
+	return !allowPrivate && (ip.IsPrivate() || sharedAddressSpace.Contains(ip))
 }
 
 // SafeClient sends webhooks: it connects only to addresses Blocked
 // allows, after DNS resolution, follows no redirect and ignores proxies.
-func SafeClient() *http.Client {
+func SafeClient(allowPrivate bool) *http.Client {
 	dialer := &net.Dialer{
 		Timeout: 10 * time.Second,
 		Control: func(_, address string, _ syscall.RawConn) error {
@@ -66,7 +73,7 @@ func SafeClient() *http.Client {
 			if err != nil {
 				return err
 			}
-			if ip := net.ParseIP(host); ip == nil || Blocked(ip) {
+			if ip := net.ParseIP(host); ip == nil || Blocked(ip, allowPrivate) {
 				return ErrBlockedAddress
 			}
 			return nil
@@ -111,20 +118,22 @@ type Sender struct {
 	Pool    *pgxpool.Pool
 	Secrets *secrets.Box
 	// Client sends the requests; nil uses SafeClient.
-	Client      *http.Client
-	Log         *slog.Logger
-	Interval    time.Duration
-	Batch       int
-	Concurrency int
-	Lease       time.Duration
-	Now         func() time.Time
+	Client *http.Client
+	// AllowPrivate lets SafeClient reach private addresses.
+	AllowPrivate bool
+	Log          *slog.Logger
+	Interval     time.Duration
+	Batch        int
+	Concurrency  int
+	Lease        time.Duration
+	Now          func() time.Time
 }
 
 func (s *Sender) client() *http.Client {
 	if s.Client != nil {
 		return s.Client
 	}
-	return SafeClient()
+	return SafeClient(s.AllowPrivate)
 }
 
 // Run sends due deliveries every Interval until ctx ends.

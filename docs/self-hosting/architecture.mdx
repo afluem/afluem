@@ -238,8 +238,10 @@ endpoint with the reason `failing`. A disabled endpoint gets no new
 deliveries, and its queued ones wait until it is enabled or they expire.
 The worker follows no redirect, uses no proxy and does not connect to a
 loopback, link-local, unspecified or multicast address, after DNS
-resolution; private addresses are allowed, for endpoints on the same
-network. Redeliver sends a delivery once more, now: a 2xx delivers it, a
+resolution. Private addresses (10/8, 172.16/12, 192.168/16, 100.64/10,
+fc00::/7) are refused too, unless `AFLUEM_WEBHOOK_ALLOW_PRIVATE=true`
+allows endpoints on the instance's own network; the same rule refuses
+such an address in the URL of a new endpoint. Redeliver sends a delivery once more, now: a 2xx delivers it, a
 failure leaves it as it was and does not use up a scheduled try.
 Endpoints list the deliveries of the last 24 hours; deliveries and their
 tries are kept 72 hours. Without

@@ -56,8 +56,9 @@ func webhookOf(w store.Webhook) Webhook {
 }
 
 // checkWebhookURL accepts an https URL with a host, and refuses a host that
-// names this machine or the cloud's link-local metadata service.
-func checkWebhookURL(raw string) (string, error) {
+// names this machine, the cloud's link-local metadata service or, unless
+// allowPrivate, a private address.
+func checkWebhookURL(raw string, allowPrivate bool) (string, error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.Opaque != "" {
 		return "", badRequest("url must be an https URL, such as https://hooks.example.com/afluem")
@@ -69,8 +70,8 @@ func checkWebhookURL(raw string) (string, error) {
 	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
 		return "", badRequest("url must not point at this machine")
 	}
-	if ip := net.ParseIP(host); ip != nil && webhooks.Blocked(ip) {
-		return "", badRequest("url must not point at a loopback, link-local or unspecified address")
+	if ip := net.ParseIP(host); ip != nil && webhooks.Blocked(ip, allowPrivate) {
+		return "", badRequest("url must not point at a loopback, link-local, unspecified, multicast or private address; AFLUEM_WEBHOOK_ALLOW_PRIVATE allows private ones")
 	}
 	return u.String(), nil
 }
@@ -127,7 +128,7 @@ func (s Server) CreateWebhook(ctx context.Context, req CreateWebhookRequestObjec
 	if len(b.Url) > 2048 {
 		return nil, badRequest("url must be at most 2048 characters")
 	}
-	u, err := checkWebhookURL(b.Url)
+	u, err := checkWebhookURL(b.Url, s.instance.WebhookAllowPrivate)
 	if err != nil {
 		return nil, err
 	}

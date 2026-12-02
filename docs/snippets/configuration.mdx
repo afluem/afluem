@@ -17,6 +17,7 @@
 | `AFLUEM_ACME_HTTP_ADDR` | `:80` | Address where the submission mode answers ACME HTTP-01 challenges. The CA connects to port 80 of AFLUEM_HOSTNAME, so it must reach this address; the CA tries TLS-ALPN-01 on port 443 first, which fails unless the instance answers there. |
 | `AFLUEM_ACME_EMAIL` | empty | Email address of the ACME account, for the CA's notices. Empty registers the account without one. |
 | `AFLUEM_ACME_DIRECTORY` | `https://acme-v02.api.letsencrypt.org/directory` | Directory URL of the ACME CA. The default is Let's Encrypt; its staging directory is https://acme-staging-v02.api.letsencrypt.org/directory. |
+| `AFLUEM_WEBHOOK_ALLOW_PRIVATE` | `false` | Let webhook endpoints be private addresses (10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7), after DNS resolution, for endpoints on the instance's own network. Loopback, link-local and multicast addresses stay refused. |
 | `AFLUEM_SPAMHAUS_DQS_KEY` | empty | Key of the Spamhaus Data Query Service. Spamhaus answers no data to queries from Amazon's resolvers, so without the key sending addresses are checked against SpamCop, Barracuda and PSBL only. |
 | `AFLUEM_GITHUB_CLIENT_ID` | empty | Client ID of the GitHub OAuth app that signs people in to the console. Its callback URL is AFLUEM_PUBLIC_URL followed by /v1/auth/github/callback. Empty hides Continue with GitHub. |
 | `AFLUEM_GITHUB_CLIENT_SECRET` | empty | Client secret of the GitHub OAuth app. Can be read from a file named in `AFLUEM_GITHUB_CLIENT_SECRET_FILE`. |

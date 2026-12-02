@@ -578,8 +578,10 @@ action, on the Overview and under `C`.
   signing secret once in a `SecretDialog`; Remove asks first. Served: the
   endpoints (`internal/httpapi/webhooks.go`, `webhooks` table): list, get,
   create, delete, disable (keeps the first time and reason) and enable;
-  the URL must be https without credentials, and a host of localhost, a
-  loopback, link-local or unspecified literal is refused; the secret
+  the URL must be https without credentials, and a host of localhost, or
+  a literal `webhooks.Blocked` refuses (loopback, link-local,
+  unspecified, multicast, and private unless
+  `AFLUEM_WEBHOOK_ALLOW_PRIVATE`), is refused; the secret
   (`whsec_` and 32 bytes in base64) is sealed with `AFLUEM_SECRET_KEY`
   under the label `webhook:<id>` (503 without the key), and only its hint
   is shown again; at most 20 endpoints (409). Delivery
@@ -592,7 +594,8 @@ action, on the Overview and under `C`.
   Webhooks) and records each try in `webhook_attempts`; `Schedule` is 0,
   2m, 30m, 6h and 24h after the event, `Retry-After` can push a try later,
   and the fifth failure disables the endpoint (`failing`). `SafeClient`
-  refuses `Blocked` addresses at dial time and follows no redirect. The
+  refuses `Blocked` addresses at dial time (`Sender.AllowPrivate` and
+  `Deps.WebhookAllowPrivate` carry the opt-in) and follows no redirect. The
   delivery list (last 24 hours; `retrying` is the `queued` and `sending`
   states), detail (the request and response of the last try) and
   Redeliver (`Sender.Deliver` with `redelivered`, outside the schedule:

@@ -255,7 +255,7 @@ func (s Server) RedeliverWebhook(ctx context.Context, req RedeliverWebhookReques
 	if s.instance.Secrets == nil {
 		return nil, problem{http.StatusServiceUnavailable, "webhooks are not sent without AFLUEM_SECRET_KEY"}
 	}
-	sender := &webhooks.Sender{Pool: s.pool, Secrets: s.instance.Secrets, Client: s.instance.WebhookClient, Now: time.Now}
+	sender := &webhooks.Sender{Pool: s.pool, Secrets: s.instance.Secrets, Client: s.instance.WebhookClient, AllowPrivate: s.instance.WebhookAllowPrivate, Now: time.Now}
 	if _, err := sender.Deliver(ctx, d, true); err != nil {
 		return nil, fmt.Errorf("redeliver webhook: %w", err)
 	}
