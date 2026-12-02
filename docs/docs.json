@@ -60,6 +60,7 @@
             "pages": [
               "GET /v1/findings",
               "GET /v1/settings/instance",
+              "GET /v1/settings/sending-limits",
               "GET /v1/settings/sign-up",
               "PUT /v1/settings/sign-up"
             ]

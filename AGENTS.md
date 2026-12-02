@@ -702,13 +702,23 @@ outside it.
   every recorded address, `warn` while there is none; the console reads it from
   the server) and Sending
   limits (`settings/sending-limits.tsx`, from
-  `/v1/settings/sending-limits`: the instance rate and connections, the
-  limits per provider with any backoff, and per source, each with its use
-  now).
+  `/v1/settings/sending-limits`, served by `internal/httpapi/limits.go`
+  from the `Deps.Deliverer` settings: `messages_per_second` is
+  `AFLUEM_SEND_MX_RATE` (0 for no limit), `connections` the batch size of one
+  worker, `connections_in_use` the `mta_queue` rows in `sending`,
+  `rate_last_minute` the own MTA's non-accepted events of the last minute
+  over 60; providers are the five known mailboxes and any other recipient
+  domain with an active `mta_backoffs` row or a session, sorted after them,
+  each with `Connections`, its sessions, its events of the last minute and
+  the backoff with its reply (category `rate_limited`); sources are the
+  active API keys with `messages_per_hour` and their messages of the last
+  hour).
 - API keys (`settings/api-keys.tsx`, `/settings/api-keys`, from
   `/v1/api-keys`, served): each key by name and prefix (`afl_<8>_...`),
-  active or revoked, created and last used; Create key shows the whole
-  key once in a `SecretDialog`, and Revoke asks first. The server
+  active or revoked, its hourly limit, created and last used; Create key
+  takes an optional messages per hour and shows the whole key once in a
+  `SecretDialog`, Limit sets it (`updateApiKey`; empty sends 0, which
+  removes it), and Revoke asks first. The server
   (`internal/apikeys`, `internal/httpapi/apikeys.go`) stores only the
   SHA-256 of the key (`api_keys.secret_hash`); keys authenticate only
   `POST /v1/emails`, where `last_used_at` is set; the rest of `/v1` needs

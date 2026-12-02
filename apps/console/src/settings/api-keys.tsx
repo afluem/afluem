@@ -19,6 +19,7 @@ import { useRef, useState } from "react";
 import { type ApiKey, type ApiKeyCreated, api } from "../api/index.ts";
 import { failure } from "../infrastructure/copy.ts";
 import { stamp } from "../infrastructure/messages-model.ts";
+import { formatCount } from "../infrastructure/metric-model.ts";
 import { dash, placeholder } from "../infrastructure/placeholder.tsx";
 import { apiKeysQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
@@ -58,17 +59,85 @@ function RevokeApiKey({ apiKey }: { apiKey: ApiKey }) {
   );
 }
 
+const hourly = (k: ApiKey) =>
+  k.messages_per_hour ? `${formatCount(k.messages_per_hour)}/h` : "None";
+
+function LimitApiKey({ apiKey }: { apiKey: ApiKey }) {
+  const [open, setOpen] = useState(false);
+  const [limit, setLimit] = useState("");
+  const first = useRef<HTMLInputElement>(null);
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const update = useMutation({
+    mutationFn: () => api.updateApiKey(apiKey.id, { messages_per_hour: Number(limit || 0) }),
+    onSuccess: (k) => {
+      setOpen(false);
+      toast.add({ kind: "ok", title: `${k.name}: ${hourly(k)}` });
+      return queryClient.invalidateQueries({ queryKey: ["api-keys"] });
+    },
+  });
+  return (
+    <Dialog.Root
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) setLimit(apiKey.messages_per_hour ? String(apiKey.messages_per_hour) : "");
+        else update.reset();
+      }}
+    >
+      <Dialog.Trigger render={<Button size="sm" variant="ghost" />}>Limit</Dialog.Trigger>
+      <Dialog.Popup initialFocus={first}>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            update.mutate();
+          }}
+        >
+          <Dialog.Body className="af-form">
+            <Dialog.Title>{`Hourly limit of ${apiKey.name}`}</Dialog.Title>
+            {update.isError ? (
+              <Alert tone="fail" title="The limit was not saved.">
+                {update.error.message}
+              </Alert>
+            ) : null}
+            <Field
+              label="Messages per hour"
+              help="Each recipient counts as one. A send past it gets 429. Empty removes the limit."
+            >
+              <Input
+                ref={first}
+                type="number"
+                min={0}
+                value={limit}
+                onChange={(event) => setLimit(event.currentTarget.value)}
+              />
+            </Field>
+          </Dialog.Body>
+          <Dialog.Footer>
+            <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
+            <Button variant="primary" type="submit" loading={update.isPending}>
+              Save limit
+            </Button>
+          </Dialog.Footer>
+        </form>
+      </Dialog.Popup>
+    </Dialog.Root>
+  );
+}
+
 function CreateApiKey() {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
+  const [limit, setLimit] = useState("");
   const [shown, setShown] = useState<ApiKeyCreated | null>(null);
   const first = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
   const create = useMutation({
-    mutationFn: () => api.createApiKey(name),
+    mutationFn: () => api.createApiKey(name, limit ? Number(limit) : undefined),
     onSuccess: (k) => {
       setOpen(false);
       setName("");
+      setLimit("");
       setShown(k);
       return queryClient.invalidateQueries({ queryKey: ["api-keys"] });
     },
@@ -112,6 +181,17 @@ function CreateApiKey() {
                   onChange={(event) => setName(event.currentTarget.value)}
                 />
               </Field>
+              <Field
+                label="Messages per hour"
+                help="Optional. Each recipient counts as one; a send past it gets 429."
+              >
+                <Input
+                  type="number"
+                  min={1}
+                  value={limit}
+                  onChange={(event) => setLimit(event.currentTarget.value)}
+                />
+              </Field>
             </Dialog.Body>
             <Dialog.Footer>
               <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
@@ -152,6 +232,14 @@ const COLUMNS: Column<ApiKey>[] = [
       ),
   },
   {
+    id: "limit",
+    header: "Hourly limit",
+    width: 120,
+    align: "end",
+    mono: true,
+    cell: hourly,
+  },
+  {
     id: "created",
     header: "Created, UTC",
     width: 150,
@@ -169,7 +257,15 @@ const COLUMNS: Column<ApiKey>[] = [
     id: "actions",
     header: "",
     align: "end",
-    cell: (k) => (k.revoked_at ? dash : <RevokeApiKey apiKey={k} />),
+    cell: (k) =>
+      k.revoked_at ? (
+        dash
+      ) : (
+        <>
+          <LimitApiKey apiKey={k} />
+          <RevokeApiKey apiKey={k} />
+        </>
+      ),
   },
 ];
 

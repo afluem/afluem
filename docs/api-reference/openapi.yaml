@@ -975,11 +975,12 @@ paths:
       operationId: getSendingLimits
       summary: Show the sending limits and how much of each is in use
       description: >-
-        The instance-wide rate and connection limits, the limits per
+        The instance-wide rate and session limits, the limits per
         receiving provider with any backoff a provider asked for, and the
-        rate each source may send at, each with its use now.
+        hourly limit of each active API key, each with its use now.
+        Providers are the known mailbox providers, and any other
+        recipient domain while it backs off or has sessions open.
       tags: [Settings]
-      x-stability-level: alpha
       responses:
         "200":
           description: The limits.
@@ -4279,7 +4280,7 @@ components:
           $ref: "#/components/schemas/DimensionValue"
         connections:
           type: integer
-          description: The most connections open to it at once.
+          description: The most sessions one worker opens to it at once.
         messages_per_minute:
           type: integer
           description: The most messages per minute from each IP; absent for no limit.
@@ -4321,13 +4322,16 @@ components:
           properties:
             messages_per_second:
               type: integer
+              description: The most messages a second delivered to MX hosts, over every worker; 0 for no limit.
             connections:
               type: integer
+              description: The most sessions one worker opens at once.
             rate_last_minute:
               type: number
               description: Messages per second, averaged over the last minute.
             connections_in_use:
               type: integer
+              description: Messages being delivered now, over every worker.
         providers:
           type: array
           items:

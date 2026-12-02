@@ -1,6 +1,8 @@
 import type {
+  ApiKey,
   ApiKeyCreated,
   ApiKeyList,
+  ApiKeyUpdate,
   AuthState,
   Brand,
   ContactDetail,
@@ -100,6 +102,7 @@ export type {
   ApiKey,
   ApiKeyCreated,
   ApiKeyList,
+  ApiKeyUpdate,
   Author,
   AuthState,
   BlockKind,
@@ -322,7 +325,8 @@ export interface Api {
   logOut(): Promise<void>;
   getMe(): Promise<User>;
   listApiKeys(): Promise<ApiKeyList>;
-  createApiKey(name: string): Promise<ApiKeyCreated>;
+  createApiKey(name: string, messagesPerHour?: number): Promise<ApiKeyCreated>;
+  updateApiKey(id: string, update: ApiKeyUpdate): Promise<ApiKey>;
   revokeApiKey(id: string): Promise<void>;
   listDomains(): Promise<DomainList>;
   addDomain(name: string): Promise<DomainDetail>;

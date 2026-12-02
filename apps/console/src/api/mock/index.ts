@@ -1,7 +1,7 @@
 import { ApiError } from "../errors.ts";
 import { currentScenario } from "../scenario.ts";
 import type { Api } from "../types.ts";
-import { createApiKey, listApiKeys, revokeApiKey } from "./api-keys.ts";
+import { createApiKey, listApiKeys, revokeApiKey, updateApiKey } from "./api-keys.ts";
 import {
   authState,
   getSignUpSettings,
@@ -251,7 +251,9 @@ export const mockApi: Api = {
   logOut: () => answer(() => logOut()),
   getMe: () => answer(() => me()),
   listApiKeys: () => answer(() => listApiKeys()),
-  createApiKey: (name) => answer(() => createApiKey(name, seconds())),
+  createApiKey: (name, messagesPerHour) =>
+    answer(() => createApiKey(name, seconds(), messagesPerHour)),
+  updateApiKey: (id, update) => answer(() => updateApiKey(id, update)),
   revokeApiKey: (id) => answer(() => revokeApiKey(id, seconds())),
   listDomains: () => answer(() => listDomains(mockNow())),
   getDomain: (id) => answer(() => getDomain(id, mockNow())),

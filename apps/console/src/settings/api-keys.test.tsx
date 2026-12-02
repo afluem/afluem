@@ -55,3 +55,41 @@ test("Create key refuses a blank name", async () => {
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Create key" }));
   expect(await screen.findByText("name must be 1 to 64 characters")).toBeTruthy();
 });
+
+test("Limit sets and removes a key's hourly limit", async () => {
+  wrap(<ApiKeysPage />);
+  const row = (await screen.findByText("prod-renewals")).closest("tr") as HTMLElement;
+  expect(row.textContent).toContain("20,000/h");
+  fireEvent.click(within(row).getByRole("button", { name: "Limit" }));
+  const dialog = await screen.findByRole("dialog", { name: "Hourly limit of prod-renewals" });
+  const input = within(dialog).getByRole("spinbutton", { name: /Messages per hour/ });
+  expect(input).toHaveProperty("value", "20000");
+  fireEvent.change(input, { target: { value: "500" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save limit" }));
+  await waitFor(() => expect(row.textContent).toContain("500/h"));
+  expect(listApiKeys().data.find((k) => k.id === "key_05")?.messages_per_hour).toBe(500);
+
+  fireEvent.click(within(row).getByRole("button", { name: "Limit" }));
+  const again = await screen.findByRole("dialog", { name: "Hourly limit of prod-renewals" });
+  fireEvent.change(within(again).getByRole("spinbutton", { name: /Messages per hour/ }), {
+    target: { value: "" },
+  });
+  fireEvent.click(within(again).getByRole("button", { name: "Save limit" }));
+  await waitFor(() => expect(row.textContent).toContain("None"));
+  expect(listApiKeys().data.find((k) => k.id === "key_05")?.messages_per_hour).toBeUndefined();
+});
+
+test("Create key sets an hourly limit", async () => {
+  wrap(<ApiKeysPage />);
+  await screen.findByText("prod-billing");
+  fireEvent.click(screen.getByRole("button", { name: "Create key" }));
+  fireEvent.change(await screen.findByRole("textbox", { name: /Name/ }), {
+    target: { value: "newsletter" },
+  });
+  fireEvent.change(screen.getByRole("spinbutton", { name: /Messages per hour/ }), {
+    target: { value: "1000" },
+  });
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Create key" }));
+  await screen.findByRole("dialog", { name: "API key newsletter created" });
+  expect(listApiKeys().data[0]?.messages_per_hour).toBe(1000);
+});

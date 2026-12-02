@@ -650,7 +650,7 @@ export interface paths {
         };
         /**
          * Show the sending limits and how much of each is in use
-         * @description The instance-wide rate and connection limits, the limits per receiving provider with any backoff a provider asked for, and the rate each source may send at, each with its use now.
+         * @description The instance-wide rate and session limits, the limits per receiving provider with any backoff a provider asked for, and the hourly limit of each active API key, each with its use now. Providers are the known mailbox providers, and any other recipient domain while it backs off or has sessions open.
          */
         get: operations["getSendingLimits"];
         put?: never;
@@ -2572,7 +2572,7 @@ export interface components {
         };
         ProviderLimit: {
             provider: components["schemas"]["DimensionValue"];
-            /** @description The most connections open to it at once. */
+            /** @description The most sessions one worker opens to it at once. */
             connections: number;
             /** @description The most messages per minute from each IP; absent for no limit. */
             messages_per_minute?: number;
@@ -2595,10 +2595,13 @@ export interface components {
         };
         SendingLimits: {
             instance: {
+                /** @description The most messages a second delivered to MX hosts, over every worker; 0 for no limit. */
                 messages_per_second: number;
+                /** @description The most sessions one worker opens at once. */
                 connections: number;
                 /** @description Messages per second, averaged over the last minute. */
                 rate_last_minute: number;
+                /** @description Messages being delivered now, over every worker. */
                 connections_in_use: number;
             };
             providers: components["schemas"]["ProviderLimit"][];

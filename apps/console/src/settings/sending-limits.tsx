@@ -133,7 +133,7 @@ export function SendingLimitsPage() {
       <PageHeader crumbs="Settings" title="Sending limits" />
       <div className="af-columns">
         <Card title="Rate" padded>
-          {l ? (
+          {l?.instance.messages_per_second ? (
             <Progress
               label="Messages per second"
               value={l.instance.rate_last_minute}
@@ -145,7 +145,11 @@ export function SendingLimitsPage() {
             items={[
               {
                 label: "Limit",
-                value: l ? `${l.instance.messages_per_second}/s` : "-",
+                value: l
+                  ? l.instance.messages_per_second
+                    ? `${l.instance.messages_per_second}/s`
+                    : "None"
+                  : "-",
                 mono: true,
               },
               {
@@ -167,7 +171,11 @@ export function SendingLimitsPage() {
           <KeyValue
             wide
             items={[
-              { label: "Limit", value: l ? formatCount(l.instance.connections) : "-", mono: true },
+              {
+                label: "Per worker",
+                value: l ? formatCount(l.instance.connections) : "-",
+                mono: true,
+              },
               {
                 label: "Open now",
                 value: l ? formatCount(l.instance.connections_in_use) : "-",

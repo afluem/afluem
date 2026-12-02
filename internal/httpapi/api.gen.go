@@ -4530,7 +4530,7 @@ type ProviderLimit struct {
 		Since             time.Time `json:"since"`
 	} `json:"backoff,omitempty"`
 
-	// Connections The most connections open to it at once.
+	// Connections The most sessions one worker opens to it at once.
 	Connections      int `json:"connections"`
 	ConnectionsInUse int `json:"connections_in_use"`
 
@@ -4734,8 +4734,13 @@ type ReplyStatsList struct {
 // SendingLimits defines model for SendingLimits.
 type SendingLimits struct {
 	Instance struct {
-		Connections       int `json:"connections"`
-		ConnectionsInUse  int `json:"connections_in_use"`
+		// Connections The most sessions one worker opens at once.
+		Connections int `json:"connections"`
+
+		// ConnectionsInUse Messages being delivered now, over every worker.
+		ConnectionsInUse int `json:"connections_in_use"`
+
+		// MessagesPerSecond The most messages a second delivered to MX hosts, over every worker; 0 for no limit.
 		MessagesPerSecond int `json:"messages_per_second"`
 
 		// RateLastMinute Messages per second, averaged over the last minute.

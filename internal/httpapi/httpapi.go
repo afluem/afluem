@@ -206,10 +206,6 @@ func (Server) ListSourceStats(_ context.Context, req ListSourceStatsRequestObjec
 	return nil, notImplemented(checkWindow(req.Params.Window), checkLimit(req.Params.Limit))
 }
 
-func (Server) GetSendingLimits(context.Context, GetSendingLimitsRequestObject) (GetSendingLimitsResponseObject, error) {
-	return nil, errNotImplemented
-}
-
 func (Server) ListNewsletters(_ context.Context, req ListNewslettersRequestObject) (ListNewslettersResponseObject, error) {
 	return nil, notImplemented(checkEnum(req.Params.Status, "status must be draft, in_review, scheduled or sent"))
 }

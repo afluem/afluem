@@ -1,11 +1,12 @@
 import { ApiError } from "../errors.ts";
-import type { ApiKey, ApiKeyCreated, ApiKeyList } from "../types.ts";
+import type { ApiKey, ApiKeyCreated, ApiKeyList, ApiKeyUpdate } from "../types.ts";
 
 const INITIAL: ApiKey[] = [
   {
     id: "key_05",
     name: "prod-renewals",
     prefix: "afl_r4w8n2kd",
+    messages_per_hour: 20_000,
     created_at: "2026-10-14T09:12:00Z",
     last_used_at: "2026-11-30T21:40:00Z",
   },
@@ -66,13 +67,27 @@ export function listApiKeys(): ApiKeyList {
   return { data: keys.map((k) => ({ ...k })) };
 }
 
-export function createApiKey(name: string, now: number): ApiKeyCreated {
+const MAX_PER_HOUR = 100_000_000;
+
+function checkLimit(n: number, lowest: number) {
+  if (!Number.isInteger(n) || n < lowest || n > MAX_PER_HOUR)
+    throw new ApiError(400, `messages_per_hour must be ${lowest} to ${MAX_PER_HOUR}`);
+}
+
+export function createApiKey(name: string, now: number, messagesPerHour?: number): ApiKeyCreated {
   const trimmed = name.trim();
   if (!trimmed || [...trimmed].length > 64)
     throw new ApiError(400, "name must be 1 to 64 characters");
+  if (messagesPerHour !== undefined) checkLimit(messagesPerHour, 1);
   created += 1;
   const prefix = `afl_${random(ALPHABET, 8)}`;
-  const key: ApiKey = { id: `key_new_${created}`, name: trimmed, prefix, created_at: iso(now) };
+  const key: ApiKey = {
+    id: `key_new_${created}`,
+    name: trimmed,
+    prefix,
+    created_at: iso(now),
+    ...(messagesPerHour ? { messages_per_hour: messagesPerHour } : {}),
+  };
   keys = [key, ...keys];
   return { ...key, key: `${prefix}_${random(SECRET, 43)}` };
 }
@@ -81,6 +96,15 @@ export function revokeApiKey(id: string, now: number): void {
   const key = keys.find((k) => k.id === id);
   if (!key) throw new ApiError(404, `no API key ${id}`);
   key.revoked_at ??= iso(now);
+}
+
+export function updateApiKey(id: string, update: ApiKeyUpdate): ApiKey {
+  const key = keys.find((k) => k.id === id);
+  if (!key) throw new ApiError(404, `no API key ${id}`);
+  checkLimit(update.messages_per_hour, 0);
+  if (update.messages_per_hour === 0) delete key.messages_per_hour;
+  else key.messages_per_hour = update.messages_per_hour;
+  return { ...key };
 }
 
 export function resetApiKeys() {
