@@ -210,6 +210,19 @@ tools without shell activation; call tools directly only inside
   transaction and, when the event is the fact the record holds, sets its
   `message_id` (a column the library does not write). The `suppressions` table of `00002` is no longer read or
   written and goes in a later release.
+- `internal/submission`: the SMTP submission listener (`go-smtp`), not
+  started by any mode yet; the ACME certificate and the wiring come next.
+  `Server.Serve` offers AUTH PLAIN and LOGIN only after STARTTLS, with
+  the certificate from `Server.Certificate`; the password is an API key
+  (`apikeys.Verify`), the username is ignored. Before AUTH, MAIL answers
+  `530 5.7.0`. RCPT refuses a recipient suppressed on `*` with `550 5.7.1`,
+  checked as transactional mail. DATA reads the key again by prefix (a key
+  revoked during the session gets `535`, and a changed limit applies),
+  then queues through `Enqueuer.Enqueue` with origin `api_key` and the
+  key's hourly limit: over the limit is `451 4.7.1` with the seconds to
+  wait, an unknown or unverified From domain `550 5.7.1`, any other
+  failure `451 4.3.0`. MAIL FROM is not checked; the From header picks
+  the domain, as in `POST /v1/emails`.
 - `internal/worker`: the `worker` mode: a supervisor that reads the active
   `provider_connections` every minute and keeps one event source running
   per connection (every 5 seconds it also stops a disconnected one and
@@ -728,8 +741,8 @@ outside it.
   removes it), and Revoke asks first. The server
   (`internal/apikeys`, `internal/httpapi/apikeys.go`) stores only the
   SHA-256 of the key (`api_keys.secret_hash`); keys authenticate only
-  `POST /v1/emails`, where `last_used_at` is set; the rest of `/v1` needs
-  a console session.
+  `POST /v1/emails` and SMTP submission (`internal/submission`), where
+  `last_used_at` is set; the rest of `/v1` needs a console session.
 - Sign up settings (`settings/sign-up.tsx`, `/settings/sign-up`, from
   `/v1/settings/sign-up`, served): the allowed domains, comma separated,
   and the address codes come from, with the reason the instance cannot

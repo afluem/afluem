@@ -69,7 +69,12 @@ func Authenticate(ctx context.Context, q *store.Queries, header string, now time
 	if !ok || !strings.EqualFold(scheme, "Bearer") {
 		return store.ApiKey{}, ErrUnauthorized
 	}
-	key = strings.TrimSpace(key)
+	return Verify(ctx, q, strings.TrimSpace(key), now)
+}
+
+// Verify returns the active key that key is and records its use, to the
+// minute.
+func Verify(ctx context.Context, q *store.Queries, key string, now time.Time) (store.ApiKey, error) {
 	m := keyShape.FindStringSubmatch(key)
 	if m == nil {
 		return store.ApiKey{}, ErrUnauthorized
