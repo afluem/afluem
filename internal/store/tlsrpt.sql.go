@@ -49,7 +49,7 @@ WHERE NOT EXISTS (SELECT 1 FROM tlsrpt_reports p WHERE p.day = r.day AND p.domai
 ORDER BY r.day, r.domain
 LIMIT $3::integer
 ON CONFLICT DO NOTHING
-RETURNING day, domain
+RETURNING day, domain, attempts
 `
 
 type ClaimTLSReportsParams struct {
@@ -59,8 +59,9 @@ type ClaimTLSReportsParams struct {
 }
 
 type ClaimTLSReportsRow struct {
-	Day    pgtype.Date
-	Domain string
+	Day      pgtype.Date
+	Domain   string
+	Attempts int32
 }
 
 func (q *Queries) ClaimTLSReports(ctx context.Context, arg ClaimTLSReportsParams) ([]ClaimTLSReportsRow, error) {
@@ -72,7 +73,7 @@ func (q *Queries) ClaimTLSReports(ctx context.Context, arg ClaimTLSReportsParams
 	var items []ClaimTLSReportsRow
 	for rows.Next() {
 		var i ClaimTLSReportsRow
-		if err := rows.Scan(&i.Day, &i.Domain); err != nil {
+		if err := rows.Scan(&i.Day, &i.Domain, &i.Attempts); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -197,5 +198,71 @@ DELETE FROM tlsrpt_reports WHERE day < $1::date
 
 func (q *Queries) PruneTLSReports(ctx context.Context, before pgtype.Date) error {
 	_, err := q.db.Exec(ctx, pruneTLSReports, before)
+	return err
+}
+
+const reclaimTLSReports = `-- name: ReclaimTLSReports :many
+UPDATE tlsrpt_reports SET status = 'sending', claimed_at = $1::timestamptz, attempts = attempts + 1, next_attempt_at = NULL
+WHERE (day, domain) IN (
+    SELECT p.day, p.domain FROM tlsrpt_reports p
+    WHERE (p.status = 'retry' AND p.next_attempt_at <= $1::timestamptz)
+        OR (p.status = 'sending' AND p.claimed_at < $2::timestamptz)
+    ORDER BY p.day, p.domain
+    LIMIT $3::integer
+    FOR UPDATE SKIP LOCKED
+)
+RETURNING day, domain, attempts
+`
+
+type ReclaimTLSReportsParams struct {
+	Now         pgtype.Timestamptz
+	StaleBefore pgtype.Timestamptz
+	Batch       int32
+}
+
+type ReclaimTLSReportsRow struct {
+	Day      pgtype.Date
+	Domain   string
+	Attempts int32
+}
+
+func (q *Queries) ReclaimTLSReports(ctx context.Context, arg ReclaimTLSReportsParams) ([]ReclaimTLSReportsRow, error) {
+	rows, err := q.db.Query(ctx, reclaimTLSReports, arg.Now, arg.StaleBefore, arg.Batch)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReclaimTLSReportsRow
+	for rows.Next() {
+		var i ReclaimTLSReportsRow
+		if err := rows.Scan(&i.Day, &i.Domain, &i.Attempts); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const retryTLSReport = `-- name: RetryTLSReport :exec
+UPDATE tlsrpt_reports SET status = 'retry', detail = $3, next_attempt_at = $4::timestamptz WHERE day = $1 AND domain = $2
+`
+
+type RetryTLSReportParams struct {
+	Day    pgtype.Date
+	Domain string
+	Detail string
+	Next   pgtype.Timestamptz
+}
+
+func (q *Queries) RetryTLSReport(ctx context.Context, arg RetryTLSReportParams) error {
+	_, err := q.db.Exec(ctx, retryTLSReport,
+		arg.Day,
+		arg.Domain,
+		arg.Detail,
+		arg.Next,
+	)
 	return err
 }

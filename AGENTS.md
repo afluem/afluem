@@ -258,7 +258,10 @@ tools without shell activation; call tools directly only inside
   JSON (the `sts` policy string from `mta_sts_policies` when its id is
   still cached), queues `Message` through the `Enqueuer` with origin
   `account`/`tlsrpt` and posts to `https:` destinations, then records
-  `sent`, `no_rua` or `failed` and deletes the day's counts.
+  `sent` or `no_rua` and deletes the day's counts. A report that reached
+  no destination becomes `retry` (`RetryAfter` doubling, keeping the
+  counts) up to `MaxAttempts`, then `failed`; `ReclaimTLSReports` takes
+  back due retries and `sending` rows older than `Lease`.
 - `internal/inbound`: the port 25 listener (`smtp`, `starttls_optional`,
   no AUTH, `MaxMessageBytes` 10 MiB) of the `submission` mode, on
   `AFLUEM_INBOUND_ADDR`. RCPT takes only `ReturnPath`

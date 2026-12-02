@@ -511,12 +511,14 @@ type SuppressionRecord struct {
 }
 
 type TlsrptReport struct {
-	Day        pgtype.Date
-	Domain     string
-	Status     string
-	Detail     string
-	ClaimedAt  pgtype.Timestamptz
-	FinishedAt pgtype.Timestamptz
+	Day           pgtype.Date
+	Domain        string
+	Status        string
+	Detail        string
+	ClaimedAt     pgtype.Timestamptz
+	FinishedAt    pgtype.Timestamptz
+	Attempts      int32
+	NextAttemptAt pgtype.Timestamptz
 }
 
 type TlsrptResult struct {

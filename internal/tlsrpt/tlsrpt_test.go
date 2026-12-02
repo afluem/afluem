@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"mime"
@@ -257,7 +258,7 @@ func TestReporter(t *testing.T) {
 		}
 	}
 	rows.Close()
-	want := map[string]string{"example.org": "sent", "example.net": "sent", "both.example": "sent", "silent.example": "no_rua", "broken.example": "failed", "down.example": "failed", "partial.example": "sent"}
+	want := map[string]string{"example.org": "sent", "example.net": "sent", "both.example": "sent", "silent.example": "no_rua", "broken.example": "retry", "down.example": "retry", "partial.example": "sent"}
 	for d, s := range want {
 		if statuses[d] != s {
 			t.Errorf("%s: %q, want %q", d, statuses[d], s)
@@ -293,15 +294,18 @@ func TestReporter(t *testing.T) {
 		left = append(left, s)
 	}
 	rows.Close()
-	if !slices.Equal(left, []string{"example.org 2026-12-02"}) {
-		t.Errorf("counts left %v, want only today's", left)
+	if !slices.Equal(left, []string{"broken.example 2026-12-01", "down.example 2026-12-01", "example.org 2026-12-02"}) {
+		t.Errorf("counts left %v, want today's and those of the reports to try again", left)
 	}
 	if n, err := r.Once(t.Context()); err != nil || n != 0 {
 		t.Errorf("a second pass claimed %d %v", n, err)
 	}
 
+	if _, err := pool.Exec(t.Context(), `DELETE FROM tlsrpt_results`); err != nil {
+		t.Fatal(err)
+	}
 	add(yesterday, "late.example", "no-policy-found", "", "", 1)
-	if _, err := pool.Exec(t.Context(), `UPDATE tlsrpt_reports SET day = day - 40`); err != nil {
+	if _, err := pool.Exec(t.Context(), `UPDATE tlsrpt_reports SET day = day - 40, status = 'failed', next_attempt_at = NULL`); err != nil {
 		t.Fatal(err)
 	}
 	q.fail = errors.New("not a sending domain")
@@ -313,10 +317,121 @@ func TestReporter(t *testing.T) {
 	_ = pool.QueryRow(t.Context(), `SELECT count(*) FROM tlsrpt_reports`).Scan(&kept)
 	var detail string
 	_ = pool.QueryRow(t.Context(), `SELECT status || ': ' || detail FROM tlsrpt_reports WHERE domain = 'late.example'`).Scan(&detail)
-	if kept != 1 || detail != "failed: queue the email: not a sending domain" {
+	if kept != 1 || detail != "retry: queue the email: not a sending domain" {
 		t.Errorf("%d reports kept, late.example %q", kept, detail)
 	}
 }
 
 func pgDate(t time.Time) pgtype.Date        { return pgtype.Date{Time: t, Valid: true} }
 func pgTime(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
+
+func TestReporterTriesAgain(t *testing.T) {
+	pool := connectiontest.Database(t)
+	var mu sync.Mutex
+	up := false
+	posts := 0
+	roots, cert := ststest.Certificate(t, "flaky.example", "dead.example")
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		posts++
+		if !up {
+			w.WriteHeader(http.StatusBadGateway)
+		}
+	}))
+	srv.TLS = cert
+	srv.StartTLS()
+	t.Cleanup(srv.Close)
+	client := &http.Client{Transport: &http.Transport{
+		TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12},
+		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, network, srv.Listener.Addr().String())
+		},
+	}}
+	for _, d := range []string{"flaky.example", "dead.example"} {
+		if err := store.New(pool).AddTLSResult(t.Context(), store.AddTLSResultParams{Day: pgDate(day), Domain: d, PolicyType: "no-policy-found"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := day.Add(25 * time.Hour)
+	r := &tlsrpt.Reporter{
+		Pool: pool, Client: client, Hostname: "mail.example.com", From: "tlsrpt@example.com", Batch: 100,
+		Now: func() time.Time { return now }, Log: slog.New(slog.DiscardHandler),
+		Resolver: txt{
+			"_smtp._tls.flaky.example": {"v=TLSRPTv1; rua=https://flaky.example/r"},
+			"_smtp._tls.dead.example":  {"v=TLSRPTv1; rua=https://dead.example/r"},
+		},
+	}
+	state := func(domain string) string {
+		t.Helper()
+		var s string
+		var attempts int
+		var next *time.Time
+		var counts int
+		if err := pool.QueryRow(t.Context(), `SELECT status, attempts, next_attempt_at, (SELECT count(*) FROM tlsrpt_results WHERE domain = $1) FROM tlsrpt_reports WHERE domain = $1`, domain).Scan(&s, &attempts, &next, &counts); err != nil {
+			t.Fatal(err)
+		}
+		out := fmt.Sprintf("%s %d %d", s, attempts, counts)
+		if next != nil {
+			out += " +" + next.Sub(now).String()
+		}
+		return out
+	}
+	once := func(want int) {
+		t.Helper()
+		if n, err := r.Once(t.Context()); err != nil || n != want {
+			t.Fatalf("claimed %d %v, want %d", n, err, want)
+		}
+	}
+
+	once(2)
+	if got := state("flaky.example"); got != "retry 1 1 +1h0m0s" {
+		t.Fatalf("after the first try: %s", got)
+	}
+	now = now.Add(59 * time.Minute)
+	once(0)
+	now = now.Add(time.Minute)
+	once(2)
+	if got := state("dead.example"); got != "retry 2 1 +2h0m0s" {
+		t.Fatalf("after the second try: %s", got)
+	}
+
+	mu.Lock()
+	up = true
+	mu.Unlock()
+	now = now.Add(2 * time.Hour)
+	once(2)
+	if got := state("flaky.example"); got != "sent 3 0" {
+		t.Errorf("once the endpoint answers: %s", got)
+	}
+	if got := state("dead.example"); got != "sent 3 0" {
+		t.Errorf("dead.example: %s", got)
+	}
+
+	mu.Lock()
+	up = false
+	mu.Unlock()
+	if _, err := pool.Exec(t.Context(), `UPDATE tlsrpt_reports SET status = 'retry', attempts = 4, next_attempt_at = $1 WHERE domain = 'dead.example'`, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.New(pool).AddTLSResult(t.Context(), store.AddTLSResultParams{Day: pgDate(day), Domain: "dead.example", PolicyType: "no-policy-found"}); err != nil {
+		t.Fatal(err)
+	}
+	once(1)
+	if got := state("dead.example"); got != "failed 5 0" {
+		t.Errorf("after the last try: %s", got)
+	}
+
+	if _, err := pool.Exec(t.Context(), `UPDATE tlsrpt_reports SET status = 'sending', claimed_at = $1 WHERE domain = 'flaky.example'`, now.Add(-14*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	once(0)
+	now = now.Add(2 * time.Minute)
+	mu.Lock()
+	up = true
+	mu.Unlock()
+	once(1)
+	if got := state("flaky.example"); got != "sent 4 0" {
+		t.Errorf("a report left in sending: %s", got)
+	}
+}

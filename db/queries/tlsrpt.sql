@@ -12,7 +12,22 @@ WHERE NOT EXISTS (SELECT 1 FROM tlsrpt_reports p WHERE p.day = r.day AND p.domai
 ORDER BY r.day, r.domain
 LIMIT sqlc.arg(batch)::integer
 ON CONFLICT DO NOTHING
-RETURNING day, domain;
+RETURNING day, domain, attempts;
+
+-- name: ReclaimTLSReports :many
+UPDATE tlsrpt_reports SET status = 'sending', claimed_at = sqlc.arg(now)::timestamptz, attempts = attempts + 1, next_attempt_at = NULL
+WHERE (day, domain) IN (
+    SELECT p.day, p.domain FROM tlsrpt_reports p
+    WHERE (p.status = 'retry' AND p.next_attempt_at <= sqlc.arg(now)::timestamptz)
+        OR (p.status = 'sending' AND p.claimed_at < sqlc.arg(stale_before)::timestamptz)
+    ORDER BY p.day, p.domain
+    LIMIT sqlc.arg(batch)::integer
+    FOR UPDATE SKIP LOCKED
+)
+RETURNING day, domain, attempts;
+
+-- name: RetryTLSReport :exec
+UPDATE tlsrpt_reports SET status = 'retry', detail = $3, next_attempt_at = sqlc.arg(next)::timestamptz WHERE day = $1 AND domain = $2;
 
 -- name: ListTLSResults :many
 SELECT policy_type, policy_id, result, sending_ip, mx_host, sessions FROM tlsrpt_results

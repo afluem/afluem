@@ -248,24 +248,55 @@ func (r *Reporter) Run(ctx context.Context) error {
 	}
 }
 
-// Once claims up to Batch domain days that ended and sends their reports;
-// it answers how many it claimed. A day's counts are deleted once its
-// report is sent or cannot be.
+// MaxAttempts is how many times a report that reached no destination
+// is tried before it is given up.
+const MaxAttempts = 5
+
+// RetryAfter is the wait before the second try of a report; each later
+// try waits twice as long.
+const RetryAfter = time.Hour
+
+// Lease is how long a claimed report may stay in sending before another
+// pass takes it back, such as after a crash.
+const Lease = 15 * time.Minute
+
+// Once claims up to Batch domain days that ended, and reports due for
+// another try or left in sending past Lease, and sends their reports; it
+// answers how many it claimed. A report that reached no destination is
+// tried again after RetryAfter, doubling, up to MaxAttempts. A day's
+// counts are deleted once its report is sent or given up.
 func (r *Reporter) Once(ctx context.Context) (int, error) {
 	now := r.Now().UTC()
 	q := store.New(r.Pool)
-	claimed, err := q.ClaimTLSReports(ctx, store.ClaimTLSReportsParams{
-		Now: pgtype.Timestamptz{Time: now, Valid: true}, Today: pgtype.Date{Time: now.Truncate(24 * time.Hour), Valid: true}, Batch: r.Batch,
+	at := pgtype.Timestamptz{Time: now, Valid: true}
+	fresh, err := q.ClaimTLSReports(ctx, store.ClaimTLSReportsParams{
+		Now: at, Today: pgtype.Date{Time: now.Truncate(24 * time.Hour), Valid: true}, Batch: r.Batch,
 	})
 	if err != nil {
 		return 0, fmt.Errorf("tlsrpt: claim: %w", err)
 	}
+	again, err := q.ReclaimTLSReports(ctx, store.ReclaimTLSReportsParams{Now: at, StaleBefore: pgtype.Timestamptz{Time: now.Add(-Lease), Valid: true}, Batch: r.Batch})
+	if err != nil {
+		return 0, fmt.Errorf("tlsrpt: reclaim: %w", err)
+	}
+	claimed := make([]store.ClaimTLSReportsRow, 0, len(fresh)+len(again))
+	claimed = append(claimed, fresh...)
+	for _, c := range again {
+		claimed = append(claimed, store.ClaimTLSReportsRow(c))
+	}
 	for _, c := range claimed {
 		status, detail := r.report(ctx, c.Day.Time.UTC(), c.Domain)
+		if status == "failed" && c.Attempts < MaxAttempts {
+			next := now.Add(RetryAfter << (c.Attempts - 1))
+			if err := q.RetryTLSReport(ctx, store.RetryTLSReportParams{Day: c.Day, Domain: c.Domain, Detail: detail, Next: pgtype.Timestamptz{Time: next, Valid: true}}); err != nil {
+				return 0, fmt.Errorf("tlsrpt: retry: %w", err)
+			}
+			continue
+		}
 		if err := q.FinishTLSReport(ctx, store.FinishTLSReportParams{Day: c.Day, Domain: c.Domain, Status: status, Detail: detail, At: pgtype.Timestamptz{Time: r.Now(), Valid: true}}); err != nil {
 			return 0, fmt.Errorf("tlsrpt: finish: %w", err)
 		}
-		if err := q.DeleteTLSResults(ctx, store.DeleteTLSResultsParams(c)); err != nil {
+		if err := q.DeleteTLSResults(ctx, store.DeleteTLSResultsParams{Day: c.Day, Domain: c.Domain}); err != nil {
 			return 0, fmt.Errorf("tlsrpt: delete the counts: %w", err)
 		}
 	}

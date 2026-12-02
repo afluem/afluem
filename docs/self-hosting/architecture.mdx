@@ -212,10 +212,13 @@ domain, the instance sends SMTP TLS Reporting (RFC 8460) reports.
   POST to each `https:` URL, without reaching private addresses. The
   report names `AFLUEM_HOSTNAME` as the organization and
   `AFLUEM_TLSRPT_FROM` as the contact.
-- A report counts as sent once one destination takes it. A domain
-  without a record, or one whose lookup or every destination fails, gets
-  no other try. The day's counts are deleted either way; the outcome of
-  each domain and day stays for 30 days.
+- A report counts as sent once one destination takes it. When the
+  lookup or every destination fails, the report is tried again after one
+  hour, then two, four and eight, five tries in all, and then given up.
+  A report a worker left in the middle, such as after a crash, is taken
+  back after 15 minutes. A domain without a record gets no report. The
+  day's counts are deleted once the report is sent or given up; the
+  outcome of each domain and day stays for 30 days.
 - Messages lists a report email with the source TLS report.
 
 ## SMTP submission
