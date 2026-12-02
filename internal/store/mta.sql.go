@@ -11,6 +11,21 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addIPSend = `-- name: AddIPSend :exec
+INSERT INTO ip_sends (ip_id, hour, sent) VALUES ($1, $2, 1)
+ON CONFLICT (ip_id, hour) DO UPDATE SET sent = ip_sends.sent + 1
+`
+
+type AddIPSendParams struct {
+	IpID pgtype.UUID
+	Hour pgtype.Timestamptz
+}
+
+func (q *Queries) AddIPSend(ctx context.Context, arg AddIPSendParams) error {
+	_, err := q.db.Exec(ctx, addIPSend, arg.IpID, arg.Hour)
+	return err
+}
+
 const claimMTAQueue = `-- name: ClaimMTAQueue :many
 UPDATE mta_queue SET state = 'sending', attempts = attempts + 1, next_attempt_at = $1::timestamptz
 WHERE id IN (
@@ -213,6 +228,22 @@ func (q *Queries) GetMailboxPause(ctx context.Context, mailbox string) (MtaPause
 	return i, err
 }
 
+const iPSentSince = `-- name: IPSentSince :one
+SELECT coalesce(sum(sent), 0)::bigint FROM ip_sends WHERE ip_id = $1 AND hour >= $2::timestamptz
+`
+
+type IPSentSinceParams struct {
+	IpID  pgtype.UUID
+	Since pgtype.Timestamptz
+}
+
+func (q *Queries) IPSentSince(ctx context.Context, arg IPSentSinceParams) (int64, error) {
+	row := q.db.QueryRow(ctx, iPSentSince, arg.IpID, arg.Since)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const insertMTAQueue = `-- name: InsertMTAQueue :one
 INSERT INTO mta_queue (id, recipient, recipient_domain, mailbox, mail_from, sending_domain, pool_id, raw, next_attempt_at, created_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)
@@ -373,8 +404,8 @@ func (q *Queries) ListMailboxPauses(ctx context.Context) ([]MtaPause, error) {
 }
 
 const listSendingIPs = `-- name: ListSendingIPs :many
-SELECT id, pool_id, public_address, private_address, network_interface_id, allocation_id, association_id, state, allocated_at, reverse_dns_at, spf_at, blocklists_at, warmup_started_at, ptr, ptr_checked_at, next_attempt_at, last_error, created_at, number, hostname, ptr_requested_at, managed_by, paused_at, paused_reason FROM ips
-WHERE pool_id = $1 AND reverse_dns_at IS NOT NULL AND paused_at IS NULL AND private_address IS NOT NULL
+SELECT id, pool_id, public_address, private_address, network_interface_id, allocation_id, association_id, state, allocated_at, reverse_dns_at, spf_at, blocklists_at, warmup_started_at, ptr, ptr_checked_at, next_attempt_at, last_error, created_at, number, hostname, ptr_requested_at, managed_by, paused_at, paused_reason, warmed FROM ips
+WHERE pool_id = $1 AND state IN ('warming', 'active') AND reverse_dns_at IS NOT NULL AND paused_at IS NULL AND private_address IS NOT NULL
 ORDER BY public_address
 `
 
@@ -412,6 +443,7 @@ func (q *Queries) ListSendingIPs(ctx context.Context, poolID pgtype.UUID) ([]Ip,
 			&i.ManagedBy,
 			&i.PausedAt,
 			&i.PausedReason,
+			&i.Warmed,
 		); err != nil {
 			return nil, err
 		}
@@ -421,6 +453,17 @@ func (q *Queries) ListSendingIPs(ctx context.Context, poolID pgtype.UUID) ([]Ip,
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockIP = `-- name: LockIP :one
+SELECT id FROM ips WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockIP(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, lockIP, id)
+	var id_2 pgtype.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
 }
 
 const pauseMailbox = `-- name: PauseMailbox :one

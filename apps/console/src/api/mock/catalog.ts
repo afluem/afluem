@@ -269,6 +269,12 @@ export interface MockIp {
   adopted?: boolean;
 }
 
+/** The most a new address may send on each day of its warm-up, as AFLUEM_WARMUP_SCHEDULE defaults. */
+export const WARMUP = [
+  50, 100, 500, 1_000, 5_000, 10_000, 20_000, 40_000, 70_000, 100_000, 150_000, 250_000, 400_000,
+  600_000, 1_000_000, 2_000_000, 4_000_000,
+];
+
 /** The addresses of each pool and the share of the pool's mail each one sends. */
 export const IPS: MockIp[] = [
   { address: "203.0.113.24", pool: "transactional", ptr: "mail1.example.com", share: 0.45 },
@@ -279,6 +285,6 @@ export const IPS: MockIp[] = [
     pool: "bulk",
     ptr: "mail3.example.com",
     share: 0.15,
-    warmup: { day: 9, days: 30, daily_limit: 2000 },
+    warmup: { day: 9, days: WARMUP.length, daily_limit: 70_000 },
   },
 ];

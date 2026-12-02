@@ -156,3 +156,19 @@ func TestHostname(t *testing.T) {
 		}
 	}
 }
+
+func TestWarmupSchedule(t *testing.T) {
+	cfg, err := Load(env(map[string]string{"AFLUEM_DATABASE_URL": "postgres://u:p@db/afluem"}))
+	if err != nil || len(cfg.WarmupSchedule) != 17 || cfg.WarmupSchedule[0] != 50 || cfg.WarmupSchedule[16] != 4_000_000 {
+		t.Fatalf("default schedule %v, %v", cfg.WarmupSchedule, err)
+	}
+	cfg, err = Load(env(map[string]string{"AFLUEM_DATABASE_URL": "postgres://u:p@db/afluem", "AFLUEM_WARMUP_SCHEDULE": "20, 40,80"}))
+	if err != nil || len(cfg.WarmupSchedule) != 3 || cfg.WarmupSchedule[1] != 40 {
+		t.Fatalf("schedule %v, %v", cfg.WarmupSchedule, err)
+	}
+	for _, bad := range []string{"20,,40", "20,0", "fast"} {
+		if _, err := Load(env(map[string]string{"AFLUEM_DATABASE_URL": "postgres://u:p@db/afluem", "AFLUEM_WARMUP_SCHEDULE": bad})); err == nil || !strings.Contains(err.Error(), "AFLUEM_WARMUP_SCHEDULE") {
+			t.Errorf("%q: %v", bad, err)
+		}
+	}
+}

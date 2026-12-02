@@ -25,6 +25,7 @@ import (
 
 	"github.com/afluem/afluem/internal/connection/connectiontest"
 	"github.com/afluem/afluem/internal/domains"
+	"github.com/afluem/afluem/internal/ips"
 	"github.com/afluem/afluem/internal/mta"
 	"github.com/afluem/afluem/internal/secrets"
 )
@@ -594,5 +595,64 @@ func TestSessionsAreRecorded(t *testing.T) {
 	tr = lines(s.transcript)
 	if !strings.Contains(tr, "S 452 4.2.2 <recipient> is over quota") || !strings.Contains(tr, "C RCPT TO:<full@example.org>") {
 		t.Errorf("transcript:\n%s", tr)
+	}
+}
+
+func TestAWarmingAddressStopsAtItsDailyLimit(t *testing.T) {
+	server := newMX(t, nil)
+	now := time.Date(2026, 12, 2, 15, 0, 0, 0, time.UTC)
+	pool, e, d := setup(t, server, localMX, &now)
+	d.Warmup = ips.Warmup{1, 5}
+	if _, err := pool.Exec(t.Context(), `UPDATE ips SET state = 'warming', warmup_started_at = $1`, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Enqueue(t.Context(), mta.Message{Raw: signedFrom(), To: []string{"a@example.org", "b@example.org"}}); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := d.Once(t.Context()); n != 2 || err != nil {
+		t.Fatalf("pass: %d %v", n, err)
+	}
+	count := func(query string) int {
+		t.Helper()
+		var n int
+		if err := pool.QueryRow(t.Context(), query).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	var next time.Time
+	var note string
+	if err := pool.QueryRow(t.Context(), `SELECT next_attempt_at, last_error FROM mta_queue`).Scan(&next, &note); err != nil {
+		t.Fatalf("the message over the limit did not wait in the queue: %v", err)
+	}
+	if !next.Equal(time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)) || !strings.Contains(note, "warm-up limit") {
+		t.Fatalf("waits until %s: %q", next, note)
+	}
+	if got := count(`SELECT count(*) FROM delivery_events WHERE type = 'deferred'`); got != 0 {
+		t.Errorf("%d deferred events for a message the warm-up held", got)
+	}
+	if got := count(`SELECT coalesce(sum(sent), 0) FROM ip_sends`); got != 1 {
+		t.Errorf("%d attempts counted, want 1", got)
+	}
+
+	now = next
+	if n, _ := d.Once(t.Context()); n != 1 {
+		t.Fatal("the held message was not tried on the next day")
+	}
+	if got := count(`SELECT count(*) FROM mta_queue`); got != 0 {
+		t.Fatalf("%d rows left on the second day", got)
+	}
+
+	if _, err := pool.Exec(t.Context(), `UPDATE ips SET state = 'active'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Enqueue(t.Context(), mta.Message{Raw: signedFrom(), To: []string{"c@example.org", "d@example.org", "e@example.org", "f@example.org", "g@example.org", "h@example.org"}}); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := d.Once(t.Context()); n != 6 {
+		t.Fatal("the active address did not take the batch")
+	}
+	if left, sent := count(`SELECT count(*) FROM mta_queue`), count(`SELECT coalesce(sum(sent), 0) FROM ip_sends`); left != 0 || sent != 8 {
+		t.Errorf("an active address left %d rows and counted %d attempts, want 0 and 8", left, sent)
 	}
 }

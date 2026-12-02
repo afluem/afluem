@@ -107,7 +107,14 @@ tools without shell activation; call tools directly only inside
   pause is `paused_at` and `paused_reason`, apart from the lifecycle
   `state`, and the API answers `paused` while it is set. Tables
   `ip_pools` (a `default` pool), `ips`,
-  `ip_blocklists` and `ip_drift`; the SPF and warm-up steps are next.
+  `ip_blocklists`, `ip_drift` and `ip_sends`. Once the blocklists and the
+  reverse DNS pass, the `Provisioner` starts the warm-up: `state`
+  becomes `warming` with `warmup_started_at`, or `active` for an
+  address adopted with `warmed`; it turns `warming` into `active` after
+  the last day of `Warmup` (`AFLUEM_WARMUP_SCHEDULE`, the most messages
+  per UTC day from the day it starts, by default Twilio SendGrid's
+  generic schedule from 50 to 4,000,000). `ip_sends` counts the
+  attempts of each address per hour. The SPF step is next.
 - `internal/secrets`: `Box` seals values kept in the database (AES-256-GCM
   under `AFLUEM_SECRET_KEY`, a version byte, the storage label as
   additional data so a value copied to another row does not open); nil
@@ -160,7 +167,13 @@ tools without shell activation; call tools directly only inside
   `AFLUEM_SEND_GIVE_UP_AFTER` either bounces as expired (category
   `expired`, 4.4.7) with the last reply. A row whose `mailbox` is in
   `mta_pauses` is not claimed. IPv6 MX addresses are skipped, since the sending
-  addresses are IPv4. `DeliverNow` claims one queued row by id and makes
+  addresses are IPv4. Only `warming` and `active` addresses send. An
+  attempt reserves an address picked at random among those under their
+  warm-up limit for the UTC day (the address row locked while its
+  `ip_sends` of the day are summed, so concurrent passes do not overshoot);
+  when every address of the pool reached it, the row waits until the
+  next UTC midnight without an event, and expires like a deferral past
+  `AFLUEM_SEND_GIVE_UP_AFTER`. `DeliverNow` claims one queued row by id and makes
   its attempt at once, paused or not, for a test send; the attempt's
   record is written even when the caller's context ends.
 - `internal/suppressions`: the suppression records of the instance
@@ -423,13 +436,14 @@ action, on the Overview and under `C`.
   `news.example.net`, creates it pending and opens it.
 - IPs and pools (`ips.tsx`, from `/v1/ip-pools`): each pool with its
   sources and warm-up, each address with its PTR, 24-hour sent count and
-  deferral rate. The list is read from the server, which answers no sources,
-  warm-up or sent count until sends and the warm-up record them. An address opens `ip.tsx` (`/infrastructure/ips/<address>`,
+  deferral rate. The list is read from the server, which answers the
+  warm-up of a `warming` address and `sent_24h` from `ip_sends`, and no
+  sources until sends record them. An address opens `ip.tsx` (`/infrastructure/ips/<address>`,
   from `/v1/ips/{address}`): PTR and HELO, the blocklists, the warm-up by
   day, what each provider did with its mail, and Messages filtered by
   `ip`. Add IP (`POST /v1/ip-pools/{id}/ips`) asks only for the pool: the
   instance allocates the address, sets its PTR, adds it to the instance's
-  SPF record, checks the blocklists and starts a 30-day warm-up; the
+  SPF record, checks the blocklists and starts its warm-up; the
   address is `provisioning`, with those steps, until the warm-up starts,
   and its page opens to follow them.
 - Suppressions (`suppressions.tsx`, from `/v1/suppressions`): the records

@@ -10,7 +10,7 @@ fixClock();
 
 test("IPs and pools shows the warm-up and an address without PTR", async () => {
   wrap(<Ips />);
-  expect(await screen.findByText("Warming, day 9 of 30")).toBeTruthy();
+  expect(await screen.findByText("Warming, day 9 of 17")).toBeTruthy();
   const row = (
     await within(screen.getByRole("table", { name: "IPs" })).findByText("203.0.113.25")
   ).closest("tr");

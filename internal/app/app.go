@@ -75,7 +75,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	deliverer := &mta.Deliverer{
 		Pool: pool, Resolver: net.DefaultResolver, Hostname: cfg.Hostname, Port: 25, Log: log,
 		Interval: cfg.SendPollInterval, Batch: cfg.SendBatchSize, RetryBase: cfg.SendRetryBase, RetryMax: cfg.SendRetryMax,
-		GiveUpAfter: cfg.SendGiveUpAfter, Lease: cfg.SendSendingTimeout, Now: time.Now,
+		GiveUpAfter: cfg.SendGiveUpAfter, Lease: cfg.SendSendingTimeout, Warmup: ips.Warmup(cfg.WarmupSchedule), Now: time.Now,
 	}
 	var enqueuer *mta.Enqueuer
 	if box != nil {
@@ -93,7 +93,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 			Handler: otelhttp.NewHandler(publicHandler(cfg, httpapi.Deps{
 				Pool: pool, AWS: awsClients, Principal: principal, Log: log, Hostname: cfg.Hostname, StartedAt: started, IPs: cloud, Secrets: box,
 				GiveUpAfter: cfg.SendGiveUpAfter, RetryBase: cfg.SendRetryBase, RetryMax: cfg.SendRetryMax,
-				Enqueuer: enqueuer, Deliverer: deliverer,
+				Enqueuer: enqueuer, Deliverer: deliverer, Warmup: ips.Warmup(cfg.WarmupSchedule),
 			}), "afluem",
 				otelhttp.WithSpanNameFormatter(func(_ string, r *http.Request) string { return r.Method })),
 			ReadHeaderTimeout: 10 * time.Second,
@@ -118,7 +118,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		workers = append(workers, checker.Run)
 		provisioner := &ips.Provisioner{
 			Pool: pool, Cloud: cloud, Resolver: net.DefaultResolver, Hostname: cfg.Hostname, Zones: ips.Zones(cfg.SpamhausDQSKey), Log: log,
-			Interval: 30 * time.Second, Retry: time.Minute, Now: time.Now,
+			Interval: 30 * time.Second, Retry: time.Minute, Warmup: ips.Warmup(cfg.WarmupSchedule), Now: time.Now,
 		}
 		workers = append(workers, provisioner.Run)
 		reconciler := &ips.Reconciler{Pool: pool, Cloud: cloud, Log: log, Interval: 5 * time.Minute, Now: time.Now}

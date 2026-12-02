@@ -24,6 +24,7 @@ import (
 
 	"github.com/afluem/afluem/internal/delivery"
 	"github.com/afluem/afluem/internal/ingest"
+	"github.com/afluem/afluem/internal/ips"
 	"github.com/afluem/afluem/internal/provider/smtp"
 	"github.com/afluem/afluem/internal/store"
 )
@@ -61,7 +62,9 @@ type Deliverer struct {
 	// Lease is how long a claimed row may stay in sending before another
 	// pass takes it back, such as after a crash.
 	Lease time.Duration
-	Now   func() time.Time
+	// Warmup limits what an address in its warm-up sends each UTC day.
+	Warmup ips.Warmup
+	Now    func() time.Time
 }
 
 // Run delivers until ctx is done.
@@ -151,8 +154,9 @@ type outcome struct {
 	reply          delivery.Reply
 	classification delivery.Classification
 	// note is why the row waits without an event, such as a pool with no
-	// address ready.
-	note string
+	// address ready; until, when set, is when it tries again.
+	note  string
+	until time.Time
 }
 
 // deliver makes one attempt and records it; the record is written even
@@ -165,6 +169,9 @@ func (d *Deliverer) deliver(ctx context.Context, row store.MtaQueue) error {
 		out = expired(out, d.GiveUpAfter)
 	}
 	next := pgtype.Timestamptz{Time: now.Add(d.backoff(int(row.Attempts))), Valid: true}
+	if !out.until.IsZero() {
+		next.Time = out.until
+	}
 	if out.typ == delivery.TypeDeferred && len(logs) > 0 {
 		logs[len(logs)-1].next = next
 	}
@@ -242,14 +249,23 @@ func describe(r delivery.Reply) string {
 // domain's mail hosts and tries them in order of preference until one
 // answers the transaction. Each session it opens is added to logs.
 func (d *Deliverer) attempt(ctx context.Context, row store.MtaQueue, logs *[]*sessionLog) outcome {
-	ips, err := store.New(d.Pool).ListSendingIPs(ctx, row.PoolID)
+	ready, err := store.New(d.Pool).ListSendingIPs(ctx, row.PoolID)
 	if err != nil {
 		return outcome{note: "read the pool's addresses: " + err.Error()}
 	}
-	if len(ips) == 0 {
+	if len(ready) == 0 {
 		return outcome{note: "the pool has no address ready to send: an address sends once its reverse DNS is confirmed and it is not paused"}
 	}
-	ip := ips[rand.IntN(len(ips))] //nolint:gosec // G404: spreading mail over addresses needs no secrecy
+	ip, ok, err := d.reserve(ctx, ready)
+	if err != nil {
+		return outcome{note: "count the address's mail: " + err.Error()}
+	}
+	if !ok {
+		return outcome{
+			note:  "every address of the pool sent its warm-up limit for today",
+			until: ips.DayStart(d.Now()).Add(24 * time.Hour),
+		}
+	}
 	helo := d.Hostname
 	if ip.Hostname != nil {
 		helo = *ip.Hostname
@@ -280,6 +296,47 @@ func (d *Deliverer) attempt(ctx context.Context, row store.MtaQueue, logs *[]*se
 		}
 	}
 	return last
+}
+
+// reserve picks an address of the pool at random among those under their
+// warm-up limit for today and counts the attempt against it. An address
+// past its warm-up is counted without a limit.
+func (d *Deliverer) reserve(ctx context.Context, ready []store.Ip) (store.Ip, bool, error) {
+	now := d.Now()
+	hour := pgtype.Timestamptz{Time: now.UTC().Truncate(time.Hour), Valid: true}
+	for _, i := range rand.Perm(len(ready)) { //nolint:gosec // G404: spreading mail over addresses needs no secrecy
+		ip := ready[i]
+		limit, warming := 0, false
+		if ip.State == "warming" && ip.WarmupStartedAt.Valid {
+			limit, warming = d.Warmup.Limit(d.Warmup.Day(ip.WarmupStartedAt.Time, now))
+		}
+		if !warming {
+			if err := store.New(d.Pool).AddIPSend(ctx, store.AddIPSendParams{IpID: ip.ID, Hour: hour}); err != nil {
+				return store.Ip{}, false, err
+			}
+			return ip, true, nil
+		}
+		took := false
+		err := pgx.BeginFunc(ctx, d.Pool, func(tx pgx.Tx) error {
+			q := store.New(tx)
+			if _, err := q.LockIP(ctx, ip.ID); err != nil {
+				return err
+			}
+			sent, err := q.IPSentSince(ctx, store.IPSentSinceParams{IpID: ip.ID, Since: pgtype.Timestamptz{Time: ips.DayStart(now), Valid: true}})
+			if err != nil || sent >= int64(limit) {
+				return err
+			}
+			took = true
+			return q.AddIPSend(ctx, store.AddIPSendParams{IpID: ip.ID, Hour: hour})
+		})
+		if err != nil {
+			return store.Ip{}, false, err
+		}
+		if took {
+			return ip, true, nil
+		}
+	}
+	return store.Ip{}, false, nil
 }
 
 // mailHosts returns the MX hosts of domain, most preferred first and

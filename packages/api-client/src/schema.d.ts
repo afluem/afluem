@@ -676,7 +676,7 @@ export interface paths {
         put?: never;
         /**
          * Add an address to a pool
-         * @description The instance allocates an address, checks it against the blocklists, sets its reverse DNS to a name of the instance, adds it to the instance's SPF record, and starts its 30-day warm-up. The address is provisioning until the last step finishes; an address on a blocklist waits, and Replace swaps it before its reverse DNS is set.
+         * @description The instance allocates an address, checks it against the blocklists, sets its reverse DNS to a name of the instance, adds it to the instance's SPF record, and starts its warm-up, which limits what it sends on each UTC day (AFLUEM_WARMUP_SCHEDULE). The address is provisioning until the warm-up starts; an address on a blocklist waits, and Replace swaps it before its reverse DNS is set.
          */
         post: operations["addIp"];
         delete?: never;
@@ -4550,6 +4550,8 @@ export interface operations {
                 "application/json": {
                     /** @example eipalloc-0123456789abcdef0 */
                     allocation_id: string;
+                    /** @description True when the address already sends its full volume elsewhere: it skips the warm-up and sends without a daily limit once it is ready. */
+                    warmed?: boolean;
                 };
             };
         };

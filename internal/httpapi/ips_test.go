@@ -15,7 +15,7 @@ import (
 func TestIPs(t *testing.T) {
 	pool := connectiontest.Database(t)
 	cloud := ipstest.New()
-	a := &api{t: t, h: New(Deps{Pool: pool, Hostname: "mail.example.com", IPs: cloud}), pool: pool}
+	a := &api{t: t, h: New(Deps{Pool: pool, Hostname: "mail.example.com", IPs: cloud, Warmup: ips.Warmup{50, 100}}), pool: pool}
 
 	var pools IpPoolList
 	a.do(http.MethodGet, "/v1/ip-pools", "", http.StatusOK, &pools)
@@ -61,7 +61,7 @@ func TestIPs(t *testing.T) {
 	name := ""
 	resolver := ipstest.Resolver{}
 	p := &ips.Provisioner{Pool: pool, Cloud: cloud, Resolver: resolver, Hostname: "mail.example.com",
-		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Interval: time.Second, Retry: time.Nanosecond, Now: time.Now}
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Interval: time.Second, Retry: time.Nanosecond, Warmup: ips.Warmup{50, 100}, Now: time.Now}
 	for range 10 {
 		if _, err := p.Step(t.Context()); err != nil {
 			t.Fatal(err)
@@ -75,8 +75,24 @@ func TestIPs(t *testing.T) {
 	var done IpDetail
 	a.do(http.MethodGet, "/v1/ips/"+added.Address, "", http.StatusOK, &done)
 	if done.Helo == "mail.example.com" || done.PtrState != IpPtrStateMatches || done.Ptr == nil || *done.Ptr != done.Helo ||
-		(*done.Provisioning)[1].State != IpProvisioningStepStateDone || (*done.Provisioning)[2].State != IpProvisioningStepStateDone || len(done.Blocklists) != 0 {
+		done.State != IpStateWarming || done.Provisioning != nil || len(done.Blocklists) != 0 {
 		t.Fatalf("after the reverse DNS: %+v", done)
+	}
+	if w := done.Warmup; w == nil || w.Day != 1 || w.Days != 2 || w.DailyLimit != 50 {
+		t.Fatalf("warm-up %+v", done.Warmup)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO ip_sends (ip_id, hour, sent) SELECT id, date_trunc('hour', now()), 7 FROM ips WHERE public_address = $1`, added.Address); err != nil {
+		t.Fatal(err)
+	}
+	a.do(http.MethodGet, "/v1/ip-pools", "", http.StatusOK, &pools)
+	for _, ip := range pools.Data[0].Ips {
+		if ip.Address == added.Address && (ip.Sent24h != 7 || ip.Warmup == nil || ip.Warmup.DailyLimit != 50) {
+			t.Errorf("listed warming address %+v", ip)
+		}
+	}
+	a.do(http.MethodGet, "/v1/ips/"+added.Address, "", http.StatusOK, &done)
+	if done.Sent24h != 7 {
+		t.Errorf("detail sent_24h %d, want 7", done.Sent24h)
 	}
 
 	a.do(http.MethodPost, "/v1/ips/"+added.Address+"/replace", "", http.StatusConflict, nil)

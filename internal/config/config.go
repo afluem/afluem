@@ -51,6 +51,7 @@ type Config struct {
 	SendPauseMinSent       int           `env:"AFLUEM_SEND_PAUSE_MIN_SENT" default:"200" doc:"Messages a connection must have sent in the window before its rates can pause it."`
 	SendPauseBounceRate    float64       `env:"AFLUEM_SEND_PAUSE_BOUNCE_RATE" default:"0.05" doc:"Bounce rate, as a fraction, above which a connection stops sending until a person resumes it. Amazon SES reviews an account at 0.05."`
 	SendPauseComplaintRate float64       `env:"AFLUEM_SEND_PAUSE_COMPLAINT_RATE" default:"0.001" doc:"Complaint rate, as a fraction, above which a connection stops sending until a person resumes it. Amazon SES reviews an account at 0.001."`
+	WarmupSchedule         []int         `env:"AFLUEM_WARMUP_SCHEDULE" default:"50,100,500,1000,5000,10000,20000,40000,70000,100000,150000,250000,400000,600000,1000000,2000000,4000000" doc:"Comma-separated most messages a new sending address may send on each UTC day of its warm-up, from the day it starts; after the last day it sends without a limit. The default is the generic schedule of Twilio SendGrid."`
 }
 
 // Modes a process can run.
@@ -159,6 +160,16 @@ func set(field reflect.Value, raw string) error {
 			return fmt.Errorf("%q is not a duration such as 30s", raw)
 		}
 		field.SetInt(int64(d))
+	case []int:
+		var items []int
+		for item := range strings.SplitSeq(raw, ",") {
+			n, err := strconv.Atoi(strings.TrimSpace(item))
+			if err != nil || n <= 0 {
+				return fmt.Errorf("%q is not a comma-separated list of whole numbers above 0", raw)
+			}
+			items = append(items, n)
+		}
+		field.Set(reflect.ValueOf(items))
 	case []string:
 		var items []string
 		for item := range strings.SplitSeq(raw, ",") {

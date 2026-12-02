@@ -112,6 +112,7 @@ type Ip struct {
 	ManagedBy          string
 	PausedAt           pgtype.Timestamptz
 	PausedReason       *string
+	Warmed             bool
 }
 
 type IpBlocklist struct {
@@ -133,6 +134,12 @@ type IpPool struct {
 	ID        pgtype.UUID
 	Name      string
 	CreatedAt pgtype.Timestamptz
+}
+
+type IpSend struct {
+	IpID pgtype.UUID
+	Hour pgtype.Timestamptz
+	Sent int32
 }
 
 type Message struct {

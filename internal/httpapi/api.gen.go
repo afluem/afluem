@@ -4860,6 +4860,9 @@ type CreateIpPoolJSONBody struct {
 type AdoptIpJSONBody struct {
 	// AllocationId Examples: eipalloc-0123456789abcdef0
 	AllocationId string `json:"allocation_id"`
+
+	// Warmed True when the address already sends its full volume elsewhere: it skips the warm-up and sends without a daily limit once it is ready.
+	Warmed *bool `json:"warmed,omitempty"`
 }
 
 // MoveIpJSONBody defines parameters for MoveIp.

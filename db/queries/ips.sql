@@ -18,8 +18,8 @@ INSERT INTO ips (pool_id, network_interface_id) VALUES ($1, $2)
 RETURNING *;
 
 -- name: InsertAdoptedIP :one
-INSERT INTO ips (pool_id, network_interface_id, allocation_id, public_address, managed_by)
-VALUES ($1, $2, $3, $4, 'external')
+INSERT INTO ips (pool_id, network_interface_id, allocation_id, public_address, managed_by, warmed)
+VALUES ($1, $2, $3, $4, 'external', $5)
 RETURNING *;
 
 -- name: SetIPAdoptedReverseDNS :exec
@@ -109,3 +109,14 @@ RETURNING *;
 
 -- name: GetIPPoolByName :one
 SELECT * FROM ip_pools WHERE name = $1;
+
+-- name: StartIPWarmup :exec
+UPDATE ips SET state = CASE WHEN warmed THEN 'active' ELSE 'warming' END, warmup_started_at = sqlc.arg(at), last_error = NULL
+WHERE id = $1;
+
+-- name: FinishIPWarmups :execrows
+UPDATE ips SET state = 'active'
+WHERE state = 'warming' AND warmup_started_at < sqlc.arg(before)::timestamptz;
+
+-- name: ListIPSentSince :many
+SELECT ip_id, sum(sent)::bigint AS sent FROM ip_sends WHERE hour >= sqlc.arg(since)::timestamptz GROUP BY ip_id;

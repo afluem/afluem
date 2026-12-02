@@ -150,8 +150,7 @@ export function AddIp({ onAdded }: { onAdded?: (address: string) => void }) {
             <Dialog.Title>Add IP</Dialog.Title>
             <Dialog.Description>
               The instance allocates an address, checks it against the blocklists, sets its reverse
-              DNS, adds it to the instance's SPF record and starts a 30-day warm-up at 50 messages a
-              day.
+              DNS, adds it to the instance's SPF record and starts its warm-up at 50 messages a day.
             </Dialog.Description>
             {add.isError ? (
               <Alert tone="fail" title="The IP was not added.">

@@ -26,6 +26,31 @@ change pending, and records it only when DNS answers both ways: the
 address's reverse DNS returns the name and the name's A record returns
 the address.
 
+## Warm-up
+
+Mailbox providers distrust a new address that sends a large volume at
+once, so a new address warms up: once its blocklist check and its
+reverse DNS pass, it may send at most a set number of messages on each
+UTC day, counted from the day the warm-up starts. When every address of
+a pool reached its limit for the day, its mail waits in the queue until
+the next UTC midnight; past `AFLUEM_SEND_GIVE_UP_AFTER` it is returned
+as expired. After the last day the address sends without a limit.
+
+`AFLUEM_WARMUP_SCHEDULE` sets the limits, one per day, separated by
+commas. The default is the generic schedule of Twilio SendGrid:
+
+| Day | Messages | Day | Messages |
+| --- | --- | --- | --- |
+| 1 | 50 | 10 | 100,000 |
+| 2 | 100 | 11 | 150,000 |
+| 3 | 500 | 12 | 250,000 |
+| 4 | 1,000 | 13 | 400,000 |
+| 5 | 5,000 | 14 | 600,000 |
+| 6 | 10,000 | 15 | 1,000,000 |
+| 7 | 20,000 | 16 | 2,000,000 |
+| 8 | 40,000 | 17 | 4,000,000 |
+| 9 | 70,000 | | |
+
 Every 5 minutes the worker compares the Elastic IPs tagged
 `afluem=sending` and the secondary addresses of the interface with its
 records. An Elastic IP that a crash left out of its record, found by its
@@ -52,7 +77,9 @@ others cannot.
 
 2. Disassociate it if it is associated with another instance.
 3. Choose it and a pool in Adopt IP, or call
-   `POST /v1/ip-pools/{id}/adopt` with its allocation ID. Afluem associates it with a new secondary private
+   `POST /v1/ip-pools/{id}/adopt` with its allocation ID, and
+   `"warmed": true` when it already sends its full volume, so it skips
+   the warm-up. Afluem associates it with a new secondary private
    address of the instance, or keeps the association when it is already
    on the instance.
 

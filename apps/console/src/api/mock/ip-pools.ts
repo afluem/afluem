@@ -7,7 +7,7 @@ import type {
   IpPool,
   IpPoolList,
 } from "../types.ts";
-import { IPS, type MockIp, PROVIDERS, SOURCES } from "./catalog.ts";
+import { IPS, type MockIp, PROVIDERS, SOURCES, WARMUP } from "./catalog.ts";
 import { DEFERRED, deferralAttempts, ipOf, type Log, RETURNED } from "./engine.ts";
 import { resolveRange } from "./stats.ts";
 import { iso } from "./wire.ts";
@@ -29,9 +29,8 @@ const BLOCKLISTS = ["zen.spamhaus.org", "b.barracudacentral.org", "bl.spamcop.ne
 const added: MockIp[] = [];
 const all = () => [...IPS, ...added];
 
-/** The most a warming address may send on a day of its warm-up, rounded to 50. */
-const limitOn = (ip: MockIp, day: number) =>
-  ip.warmup ? Math.round((ip.warmup.daily_limit * 1.45 ** (day - ip.warmup.day)) / 50) * 50 : 0;
+/** The most a warming address may send on a day of its warm-up. */
+const limitOn = (ip: MockIp, day: number) => (ip.warmup ? (WARMUP[day - 1] ?? 0) : 0);
 
 interface Tally {
   sent: number;
@@ -198,7 +197,7 @@ export function ipDetail(log: Log, address: string, now = log.now): IpDetail {
 
 /**
  * Adds an address to a pool: the instance takes the next free address, checks the blocklists,
- * names it o<n>.mail.example.com in reverse DNS, and starts a 30-day warm-up at 50 a day.
+ * names it o<n>.mail.example.com in reverse DNS, and starts its warm-up at 50 a day.
  */
 export function addIp(log: Log, poolId: string, now: number): IpAddress {
   const pool = POOLS.find((p) => p.id === poolId);
@@ -212,7 +211,7 @@ export function addIp(log: Log, poolId: string, now: number): IpAddress {
     pool: pool.name,
     ptr: `o${IPS.length + added.length + 1}.mail.example.com`,
     share: 0,
-    warmup: { day: 1, days: 30, daily_limit: 50 },
+    warmup: { day: 1, days: WARMUP.length, daily_limit: WARMUP[0] ?? 50 },
     addedAt: now,
   };
   added.push(ip);
@@ -293,7 +292,7 @@ export function adoptIp(log: Log, poolId: string, allocationId: string, now: num
     pool: pool.name,
     ptr: d.ptr ?? `o${IPS.length + added.length + 1}.mail.example.com`,
     share: 0,
-    warmup: { day: 1, days: 30, daily_limit: 50 },
+    warmup: { day: 1, days: WARMUP.length, daily_limit: WARMUP[0] ?? 50 },
     addedAt: now,
     adopted: true,
   };

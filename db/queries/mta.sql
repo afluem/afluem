@@ -39,7 +39,7 @@ DELETE FROM mta_queue WHERE id = $1;
 
 -- name: ListSendingIPs :many
 SELECT * FROM ips
-WHERE pool_id = $1 AND reverse_dns_at IS NOT NULL AND paused_at IS NULL AND private_address IS NOT NULL
+WHERE pool_id = $1 AND state IN ('warming', 'active') AND reverse_dns_at IS NOT NULL AND paused_at IS NULL AND private_address IS NOT NULL
 ORDER BY public_address;
 
 -- name: PauseMailbox :one
@@ -76,3 +76,13 @@ RETURNING *;
 SELECT m.* FROM messages m
 JOIN provider_connections c ON c.id = m.connection_id
 WHERE c.provider = 'afluem' AND m.provider_message_id = $1;
+
+-- name: LockIP :one
+SELECT id FROM ips WHERE id = $1 FOR UPDATE;
+
+-- name: IPSentSince :one
+SELECT coalesce(sum(sent), 0)::bigint FROM ip_sends WHERE ip_id = $1 AND hour >= sqlc.arg(since)::timestamptz;
+
+-- name: AddIPSend :exec
+INSERT INTO ip_sends (ip_id, hour, sent) VALUES ($1, sqlc.arg(hour), 1)
+ON CONFLICT (ip_id, hour) DO UPDATE SET sent = ip_sends.sent + 1;

@@ -84,7 +84,8 @@ func Discover(ctx context.Context, pool *pgxpool.Pool, cloud Cloud) ([]Discovere
 // instance when it is not associated, and keeps the reverse DNS it has.
 // A failure undoes the private address and the row; Adopt never releases
 // the Elastic IP.
-func Adopt(ctx context.Context, pool *pgxpool.Pool, cloud Cloud, poolID pgtype.UUID, allocationID string, now time.Time) (store.Ip, error) {
+// A warmed address skips the warm-up once it is ready to send.
+func Adopt(ctx context.Context, pool *pgxpool.Pool, cloud Cloud, poolID pgtype.UUID, allocationID string, warmed bool, now time.Time) (store.Ip, error) {
 	eni, err := cloud.NetworkInterface(ctx)
 	if err != nil {
 		return store.Ip{}, fmt.Errorf("ips: network interface: %w", err)
@@ -115,7 +116,7 @@ func Adopt(ctx context.Context, pool *pgxpool.Pool, cloud Cloud, poolID pgtype.U
 		return store.Ip{}, fmt.Errorf("ips: read reverse DNS: %w", err)
 	}
 
-	row, err := q.InsertAdoptedIP(ctx, store.InsertAdoptedIPParams{PoolID: poolID, NetworkInterfaceID: eni, AllocationID: &a.AllocationID, PublicAddress: &a.Public})
+	row, err := q.InsertAdoptedIP(ctx, store.InsertAdoptedIPParams{PoolID: poolID, NetworkInterfaceID: eni, AllocationID: &a.AllocationID, PublicAddress: &a.Public, Warmed: warmed})
 	if err != nil {
 		return store.Ip{}, fmt.Errorf("ips: record address: %w", err)
 	}

@@ -312,36 +312,36 @@ func TestAdoptRecordsATaggedAddressAndNeverReleasesIt(t *testing.T) {
 	}
 
 	for alloc, want := range map[string]error{untagged: ips.ErrUntagged, elsewhere: ips.ErrElsewhere, "eipalloc-none": ips.ErrNoAddress} {
-		if _, err := ips.Adopt(t.Context(), pool, cloud, id, alloc, now); !errors.Is(err, want) {
+		if _, err := ips.Adopt(t.Context(), pool, cloud, id, alloc, false, now); !errors.Is(err, want) {
 			t.Errorf("adopt %s: %v, want %v", alloc, err, want)
 		}
 	}
 
-	ip, err := ips.Adopt(t.Context(), pool, cloud, id, warmed, now)
+	ip, err := ips.Adopt(t.Context(), pool, cloud, id, warmed, true, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ip.ManagedBy != ips.ManagedExternal || deref(ip.PrivateAddress) != private || deref(ip.Hostname) != "mta7.example.org" || !ip.PtrRequestedAt.Valid ||
+	if !ip.Warmed || ip.ManagedBy != ips.ManagedExternal || deref(ip.PrivateAddress) != private || deref(ip.Hostname) != "mta7.example.org" || !ip.PtrRequestedAt.Valid ||
 		deref(ip.AssociationID) != "eipassoc-"+warmed || len(cloud.Private) != 1 {
 		t.Fatalf("adopted with its reverse DNS %+v", ip)
 	}
-	if _, err := ips.Adopt(t.Context(), pool, cloud, id, warmed, now); !errors.Is(err, ips.ErrRecorded) {
+	if _, err := ips.Adopt(t.Context(), pool, cloud, id, warmed, false, now); !errors.Is(err, ips.ErrRecorded) {
 		t.Errorf("adopting twice: %v", err)
 	}
 
 	cloud.Fail["associate"] = true
-	if _, err := ips.Adopt(t.Context(), pool, cloud, id, loose, now); err == nil {
+	if _, err := ips.Adopt(t.Context(), pool, cloud, id, loose, false, now); err == nil {
 		t.Fatal("a failed association adopted the address")
 	}
 	if _, ok := cloud.Allocated[loose]; !ok || len(cloud.Private) != 1 {
 		t.Fatalf("the failed adoption released the Elastic IP or left a private address: %+v", cloud)
 	}
 	delete(cloud.Fail, "associate")
-	fresh, err := ips.Adopt(t.Context(), pool, cloud, id, loose, now)
+	fresh, err := ips.Adopt(t.Context(), pool, cloud, id, loose, false, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fresh.Hostname != nil || fresh.PtrRequestedAt.Valid || cloud.Associated[loose] != deref(fresh.PrivateAddress) {
+	if fresh.Warmed || fresh.Hostname != nil || fresh.PtrRequestedAt.Valid || cloud.Associated[loose] != deref(fresh.PrivateAddress) {
 		t.Fatalf("adopted without reverse DNS %+v", fresh)
 	}
 	if _, err := ips.Replace(t.Context(), pool, cloud, "198.51.100.21", now); !errors.Is(err, ips.ErrAdopted) {
@@ -363,5 +363,82 @@ func TestAdoptRecordsATaggedAddressAndNeverReleasesIt(t *testing.T) {
 	}
 	if kinds["198.51.100.21"] != ips.DriftMissing || kinds["198.51.100.23"] != ips.DriftOrphan || kinds["198.51.100.22"] != "" || len(kinds) != 2 {
 		t.Fatalf("drift %v: an adopted address that lost its tag, the tagged one elsewhere, and nothing for the untagged", kinds)
+	}
+}
+
+func TestWarmupStartsOnceReadyAndEnds(t *testing.T) {
+	pool := connectiontest.Database(t)
+	q := store.New(pool)
+	ready := func(address string, warmed bool) {
+		t.Helper()
+		if _, err := pool.Exec(t.Context(), `INSERT INTO ips (pool_id, network_interface_id, public_address, private_address, allocation_id, association_id, allocated_at, blocklists_at, reverse_dns_at, hostname, warmed)
+			SELECT id, 'eni-1', $1, '10.0.0.9', 'eipalloc-'||$1, 'eipassoc-'||$1, now(), now(), now(), 'o-'||$1||'.mail.example.com', $2 FROM ip_pools WHERE name = 'default'`, address, warmed); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ready("198.51.100.30", false)
+	ready("198.51.100.31", true)
+	now := time.Date(2026, 12, 2, 23, 0, 0, 0, time.UTC)
+	p := &ips.Provisioner{Pool: pool, Cloud: ipstest.New(), Resolver: ipstest.Resolver{}, Hostname: "mail.example.com",
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Interval: time.Second, Retry: time.Minute,
+		Warmup: ips.Warmup{50, 100}, Now: func() time.Time { return now }}
+	state := func(address string) store.Ip {
+		t.Helper()
+		got, err := q.GetIPByAddress(t.Context(), &address)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	for range 3 {
+		if _, err := p.Step(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := state("198.51.100.30"); got.State != "warming" || !got.WarmupStartedAt.Valid || !got.WarmupStartedAt.Time.Equal(now) {
+		t.Fatalf("a ready address did not start its warm-up: %+v", got)
+	}
+	if got := state("198.51.100.31"); got.State != "active" {
+		t.Fatalf("a warmed address did not skip the warm-up: %+v", got)
+	}
+
+	now = now.Add(2 * time.Hour)
+	if _, err := p.Step(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := state("198.51.100.30"); got.State != "warming" {
+		t.Fatalf("the warm-up ended on its second day: %+v", got)
+	}
+	now = now.Add(24 * time.Hour)
+	if _, err := p.Step(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := state("198.51.100.30"); got.State != "active" {
+		t.Fatalf("the warm-up did not end after its last day: %+v", got)
+	}
+}
+
+func TestWarmupDaysAreUTCDays(t *testing.T) {
+	w := ips.Warmup{50, 100, 500}
+	start := time.Date(2026, 12, 2, 23, 30, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		at    time.Time
+		day   int
+		limit int
+		on    bool
+	}{
+		{start, 1, 50, true},
+		{start.Add(31 * time.Minute), 2, 100, true},
+		{time.Date(2026, 12, 4, 23, 59, 0, 0, time.UTC), 3, 500, true},
+		{time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC), 4, 0, false},
+	} {
+		day := w.Day(start, tc.at)
+		limit, on := w.Limit(day)
+		if day != tc.day || limit != tc.limit || on != tc.on {
+			t.Errorf("%s: day %d limit %d %v, want %d %d %v", tc.at, day, limit, on, tc.day, tc.limit, tc.on)
+		}
+		if over := start.Before(w.EndsBefore(tc.at)); over != !tc.on {
+			t.Errorf("%s: over %v, want %v", tc.at, over, !tc.on)
+		}
 	}
 }

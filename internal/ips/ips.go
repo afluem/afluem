@@ -142,7 +142,10 @@ type Provisioner struct {
 	// Interval is how often it looks for due addresses; Retry is how long
 	// a step waits before it tries again.
 	Interval, Retry time.Duration
-	Now             func() time.Time
+	// Warmup is the schedule an address follows once it is ready to send;
+	// an adopted address marked warmed skips it.
+	Warmup Warmup
+	Now    func() time.Time
 }
 
 // Run provisions due addresses until ctx is done.
@@ -172,6 +175,9 @@ func (p *Provisioner) Run(ctx context.Context) error {
 func (p *Provisioner) Step(ctx context.Context) (bool, error) {
 	now := p.Now()
 	worked := false
+	if _, err := store.New(p.Pool).FinishIPWarmups(ctx, pgtype.Timestamptz{Time: p.Warmup.EndsBefore(now), Valid: true}); err != nil {
+		return false, fmt.Errorf("ips: finish warm-ups: %w", err)
+	}
 	err := pgx.BeginFunc(ctx, p.Pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		ip, err := q.ClaimProvisioningIP(ctx, pgtype.Timestamptz{Time: now, Valid: true})
@@ -188,7 +194,7 @@ func (p *Provisioner) Step(ctx context.Context) (bool, error) {
 		case !ip.ReverseDnsAt.Valid:
 			return p.reverseDNS(ctx, q, ip, now)
 		}
-		return q.PostponeIP(ctx, store.PostponeIPParams{ID: ip.ID, LastError: nil, NextAttemptAt: pgtype.Timestamptz{Time: now.Add(time.Hour), Valid: true}})
+		return q.StartIPWarmup(ctx, store.StartIPWarmupParams{ID: ip.ID, At: pgtype.Timestamptz{Time: now, Valid: true}})
 	})
 	return worked, err
 }

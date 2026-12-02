@@ -53,6 +53,8 @@ type Deps struct {
 	// answers 503 to Send test.
 	Enqueuer  *mta.Enqueuer
 	Deliverer *mta.Deliverer
+	// Warmup is the schedule an address in its warm-up follows.
+	Warmup ips.Warmup
 }
 
 // Server implements the generated StrictServerInterface.

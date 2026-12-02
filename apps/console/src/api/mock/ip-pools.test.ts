@@ -16,8 +16,8 @@ test("a warming address never sends more than its daily limit", () => {
   const warming = ipPools(log)
     .data.flatMap((p) => p.ips)
     .find((ip) => ip.state === "warming");
-  expect(warming?.warmup).toEqual({ day: 9, days: 30, daily_limit: 2000 });
-  expect(warming?.sent_24h).toBeLessThanOrEqual(2000);
+  expect(warming?.warmup).toEqual({ day: 9, days: 17, daily_limit: 70_000 });
+  expect(warming?.sent_24h).toBeLessThanOrEqual(70_000);
 });
 
 test("an address counts the same messages Messages lists for it", async () => {
@@ -34,7 +34,7 @@ test("a warming address shows its last days with each day's limit", async () => 
   const { ipDetail } = await import("./ip-pools.ts");
   const d = ipDetail(log, "203.0.113.27");
   expect(d.warmup_days?.map((x) => x.day)).toEqual([3, 4, 5, 6, 7, 8, 9]);
-  expect(d.warmup_days?.at(-1)?.daily_limit).toBe(2000);
+  expect(d.warmup_days?.at(-1)?.daily_limit).toBe(70_000);
   for (const day of d.warmup_days ?? []) expect(day.sent).toBeLessThanOrEqual(day.daily_limit);
 });
 

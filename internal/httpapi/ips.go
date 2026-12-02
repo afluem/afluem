@@ -35,6 +35,16 @@ func (s Server) ipOf(ip store.Ip) IpAddress {
 			out.PtrState = IpPtrStateMatches
 		}
 	}
+	if ip.State == string(IpStateWarming) && ip.WarmupStartedAt.Valid {
+		day := s.instance.Warmup.Day(ip.WarmupStartedAt.Time, time.Now())
+		if limit, ok := s.instance.Warmup.Limit(day); ok {
+			out.Warmup = &struct {
+				DailyLimit int `json:"daily_limit"`
+				Day        int `json:"day"`
+				Days       int `json:"days"`
+			}{DailyLimit: limit, Day: day, Days: len(s.instance.Warmup)}
+		}
+	}
 	if ip.PausedAt.Valid {
 		out.State = IpStatePaused
 		out.Paused = &struct {
@@ -67,8 +77,9 @@ func (s Server) ipOf(ip store.Ip) IpAddress {
 	return out
 }
 
-// ListIpPools answers each pool with its addresses. Sources and the mail
-// of the last 24 hours are empty until the instance delivers itself.
+// ListIpPools answers each pool with its addresses, their warm-up and the
+// attempts each made over the last 24 hours, counted by the hour. Sources
+// are empty until sends record them.
 func (s Server) ListIpPools(ctx context.Context, _ ListIpPoolsRequestObject) (ListIpPoolsResponseObject, error) {
 	q := store.New(s.pool)
 	pools, err := q.ListIPPools(ctx)
@@ -79,12 +90,22 @@ func (s Server) ListIpPools(ctx context.Context, _ ListIpPoolsRequestObject) (Li
 	if err != nil {
 		return nil, fmt.Errorf("ip pools: addresses: %w", err)
 	}
+	counts, err := q.ListIPSentSince(ctx, ts(time.Now().Add(-24*time.Hour).Truncate(time.Hour)))
+	if err != nil {
+		return nil, fmt.Errorf("ip pools: sent: %w", err)
+	}
+	sent := map[[16]byte]int{}
+	for _, c := range counts {
+		sent[c.IpID.Bytes] = int(c.Sent)
+	}
 	out := ListIpPools200JSONResponse{Data: []IpPool{}}
 	for _, p := range pools {
 		pool := IpPool{Id: p.ID.String(), Name: p.Name, Sources: []Source{}, Ips: []IpAddress{}}
 		for _, ip := range addrs {
 			if ip.PoolID == p.ID {
-				pool.Ips = append(pool.Ips, s.ipOf(ip))
+				a := s.ipOf(ip)
+				a.Sent24h = sent[ip.ID.Bytes]
+				pool.Ips = append(pool.Ips, a)
 			}
 		}
 		out.Data = append(out.Data, pool)
@@ -92,8 +113,8 @@ func (s Server) ListIpPools(ctx context.Context, _ ListIpPoolsRequestObject) (Li
 	return out, nil
 }
 
-// GetIp answers one address with its pool and the name the instance gives
-// in HELO. What providers did with its mail and the blocklists are empty
+// GetIp answers one address with its pool, the name the instance gives
+// in HELO, its warm-up and its attempts over the last 24 hours. What providers did with its mail and the blocklists are empty
 // until the instance delivers and checks them.
 func (s Server) GetIp(ctx context.Context, req GetIpRequestObject) (GetIpResponseObject, error) {
 	q := store.New(s.pool)
@@ -109,8 +130,12 @@ func (s Server) GetIp(ctx context.Context, req GetIpRequestObject) (GetIpRespons
 		return nil, fmt.Errorf("ip: pool: %w", err)
 	}
 	a := s.ipOf(ip)
+	sent, err := q.IPSentSince(ctx, store.IPSentSinceParams{IpID: ip.ID, Since: ts(time.Now().Add(-24 * time.Hour).Truncate(time.Hour))})
+	if err != nil {
+		return nil, fmt.Errorf("ip: sent: %w", err)
+	}
 	out := GetIp200JSONResponse{
-		Address: a.Address, Ptr: a.Ptr, PtrState: a.PtrState, State: a.State, Provisioning: a.Provisioning, Sent24h: a.Sent24h,
+		Address: a.Address, Ptr: a.Ptr, PtrState: a.PtrState, State: a.State, Provisioning: a.Provisioning, Sent24h: int(sent), Warmup: a.Warmup,
 		Helo: helo(ip, s.instance.Hostname), ManagedBy: (*IpDetailManagedBy)(a.ManagedBy), Paused: a.Paused,
 	}
 	out.Pool.Id, out.Pool.Name = pool.ID.String(), pool.Name
@@ -197,7 +222,7 @@ func (s Server) AdoptIp(ctx context.Context, req AdoptIpRequestObject) (AdoptIpR
 	if err != nil {
 		return nil, err
 	}
-	ip, err := ips.Adopt(ctx, s.pool, s.instance.IPs, id, req.Body.AllocationId, time.Now().UTC())
+	ip, err := ips.Adopt(ctx, s.pool, s.instance.IPs, id, req.Body.AllocationId, req.Body.Warmed != nil && *req.Body.Warmed, time.Now().UTC())
 	switch {
 	case errors.Is(err, ips.ErrNoAddress):
 		return nil, notFound(err.Error())
