@@ -29,6 +29,7 @@ import (
 	"github.com/afluem/afluem/internal/ingest"
 	"github.com/afluem/afluem/internal/ips"
 	"github.com/afluem/afluem/internal/mta"
+	"github.com/afluem/afluem/internal/mtasts"
 	"github.com/afluem/afluem/internal/oauth"
 	"github.com/afluem/afluem/internal/provider/ses"
 	"github.com/afluem/afluem/internal/secrets"
@@ -82,7 +83,8 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		Pool: pool, Resolver: net.DefaultResolver, Hostname: cfg.Hostname, Port: 25, Log: log,
 		Interval: cfg.SendPollInterval, Batch: cfg.SendBatchSize, RetryBase: cfg.SendRetryBase, RetryMax: cfg.SendRetryMax,
 		GiveUpAfter: cfg.SendGiveUpAfter, Lease: cfg.SendSendingTimeout, Warmup: ips.Warmup(cfg.WarmupSchedule), Now: time.Now,
-		Rate: cfg.SendMXRate,
+		Rate:     cfg.SendMXRate,
+		Policies: &mtasts.Policies{Pool: pool, Resolver: net.DefaultResolver, Client: webhooks.SafeClient(false), Now: time.Now},
 	}
 	var enqueuer *mta.Enqueuer
 	if box != nil {

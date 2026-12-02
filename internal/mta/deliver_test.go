@@ -27,6 +27,8 @@ import (
 	"github.com/afluem/afluem/internal/domains"
 	"github.com/afluem/afluem/internal/ips"
 	"github.com/afluem/afluem/internal/mta"
+	"github.com/afluem/afluem/internal/mtasts"
+	"github.com/afluem/afluem/internal/mtasts/ststest"
 	"github.com/afluem/afluem/internal/secrets"
 )
 
@@ -664,4 +666,104 @@ func TestAWarmingAddressStopsAtItsDailyLimit(t *testing.T) {
 	if left, sent := count(`SELECT count(*) FROM mta_queue`), count(`SELECT coalesce(sum(sent), 0) FROM ip_sends`); left != 0 || sent != 8 {
 		t.Errorf("an active address left %d rows and counted %d attempts, want 0 and 8", left, sent)
 	}
+}
+
+type policies struct{ p *mtasts.Policy }
+
+func (p policies) Lookup(context.Context, string) (*mtasts.Policy, error) { return p.p, nil }
+
+func TestAnEnforcedMTASTSPolicy(t *testing.T) {
+	roots, valid := ststest.Certificate(t, "mxa.example.org", "mxb.example.org")
+	enforce := &mtasts.Policy{ID: "one", Mode: mtasts.ModeEnforce, MX: []string{"*.example.org"}, MaxAge: time.Hour}
+	deliver := func(t *testing.T, server *mx, p *mtasts.Policy) (string, []recorded) {
+		t.Helper()
+		now := time.Now()
+		pool, e, d := setup(t, server, localMX, &now)
+		d.Policies, d.RootCAs = policies{p}, roots
+		queued, err := e.Enqueue(t.Context(), mta.Message{Raw: signedFrom(), To: []string{"ana@example.org"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := d.Once(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		state, _ := messageState(t, pool, queued[0].ID)
+		return state, sessions(t, pool, queued[0].ID)
+	}
+
+	t.Run("a valid certificate", func(t *testing.T) {
+		server := newMX(t, nil)
+		server.tls = valid
+		state, got := deliver(t, server, enforce)
+		if state != "delivered" || len(got) != 1 {
+			t.Fatalf("%s, %d sessions", state, len(got))
+		}
+		text := lines(got[0].transcript)
+		for _, want := range []string{"C MTA-STS policy one of example.org enforced", "certificate verified"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("no %q in\n%s", want, text)
+			}
+		}
+	})
+	t.Run("a certificate it cannot verify", func(t *testing.T) {
+		server := newMX(t, nil)
+		server.tls = selfSigned(t)
+		state, got := deliver(t, server, enforce)
+		server.mu.Lock()
+		defer server.mu.Unlock()
+		if state != "deferred" || len(server.got) != 0 || len(got) != 2 {
+			t.Fatalf("%s, %d messages, %d sessions: want deferred, none in clear text, one session per MX", state, len(server.got), len(got))
+		}
+	})
+	t.Run("no STARTTLS", func(t *testing.T) {
+		server := newMX(t, nil)
+		state, _ := deliver(t, server, enforce)
+		server.mu.Lock()
+		defer server.mu.Unlock()
+		if state != "deferred" || len(server.got) != 0 {
+			t.Fatalf("%s, %d messages", state, len(server.got))
+		}
+	})
+	t.Run("only the hosts the policy names", func(t *testing.T) {
+		server := newMX(t, nil)
+		server.tls = valid
+		state, got := deliver(t, server, &mtasts.Policy{ID: "two", Mode: mtasts.ModeEnforce, MX: []string{"mxb.example.org"}})
+		if state != "delivered" || len(got) != 1 || !strings.HasPrefix(got[0].mx, "mxb.example.org:") {
+			t.Fatalf("%s, %d sessions %+v", state, len(got), got)
+		}
+	})
+	t.Run("no host the policy names", func(t *testing.T) {
+		server := newMX(t, nil)
+		server.tls = valid
+		now := time.Now()
+		pool, e, d := setup(t, server, localMX, &now)
+		d.Policies, d.RootCAs = policies{&mtasts.Policy{ID: "three", Mode: mtasts.ModeEnforce, MX: []string{"*.mail.example.org"}}}, roots
+		queued, err := e.Enqueue(t.Context(), mta.Message{Raw: signedFrom(), To: []string{"ana@example.org"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := d.Once(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		var lastError string
+		if err := pool.QueryRow(t.Context(), `SELECT COALESCE(reply_text, '') FROM delivery_events WHERE provider_message_id = $1 AND type = 'deferred'`, queued[0].ID).Scan(&lastError); err != nil {
+			t.Fatal(err)
+		}
+		if state, _ := messageState(t, pool, queued[0].ID); state != "deferred" || !strings.Contains(lastError, "matches its MTA-STS policy (mx: *.mail.example.org)") {
+			t.Fatalf("%s %q", state, lastError)
+		}
+		server.mu.Lock()
+		defer server.mu.Unlock()
+		if server.starts != 0 || len(server.got) != 0 {
+			t.Errorf("connected: %d STARTTLS", server.starts)
+		}
+	})
+	t.Run("testing mode", func(t *testing.T) {
+		server := newMX(t, nil)
+		server.tls = selfSigned(t)
+		state, got := deliver(t, server, &mtasts.Policy{ID: "four", Mode: mtasts.ModeTesting, MX: []string{"other.example"}})
+		if state != "delivered" || len(got) != 1 || strings.Contains(lines(got[0].transcript), "MTA-STS") {
+			t.Fatalf("%s, %d sessions", state, len(got))
+		}
+	})
 }

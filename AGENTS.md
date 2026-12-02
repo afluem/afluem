@@ -180,7 +180,11 @@ tools without shell activation; call tools directly only inside
   `StartTLS: TLSOpportunistic`: TLS when the MX offers it, without
   authenticating it (RFC 7435), recording whether the chain verifies;
   a broken handshake (`smtp.ErrTLSHandshake`) is tried once more on the
-  same address with `TLSOff`). `smtp.Config.Trace` and `OnTLS` expose
+  same address with `TLSOff`; under an MTA-STS policy in `enforce`
+  mode, from `Deliverer.Policies` (`mtasts.Policies` in production), only
+  the MX hosts `Policy.Matches` keeps are tried, with `TLSRequired`, a
+  certificate verified against `RootCAs` for the host and no clear-text
+  retry, and none matching defers the row). `smtp.Config.Trace` and `OnTLS` expose
   each line and the TLS state; AUTH credentials and the body are not
   traced. Every session, the broken handshake included, becomes an
   `mta_sessions` row of its `messages` row (MX and port, public address,
@@ -234,6 +238,13 @@ tools without shell activation; call tools directly only inside
 - `internal/listeners`: `Beat` records an SMTP listener in `listeners`
   at start and every interval; `Stale` (90s) is when
   `/v1/settings/instance` shows it stopped.
+- `internal/mtasts`: MTA-STS (RFC 8461). `RecordID` reads the one
+  `v=STSv1` TXT record of `_mta-sts.<domain>`; `ParsePolicy` the policy
+  file; `Policies.Lookup` caches policies in `mta_sts_policies` for
+  `max_age`, keeps the cached one while the record keeps its id, is
+  missing or the fetch fails, and fetches with `webhooks.SafeClient`
+  (no private addresses, no redirects). `ststest.Certificate` issues a
+  test CA and server certificate.
 - `internal/inbound`: the port 25 listener (`smtp`, `starttls_optional`,
   no AUTH, `MaxMessageBytes` 10 MiB) of the `submission` mode, on
   `AFLUEM_INBOUND_ADDR`. RCPT takes only `ReturnPath`

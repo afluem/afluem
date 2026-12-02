@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -26,6 +27,7 @@ import (
 	"github.com/afluem/afluem/internal/delivery"
 	"github.com/afluem/afluem/internal/ingest"
 	"github.com/afluem/afluem/internal/ips"
+	"github.com/afluem/afluem/internal/mtasts"
 	"github.com/afluem/afluem/internal/provider/smtp"
 	"github.com/afluem/afluem/internal/store"
 )
@@ -71,7 +73,15 @@ type Deliverer struct {
 	Lease time.Duration
 	// Warmup limits what an address in its warm-up sends each UTC day.
 	Warmup ips.Warmup
-	Now    func() time.Time
+	// Policies finds the MTA-STS policy of a recipient domain; nil
+	// delivers as if no domain had one.
+	Policies interface {
+		Lookup(ctx context.Context, domain string) (*mtasts.Policy, error)
+	}
+	// RootCAs verifies an MX certificate under an enforced MTA-STS policy;
+	// nil uses the system's roots.
+	RootCAs *x509.CertPool
+	Now     func() time.Time
 }
 
 // Run delivers until ctx is done.
@@ -398,6 +408,23 @@ func (d *Deliverer) attempt(ctx context.Context, row store.MtaQueue, force bool,
 	if fail != nil {
 		return *fail
 	}
+	mode := smtp.TLSOpportunistic
+	if d.Policies != nil {
+		policy, err := d.Policies.Lookup(ctx, row.RecipientDomain)
+		if err != nil {
+			return outcome{note: "read the MTA-STS policy of " + row.RecipientDomain + ": " + err.Error()}
+		}
+		if policy.Enforced() {
+			hosts = slices.DeleteFunc(hosts, func(h string) bool { return !policy.Matches(h) })
+			if len(hosts) == 0 {
+				return outcome{typ: delivery.TypeDeferred, reply: delivery.Reply{
+					Text: "no mail host of " + row.RecipientDomain + " matches its MTA-STS policy (mx: " + strings.Join(policy.MX, ", ") + ")",
+				}}
+			}
+			mode = smtp.TLSRequired
+			r.policy = "MTA-STS policy " + policy.ID + " of " + row.RecipientDomain + " enforced: TLS with a certificate valid for the host"
+		}
+	}
 	last := outcome{typ: delivery.TypeDeferred, reply: delivery.Reply{Text: "no mail host of " + row.RecipientDomain + " has an IPv4 address"}}
 	for _, host := range hosts {
 		addrs, err := d.Resolver.LookupIPAddr(ctx, host)
@@ -410,7 +437,7 @@ func (d *Deliverer) attempt(ctx context.Context, row store.MtaQueue, force bool,
 				continue
 			}
 			r.host, r.addr = host, a.IP.String()
-			o, final := d.session(ctx, row, r, smtp.TLSOpportunistic, logs)
+			o, final := d.session(ctx, row, r, mode, logs)
 			if final {
 				return o
 			}
@@ -511,6 +538,8 @@ type route struct {
 	local            net.Addr
 	// public is the address the receiving server sees.
 	public string
+	// policy describes the MTA-STS policy the session enforces, if any.
+	policy string
 }
 
 // session runs the transaction with one address of one host and adds
@@ -522,6 +551,9 @@ func (d *Deliverer) session(ctx context.Context, row store.MtaQueue, r route, mo
 		port = 25
 	}
 	l := &sessionLog{started: d.Now(), mx: net.JoinHostPort(r.host, strconv.Itoa(port)), ip: r.public, recipient: row.Recipient}
+	if r.policy != "" {
+		l.line("C", r.policy, 0)
+	}
 	l.line("C", "connect "+r.public+" -> "+net.JoinHostPort(r.addr, strconv.Itoa(port)), 0)
 	start := time.Now()
 	out, final, clear := d.exchange(ctx, row, r, port, mode, l)
@@ -536,11 +568,15 @@ func (d *Deliverer) session(ctx context.Context, row store.MtaQueue, r route, mo
 // exchange sends the message over one session. clear means the TLS
 // handshake failed and the same address is tried again in clear text.
 func (d *Deliverer) exchange(ctx context.Context, row store.MtaQueue, r route, port int, mode smtp.StartTLS, l *sessionLog) (out outcome, final, clear bool) {
-	t, err := smtp.New(smtp.Config{
+	cfg := smtp.Config{
 		Host: r.host, Port: port, Dial: net.JoinHostPort(r.addr, strconv.Itoa(port)), LocalAddr: r.local, HELO: r.helo, PoolSize: 1, StartTLS: mode,
 		Trace: l.line,
 		OnTLS: func(state tls.ConnectionState, _ bool) { l.setTLS(tls.VersionName(state.Version)) },
-	})
+	}
+	if mode == smtp.TLSRequired {
+		cfg.TLS = &tls.Config{ServerName: r.host, RootCAs: d.RootCAs, MinVersion: tls.VersionTLS12}
+	}
+	t, err := smtp.New(cfg)
 	if err != nil {
 		return outcome{typ: delivery.TypeDeferred, reply: delivery.Reply{Text: err.Error()}}, true, false
 	}

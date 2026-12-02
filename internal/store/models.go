@@ -310,6 +310,16 @@ type MtaSession struct {
 	Transcript    []byte
 }
 
+type MtaStsPolicy struct {
+	Domain        string
+	PolicyID      string
+	Mode          string
+	Mx            []string
+	MaxAgeSeconds int32
+	FetchedAt     pgtype.Timestamptz
+	ExpiresAt     pgtype.Timestamptz
+}
+
 type Outbox struct {
 	ID                pgtype.UUID
 	ConnectionID      pgtype.UUID

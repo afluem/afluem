@@ -165,6 +165,34 @@ a person resumes it, and the log says why. `afluem_send_accepted_total`,
 `afluem_send_failed_total`, `afluem_send_retried_total` and
 `afluem_send_paused_total` count by provider.
 
+## TLS to the MX
+
+The worker starts TLS when the MX offers STARTTLS, without requiring a
+valid certificate (opportunistic TLS, RFC 7435), and tries the same
+address again without TLS when the handshake breaks. The transcript
+says whether the certificate verified.
+
+A recipient domain that publishes an MTA-STS policy (RFC 8461) in
+`enforce` mode changes that:
+
+- The worker reads the `_mta-sts.<domain>` TXT record and fetches
+  `https://mta-sts.<domain>/.well-known/mta-sts.txt` (certificate
+  verified, no redirects, `text/plain`, up to 64 KiB, 30 seconds). It
+  does not connect to private addresses, as webhooks do not.
+- Policies are cached in the database for their `max_age`, shared by
+  every worker. A cached policy stays in use while the TXT record keeps
+  its id, while the record cannot be read or is removed, and while a
+  changed policy cannot be fetched.
+- Only the MX hosts the policy names are tried, with STARTTLS required
+  and a certificate valid for the host; a broken handshake or an MX
+  without STARTTLS defers the message instead of sending it in clear
+  text. When no MX host matches the policy, the message is deferred
+  with the policy's `mx` list in the reply.
+- Each session under the policy starts its transcript with the line
+  `MTA-STS policy <id> of <domain> enforced`.
+- A policy in `testing` or `none` mode changes nothing: Afluem sends no
+  TLS-RPT reports.
+
 ## SMTP submission
 
 The `submission` role takes mail from applications that speak SMTP. It

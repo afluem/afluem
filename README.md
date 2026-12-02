@@ -32,7 +32,9 @@ The MTA: from the moment an application hands over a message to the
 receiving server's last answer.
 
 - **Direct MX delivery**: resolves the recipient's MX, connects on port
-  25 with opportunistic TLS and retries deferrals on a schedule. Works today.
+  25 with opportunistic TLS, or with a verified certificate where the
+  recipient domain enforces MTA-STS, and retries deferrals on a
+  schedule. Works today.
 - **[Session transcripts](docs/self-hosting/architecture.mdx)**: every
   attempt keeps its SMTP conversation, TLS version, reply code and
   timing, with recipients redacted. Works today.

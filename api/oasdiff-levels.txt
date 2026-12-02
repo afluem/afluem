@@ -1,1 +1,0 @@
-response-required-property-removed INFO
