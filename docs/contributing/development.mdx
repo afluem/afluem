@@ -23,6 +23,13 @@ and forwards `/v1` to the API on :8080.
 | `just gen` | Regenerates the Go server, the sqlc store, the TypeScript client and the docs reference |
 | `just check` | gofmt, go vet, golangci-lint, Go tests with -race, Biome, tsc, Vitest |
 | `just check-ci` | `check` plus generated-code drift, the API breaking-change gate, govulncheck, the chart and the docs |
+| `just load` | Queues, then delivers 20000 messages to a local MX against a Postgres container, and prints the rate of each phase |
+
+`just load` takes `AFLUEM_LOAD_MESSAGES` (20000), `AFLUEM_LOAD_CALLERS`
+(16), `AFLUEM_LOAD_WORKERS` (4), `AFLUEM_LOAD_DOMAINS` (50) and
+`AFLUEM_LOAD_BATCH` (100) from the environment. Its rates come from one
+machine with the test Postgres container and no network latency to the
+MX; compare runs on the same machine, not with production.
 
 The API contract is `api/openapi.yaml`. Change it first, run `just gen`,
 then implement the method the generated interface now asks for.

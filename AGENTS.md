@@ -21,6 +21,12 @@ tools without shell activation; call tools directly only inside
 - `just check-ci`: what CI runs: `check` plus generated-code drift, the
   API breaking-change gate against `origin/main`, `go mod tidy -diff`,
   govulncheck, the Helm chart and the docs.
+- `just load`: the send path load test (`internal/mta/load_test.go`,
+  skipped by `check`). It queues `AFLUEM_LOAD_MESSAGES` messages through
+  `Enqueuer` with `AFLUEM_LOAD_CALLERS` callers, then drains them with
+  `AFLUEM_LOAD_WORKERS` deliverers to a local MX, and logs both rates.
+  Run it before and after a change to the queue, its queries or
+  indexes.
 - `just build`, `just image`, `just docs`.
 
 ## Layout

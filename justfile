@@ -74,6 +74,10 @@ web-check:
     pnpm -r typecheck
     pnpm --filter @afluem/console test
 
+[doc("Measure the send path: queue then deliver AFLUEM_LOAD_MESSAGES (20000) messages to a local MX; needs Docker")]
+load:
+    AFLUEM_LOAD=1 go test ./internal/mta -run '^TestLoad$' -count=1 -v -timeout 30m | grep -E 'load:|^(---|ok|FAIL)'
+
 [doc("check, plus generated code, tidy go.mod, the API breaking-change gate, the image, the chart and the docs, as CI runs them")]
 check-ci: check gen-check api-breaking chart-check docs-check
     go mod tidy -diff
