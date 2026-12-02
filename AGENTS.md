@@ -216,7 +216,8 @@ tools without shell activation; call tools directly only inside
   there) and the Suppressions operations in
   `suppressions.go`
   (over `internal/suppressions`; `page` and `nextCursor` read and write
-  the offset cursor of a paged list); `New` takes its `Deps` (the pool,
+  the offset cursor of a paged list), and the API keys operations in
+  `apikeys.go` (over `internal/apikeys`); `New` takes its `Deps` (the pool,
   the `connection.AWS` and the principal).
 - `internal/database`, `db/migrations`, `db/queries`, `internal/store`:
   the pool, goose migrations (embedded), sqlc queries and their generated
@@ -620,8 +621,8 @@ outside it.
   name, logo file, primary color, font and the postal address every
   footer carries, saved with Save brand); templates and newsletters use
   it.
-- Infrastructure: Instance and Sending limits, both read only, and
-  Providers. Instance (`settings/instance.tsx`, from
+- Infrastructure: Instance and Sending limits, both read only,
+  Providers and API keys. Instance (`settings/instance.tsx`, from
   `/v1/settings/instance`: hostname, version, listeners with TLS and
   authentication, certificate, queue lifetime and retries, the SPF record
   `_spf.<hostname>` with every sending address, the database; the
@@ -633,6 +634,13 @@ outside it.
   `/v1/settings/sending-limits`: the instance rate and connections, the
   limits per provider with any backoff, and per source, each with its use
   now).
+- API keys (`settings/api-keys.tsx`, `/settings/api-keys`, from
+  `/v1/api-keys`, served): each key by name and prefix (`afl_<8>_...`),
+  active or revoked, created and last used; Create key shows the whole
+  key once in a `SecretDialog`, and Revoke asks first. The server
+  (`internal/apikeys`, `internal/httpapi/apikeys.go`) stores only the
+  SHA-256 of the key (`api_keys.secret_hash`); keys authenticate only
+  `POST /v1/emails`, and the rest of `/v1` has no authentication yet.
 - Providers (`settings/providers.tsx`, `/settings/providers`, from
   `/v1/providers`): one row per region of each connection (mode,
   production or sandbox, health, queue lag, last event) and its account

@@ -238,6 +238,64 @@ paths:
                 $ref: "#/components/schemas/MessageDetail"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/api-keys:
+    get:
+      operationId: listApiKeys
+      summary: List API keys
+      description: >-
+        Every API key, newest first, revoked ones included. The secret is
+        never shown again after the key is created; prefix identifies it.
+      tags: [API keys]
+      responses:
+        "200":
+          description: The keys.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiKeyList"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createApiKey
+      summary: Create an API key
+      description: >-
+        Creates a key that sends mail through POST /v1/emails. The answer
+        holds the whole key once; the instance keeps only its SHA-256.
+      tags: [API keys]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApiKeyRequest"
+      responses:
+        "201":
+          description: The key, with its secret.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiKeyCreated"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/api-keys/{id}:
+    delete:
+      operationId: revokeApiKey
+      summary: Revoke an API key
+      description: >-
+        The key stops authenticating at once. It stays in the list with
+        revoked_at, so the mail it sent keeps naming it.
+      tags: [API keys]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Revoked.
+        default:
+          $ref: "#/components/responses/Problem"
   /v1/domains:
     get:
       operationId: listDomains
@@ -3026,6 +3084,57 @@ components:
                 $ref: "#/components/schemas/Session"
             neighbors:
               $ref: "#/components/schemas/MessageNeighbors"
+    ApiKeyRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: What the key is for, such as the application that holds it.
+          examples: [billing-service]
+    ApiKey:
+      type: object
+      required: [id, name, prefix, created_at]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+          examples: [billing-service]
+        prefix:
+          type: string
+          description: The start of the key, enough to tell keys apart.
+          examples: [afl_k7m2q9xd]
+        created_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type: string
+          format: date-time
+          description: When the key last authenticated a request, to the minute.
+        revoked_at:
+          type: string
+          format: date-time
+    ApiKeyCreated:
+      allOf:
+        - $ref: "#/components/schemas/ApiKey"
+        - type: object
+          required: [key]
+          properties:
+            key:
+              type: string
+              description: The whole key, shown only in this answer. Send it as Authorization Bearer.
+              examples: [afl_k7m2q9xd_5Jt0f3vQyW2nH8sL1cR6pB9mZ4xA7eK0uD3gT5iO2wE]
+    ApiKeyList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiKey"
     DomainStatus:
       type: string
       description: >-

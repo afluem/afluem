@@ -1,6 +1,7 @@
 import { ApiError } from "../errors.ts";
 import { currentScenario } from "../scenario.ts";
 import type { Api } from "../types.ts";
+import { createApiKey, listApiKeys, revokeApiKey } from "./api-keys.ts";
 import { getBrand, putBrand } from "./brand.ts";
 import {
   confirmContactImport,
@@ -227,6 +228,9 @@ export const mockApi: Api = {
   pauseIp: (address, reason) => answer(() => pauseIp(log(), address, reason, seconds())),
   resumeIp: (address) => answer(() => resumeIp(log(), address, seconds())),
   adoptIp: (pool, allocationId) => answer(() => adoptIp(log(), pool, allocationId, seconds())),
+  listApiKeys: () => answer(() => listApiKeys()),
+  createApiKey: (name) => answer(() => createApiKey(name, seconds())),
+  revokeApiKey: (id) => answer(() => revokeApiKey(id, seconds())),
   listDomains: () => answer(() => listDomains(mockNow())),
   getDomain: (id) => answer(() => getDomain(id, mockNow())),
   checkDomain: (id) => answer(() => checkDomain(id, mockNow())),

@@ -280,6 +280,9 @@ export const templatesQuery = () =>
 export const topicsQuery = () =>
   queryOptions({ queryKey: key("topics"), queryFn: () => api.listTopics() });
 
+export const apiKeysQuery = () =>
+  queryOptions({ queryKey: key("api-keys"), queryFn: () => api.listApiKeys() });
+
 export const brandQuery = () =>
   queryOptions({ queryKey: key("settings", "brand"), queryFn: () => api.getBrand() });
 

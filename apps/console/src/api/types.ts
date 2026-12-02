@@ -1,4 +1,6 @@
 import type {
+  ApiKeyCreated,
+  ApiKeyList,
   Brand,
   ContactDetail,
   ContactImport,
@@ -85,6 +87,9 @@ import type {
 } from "@afluem/api-client";
 
 export type {
+  ApiKey,
+  ApiKeyCreated,
+  ApiKeyList,
   Author,
   BlockKind,
   Brand,
@@ -287,6 +292,9 @@ export interface Api {
   getStatsMetrics(query: StatsMetricsQuery): Promise<MetricsReport>;
   getStatsQueue(query: StatsQueueQuery): Promise<QueueSnapshot>;
   listFindings(): Promise<FindingList>;
+  listApiKeys(): Promise<ApiKeyList>;
+  createApiKey(name: string): Promise<ApiKeyCreated>;
+  revokeApiKey(id: string): Promise<void>;
   listDomains(): Promise<DomainList>;
   addDomain(name: string): Promise<DomainDetail>;
   listIpPools(): Promise<IpPoolList>;

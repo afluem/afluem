@@ -1,0 +1,57 @@
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { expect, test } from "vitest";
+import { listApiKeys, resetApiKeys } from "../api/mock/api-keys.ts";
+import { fixClock, wrap } from "../testing.tsx";
+import { ApiKeysPage } from "./api-keys.tsx";
+
+fixClock(resetApiKeys);
+
+test("API keys lists each key by prefix, never by secret, and marks revoked ones", async () => {
+  wrap(<ApiKeysPage />);
+  const table = screen.getByRole("table", { name: "API keys" });
+  const billing = (await within(table).findByText("prod-billing")).closest("tr");
+  expect(billing?.textContent).toContain("afl_b3l9g6vx_...");
+  expect(billing?.textContent).toContain("Active");
+  const legacy = within(table).getByText("legacy-billing").closest("tr");
+  expect(legacy?.textContent).toContain("Revoked");
+  expect(within(legacy as HTMLElement).queryByRole("button", { name: "Revoke" })).toBeNull();
+});
+
+test("Create key shows the whole key once and lists the new key by prefix", async () => {
+  wrap(<ApiKeysPage />);
+  await screen.findByText("prod-billing");
+  fireEvent.click(screen.getByRole("button", { name: "Create key" }));
+  fireEvent.change(await screen.findByRole("textbox", { name: /Name/ }), {
+    target: { value: "  invoices " },
+  });
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Create key" }));
+  const dialog = await screen.findByRole("dialog", { name: "API key invoices created" });
+  const created = listApiKeys().data[0];
+  expect(created?.name).toBe("invoices");
+  const secret = within(dialog).getByText(new RegExp(`^${created?.prefix}_[A-Za-z0-9_-]{43}$`));
+  const table = screen.getByRole("table", { name: "API keys", hidden: true });
+  await waitFor(() => expect(within(table).getByText("invoices")).toBeTruthy());
+  expect(table.textContent).not.toContain(secret.textContent);
+});
+
+test("Revoke asks first, then marks the key revoked", async () => {
+  wrap(<ApiKeysPage />);
+  const row = (await screen.findByText("staging-app")).closest("tr") as HTMLElement;
+  fireEvent.click(within(row).getByRole("button", { name: "Revoke" }));
+  const dialog = await screen.findByRole("dialog", { name: "Revoke staging-app?" });
+  expect(dialog.textContent).toContain("afl_s2g5p9qa_... get 401");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Revoke key" }));
+  await waitFor(() => expect(row.textContent).toContain("Revoked"));
+  expect(listApiKeys().data.find((k) => k.id === "key_03")?.revoked_at).toBeTruthy();
+});
+
+test("Create key refuses a blank name", async () => {
+  wrap(<ApiKeysPage />);
+  await screen.findByText("prod-billing");
+  fireEvent.click(screen.getByRole("button", { name: "Create key" }));
+  fireEvent.change(await screen.findByRole("textbox", { name: /Name/ }), {
+    target: { value: "   " },
+  });
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Create key" }));
+  expect(await screen.findByText("name must be 1 to 64 characters")).toBeTruthy();
+});

@@ -111,6 +111,15 @@
             ]
           },
           {
+            "group": "API keys",
+            "openapi": "api-reference/openapi.yaml",
+            "pages": [
+              "GET /v1/api-keys",
+              "POST /v1/api-keys",
+              "DELETE /v1/api-keys/{id}"
+            ]
+          },
+          {
             "group": "Suppressions",
             "openapi": "api-reference/openapi.yaml",
             "pages": [

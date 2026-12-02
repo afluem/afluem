@@ -10,6 +10,9 @@ export { currentScenario, SCENARIOS, type Scenario } from "./scenario.ts";
 export * from "./types.ts";
 
 export const SERVED = [
+  "listApiKeys",
+  "createApiKey",
+  "revokeApiKey",
   "listProviderConnections",
   "createProviderConnection",
   "getProviderConnection",

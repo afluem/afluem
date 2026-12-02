@@ -76,6 +76,14 @@ export function createHttpApi(baseUrl = window.location.origin): Api {
       unwrap(await client.GET("/v1/suppressions/{recipient}", { params: { path: { recipient } } })),
     listSuppressions: async (query) =>
       unwrap(await client.GET("/v1/suppressions", { params: { query } })),
+    listApiKeys: async () => unwrap(await client.GET("/v1/api-keys")),
+    createApiKey: async (name) => unwrap(await client.POST("/v1/api-keys", { body: { name } })),
+    revokeApiKey: async (id) => {
+      const { error, response } = await client.DELETE("/v1/api-keys/{id}", {
+        params: { path: { id } },
+      });
+      if (error || !response.ok) unwrap({ error, response });
+    },
     addDomain: async (name) => unwrap(await client.POST("/v1/domains", { body: { name } })),
     addIp: async (pool) =>
       unwrap(await client.POST("/v1/ip-pools/{id}/ips", { params: { path: { id: pool } } })),

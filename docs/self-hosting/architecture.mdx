@@ -167,6 +167,12 @@ The console is a React app compiled into the binary. The values it needs
 at runtime, such as the public URL, come from `/config.js`, so the same
 image works on any domain.
 
+API keys, created under Settings > API keys, authenticate only
+`POST /v1/emails`. The console and the rest of `/v1` have no
+authentication yet, so keep the API port behind a proxy that
+authenticates, or on a private network, until console sign-in ships.
+The instance stores the SHA-256 of each key and shows the key once.
+
 Logs are JSON on stderr. Set `AFLUEM_OTEL_ENDPOINT` to export traces over
 OTLP/HTTP; log lines written while a traced request is in flight carry its
 `trace_id`.

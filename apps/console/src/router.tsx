@@ -95,6 +95,7 @@ import { Home, Review, Templates, Topics } from "./messaging/pages.tsx";
 import { TemplatePick } from "./messaging/template-pick.tsx";
 import { newslettersQuery, queueQuery } from "./queries.ts";
 import { parseSearch, stringifySearch } from "./search.ts";
+import { ApiKeysPage } from "./settings/api-keys.tsx";
 import { BrandSettingsPage } from "./settings/brand.tsx";
 import { InstanceSettingsPage } from "./settings/instance.tsx";
 import { ProviderPage } from "./settings/provider.tsx";
@@ -108,6 +109,7 @@ import {
 } from "./settings/providers-model.ts";
 import { SendingLimitsPage } from "./settings/sending-limits.tsx";
 import {
+  API_KEYS_SETTINGS_PATH,
   BRAND_SETTINGS_PATH,
   INSTANCE_SETTINGS_PATH,
   PROVIDERS_SETTINGS_PATH,
@@ -325,6 +327,12 @@ const SETTINGS: SettingsGroup[] = [
         label: "Providers",
         href: PROVIDERS_SETTINGS_PATH,
         icon: <PageIcon name="hook" />,
+      },
+      {
+        id: "api-keys",
+        label: "API keys",
+        href: API_KEYS_SETTINGS_PATH,
+        icon: <PageIcon name="key" />,
       },
     ],
   },
@@ -613,6 +621,12 @@ const instanceSettings = createRoute({
   getParentRoute: () => root,
   path: INSTANCE_SETTINGS_PATH,
   component: InstanceSettingsPage,
+});
+
+const apiKeysSettings = createRoute({
+  getParentRoute: () => root,
+  path: API_KEYS_SETTINGS_PATH,
+  component: ApiKeysPage,
 });
 
 const sendingLimits = createRoute({
@@ -949,6 +963,7 @@ export const router = createRouter({
     settings,
     instanceSettings,
     sendingLimits,
+    apiKeysSettings,
     queue,
     ipRoute,
     suppression,
