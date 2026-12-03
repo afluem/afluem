@@ -17,7 +17,12 @@ tools without shell activation; call tools directly only inside
   `internal/config`.
 - `just check`: gofmt, go vet, golangci-lint, `go test -race` (needs
   Docker for the database test), Biome, tsc, Vitest. Run it before and
-  after a change; a change is done when it passes.
+  after a change; a change is done when it passes. The code passes its
+  own time to queries while fixtures and column defaults use the
+  database's `now()`, so `connectiontest.Database` fails a test when the
+  container's clock is more than `MaxClockSkew` (2s) off the host's:
+  Docker Desktop's VM clock drifts after the host sleeps, and a restart
+  of Docker Desktop fixes it.
 - `just check-ci`: what CI runs: `check` plus generated-code drift, the
   API breaking-change gate against `origin/main`, `go mod tidy -diff`,
   govulncheck, the Helm chart and the docs.
