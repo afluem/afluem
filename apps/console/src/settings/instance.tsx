@@ -178,6 +178,36 @@ export function InstanceSettingsPage() {
           ]}
         />
       </Card>
+      <Card
+        title="MTA-STS"
+        aside={
+          s?.mta_sts ? (
+            <Status status="info">{s.mta_sts.mode === "enforce" ? "Enforce" : "Testing"}</Status>
+          ) : undefined
+        }
+        padded
+      >
+        <KeyValue
+          wide
+          items={
+            s?.mta_sts
+              ? [
+                  { label: "Policy id", value: s.mta_sts.id, mono: true },
+                  ...s.mta_sts.records.map((r) => ({
+                    label: r.type,
+                    value: (
+                      <span className="inline-flex items-center gap-2">
+                        {r.host} {r.value}
+                        <CopyButton value={r.value} label={`Copy ${r.type} value`} />
+                      </span>
+                    ),
+                    mono: true,
+                  })),
+                ]
+              : [{ label: "Policy", value: s ? "Set AFLUEM_HOSTNAME" : "-" }]
+          }
+        />
+      </Card>
       <div className="af-columns">
         <Card title="Queue" padded>
           <KeyValue

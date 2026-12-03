@@ -22,6 +22,27 @@ const PolicyPath = "/.well-known/mta-sts.txt"
 // to undo enforce within days.
 const ServedMaxAge = 7 * 24 * time.Hour
 
+// ServedMode is the mode of the policy the instance serves.
+const ServedMode = ModeTesting
+
+// Record is a DNS record to publish in the zone of the hostname.
+type Record struct {
+	Type, Host, Value string
+}
+
+// Records are what the zone of hostname needs for senders to find the
+// policy of mode: an MX of the hostname to itself, since RFC 8461 checks
+// MX hosts only, the policy host pointing at the instance, and the
+// _mta-sts record with the policy's id.
+func Records(mode Mode, hostname string) []Record {
+	h := lowerASCII(strings.TrimSuffix(hostname, "."))
+	return []Record{
+		{"MX", h, "10 " + h},
+		{"CNAME", "mta-sts." + h, h},
+		{"TXT", "_mta-sts." + h, "v=STSv1; id=" + PolicyID(PolicyText(mode, h))},
+	}
+}
+
 // PolicyText is the policy file of the instance's own inbound: mode, and
 // hostname as its one MX.
 func PolicyText(mode Mode, hostname string) string {

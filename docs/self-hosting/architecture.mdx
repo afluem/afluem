@@ -287,8 +287,18 @@ max_age: 604800
   `mta-sts.bounce` to `AFLUEM_HOSTNAME`, the policy host. A missing or
   different one warns; mail is sent either way.
 - A sender looks for the policy only once the `_mta-sts` TXT record
-  announces it. The CNAMEs lead there, but this release does not yet
-  list the TXT record of `_mta-sts.AFLUEM_HOSTNAME` itself.
+  announces it, and checks it only for MX hosts. Settings > Instance
+  (`mta_sts` in `GET /v1/settings/instance`) lists the three records to
+  publish in the zone of `AFLUEM_HOSTNAME`, for example:
+
+  ```text
+  mail.example.com           MX     10 mail.example.com
+  mta-sts.mail.example.com   CNAME  mail.example.com
+  _mta-sts.mail.example.com  TXT    "v=STSv1; id=3f9c2a7d41b0e6c85d12"
+  ```
+
+  The id changes whenever the policy does; Afluem does not check these
+  records in DNS.
 - The policy stays in `testing` mode: a sender that cannot verify the
   certificate still delivers, and reports it (TLS-RPT).
 

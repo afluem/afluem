@@ -2695,6 +2695,7 @@ export interface components {
                 value: string;
                 status: components["schemas"]["CheckStatus"];
             };
+            mta_sts?: components["schemas"]["InstanceMtaSts"];
             /** @description The PostgreSQL database that holds the queue and every record. */
             database: {
                 /** @example afluem */
@@ -2702,6 +2703,29 @@ export interface components {
                 size_bytes: number;
                 status: components["schemas"]["CheckStatus"];
             };
+        };
+        /** @description The MTA-STS policy (RFC 8461) of the instance's inbound, which the HTTPS listener serves, and the records to publish in the zone of the hostname so senders find it: an MX of the hostname to itself, mta-sts.<hostname> to the instance and the _mta-sts TXT record with the policy's id. Each domain's mta_sts and mta_sts_host CNAMEs lead to these. Absent while AFLUEM_HOSTNAME is not set. */
+        InstanceMtaSts: {
+            /** @enum {string} */
+            mode: "testing" | "enforce";
+            /**
+             * @description Changes whenever the policy does.
+             * @example 3f9c2a7d41b0e6c85d12
+             */
+            id: string;
+            records: components["schemas"]["ZoneRecord"][];
+        };
+        /** @description A record to publish in the zone of the instance's hostname. */
+        ZoneRecord: {
+            /** @enum {string} */
+            type: "MX" | "CNAME" | "TXT";
+            /**
+             * @description The absolute name to publish.
+             * @example _mta-sts.mail.example.com
+             */
+            host: string;
+            /** @example v=STSv1; id=3f9c2a7d41b0e6c85d12 */
+            value: string;
         };
         ProviderLimit: {
             provider: components["schemas"]["DimensionValue"];

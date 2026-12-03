@@ -60,6 +60,19 @@ export function instanceSettings(log: Log, update: boolean, now = log.now): Inst
         .join(" ")} -all`,
       status: "ok",
     },
+    mta_sts: {
+      mode: "testing",
+      id: "3f9c2a7d41b0e6c85d12",
+      records: [
+        { type: "MX", host: "mail.example.com", value: "10 mail.example.com" },
+        { type: "CNAME", host: "mta-sts.mail.example.com", value: "mail.example.com" },
+        {
+          type: "TXT",
+          host: "_mta-sts.mail.example.com",
+          value: "v=STSv1; id=3f9c2a7d41b0e6c85d12",
+        },
+      ],
+    },
     database: { name: "afluem", size_bytes: 1_840_000_000, status: "ok" },
   };
 }

@@ -19,6 +19,7 @@ import (
 
 	"github.com/afluem/afluem/internal/certs"
 	"github.com/afluem/afluem/internal/connection/connectiontest"
+	"github.com/afluem/afluem/internal/mtasts"
 	"github.com/afluem/afluem/internal/secrets"
 	"github.com/afluem/afluem/internal/store"
 )
@@ -39,6 +40,13 @@ func TestInstanceSettings(t *testing.T) {
 	if s.Spf.Host != "_spf.mail.example.com" || s.Spf.Value != "v=spf1 -all" || s.Spf.Status != CheckStatusWarn {
 		t.Errorf("spf %+v", s.Spf)
 	}
+	id := mtasts.PolicyID(mtasts.PolicyText(mtasts.ModeTesting, "mail.example.com"))
+	if m := s.MtaSts; m == nil || m.Mode != InstanceMtaStsModeTesting || m.Id != id || len(m.Records) != 3 ||
+		m.Records[0] != (ZoneRecord{Type: ZoneRecordTypeMX, Host: "mail.example.com", Value: "10 mail.example.com"}) ||
+		m.Records[1] != (ZoneRecord{Type: ZoneRecordTypeCNAME, Host: "mta-sts.mail.example.com", Value: "mail.example.com"}) ||
+		m.Records[2] != (ZoneRecord{Type: ZoneRecordTypeTXT, Host: "_mta-sts.mail.example.com", Value: "v=STSv1; id=" + id}) {
+		t.Errorf("mta-sts %+v", s.MtaSts)
+	}
 	if s.Database.Name == "" || s.Database.SizeBytes <= 0 || s.Database.Status != CheckStatusOk {
 		t.Errorf("database %+v", s.Database)
 	}
@@ -53,7 +61,7 @@ func TestInstanceSettings(t *testing.T) {
 	unnamed := &api{t: t, h: New(Deps{Pool: pool}), pool: pool}
 	var u InstanceSettings
 	unnamed.do(http.MethodGet, "/v1/settings/instance", "", http.StatusOK, &u)
-	if u.Hostname != "" || u.Spf.Host != "" || u.Spf.Status != CheckStatusFail || u.Queue.LifetimeSeconds != 259200 {
+	if u.Hostname != "" || u.Spf.Host != "" || u.Spf.Status != CheckStatusFail || u.Queue.LifetimeSeconds != 259200 || u.MtaSts != nil {
 		t.Errorf("without AFLUEM_HOSTNAME %+v", u)
 	}
 }

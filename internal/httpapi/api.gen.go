@@ -439,6 +439,24 @@ func (e HealthStatus) Valid() bool {
 	}
 }
 
+// Defines values for InstanceMtaStsMode.
+const (
+	InstanceMtaStsModeEnforce InstanceMtaStsMode = "enforce"
+	InstanceMtaStsModeTesting InstanceMtaStsMode = "testing"
+)
+
+// Valid indicates whether the value is a known member of the InstanceMtaStsMode enum.
+func (e InstanceMtaStsMode) Valid() bool {
+	switch e {
+	case InstanceMtaStsModeEnforce:
+		return true
+	case InstanceMtaStsModeTesting:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for IpAddressManagedBy.
 const (
 	IpAddressManagedByAfluem   IpAddressManagedBy = "afluem"
@@ -1936,6 +1954,27 @@ func (e WebhookEventType) Valid() bool {
 	}
 }
 
+// Defines values for ZoneRecordType.
+const (
+	ZoneRecordTypeCNAME ZoneRecordType = "CNAME"
+	ZoneRecordTypeMX    ZoneRecordType = "MX"
+	ZoneRecordTypeTXT   ZoneRecordType = "TXT"
+)
+
+// Valid indicates whether the value is a known member of the ZoneRecordType enum.
+func (e ZoneRecordType) Valid() bool {
+	switch e {
+	case ZoneRecordTypeCNAME:
+		return true
+	case ZoneRecordTypeMX:
+		return true
+	case ZoneRecordTypeTXT:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OAuthProvider.
 const (
 	OAuthProviderGithub OAuthProvider = "github"
@@ -2864,6 +2903,19 @@ type Instance struct {
 	Version string `json:"version"`
 }
 
+// InstanceMtaSts The MTA-STS policy (RFC 8461) of the instance's inbound, which the HTTPS listener serves, and the records to publish in the zone of the hostname so senders find it: an MX of the hostname to itself, mta-sts.<hostname> to the instance and the _mta-sts TXT record with the policy's id. Each domain's mta_sts and mta_sts_host CNAMEs lead to these. Absent while AFLUEM_HOSTNAME is not set.
+type InstanceMtaSts struct {
+	// Id Changes whenever the policy does.
+	//
+	// Examples: 3f9c2a7d41b0e6c85d12
+	Id      string             `json:"id"`
+	Mode    InstanceMtaStsMode `json:"mode"`
+	Records []ZoneRecord       `json:"records"`
+}
+
+// InstanceMtaStsMode defines model for InstanceMtaSts.Mode.
+type InstanceMtaStsMode string
+
 // InstanceSettings defines model for InstanceSettings.
 type InstanceSettings struct {
 	// Certificate The ACME certificate of the hostname the listeners present, once the CA issued it. status is warn once its renewal, due 30 days before not_after, is 10 days late, and fail once it expired.
@@ -2892,7 +2944,10 @@ type InstanceSettings struct {
 
 	// Listeners The listeners a process in the submission mode ran. state is stopped when none reported for 90 seconds.
 	Listeners []ListenerSettings `json:"listeners"`
-	Queue     struct {
+
+	// MtaSts The MTA-STS policy (RFC 8461) of the instance's inbound, which the HTTPS listener serves, and the records to publish in the zone of the hostname so senders find it: an MX of the hostname to itself, mta-sts.<hostname> to the instance and the _mta-sts TXT record with the policy's id. Each domain's mta_sts and mta_sts_host CNAMEs lead to these. Absent while AFLUEM_HOSTNAME is not set.
+	MtaSts *InstanceMtaSts `json:"mta_sts,omitempty"`
+	Queue  struct {
 		FirstRetrySeconds int `json:"first_retry_seconds"`
 
 		// LifetimeSeconds How long a message may wait before it is returned.
@@ -5343,6 +5398,21 @@ type WindowBounds struct {
 	To     time.Time   `json:"to"`
 	Window StatsWindow `json:"window"`
 }
+
+// ZoneRecord A record to publish in the zone of the instance's hostname.
+type ZoneRecord struct {
+	// Host The absolute name to publish.
+	//
+	// Examples: _mta-sts.mail.example.com
+	Host string         `json:"host"`
+	Type ZoneRecordType `json:"type"`
+
+	// Value Examples: v=STSv1; id=3f9c2a7d41b0e6c85d12
+	Value string `json:"value"`
+}
+
+// ZoneRecordType defines model for ZoneRecord.Type.
+type ZoneRecordType string
 
 // ContactId defines model for ContactId.
 type ContactId = string

@@ -149,3 +149,22 @@ func TestServeOverTLS(t *testing.T) {
 		t.Fatal("Serve did not return after ctx ended")
 	}
 }
+
+func TestRecordsLeadSendersToThePolicy(t *testing.T) {
+	recs := mtasts.Records(mtasts.ModeTesting, "MX.Afluem.example.")
+	if len(recs) != 3 {
+		t.Fatalf("records %+v", recs)
+	}
+	if recs[0] != (mtasts.Record{Type: "MX", Host: "mx.afluem.example", Value: "10 mx.afluem.example"}) ||
+		recs[1] != (mtasts.Record{Type: "CNAME", Host: "mta-sts.mx.afluem.example", Value: "mx.afluem.example"}) {
+		t.Errorf("records %+v", recs[:2])
+	}
+	id, ok := mtasts.RecordID([]string{recs[2].Value})
+	if recs[2].Type != "TXT" || recs[2].Host != "_mta-sts.mx.afluem.example" || !ok ||
+		id != mtasts.PolicyID(mtasts.PolicyText(mtasts.ModeTesting, "mx.afluem.example")) {
+		t.Errorf("the _mta-sts record %+v does not carry the served policy's id", recs[2])
+	}
+	if enforce := mtasts.Records(mtasts.ModeEnforce, "mx.afluem.example"); enforce[2].Value == recs[2].Value {
+		t.Error("the id stays the same when the mode changes")
+	}
+}

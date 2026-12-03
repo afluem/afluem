@@ -7,6 +7,7 @@ import (
 
 	"github.com/afluem/afluem/internal/certs"
 	"github.com/afluem/afluem/internal/listeners"
+	"github.com/afluem/afluem/internal/mtasts"
 
 	"github.com/afluem/afluem/internal/ips"
 	"github.com/afluem/afluem/internal/store"
@@ -48,6 +49,7 @@ func (s Server) GetInstanceSettings(ctx context.Context, _ GetInstanceSettingsRe
 	}
 	if d.Hostname != "" {
 		out.Spf.Host = ips.SPFHost(d.Hostname)
+		out.MtaSts = mtaSTSSettings(d.Hostname)
 	}
 	rows, err := q.ListListeners(ctx)
 	if err != nil {
@@ -145,4 +147,16 @@ func certificateStatus(notAfter, now time.Time) CheckStatus {
 		return CheckStatusWarn
 	}
 	return CheckStatusOk
+}
+
+func mtaSTSSettings(hostname string) *InstanceMtaSts {
+	out := &InstanceMtaSts{
+		Id:      mtasts.PolicyID(mtasts.PolicyText(mtasts.ServedMode, hostname)),
+		Mode:    InstanceMtaStsMode(mtasts.ServedMode),
+		Records: []ZoneRecord{},
+	}
+	for _, r := range mtasts.Records(mtasts.ServedMode, hostname) {
+		out.Records = append(out.Records, ZoneRecord{Host: r.Host, Type: ZoneRecordType(r.Type), Value: r.Value})
+	}
+	return out
 }

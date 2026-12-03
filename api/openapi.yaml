@@ -4487,6 +4487,8 @@ components:
               examples: ["v=spf1 ip4:203.0.113.24 ip4:203.0.113.25 -all"]
             status:
               $ref: "#/components/schemas/CheckStatus"
+        mta_sts:
+          $ref: "#/components/schemas/InstanceMtaSts"
         database:
           type: object
           description: The PostgreSQL database that holds the queue and every record.
@@ -4500,6 +4502,44 @@ components:
               minimum: 0
             status:
               $ref: "#/components/schemas/CheckStatus"
+    InstanceMtaSts:
+      type: object
+      description: >-
+        The MTA-STS policy (RFC 8461) of the instance's inbound, which the
+        HTTPS listener serves, and the records to publish in the zone of
+        the hostname so senders find it: an MX of the hostname to
+        itself, mta-sts.<hostname> to the instance and the _mta-sts TXT
+        record with the policy's id. Each domain's mta_sts and
+        mta_sts_host CNAMEs lead to these. Absent while AFLUEM_HOSTNAME
+        is not set.
+      required: [mode, id, records]
+      properties:
+        mode:
+          type: string
+          enum: [testing, enforce]
+        id:
+          type: string
+          description: Changes whenever the policy does.
+          examples: [3f9c2a7d41b0e6c85d12]
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/ZoneRecord"
+    ZoneRecord:
+      type: object
+      description: A record to publish in the zone of the instance's hostname.
+      required: [type, host, value]
+      properties:
+        type:
+          type: string
+          enum: [MX, CNAME, TXT]
+        host:
+          type: string
+          description: The absolute name to publish.
+          examples: [_mta-sts.mail.example.com]
+        value:
+          type: string
+          examples: ["v=STSv1; id=3f9c2a7d41b0e6c85d12"]
     ProviderLimit:
       type: object
       required: [provider, connections, connections_in_use, sent_last_minute]
