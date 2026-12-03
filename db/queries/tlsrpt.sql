@@ -55,3 +55,14 @@ RETURNING id;
 -- name: InsertReceivedTLSPolicy :exec
 INSERT INTO tlsrpt_received_policies (report_id, policy_type, policy_domain, successful, failed, failures)
 VALUES ($1, $2, $3, $4, $5, $6);
+
+-- name: ListReceivedTLSReports :many
+SELECT * FROM tlsrpt_received
+WHERE end_at > sqlc.arg(range_from)::timestamptz
+ORDER BY end_at DESC, org_name, id
+LIMIT sqlc.arg(max);
+
+-- name: ListReceivedTLSPolicies :many
+SELECT * FROM tlsrpt_received_policies
+WHERE report_id = ANY(sqlc.arg(ids)::uuid[])
+ORDER BY report_id, policy_domain, policy_type;

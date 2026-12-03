@@ -487,6 +487,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tlsrpt/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the TLS reports received about the instance's inbound
+         * @description The SMTP TLS reports (RFC 8460) senders sent to tlsrpt@ the instance's hostname whose period ends in the window, the latest first, each with its policies about the hostname or bounce.<domain> of a domain on the instance. A failure detail is a session that could not use TLS as the policy asks, such as an expired certificate or a host the policy does not list.
+         */
+        get: operations["listTlsReports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/ip-pools": {
         parameters: {
             query?: never;
@@ -1788,6 +1808,56 @@ export interface components {
             /** Format: date-time */
             from: string;
             data: components["schemas"]["DmarcReport"][];
+        };
+        TlsReportFailure: {
+            /**
+             * @description The result type of RFC 8460 section 4.3, such as certificate-expired or validation-failure.
+             * @example certificate-expired
+             */
+            result_type: string;
+            sending_mta_ip?: string;
+            receiving_mx_hostname?: string;
+            receiving_ip?: string;
+            failure_reason_code?: string;
+            /** Format: int64 */
+            failed_session_count: number;
+        };
+        TlsReportPolicy: {
+            /**
+             * @description sts, tlsa or no-policy-found, as the sender wrote it.
+             * @example sts
+             */
+            policy_type: string;
+            /** @example bounce.example.com */
+            policy_domain: string;
+            /** Format: int64 */
+            successful: number;
+            /** Format: int64 */
+            failed: number;
+            failures: components["schemas"]["TlsReportFailure"][];
+        };
+        TlsReport: {
+            id: string;
+            /**
+             * @description The organization that sent the report.
+             * @example google.com
+             */
+            org_name: string;
+            contact?: string;
+            report_id: string;
+            /** Format: date-time */
+            begin: string;
+            /** Format: date-time */
+            end: string;
+            /** Format: date-time */
+            received_at: string;
+            policies: components["schemas"]["TlsReportPolicy"][];
+        };
+        TlsReportList: {
+            window: components["schemas"]["DmarcWindow"];
+            /** Format: date-time */
+            from: string;
+            data: components["schemas"]["TlsReport"][];
         };
         /**
          * @default 24h
@@ -4864,6 +4934,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DmarcReportList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listTlsReports: {
+        parameters: {
+            query?: {
+                /** @description The days whose reports count, ending now. */
+                window?: components["parameters"]["DmarcWindow"];
+                /** @description The most reports to return, the latest first. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TlsReportList"];
                 };
             };
             default: components["responses"]["Problem"];

@@ -5165,6 +5165,58 @@ type TestSendRequest struct {
 	To     openapi_types.Email `json:"to"`
 }
 
+// TlsReport defines model for TlsReport.
+type TlsReport struct {
+	Begin   time.Time `json:"begin"`
+	Contact *string   `json:"contact,omitempty"`
+	End     time.Time `json:"end"`
+	Id      string    `json:"id"`
+
+	// OrgName The organization that sent the report.
+	//
+	// Examples: google.com
+	OrgName    string            `json:"org_name"`
+	Policies   []TlsReportPolicy `json:"policies"`
+	ReceivedAt time.Time         `json:"received_at"`
+	ReportId   string            `json:"report_id"`
+}
+
+// TlsReportFailure defines model for TlsReportFailure.
+type TlsReportFailure struct {
+	FailedSessionCount  int64   `json:"failed_session_count"`
+	FailureReasonCode   *string `json:"failure_reason_code,omitempty"`
+	ReceivingIp         *string `json:"receiving_ip,omitempty"`
+	ReceivingMxHostname *string `json:"receiving_mx_hostname,omitempty"`
+
+	// ResultType The result type of RFC 8460 section 4.3, such as certificate-expired or validation-failure.
+	//
+	// Examples: certificate-expired
+	ResultType   string  `json:"result_type"`
+	SendingMtaIp *string `json:"sending_mta_ip,omitempty"`
+}
+
+// TlsReportList defines model for TlsReportList.
+type TlsReportList struct {
+	Data   []TlsReport `json:"data"`
+	From   time.Time   `json:"from"`
+	Window DmarcWindow `json:"window"`
+}
+
+// TlsReportPolicy defines model for TlsReportPolicy.
+type TlsReportPolicy struct {
+	Failed   int64              `json:"failed"`
+	Failures []TlsReportFailure `json:"failures"`
+
+	// PolicyDomain Examples: bounce.example.com
+	PolicyDomain string `json:"policy_domain"`
+
+	// PolicyType sts, tlsa or no-policy-found, as the sender wrote it.
+	//
+	// Examples: sts
+	PolicyType string `json:"policy_type"`
+	Successful int64  `json:"successful"`
+}
+
 // Topic defines model for Topic.
 type Topic struct {
 	Id         string     `json:"id"`
@@ -5853,6 +5905,15 @@ type RemoveSuppressionParams struct {
 	Topic string `form:"topic" json:"topic"`
 }
 
+// ListTlsReportsParams defines parameters for ListTlsReports.
+type ListTlsReportsParams struct {
+	// Window The days whose reports count, ending now.
+	Window *DmarcWindow `form:"window,omitempty" json:"window,omitempty"`
+
+	// Limit The most reports to return, the latest first.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListWebhookDeliveriesParams defines parameters for ListWebhookDeliveries.
 type ListWebhookDeliveriesParams struct {
 	Status *[]WebhookDeliveryStatus `form:"status,omitempty" json:"status,omitempty"`
@@ -6229,6 +6290,9 @@ type ServerInterface interface {
 	// SendTest Send a test message and wait for the receiver's reply
 	// (POST /v1/test-sends)
 	SendTest(w http.ResponseWriter, r *http.Request)
+	// ListTlsReports List the TLS reports received about the instance's inbound
+	// (GET /v1/tlsrpt/reports)
+	ListTlsReports(w http.ResponseWriter, r *http.Request, params ListTlsReportsParams)
 	// ListTopics List topics
 	// (GET /v1/topics)
 	ListTopics(w http.ResponseWriter, r *http.Request)
@@ -9385,6 +9449,52 @@ func (siw *ServerInterfaceWrapper) SendTest(w http.ResponseWriter, r *http.Reque
 	handler.ServeHTTP(w, r)
 }
 
+// ListTlsReports operation middleware
+func (siw *ServerInterfaceWrapper) ListTlsReports(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListTlsReportsParams
+
+	// ------------- Optional query parameter "window" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "window", r.URL.Query(), &params.Window, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "window"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "window", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTlsReports(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListTopics operation middleware
 func (siw *ServerInterfaceWrapper) ListTopics(w http.ResponseWriter, r *http.Request) {
 
@@ -9816,6 +9926,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/domains/{id}/check", wrapper.CheckDomain)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/dmarc/sources", wrapper.ListDmarcSources)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/dmarc/reports", wrapper.ListDmarcReports)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/tlsrpt/reports", wrapper.ListTlsReports)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/ip-pools", wrapper.ListIpPools)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/ip-pools", wrapper.CreateIpPool)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/ip-pools/{id}", wrapper.DeleteIpPool)
@@ -13404,6 +13515,45 @@ func (response SendTestdefaultApplicationProblemPlusJSONResponse) VisitSendTestR
 	return err
 }
 
+type ListTlsReportsRequestObject struct {
+	Params ListTlsReportsParams
+}
+
+type ListTlsReportsResponseObject interface {
+	VisitListTlsReportsResponse(w http.ResponseWriter) error
+}
+
+type ListTlsReports200JSONResponse TlsReportList
+
+func (response ListTlsReports200JSONResponse) VisitListTlsReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTlsReportsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListTlsReportsdefaultApplicationProblemPlusJSONResponse) VisitListTlsReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListTopicsRequestObject struct {
 }
 
@@ -14061,6 +14211,9 @@ type StrictServerInterface interface {
 	// SendTest Send a test message and wait for the receiver's reply
 	// (POST /v1/test-sends)
 	SendTest(ctx context.Context, request SendTestRequestObject) (SendTestResponseObject, error)
+	// ListTlsReports List the TLS reports received about the instance's inbound
+	// (GET /v1/tlsrpt/reports)
+	ListTlsReports(ctx context.Context, request ListTlsReportsRequestObject) (ListTlsReportsResponseObject, error)
 	// ListTopics List topics
 	// (GET /v1/topics)
 	ListTopics(ctx context.Context, request ListTopicsRequestObject) (ListTopicsResponseObject, error)
@@ -16623,6 +16776,32 @@ func (sh *strictHandler) SendTest(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SendTestResponseObject); ok {
 		if err := validResponse.VisitSendTestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListTlsReports operation middleware
+func (sh *strictHandler) ListTlsReports(w http.ResponseWriter, r *http.Request, params ListTlsReportsParams) {
+	var request ListTlsReportsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListTlsReports(ctx, request.(ListTlsReportsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTlsReports")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTlsReportsResponseObject); ok {
+		if err := validResponse.VisitListTlsReportsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

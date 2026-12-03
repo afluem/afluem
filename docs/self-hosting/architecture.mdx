@@ -309,7 +309,9 @@ max_age: 604800
   attachment, up to 8 MiB uncompressed, 100 policies and 1,000 failure
   details per policy. It keeps the policies about `AFLUEM_HOSTNAME` and
   `bounce.<domain>` of a domain on the instance, and drops a report about
-  neither and a second copy of a report.
+  neither and a second copy of a report. `GET /v1/tlsrpt/reports` lists
+  them over 7 or 30 days, the console shows them under Infrastructure >
+  TLS reports, and MCP has `list_tls_reports`.
 
 Each `submission` process records its listeners every 30 seconds.
 `GET /v1/settings/instance` lists them, each stopped when no process

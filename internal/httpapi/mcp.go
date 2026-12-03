@@ -142,6 +142,10 @@ type (
 		Domain string `json:"domain,omitempty" jsonschema:"keep one domain, by the id list_domains answered"`
 		Limit  int    `json:"limit,omitempty" jsonschema:"the most rows to answer, 1 to 500"`
 	}
+	tlsReportsInput struct {
+		Window string `json:"window,omitempty" jsonschema:"how far back: 7d (the default) or 30d"`
+		Limit  int    `json:"limit,omitempty" jsonschema:"the most reports to answer, 1 to 500"`
+	}
 	recipientInput struct {
 		Recipient string `json:"recipient" jsonschema:"the email address"`
 	}
@@ -271,6 +275,10 @@ func (s Server) tools(m *mcp.Server, log *slog.Logger) {
 	tool(m, log, "list_dmarc_reports", "Lists the DMARC aggregate reports received about the instance's domains, the latest first, with the reporting organization, the period and the messages that passed.", readOnly,
 		func(ctx context.Context, in dmarcInput) (any, error) {
 			return s.ListDmarcReports(ctx, ListDmarcReportsRequestObject{Params: ListDmarcReportsParams{Window: optional(DmarcWindow(in.Window)), Domain: optional(in.Domain), Limit: optional(in.Limit)}})
+		})
+	tool(m, log, "list_tls_reports", "Lists the SMTP TLS reports (RFC 8460) senders sent about mail to the instance's inbound, the latest first, with each policy's successful and failed sessions and the failure details, such as an expired certificate.", readOnly,
+		func(ctx context.Context, in tlsReportsInput) (any, error) {
+			return s.ListTlsReports(ctx, ListTlsReportsRequestObject{Params: ListTlsReportsParams{Window: optional(DmarcWindow(in.Window)), Limit: optional(in.Limit)}})
 		})
 	tool(m, log, "get_sending_limits", "Shows the instance's sending rate, each provider's limits and backoff, and the API keys' hourly limits with what they sent.", readOnly,
 		func(ctx context.Context, _ noInput) (any, error) {

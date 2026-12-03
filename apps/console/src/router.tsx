@@ -57,6 +57,8 @@ import { Sent } from "./infrastructure/sent.tsx";
 import { SuppressionPage } from "./infrastructure/suppression.tsx";
 import { Suppressions } from "./infrastructure/suppressions.tsx";
 import { parseSuppressionsSearch, SUPPRESSIONS_PATH } from "./infrastructure/suppressions-model.ts";
+import { TlsReports } from "./infrastructure/tls-reports.tsx";
+import { parseTlsReportsSearch, TLS_REPORTS_PATH } from "./infrastructure/tls-reports-model.ts";
 import { WebhookPage } from "./infrastructure/webhook.tsx";
 import { WebhookDeliveryPage } from "./infrastructure/webhook-delivery.tsx";
 import { Webhooks } from "./infrastructure/webhooks.tsx";
@@ -237,6 +239,13 @@ function allViews(queued?: number, inReview?: number): ShellView[] {
           href: DMARC_PATH,
           key: "a",
           icon: <PageIcon name="receipt" />,
+        },
+        {
+          id: "tls-reports",
+          label: "TLS reports",
+          href: TLS_REPORTS_PATH,
+          key: "l",
+          icon: <PageIcon name="lock" />,
         },
         { group: "Setup" },
         {
@@ -764,6 +773,23 @@ const dmarc = createRoute({
   },
 });
 
+const tlsReports = createRoute({
+  getParentRoute: () => root,
+  path: TLS_REPORTS_PATH,
+  validateSearch: withScenario(parseTlsReportsSearch),
+  component: function TlsReportsRoute() {
+    const raw: Record<string, unknown> = tlsReports.useSearch();
+    const navigate = tlsReports.useNavigate();
+    const scenario = scenarioOf(raw);
+    return (
+      <TlsReports
+        search={parseTlsReportsSearch(raw)}
+        onSearchChange={(next) => navigate({ search: { ...next, scenario }, replace: true })}
+      />
+    );
+  },
+});
+
 const messaging = createRoute({
   getParentRoute: () => root,
   path: MESSAGING_PATH,
@@ -1063,6 +1089,7 @@ export const router = createRouter({
     domains,
     domain,
     dmarc,
+    tlsReports,
     ips,
     settings,
     login,

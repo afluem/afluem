@@ -104,6 +104,12 @@ export type ListDmarcSourcesQuery = NonNullable<
 export type ListDmarcReportsQuery = NonNullable<
   paths["/v1/dmarc/reports"]["get"]["parameters"]["query"]
 >;
+export type TlsReport = Schemas["TlsReport"];
+export type TlsReportList = Schemas["TlsReportList"];
+export type TlsReportPolicy = Schemas["TlsReportPolicy"];
+export type ListTlsReportsQuery = NonNullable<
+  paths["/v1/tlsrpt/reports"]["get"]["parameters"]["query"]
+>;
 export type StatsQueueQuery = NonNullable<paths["/v1/stats/queue"]["get"]["parameters"]["query"]>;
 export type MetricName = Schemas["MetricName"];
 export type MetricDimension = Schemas["MetricDimension"];

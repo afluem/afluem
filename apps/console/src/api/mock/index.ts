@@ -96,6 +96,7 @@ import {
   removeSuppression,
 } from "./suppressions.ts";
 import { sendTest, testMessage } from "./test-sends.ts";
+import { listTlsReports } from "./tlsrpt.ts";
 import {
   createWebhook,
   deleteWebhook,
@@ -259,6 +260,7 @@ export const mockApi: Api = {
   listDomains: () => answer(() => listDomains(mockNow())),
   listDmarcSources: (query) => answer(() => listDmarcSources(query, seconds(), fresh())),
   listDmarcReports: (query) => answer(() => listDmarcReports(query, seconds(), fresh())),
+  listTlsReports: (query) => answer(() => listTlsReports(query, seconds(), fresh())),
   getDomain: (id) => answer(() => getDomain(id, mockNow())),
   checkDomain: (id) => answer(() => checkDomain(id, mockNow())),
   listNewsletters: (status) => answer(() => listNewsletters(log(), status, fresh())),

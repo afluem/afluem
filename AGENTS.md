@@ -183,7 +183,10 @@ tools without shell activation; call tools directly only inside
   domain, org and report id). `dmarctest` builds reports for tests.
   `/v1/dmarc/sources` and `/v1/dmarc/reports` (`internal/httpapi/dmarc.go`)
   read them by the report's end over 7d or 30d; MCP has
-  `list_dmarc_sources` and `list_dmarc_reports`.
+  `list_dmarc_sources` and `list_dmarc_reports`. `/v1/tlsrpt/reports`
+  (`internal/httpapi/tlsrpt.go`) reads the received TLS reports the same
+  way, each with its policies and failure details; MCP has
+  `list_tls_reports`.
 - `internal/mta`: the instance's own MTA. `Enqueuer.Enqueue` takes an
   unsigned RFC 5322 message and its recipients, refuses one with a CR
   not followed by LF (`ErrBareCR`, which carrier refuses at delivery;
@@ -705,6 +708,12 @@ size.
   (`dmarcHref`). The mock (`api/mock/dmarc.ts`) builds daily reports from
   three reporters for example.com and example.net (example.org publishes
   no DMARC record), with a provider that passes and spoofers that fail.
+- TLS reports (`tls-reports.tsx`, `tls-reports-model.ts`, from
+  `/v1/tlsrpt/reports`, read from the server; key `l`): one row per
+  report and policy with its sessions, failed sessions and failure
+  results, and the window (`7d` default, `30d`) in the URL. The mock
+  (`api/mock/tlsrpt.ts`) has two reporters about the hostname and
+  `bounce.example.com`, one day with expired-certificate failures.
 - IPs and pools (`ips.tsx`, from `/v1/ip-pools`): each pool with its
   sources and warm-up, each address with its PTR, 24-hour sent count and
   deferral rate. The page and every IP operation are served: the

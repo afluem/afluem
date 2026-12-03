@@ -48,6 +48,7 @@ export const SERVED = [
   "listDomains",
   "listDmarcSources",
   "listDmarcReports",
+  "listTlsReports",
   "addDomain",
   "getDomain",
   "checkDomain",

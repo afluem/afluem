@@ -46,6 +46,7 @@ import type {
   ListProviderConnectionsQuery,
   ListReplyStatsQuery,
   ListSuppressionsQuery,
+  ListTlsReportsQuery,
   ListWebhookDeliveriesQuery,
   LogInRequest,
   MessageDetail,
@@ -94,6 +95,7 @@ import type {
   SuppressionRequest,
   TestSend,
   TestSendRequest,
+  TlsReportList,
   TopicList,
   User,
   Webhook,
@@ -203,6 +205,7 @@ export type {
   ListProviderConnectionsQuery,
   ListReplyStatsQuery,
   ListSuppressionsQuery,
+  ListTlsReportsQuery,
   ListWebhookDeliveriesQuery,
   LogInRequest,
   Message,
@@ -300,6 +303,9 @@ export type {
   SuppressionRequest,
   TestSend,
   TestSendRequest,
+  TlsReport,
+  TlsReportList,
+  TlsReportPolicy,
   Topic,
   TopicList,
   TranscriptLine,
@@ -351,6 +357,7 @@ export interface Api {
   listDomains(): Promise<DomainList>;
   listDmarcSources(query: ListDmarcSourcesQuery): Promise<DmarcSourceList>;
   listDmarcReports(query: ListDmarcReportsQuery): Promise<DmarcReportList>;
+  listTlsReports(query: ListTlsReportsQuery): Promise<TlsReportList>;
   addDomain(name: string): Promise<DomainDetail>;
   listIpPools(): Promise<IpPoolList>;
   getIp(address: string): Promise<IpDetail>;

@@ -19,6 +19,7 @@ import {
   type ListNewsletterRecipientsQuery,
   type ListReplyStatsQuery,
   type ListSuppressionsQuery,
+  type ListTlsReportsQuery,
   type ListWebhookDeliveriesQuery,
   type NewsletterStatus,
   type StatsMetricsQuery,
@@ -174,6 +175,13 @@ export const dmarcReportsQuery = (query: ListDmarcReportsQuery) =>
   queryOptions({
     queryKey: key("dmarc-reports", query),
     queryFn: () => api.listDmarcReports(query),
+    placeholderData: keepPreviousData,
+  });
+
+export const tlsReportsQuery = (query: ListTlsReportsQuery) =>
+  queryOptions({
+    queryKey: key("tls-reports", query),
+    queryFn: () => api.listTlsReports(query),
     placeholderData: keepPreviousData,
   });
 

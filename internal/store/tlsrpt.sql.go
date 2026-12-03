@@ -201,6 +201,79 @@ func (q *Queries) InsertReceivedTLSReport(ctx context.Context, arg InsertReceive
 	return id, err
 }
 
+const listReceivedTLSPolicies = `-- name: ListReceivedTLSPolicies :many
+SELECT report_id, policy_type, policy_domain, successful, failed, failures FROM tlsrpt_received_policies
+WHERE report_id = ANY($1::uuid[])
+ORDER BY report_id, policy_domain, policy_type
+`
+
+func (q *Queries) ListReceivedTLSPolicies(ctx context.Context, ids []pgtype.UUID) ([]TlsrptReceivedPolicy, error) {
+	rows, err := q.db.Query(ctx, listReceivedTLSPolicies, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TlsrptReceivedPolicy
+	for rows.Next() {
+		var i TlsrptReceivedPolicy
+		if err := rows.Scan(
+			&i.ReportID,
+			&i.PolicyType,
+			&i.PolicyDomain,
+			&i.Successful,
+			&i.Failed,
+			&i.Failures,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listReceivedTLSReports = `-- name: ListReceivedTLSReports :many
+SELECT id, org_name, contact, report_id, begin_at, end_at, received_at FROM tlsrpt_received
+WHERE end_at > $1::timestamptz
+ORDER BY end_at DESC, org_name, id
+LIMIT $2
+`
+
+type ListReceivedTLSReportsParams struct {
+	RangeFrom pgtype.Timestamptz
+	Max       int32
+}
+
+func (q *Queries) ListReceivedTLSReports(ctx context.Context, arg ListReceivedTLSReportsParams) ([]TlsrptReceived, error) {
+	rows, err := q.db.Query(ctx, listReceivedTLSReports, arg.RangeFrom, arg.Max)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TlsrptReceived
+	for rows.Next() {
+		var i TlsrptReceived
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgName,
+			&i.Contact,
+			&i.ReportID,
+			&i.BeginAt,
+			&i.EndAt,
+			&i.ReceivedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTLSResults = `-- name: ListTLSResults :many
 SELECT policy_type, policy_id, result, sending_ip, mx_host, sessions FROM tlsrpt_results
 WHERE day = $1 AND domain = $2

@@ -726,6 +726,37 @@ paths:
                 $ref: "#/components/schemas/DmarcReportList"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/tlsrpt/reports:
+    get:
+      operationId: listTlsReports
+      summary: List the TLS reports received about the instance's inbound
+      description: >-
+        The SMTP TLS reports (RFC 8460) senders sent to tlsrpt@ the
+        instance's hostname whose period ends in the window, the latest
+        first, each with its policies about the hostname or bounce.<domain>
+        of a domain on the instance. A failure detail is a session that
+        could not use TLS as the policy asks, such as an expired
+        certificate or a host the policy does not list.
+      tags: [TLS reports]
+      parameters:
+        - $ref: "#/components/parameters/DmarcWindow"
+        - name: limit
+          in: query
+          description: The most reports to return, the latest first.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        "200":
+          description: The reports.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TlsReportList"
+        default:
+          $ref: "#/components/responses/Problem"
   /v1/ip-pools:
     get:
       operationId: listIpPools
@@ -2899,6 +2930,86 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/DmarcReport"
+    TlsReportFailure:
+      type: object
+      required: [result_type, failed_session_count]
+      properties:
+        result_type:
+          type: string
+          description: The result type of RFC 8460 section 4.3, such as certificate-expired or validation-failure.
+          examples: [certificate-expired]
+        sending_mta_ip:
+          type: string
+        receiving_mx_hostname:
+          type: string
+        receiving_ip:
+          type: string
+        failure_reason_code:
+          type: string
+        failed_session_count:
+          type: integer
+          format: int64
+    TlsReportPolicy:
+      type: object
+      required: [policy_type, policy_domain, successful, failed, failures]
+      properties:
+        policy_type:
+          type: string
+          description: sts, tlsa or no-policy-found, as the sender wrote it.
+          examples: [sts]
+        policy_domain:
+          type: string
+          examples: [bounce.example.com]
+        successful:
+          type: integer
+          format: int64
+        failed:
+          type: integer
+          format: int64
+        failures:
+          type: array
+          items:
+            $ref: "#/components/schemas/TlsReportFailure"
+    TlsReport:
+      type: object
+      required: [id, org_name, report_id, begin, end, received_at, policies]
+      properties:
+        id:
+          type: string
+        org_name:
+          type: string
+          description: The organization that sent the report.
+          examples: [google.com]
+        contact:
+          type: string
+        report_id:
+          type: string
+        begin:
+          type: string
+          format: date-time
+        end:
+          type: string
+          format: date-time
+        received_at:
+          type: string
+          format: date-time
+        policies:
+          type: array
+          items:
+            $ref: "#/components/schemas/TlsReportPolicy"
+    TlsReportList:
+      type: object
+      required: [window, from, data]
+      properties:
+        window:
+          $ref: "#/components/schemas/DmarcWindow"
+        from:
+          type: string
+          format: date-time
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/TlsReport"
     StatsWindow:
       type: string
       enum: ["1h", "24h", "7d"]
