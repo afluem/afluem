@@ -298,6 +298,7 @@ type MtaQueue struct {
 	LastError       *string
 	CreatedAt       pgtype.Timestamptz
 	Mailbox         string
+	Claim           *string
 }
 
 type MtaRate struct {

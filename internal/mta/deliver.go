@@ -61,6 +61,11 @@ type Deliverer struct {
 	// PerProvider is the most sessions open at once from one address to
 	// one known mailbox provider; zero takes carrier.DefaultProviders.
 	PerProvider int
+	// Destination allows an MX address the engine may connect to; nil is
+	// carrier.PublicOnly, which refuses loopback, private, link-local and
+	// other non-public addresses. Tests on 127.0.0.1 set
+	// carriertest.AnyDestination.
+	Destination func(netip.Addr) bool
 	// Jitter is uniform in [0, 1); nil uses math/rand.
 	Jitter func() float64
 	// Lease is how long a claimed row may stay in sending before another
@@ -97,7 +102,7 @@ func (d *Deliverer) setup() {
 		d.engine = &carrier.Engine{
 			Queue: d.queue, Resolver: d.Resolver,
 			Dialer: carrier.Dialer{HELO: d.Hostname, Port: d.Port, RootCAs: d.RootCAs},
-			Route:  d.route, Connections: d.connections,
+			Route:  d.route, Connections: d.connections, Destination: d.Destination,
 			Batch: d.Batch, Interval: d.Interval, Now: d.Now, Log: d.Log,
 		}
 		if d.Policies != nil {

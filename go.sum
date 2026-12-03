@@ -9,8 +9,8 @@ github.com/Microsoft/go-winio v0.6.4/go.mod h1:1xl5JXG4ze/m74GH6Dc4Mwxfc3VL5siRV
 github.com/RaveNoX/go-jsoncommentstrip v1.0.0/go.mod h1:78ihd09MekBnJnxpICcwzCMzGrKSKYe4AqU6PDYYpjk=
 github.com/afluem/bounce v0.1.0 h1:QdiMyTCa83lU1TovwAzStuylJCoy8zNOswovGk+OEYE=
 github.com/afluem/bounce v0.1.0/go.mod h1:mZxaqP4HpY+9KA96nYPUhzcGzjadnAaTLJuzzM3POcA=
-github.com/afluem/carrier v0.2.0 h1:zP4YIsdePXHtIbAvojvW2JxDkNsc//z4qnnCY9++FaY=
-github.com/afluem/carrier v0.2.0/go.mod h1:RozfvClUyo0Om7zqoupJJorQYts/Va8ev/C68bS0EFo=
+github.com/afluem/carrier v0.3.0 h1:S+a6NNFjb8fNEHFHOHw2ZBh+GC96UVX1Ooh32Z0ZVqs=
+github.com/afluem/carrier v0.3.0/go.mod h1:RozfvClUyo0Om7zqoupJJorQYts/Va8ev/C68bS0EFo=
 github.com/afluem/suppression v0.1.0 h1:LwFVAZdltBf5IJyd4M9qsmYTNPSvZ4CSN9CAYLsqz4A=
 github.com/afluem/suppression v0.1.0/go.mod h1:CDmjxVIySJ3BfKIArIlreqXnLXPglVTI7WAkR5gVtYU=
 github.com/apapsch/go-jsonmerge/v2 v2.0.0 h1:axGnT1gRIfimI7gJifB699GoE/oq+F2MU7Dml6nw9rQ=

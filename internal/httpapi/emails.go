@@ -165,7 +165,7 @@ func (s Server) SendEmail(ctx context.Context, req SendEmailRequestObject) (Send
 		return nil, unprocessable(err.Error())
 	case errors.Is(err, mta.ErrTooLarge):
 		return nil, problem{http.StatusRequestEntityTooLarge, err.Error()}
-	case errors.Is(err, mta.ErrRecipient), errors.Is(err, mta.ErrFrom):
+	case errors.Is(err, mta.ErrRecipient), errors.Is(err, mta.ErrFrom), errors.Is(err, mta.ErrBareCR):
 		return nil, badRequest(err.Error())
 	case err != nil:
 		return nil, fmt.Errorf("send email: %w", err)

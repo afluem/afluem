@@ -43,7 +43,20 @@ var (
 	ErrRecipient     = errors.New("mta: a recipient is not an email address")
 	ErrNoRecipient   = errors.New("mta: the message needs a recipient")
 	ErrTooLarge      = errors.New("mta: the message is larger than 10 MiB")
+	ErrBareCR        = errors.New("mta: the message holds a carriage return without a line feed after it; end lines with CRLF or LF")
 )
+
+// bareCR reports whether raw holds a CR not followed by LF, which the
+// carrier refuses at delivery: a receiver that ends the data on it would
+// take a second, smuggled message.
+func bareCR(raw []byte) bool {
+	for i, b := range raw {
+		if b == '\r' && (i+1 == len(raw) || raw[i+1] != '\n') {
+			return true
+		}
+	}
+	return false
+}
 
 // signedHeaders are the header fields the DKIM signature covers, after
 // RFC 6376 section 5.4.1; one absent when signing cannot be added later
@@ -110,6 +123,9 @@ type Enqueuer struct {
 func (e *Enqueuer) Enqueue(ctx context.Context, m Message) ([]Queued, error) {
 	if len(m.Raw) > MaxSize {
 		return nil, ErrTooLarge
+	}
+	if bareCR(m.Raw) {
+		return nil, ErrBareCR
 	}
 	if len(m.To) == 0 {
 		return nil, ErrNoRecipient

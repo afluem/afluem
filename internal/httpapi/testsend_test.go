@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/afluem/carrier/carriertest"
+
 	"github.com/afluem/afluem/internal/connection/connectiontest"
 	"github.com/afluem/afluem/internal/domains"
 	"github.com/afluem/afluem/internal/mta"
@@ -111,6 +113,7 @@ func TestSendTestDeliversAtOnce(t *testing.T) {
 		Deliverer: &mta.Deliverer{
 			Pool: pool, Resolver: localMX{}, Hostname: "mail.example.com", Port: testMX(t), Log: slog.New(slog.DiscardHandler),
 			RetryBase: time.Minute, RetryMax: time.Hour, GiveUpAfter: time.Hour, Lease: time.Minute, Now: time.Now,
+			Destination: carriertest.AnyDestination,
 		},
 	})}
 

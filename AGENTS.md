@@ -176,7 +176,9 @@ tools without shell activation; call tools directly only inside
   read them by the report's end over 7d or 30d; MCP has
   `list_dmarc_sources` and `list_dmarc_reports`.
 - `internal/mta`: the instance's own MTA. `Enqueuer.Enqueue` takes an
-  unsigned RFC 5322 message and its recipients, finds the From domain or
+  unsigned RFC 5322 message and its recipients, refuses one with a CR
+  not followed by LF (`ErrBareCR`, which carrier refuses at delivery;
+  the API's builder writes CRLF, so only SMTP submission meets it), finds the From domain or
   its closest parent among `domains`, signs with that domain's DKIM key
   (relaxed/relaxed, rsa-sha256, `signedHeaders`), and in one transaction
   writes one `mta_queue` row per recipient (envelope sender
@@ -270,7 +272,15 @@ tools without shell activation; call tools directly only inside
   written even when the caller's context ends. `Record` is idempotent,
   as the carrier `Queue` contract asks: a row that already left the
   queue ignores a later outcome (the conformance cases "recorded twice"
-  and "delivered after the lease", with `Harness.Expire`). `mta_backoffs`
+  and "delivered after the lease", with `Harness.Expire`). Each claim
+  sets `mta_queue.claim` to a new token, handed out as
+  `carrier.Item.Claim`; `Record` locks the row (`LockMTAQueueClaim`) and
+  drops a deferral whose token is not the row's (`stale`), writing no
+  event and no expiry, while a delivery or a bounce still ends the row
+  ("a stale claim's deferral"). `Deliverer.Destination` is carrier's
+  `Engine.Destination`: nil refuses non-public MX addresses
+  (`carrier.PublicOnly`); tests on 127.0.0.1 set
+  `carriertest.AnyDestination`. `mta_backoffs`
   is no longer written; the sending limits endpoint still reads it.
 - `internal/suppressions`: the suppression records of the instance
   (`suppression_records`, tenant `default`) behind the
@@ -332,8 +342,8 @@ tools without shell activation; call tools directly only inside
   revoked during the session gets `535`, and a changed limit applies),
   then queues through `Enqueuer.Enqueue` with origin `api_key` and the
   key's hourly limit: over the limit is `451 4.7.1` with the seconds to
-  wait, an unknown or unverified From domain `550 5.7.1`, any other
-  failure `451 4.3.0`. MAIL FROM is not checked; the From header picks
+  wait, an unknown or unverified From domain `550 5.7.1`, a bare CR
+  (`mta.ErrBareCR`) `550 5.6.0`, any other failure `451 4.3.0`. MAIL FROM is not checked; the From header picks
   the domain, as in `POST /v1/emails`.
 - `internal/certs`: the ACME certificate of `AFLUEM_HOSTNAME`
   (`golang.org/x/crypto/acme/autocert`). `Cache` keeps the account key,

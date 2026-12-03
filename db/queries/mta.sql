@@ -6,6 +6,9 @@ RETURNING id, recipient, recipient_domain, mail_from, sending_domain, pool_id, s
 -- name: GetMTAQueue :one
 SELECT * FROM mta_queue WHERE id = $1;
 
+-- name: LockMTAQueueClaim :one
+SELECT claim FROM mta_queue WHERE id = $1 FOR UPDATE;
+
 -- name: DomainForSending :one
 SELECT * FROM domains WHERE name = ANY(sqlc.arg(names)::text[])
 ORDER BY length(name) DESC
@@ -63,7 +66,7 @@ WITH busy AS (
     ORDER BY ranked.next_attempt_at
     LIMIT sqlc.arg(max)
 )
-UPDATE mta_queue SET state = 'sending', attempts = attempts + 1, next_attempt_at = sqlc.arg(lease_until)::timestamptz
+UPDATE mta_queue SET state = 'sending', attempts = attempts + 1, next_attempt_at = sqlc.arg(lease_until)::timestamptz, claim = gen_random_uuid()::text
 WHERE id IN (SELECT id FROM allowed)
 RETURNING *;
 
@@ -105,7 +108,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12);
 SELECT * FROM mta_sessions WHERE message_id = $1 ORDER BY started_at, id;
 
 -- name: ClaimMTAQueueRow :one
-UPDATE mta_queue SET state = 'sending', attempts = attempts + 1, next_attempt_at = sqlc.arg(lease_until)::timestamptz
+UPDATE mta_queue SET state = 'sending', attempts = attempts + 1, next_attempt_at = sqlc.arg(lease_until)::timestamptz, claim = gen_random_uuid()::text
 WHERE id = $1 AND state = 'queued'
 RETURNING *;
 

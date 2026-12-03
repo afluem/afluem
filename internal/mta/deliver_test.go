@@ -24,6 +24,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/afluem/carrier/carriertest"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/afluem/afluem/internal/connection/connectiontest"
@@ -305,7 +306,7 @@ func TestDeliverToTheMX(t *testing.T) {
 	clock := func() time.Time { return now }
 	e := &mta.Enqueuer{Pool: pool, Secrets: box, Now: clock}
 	d := &mta.Deliverer{Pool: pool, Resolver: resolver, Hostname: "mail.example.com", Port: server.port(),
-		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Interval: time.Second, Batch: 10, RetryBase: time.Minute, RetryMax: time.Minute, GiveUpAfter: time.Hour, Lease: time.Minute, Now: clock, Jitter: func() float64 { return 0.999 }}
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Interval: time.Second, Batch: 10, RetryBase: time.Minute, RetryMax: time.Minute, GiveUpAfter: time.Hour, Lease: time.Minute, Now: clock, Jitter: func() float64 { return 0.999 }, Destination: carriertest.AnyDestination}
 
 	raw := strings.Replace(raw, "news@news.example.com", "news@example.com", 1)
 	queued, err := e.Enqueue(t.Context(), mta.Message{Raw: []byte(raw), To: []string{"ana@example.org", "full@example.org", "gone@example.org", "x@nullmx.example", "y@nowhere.example", "z@bare.example"}})
@@ -409,7 +410,7 @@ func setup(t *testing.T, server *mx, resolver dns, now *time.Time) (*pgxpool.Poo
 		Pool: pool, Resolver: resolver, Hostname: "mail.example.com", Port: server.port(),
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Interval: time.Second, Batch: 10,
 		RetryBase: time.Minute, RetryMax: time.Hour, GiveUpAfter: 3 * time.Hour, Lease: time.Minute, Now: clock,
-		Jitter: func() float64 { return 0.999 },
+		Jitter: func() float64 { return 0.999 }, Destination: carriertest.AnyDestination,
 	}
 }
 

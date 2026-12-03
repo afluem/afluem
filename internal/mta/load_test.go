@@ -140,7 +140,7 @@ func TestLoad(t *testing.T) {
 	for range workers {
 		w := &mta.Deliverer{Pool: d.Pool, Resolver: d.Resolver, Hostname: d.Hostname, Port: d.Port, Log: d.Log,
 			Interval: d.Interval, Batch: d.Batch, RetryBase: d.RetryBase, RetryMax: d.RetryMax, GiveUpAfter: d.GiveUpAfter,
-			Lease: d.Lease, Now: d.Now, Jitter: d.Jitter, TLSReports: d.TLSReports, PerDomain: d.PerDomain}
+			Lease: d.Lease, Now: d.Now, Jitter: d.Jitter, TLSReports: d.TLSReports, PerDomain: d.PerDomain, Destination: d.Destination}
 		running.Go(func() { _ = w.Run(ctx) })
 	}
 	deadline := time.Now().Add(10 * time.Minute)

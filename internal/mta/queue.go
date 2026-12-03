@@ -122,6 +122,7 @@ func itemOf(row store.MtaQueue) carrier.Item {
 	return carrier.Item{
 		ID: row.ID.String(), Domain: row.RecipientDomain,
 		Message: carrier.Message{From: row.MailFrom, To: []string{row.Recipient}, Raw: row.Raw},
+		Claim:   deref(row.Claim),
 	}
 }
 
@@ -265,6 +266,16 @@ func (q *Queue) Record(ctx context.Context, item carrier.Item, out carrier.Outco
 	ctx = context.WithoutCancel(ctx)
 	err = pgx.BeginFunc(ctx, q.Pool, func(tx pgx.Tx) error {
 		db := store.New(tx)
+		claim, err := db.LockMTAQueueClaim(ctx, row.ID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("mta: lock the row: %w", err)
+		}
+		if stale(item, claim, out) {
+			return nil
+		}
 		if err := hold(ctx, db, row, out, now); err != nil {
 			return err
 		}
@@ -283,6 +294,14 @@ func (q *Queue) Record(ctx context.Context, item carrier.Item, out carrier.Outco
 		q.countTLS(ctx, row.RecipientDomain, l)
 	}
 	return nil
+}
+
+// stale reports whether out is a deferral from a claim the row no longer
+// has, such as one that outlived its lease: it changes nothing, while a
+// delivery or a bounce still ends the row.
+func stale(item carrier.Item, claim *string, out carrier.Outcome) bool {
+	final := out.Status == carrier.StatusDelivered || out.Status == carrier.StatusBounced
+	return !final && item.Claim != deref(claim)
 }
 
 // store writes the attempt's event, its sessions and the address's count,

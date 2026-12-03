@@ -189,6 +189,8 @@ func replyOf(err error, log *slog.Logger) error {
 		return &smtp.SMTPError{Code: 550, EnhancedCode: smtp.EnhancedCode{5, 1, 3}, Message: oneLine(err)}
 	case errors.Is(err, mta.ErrTooLarge):
 		return smtp.ErrDataTooLarge
+	case errors.Is(err, mta.ErrBareCR):
+		return &smtp.SMTPError{Code: 550, EnhancedCode: smtp.EnhancedCode{5, 6, 0}, Message: oneLine(err)}
 	}
 	log.Error("submission: enqueue", "error", err)
 	return errTry

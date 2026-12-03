@@ -238,6 +238,9 @@ needs `AFLUEM_HOSTNAME` and `AFLUEM_SECRET_KEY`.
   message over the key's hourly limit gets `451 4.7.1` with the seconds
   to wait, and a revoked key `535`, even in a session that authenticated
   before the revocation.
+- A message with a carriage return not followed by a line feed gets
+  `550 5.6.0`: a receiving server that ends the data on it would read
+  the rest as a second message (SMTP smuggling).
 
 The certificate comes from Let's Encrypt (`AFLUEM_ACME_DIRECTORY`) for
 `AFLUEM_HOSTNAME` only, at the first start, and is renewed 30 days before

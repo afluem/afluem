@@ -212,6 +212,26 @@ func TestSubmissionQueuesAsTheKey(t *testing.T) {
 		t.Fatalf("unknown domain: %d %v", n, e)
 	}
 
+	if err := c.Mail("billing@example.com", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Rcpt("a@example.org", nil); err != nil {
+		t.Fatal(err)
+	}
+	w, err := c.Data()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write([]byte("From: billing@example.com\r\nTo: a@example.org\r\nSubject: Invoice\r\n\r\nHi.\r.\r\nMAIL FROM:<x@example.net>\r\n")); err != nil {
+		t.Fatal(err)
+	}
+	if n, e := code(w.Close()); n != 550 || e != (smtp.EnhancedCode{5, 6, 0}) {
+		t.Fatalf("a bare CR: %d %v, want 550 5.6.0", n, e)
+	}
+	if n := l.queued(l.key.ID.String()); n != 2 {
+		t.Fatalf("queued %d after a bare CR, want still 2", n)
+	}
+
 	login := l.dial(true)
 	if err := login.Auth(sasl.NewLoginClient("afluem", l.token)); err != nil {
 		t.Fatal(err)

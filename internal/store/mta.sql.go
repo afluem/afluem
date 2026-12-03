@@ -71,9 +71,9 @@ WITH busy AS (
     ORDER BY ranked.next_attempt_at
     LIMIT $7
 )
-UPDATE mta_queue SET state = 'sending', attempts = attempts + 1, next_attempt_at = $1::timestamptz
+UPDATE mta_queue SET state = 'sending', attempts = attempts + 1, next_attempt_at = $1::timestamptz, claim = gen_random_uuid()::text
 WHERE id IN (SELECT id FROM allowed)
-RETURNING id, recipient, recipient_domain, mail_from, sending_domain, pool_id, raw, state, attempts, next_attempt_at, last_error, created_at, mailbox
+RETURNING id, recipient, recipient_domain, mail_from, sending_domain, pool_id, raw, state, attempts, next_attempt_at, last_error, created_at, mailbox, claim
 `
 
 type ClaimMTAQueueParams struct {
@@ -117,6 +117,7 @@ func (q *Queries) ClaimMTAQueue(ctx context.Context, arg ClaimMTAQueueParams) ([
 			&i.LastError,
 			&i.CreatedAt,
 			&i.Mailbox,
+			&i.Claim,
 		); err != nil {
 			return nil, err
 		}
@@ -129,9 +130,9 @@ func (q *Queries) ClaimMTAQueue(ctx context.Context, arg ClaimMTAQueueParams) ([
 }
 
 const claimMTAQueueRow = `-- name: ClaimMTAQueueRow :one
-UPDATE mta_queue SET state = 'sending', attempts = attempts + 1, next_attempt_at = $2::timestamptz
+UPDATE mta_queue SET state = 'sending', attempts = attempts + 1, next_attempt_at = $2::timestamptz, claim = gen_random_uuid()::text
 WHERE id = $1 AND state = 'queued'
-RETURNING id, recipient, recipient_domain, mail_from, sending_domain, pool_id, raw, state, attempts, next_attempt_at, last_error, created_at, mailbox
+RETURNING id, recipient, recipient_domain, mail_from, sending_domain, pool_id, raw, state, attempts, next_attempt_at, last_error, created_at, mailbox, claim
 `
 
 type ClaimMTAQueueRowParams struct {
@@ -156,6 +157,7 @@ func (q *Queries) ClaimMTAQueueRow(ctx context.Context, arg ClaimMTAQueueRowPara
 		&i.LastError,
 		&i.CreatedAt,
 		&i.Mailbox,
+		&i.Claim,
 	)
 	return i, err
 }
@@ -273,7 +275,7 @@ func (q *Queries) GetLocalMessage(ctx context.Context, providerMessageID string)
 }
 
 const getMTAQueue = `-- name: GetMTAQueue :one
-SELECT id, recipient, recipient_domain, mail_from, sending_domain, pool_id, raw, state, attempts, next_attempt_at, last_error, created_at, mailbox FROM mta_queue WHERE id = $1
+SELECT id, recipient, recipient_domain, mail_from, sending_domain, pool_id, raw, state, attempts, next_attempt_at, last_error, created_at, mailbox, claim FROM mta_queue WHERE id = $1
 `
 
 func (q *Queries) GetMTAQueue(ctx context.Context, id pgtype.UUID) (MtaQueue, error) {
@@ -293,6 +295,7 @@ func (q *Queries) GetMTAQueue(ctx context.Context, id pgtype.UUID) (MtaQueue, er
 		&i.LastError,
 		&i.CreatedAt,
 		&i.Mailbox,
+		&i.Claim,
 	)
 	return i, err
 }
@@ -681,6 +684,17 @@ func (q *Queries) LockIP(ctx context.Context, id pgtype.UUID) (pgtype.UUID, erro
 	var id_2 pgtype.UUID
 	err := row.Scan(&id_2)
 	return id_2, err
+}
+
+const lockMTAQueueClaim = `-- name: LockMTAQueueClaim :one
+SELECT claim FROM mta_queue WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockMTAQueueClaim(ctx context.Context, id pgtype.UUID) (*string, error) {
+	row := q.db.QueryRow(ctx, lockMTAQueueClaim, id)
+	var claim *string
+	err := row.Scan(&claim)
+	return claim, err
 }
 
 const pauseMailbox = `-- name: PauseMailbox :one

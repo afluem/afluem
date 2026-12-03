@@ -102,3 +102,12 @@ func TestEnqueueSignsAndQueuesEachRecipient(t *testing.T) {
 		t.Errorf("%d local connections, want 1", conns)
 	}
 }
+
+func TestEnqueueRefusesABareCR(t *testing.T) {
+	e := &mta.Enqueuer{}
+	for _, body := range []string{"a\r.\r\nMAIL FROM:<x@example.net>\r\n", "a\r", "a\r\r\nb\r\n"} {
+		if _, err := e.Enqueue(t.Context(), mta.Message{Raw: []byte("Subject: x\r\n\r\n" + body), To: []string{"ana@example.org"}}); !errors.Is(err, mta.ErrBareCR) {
+			t.Errorf("body %q: %v, want ErrBareCR", body, err)
+		}
+	}
+}

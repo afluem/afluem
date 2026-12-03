@@ -380,3 +380,37 @@ func TestClaimCapsADestinationInSending(t *testing.T) {
 		t.Errorf("claimed %v with a second sending address, want the other 3 of example.org", got)
 	}
 }
+
+func TestAStaleClaimsDeferralChangesNothing(t *testing.T) {
+	now := time.Now()
+	pool, q, old := queued(t, &now, "ana@example.org")
+	if old.Claim == "" {
+		t.Fatal("Claim set no Item.Claim")
+	}
+	now = now.Add(2 * time.Minute)
+	items, err := q.Claim(t.Context(), 10)
+	if err != nil || len(items) != 1 || items[0].Claim == old.Claim {
+		t.Fatalf("Claim after the lease = %+v, %v; want the row again under a new token", items, err)
+	}
+	now = now.Add(4 * time.Hour)
+	fail := &carrier.Error{Stage: bounce.StageRCPT, Temporary: true, Reply: carrier.Reply{Code: 451, Enhanced: "4.3.0", Text: "try later"}}
+	if err := q.Record(t.Context(), old, carrier.Outcome{Status: carrier.StatusDeferred, Reason: carrier.ReasonRefused, Err: fail}); err != nil {
+		t.Fatal(err)
+	}
+	var state string
+	var claim *string
+	var events int
+	if err := pool.QueryRow(t.Context(), `SELECT state, claim, (SELECT count(*) FROM delivery_events WHERE type IN ('deferred', 'bounced')) FROM mta_queue`).Scan(&state, &claim, &events); err != nil {
+		t.Fatal(err)
+	}
+	if state != "sending" || claim == nil || *claim != items[0].Claim || events != 0 {
+		t.Errorf("after the stale deferral: %s under %v with %d events; want the new claim's row untouched, neither expired nor recorded", state, claim, events)
+	}
+	if err := q.Record(t.Context(), old, carrier.Outcome{Status: carrier.StatusDelivered, Reason: carrier.ReasonDelivered}); err != nil {
+		t.Fatal(err)
+	}
+	var left int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM mta_queue`).Scan(&left); err != nil || left != 0 {
+		t.Errorf("%d rows after the stale claim's delivery (%v), want it ended", left, err)
+	}
+}
