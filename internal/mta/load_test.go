@@ -138,7 +138,9 @@ func TestLoad(t *testing.T) {
 	start = time.Now()
 	var running sync.WaitGroup
 	for range workers {
-		w := *d
+		w := &mta.Deliverer{Pool: d.Pool, Resolver: d.Resolver, Hostname: d.Hostname, Port: d.Port, Log: d.Log,
+			Interval: d.Interval, Batch: d.Batch, RetryBase: d.RetryBase, RetryMax: d.RetryMax, GiveUpAfter: d.GiveUpAfter,
+			Lease: d.Lease, Now: d.Now, Jitter: d.Jitter, TLSReports: d.TLSReports, PerDomain: d.PerDomain}
 		running.Go(func() { _ = w.Run(ctx) })
 	}
 	deadline := time.Now().Add(10 * time.Minute)
@@ -202,7 +204,8 @@ func TestLoad(t *testing.T) {
 		t.Errorf("want every message delivered once without deadlocks: received %d, states %v, deadlocks %d", received, states, deadlocks)
 	}
 	var sessions int64
-	if err := pool.QueryRow(t.Context(), `SELECT coalesce(sum(sessions), 0) FROM tlsrpt_results`).Scan(&sessions); err != nil || sessions != int64(messages) {
-		t.Errorf("TLS results counted %d sessions %v, want %d", sessions, err, messages)
+	if err := pool.QueryRow(t.Context(), `SELECT coalesce(sum(sessions), 0) FROM tlsrpt_results`).Scan(&sessions); err != nil || sessions < 1 || sessions > int64(messages) {
+		t.Errorf("TLS results counted %d sessions %v, want one per connection, at most %d", sessions, err, messages)
 	}
+	t.Logf("load: %d connections for %d messages", sessions, messages)
 }

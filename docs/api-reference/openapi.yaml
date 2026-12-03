@@ -4504,7 +4504,7 @@ components:
           $ref: "#/components/schemas/DimensionValue"
         connections:
           type: integer
-          description: The most sessions one worker opens to it at once.
+          description: The most sessions open at once from one sending address to it.
         messages_per_minute:
           type: integer
           description: The most messages per minute from each IP; absent for no limit.

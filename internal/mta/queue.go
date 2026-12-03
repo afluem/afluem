@@ -23,11 +23,6 @@ import (
 	"github.com/afluem/afluem/internal/store"
 )
 
-// errHeld marks a failure of the instance itself before any session, such
-// as a pool with no address ready or a policy that could not be read: the
-// row waits with the reason as its last error and no event.
-var errHeld = errors.New("held by the instance")
-
 // Queue is the carrier.Queue of the own MTA: the rows of mta_queue. Record
 // stores each attempt's event, sessions, address counts and TLS results
 // in the same transaction as the row's next state.
@@ -131,8 +126,10 @@ func readOutcome(out carrier.Outcome) attemptOf {
 		return attemptOf{typ: delivery.Type(out.Status), reply: delivery.Reply{Text: "no reason recorded"}}
 	case errors.Is(out.Err, carrier.ErrPaused), errors.Is(out.Err, carrier.ErrRateLimited):
 		return attemptOf{note: out.Err.Error(), wait: true}
-	case errors.Is(out.Err, errHeld):
-		return attemptOf{note: out.Err.Error(), held: true}
+	}
+	var h *heldError
+	if errors.As(out.Err, &h) {
+		return attemptOf{note: h.reason, held: true}
 	}
 	a := attemptOf{typ: delivery.TypeDeferred, reply: replyOf(out.Err.Reply, host), classification: classificationOf(out.Err)}
 	if out.Status == carrier.StatusBounced {
@@ -233,7 +230,7 @@ func (q *Queue) store(ctx context.Context, tx pgx.Tx, row store.MtaQueue, out ca
 			return fmt.Errorf("mta: find the message: %w", err)
 		}
 		for i, l := range out.Sessions {
-			p := q.sessionParams(m.ID, row.Recipient, l, out)
+			p := q.sessionParams(m.ID, row, l, out)
 			if i == len(out.Sessions)-1 && a.typ == delivery.TypeDeferred {
 				p.NextAttemptAt = next
 			}
@@ -278,10 +275,16 @@ func (q *Queue) countOutcome(ctx context.Context, db *store.Queries, row store.M
 // replaced by <recipient> in what the receiving server said. The server's
 // reply is the session's failure, or the delivery's reply on the session
 // that delivered.
-func (q *Queue) sessionParams(message pgtype.UUID, recipient string, l carrier.SessionLog, out carrier.Outcome) store.InsertMTASessionParams {
-	hide := redactor(recipient)
-	lines := make([]TranscriptLine, len(l.Lines))
-	for i, ln := range l.Lines {
+func (q *Queue) sessionParams(message pgtype.UUID, row store.MtaQueue, l carrier.SessionLog, out carrier.Outcome) store.InsertMTASessionParams {
+	hide := redactor(row.Recipient)
+	var lines []TranscriptLine
+	if l.Policy != nil && l.Policy.Enforce {
+		lines = append(lines, TranscriptLine{From: "C", Text: "MTA-STS policy " + l.Policy.ID + " of " + row.RecipientDomain + " enforced: TLS with a certificate valid for the host"})
+	}
+	if !l.Reused {
+		lines = append(lines, TranscriptLine{From: "C", Text: "connect " + l.Source.String() + " -> " + l.Remote})
+	}
+	for _, ln := range l.Lines {
 		tl := TranscriptLine{From: ln.From, Text: ln.Text}
 		if ln.From == "S" {
 			tl.Text = hide(tl.Text)
@@ -289,7 +292,7 @@ func (q *Queue) sessionParams(message pgtype.UUID, recipient string, l carrier.S
 		if ln.Took > 0 {
 			tl.Ms = new(milliseconds(ln.Took))
 		}
-		lines[i] = tl
+		lines = append(lines, tl)
 	}
 	transcript, _ := json.Marshal(lines) //nolint:errchkjson // strings and numbers only
 	p := store.InsertMTASessionParams{

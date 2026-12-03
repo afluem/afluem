@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -84,9 +85,9 @@ func (localMX) LookupMX(_ context.Context, name string) ([]*net.MX, error) {
 	return nil, &net.DNSError{Err: "no such host", Name: name, IsNotFound: true}
 }
 
-func (localMX) LookupIPAddr(_ context.Context, host string) ([]net.IPAddr, error) {
-	if host == "mx.example.org" {
-		return []net.IPAddr{{IP: net.ParseIP("127.0.0.1")}}, nil
+func (localMX) LookupNetIP(_ context.Context, _, host string) ([]netip.Addr, error) {
+	if host == "mx.example.org" || host == "mx.example.org." {
+		return []netip.Addr{netip.MustParseAddr("127.0.0.1")}, nil
 	}
 	return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
 }

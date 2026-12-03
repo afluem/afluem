@@ -202,6 +202,10 @@ func TestRecordCountsTLS(t *testing.T) {
 		}
 		got = append(got, strings.Join([]string{typ, id, result, ip, host}, "|")+"|"+string(rune('0'+n)))
 	}
+	var connects int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM mta_sessions WHERE transcript::text LIKE '%connect 203.0.113.10 -> 127.0.0.1:2526%'`).Scan(&connects); err != nil || connects != 2 {
+		t.Errorf("%d sessions show a connect line (%v), want 2: a reused session has none", connects, err)
+	}
 	want := []string{"sts|20261202||||1", "sts|20261202|certificate-not-trusted|203.0.113.10|mxb.example.org|1"}
 	if strings.Join(got, ";") != strings.Join(want, ";") {
 		t.Errorf("TLS results %q, want %q", got, want)

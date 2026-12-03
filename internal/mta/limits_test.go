@@ -10,97 +10,85 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/afluem/afluem/internal/connection/connectiontest"
 	"github.com/afluem/afluem/internal/mta"
 	"github.com/afluem/afluem/internal/store"
 )
 
-type backoff struct {
-	rate         int
-	since, until time.Time
-	code         int
-	enhanced     string
-}
-
-func backoffOf(t *testing.T, pool *pgxpool.Pool, provider string) (backoff, bool) {
-	t.Helper()
-	var b backoff
-	err := pool.QueryRow(t.Context(), `SELECT messages_per_minute, since, until, reply_code, reply_enhanced FROM mta_backoffs WHERE provider = $1`, provider).
-		Scan(&b.rate, &b.since, &b.until, &b.code, &b.enhanced)
-	return b, err == nil
-}
-
-func TestAThrottledProviderBacksOff(t *testing.T) {
+func TestAThrottledPathPauses(t *testing.T) {
 	server := newMX(t, map[string]string{"a@example.org": "421 4.7.28 too much mail from your IP, slow down"})
 	now := time.Now().Truncate(time.Second)
 	pool, e, d := setup(t, server, localMX, &now)
-	if _, err := e.Enqueue(t.Context(), mta.Message{Raw: signedFrom(), To: []string{"a@example.org", "b@example.org"}}); err != nil {
-		t.Fatal(err)
-	}
-	if n, err := d.Once(t.Context()); n != 2 || err != nil {
-		t.Fatalf("pass: %d %v", n, err)
-	}
-	b, ok := backoffOf(t, pool, "example.org")
-	if !ok || b.rate != mta.BackoffRate || !b.since.Equal(now) || !b.until.Equal(now.Add(mta.BackoffHold)) || b.code != 421 || b.enhanced != "4.7.28" {
-		t.Fatalf("backoff %+v %v", b, ok)
-	}
-
-	queued, err := e.Enqueue(t.Context(), mta.Message{Raw: signedFrom(), To: []string{"c@example.org", "d@example.org", "e@example.org"}})
+	first, err := e.Enqueue(t.Context(), mta.Message{Raw: signedFrom(), To: []string{"a@example.org"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n, _ := d.Once(t.Context()); n != 0 {
-		t.Fatalf("claimed %d before the next send slot", n)
+	if n, err := d.Once(t.Context()); n != 1 || err != nil {
+		t.Fatalf("pass: %d %v", n, err)
 	}
-	now = now.Add(time.Second)
-	if n, _ := d.Once(t.Context()); n != 3 {
-		t.Fatalf("claimed %d at the next send slot", n)
+	if state, _ := messageState(t, pool, first[0].ID); state != "deferred" {
+		t.Fatalf("the throttled message is %s", state)
+	}
+	queued, err := e.Enqueue(t.Context(), mta.Message{Raw: signedFrom(), To: []string{"b@example.org", "c@example.org"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := d.Once(t.Context()); n != 2 {
+		t.Fatalf("claimed %d, want both to learn the pause", n)
+	}
+	var waiting int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM mta_queue WHERE id = ANY($1::uuid[]) AND attempts = 0 AND last_error LIKE '%paused%'
+		AND next_attempt_at = $2`, []string{queued[0].ID, queued[1].ID}, now.Add(10*time.Minute)).Scan(&waiting); err != nil || waiting != 2 {
+		t.Fatalf("%d rows wait for the end of the 10-minute pause without using a try: %v", waiting, err)
 	}
 	server.mu.Lock()
 	sent := len(server.got)
 	server.mu.Unlock()
-	if sent != 2 {
-		t.Fatalf("the MX got %d messages, want b and one of c, d and e", sent)
-	}
-	var waiting int
-	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM mta_queue WHERE id = ANY($1::uuid[]) AND attempts = 0 AND last_error LIKE 'example.org asked to slow down: sending 60 messages a minute until %'
-		AND next_attempt_at > $2`, []string{queued[0].ID, queued[1].ID, queued[2].ID}, now).Scan(&waiting); err != nil || waiting != 2 {
-		t.Fatalf("%d rows wait for a slot without using a try: %v", waiting, err)
+	if sent != 0 {
+		t.Fatalf("the MX got %d messages during the pause", sent)
 	}
 
-	now = now.Add(mta.BackoffHold)
-	if n, _ := d.Once(t.Context()); n != 3 {
-		t.Fatalf("claimed %d after the backoff ended, want a and the two waiting", n)
+	if _, err := pool.Exec(t.Context(), `DELETE FROM mta_queue WHERE id = $1`, first[0].ID); err != nil {
+		t.Fatal(err)
 	}
-	server.mu.Lock()
-	sent = len(server.got)
-	server.mu.Unlock()
-	if sent != 4 {
-		t.Fatalf("the MX got %d messages after the backoff ended, want 4", sent)
+	now = now.Add(10 * time.Minute)
+	if n, _ := d.Once(t.Context()); n != 2 {
+		t.Fatalf("claimed %d after the pause, want the two waiting", n)
 	}
-	if b, ok := backoffOf(t, pool, "example.org"); !ok || !b.since.Equal(now) || b.rate != mta.BackoffRate {
-		t.Fatalf("a's new 421 did not start a new backoff: %+v", b)
+	for _, q := range queued {
+		if state, _ := messageState(t, pool, q.ID); state != "delivered" {
+			t.Errorf("%s is %s after the pause", q.Recipient, state)
+		}
 	}
 }
 
-func TestATestSendIgnoresTheBackoff(t *testing.T) {
-	server := newMX(t, nil)
+func TestATestSendGoesThroughAPause(t *testing.T) {
+	server := newMX(t, map[string]string{"a@example.org": "421 4.7.28 too much mail from your IP, slow down"})
 	now := time.Now()
 	pool, e, d := setup(t, server, localMX, &now)
-	queued, err := e.Enqueue(t.Context(), mta.Message{Raw: signedFrom(), To: []string{"ana@example.org"}})
+	queued, err := e.Enqueue(t.Context(), mta.Message{Raw: signedFrom(), To: []string{"a@example.org"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(t.Context(), `INSERT INTO mta_backoffs VALUES ('example.org', 'other', 1, $1, $1, $2, $2, 421, '4.7.28', 'slow down', 'mx.example.org')`, now, now.Add(time.Hour)); err != nil {
+	if _, err := d.Once(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := d.DeliverNow(t.Context(), queued[0].ID); !ok || err != nil {
+	test, err := e.Enqueue(t.Context(), mta.Message{Raw: signedFrom(), To: []string{"ana@example.org"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := d.DeliverNow(t.Context(), test[0].ID); !ok || err != nil {
 		t.Fatalf("DeliverNow: %v %v", ok, err)
 	}
-	if state, _ := messageState(t, pool, queued[0].ID); state != "delivered" {
-		t.Fatalf("a test send waited for the backoff: %s", state)
+	if state, _ := messageState(t, pool, test[0].ID); state != "delivered" {
+		t.Fatalf("a test send waited for the pause: %s", state)
+	}
+	if state, _ := messageState(t, pool, queued[0].ID); state != "deferred" {
+		t.Fatalf("the throttled message is %s", state)
+	}
+	if ok, err := d.DeliverNow(t.Context(), test[0].ID); ok || err != nil {
+		t.Errorf("DeliverNow of a row no longer queued: %v %v", ok, err)
 	}
 }
 
@@ -111,8 +99,8 @@ func TestBackoffRateHalvesAndResets(t *testing.T) {
 	throttle := func(at time.Time) store.MtaBackoff {
 		t.Helper()
 		b, err := q.RecordThrottle(t.Context(), store.RecordThrottleParams{
-			Provider: "gmail", Mailbox: "gmail", StartRate: mta.BackoffRate,
-			Now: pgtype.Timestamptz{Time: at, Valid: true}, Until: pgtype.Timestamptz{Time: at.Add(mta.BackoffHold), Valid: true},
+			Provider: "gmail", Mailbox: "gmail", StartRate: 60,
+			Now: pgtype.Timestamptz{Time: at, Valid: true}, Until: pgtype.Timestamptz{Time: at.Add(30 * time.Minute), Valid: true},
 			ReplyCode: 421, ReplyEnhanced: "4.7.28", ReplyText: "slow down", RemoteMta: "gmail-smtp-in.l.google.com",
 		})
 		if err != nil {
@@ -133,7 +121,7 @@ func TestBackoffRateHalvesAndResets(t *testing.T) {
 	}
 	for _, s := range steps {
 		b := throttle(start.Add(s.after))
-		if b.MessagesPerMinute != s.rate || !b.Since.Time.Equal(start.Add(s.since)) || !b.Until.Time.Equal(start.Add(s.after+mta.BackoffHold)) {
+		if b.MessagesPerMinute != s.rate || !b.Since.Time.Equal(start.Add(s.since)) || !b.Until.Time.Equal(start.Add(s.after+30*time.Minute)) {
 			t.Fatalf("after %v: %d messages a minute since %v until %v", s.after, b.MessagesPerMinute, b.Since.Time.Sub(start), b.Until.Time.Sub(start))
 		}
 	}
@@ -145,7 +133,7 @@ func TestBackoffRateHalvesAndResets(t *testing.T) {
 	if b := throttle(at.Add(time.Minute)); b.MessagesPerMinute != 1 {
 		t.Fatalf("the rate went below one: %d", b.MessagesPerMinute)
 	}
-	later := at.Add(time.Minute + mta.BackoffHold + time.Second)
+	later := at.Add(time.Minute + 30*time.Minute + time.Second)
 	if b := throttle(later); b.MessagesPerMinute != 60 || !b.Since.Time.Equal(later) || !b.NextSendAt.Time.Equal(later.Add(time.Second)) {
 		t.Fatalf("a new backoff after the last ended: %d since %v", b.MessagesPerMinute, b.Since.Time.Sub(later))
 	}
@@ -179,7 +167,7 @@ func TestSessionsPerProviderAreLimited(t *testing.T) {
 	if len(server.got) != 6 || server.peak != 2 {
 		t.Fatalf("delivered %d with %d sessions at once, want 6 with 2", len(server.got), server.peak)
 	}
-	if d.Connections("other") != 5 || (&mta.Deliverer{}).Connections("gmail") != 10 {
+	if d.Connections("other") != 5 || d.Connections("gmail") != 2 || (&mta.Deliverer{}).Connections("gmail") != 5 || (&mta.Deliverer{}).Connections("yahoo") != 10 || (&mta.Deliverer{}).Connections("proton") != 5 {
 		t.Fatal("default session limits")
 	}
 }

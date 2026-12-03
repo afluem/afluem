@@ -191,80 +191,63 @@ tools without shell activation; call tools directly only inside
   row: `ID` is the queue row and the provider message id, `MessageID`
   the message that `GET /v1/messages/{id}` and `POST /v1/emails` use; the SES columns are nullable for
   it only (`provider_connections_account_fields`), and
-  `ListActiveProviderConnections` leaves it out. `Queue` (`queue.go`)
-  is the `carrier.Queue` of `mta_queue` for the move of delivery to
-  `github.com/afluem/carrier`, not wired yet: `Claim` reaps, takes
-  `mta_rate` tokens and claims as `Deliverer.Once` does; `Record` reads
-  the row again and stores a `carrier.Outcome` as `Deliverer.deliver`
-  stores an attempt (event, `mta_sessions`, `ip_rollups` by the public
-  address of `Outcome.Source`, `tlsrpt_results` from
-  `SessionLog.TLSResult`), the next try at `Outcome.NotBefore` when set;
-  a path paused or at its rate (`carrier.ErrPaused`,
-  `carrier.ErrRateLimited`) waits without using a try, and an error
-  wrapping `errHeld` waits with its reason and no event.
-  `queue_test.go` runs `carrier/queuetest`. `Deliverer` claims due
-  rows (`FOR UPDATE SKIP LOCKED`, a lease of `AFLUEM_SEND_SENDING_TIMEOUT`
-  in `next_attempt_at`, taken back when it runs out), picks a random
-  address of the row's pool whose reverse DNS is confirmed and that is
-  not paused (`ListSendingIPs`), and sends from its private address with
-  its own name in EHLO through `provider/smtp` (`Dial`, `LocalAddr`,
-  `StartTLS: TLSOpportunistic`: TLS when the MX offers it, without
-  authenticating it (RFC 7435), recording whether the chain verifies;
-  a broken handshake (`smtp.ErrTLSHandshake`) is tried once more on the
-  same address with `TLSOff`; under an MTA-STS policy in `enforce`
-  mode, from `Deliverer.Policies` (`mtasts.Policies` in production), only
-  the MX hosts `Policy.Matches` keeps are tried, with `TLSRequired`, a
-  certificate verified against `RootCAs` for the host and no clear-text
-  retry, and none matching defers the row). Each session that reaches
-  STARTTLS (`OnTLS`, `OnNoStartTLS` or `smtp.ErrTLSHandshake`) adds one
-  to its UTC day's `tlsrpt_results` row (`countTLS`, `tlsResult`): the
-  RFC 8460 result type, "" for a success (counted without address and
-  host), `sts` with the policy id in enforce or testing mode, else
-  `no-policy-found`. `smtp.Config.Trace` and `OnTLS` expose
-  each line and the TLS state; AUTH credentials and the body are not
-  traced. Every session, the broken handshake included, becomes an
-  `mta_sessions` row of its `messages` row (MX and port, public address,
-  TLS version, reply, duration, the transcript as JSON with the recipient
-  address shown as `<recipient>` in the server's lines, and the next try
-  on the last session of a deferral), written in the event's transaction
-  and only when the event is new. MX hosts go by preference, shuffled
-  within one; no MX falls back to the domain's address; a null MX or a
-  domain with neither bounces at once (556 5.1.10, 550 5.1.2). A failure
-  without a reply, or before MAIL (`SendError.Session`: connect,
-  greeting, EHLO), tries the next address or host. The instance delivers at
-  most `Rate` (`AFLUEM_SEND_MX_RATE`, 100) messages a second over
-  every worker: each pass takes tokens from the `mta_rate` bucket
-  (`TakeSendTokens`, a burst of one second) before it claims, and returns
-  those it did not claim (`ReturnSendTokens`). One pass opens at
-  most `PerProvider` (10) sessions to one known mailbox provider over all
-  its domains, and `PerDomain` (5) to one recipient domain of `other`
-  (`Connections`, keyed by `Provider`); the limits are per process, so
-  each worker adds its own (`just load` with 8 workers peaked at 40
-  sessions to one domain). One session carries one message. A temporary reply classified
-  `rate_limited` (X.4.5, X.5.3, X.7.28) starts or tightens the provider's
-  backoff in `mta_backoffs` (`RecordThrottle`): `BackoffRate` (60)
-  messages a minute, halved on each such reply a minute or more after the
-  last change, down to one, until `BackoffHold` (30m) after the last such
-  reply. While it holds, `ClaimMTAQueue` skips the provider's rows until
-  its `next_send_at`, each attempt takes a slot (`TakeBackoffSlot`), and a
-  row without one waits for the next slot plus up to a minute of jitter
-  without using a try (`WaitMTAQueue`). Delivered and
-  bounced rows are deleted with their event in one transaction; a
-  deferred row waits `delivery.Backoff` (the outbox's equal-jitter
-  doubling from `AFLUEM_SEND_RETRY_BASE` to `AFLUEM_SEND_RETRY_MAX`); a
-  pool with no address ready waits the same, without an event; past
-  `AFLUEM_SEND_GIVE_UP_AFTER` either bounces as expired (category
-  `expired`, 4.4.7) with the last reply. A row whose `mailbox` is in
-  `mta_pauses` is not claimed. IPv6 MX addresses are skipped, since the sending
-  addresses are IPv4. Only `warming` and `active` addresses send. An
-  attempt reserves an address picked at random among those under their
+  `ListActiveProviderConnections` leaves it out. Delivery runs on
+  `github.com/afluem/carrier`: `Deliverer` builds one `carrier.Engine`
+  on first use (`setup`) over `Queue` (`queue.go`), the `carrier.Queue`
+  of `mta_queue` that `queue_test.go` checks with `carrier/queuetest`.
+  `Queue.Claim` takes back rows whose lease
+  (`AFLUEM_SEND_SENDING_TIMEOUT` in `next_attempt_at`) ran out, takes
+  tokens from the `mta_rate` bucket (`TakeSendTokens`, `Rate` from
+  `AFLUEM_SEND_MX_RATE`, 100 a second over every worker, a burst of one
+  second, the unused returned by `ReturnSendTokens`) and claims due rows
+  whose `mailbox` is not in `mta_pauses` (`FOR UPDATE SKIP LOCKED`).
+  `Deliverer.route` reads the row, picks a random address of its pool
+  whose reverse DNS is confirmed and that is not paused
+  (`ListSendingIPs`, only `warming` and `active`), reserves it under its
   warm-up limit for the UTC day (the address row locked while its
-  `ip_sends` of the day are summed, so concurrent passes do not overshoot);
-  when every address of the pool reached it, the row waits until the
-  next UTC midnight without an event, and expires like a deferral past
-  `AFLUEM_SEND_GIVE_UP_AFTER`. `DeliverNow` claims one queued row by id and makes
-  its attempt at once, paused or backing off or not, for a test send; the attempt's
-  record is written even when the caller's context ends.
+  `ip_sends` of the day are summed), and returns the `carrier.Source`:
+  the public address, the private one to dial from, its hostname for
+  EHLO. A pool with no address ready, an unreadable row or policy, and
+  the like return a `heldError`: the row waits `delivery.Backoff` with
+  the reason and no event; every address at its warm-up limit waits
+  until the next UTC midnight (`carrier.DeferUntil`). `tlsPolicy` turns
+  the domain's MTA-STS policy (`Deliverer.Policies`, `mtasts.Policies`
+  in production) in enforce or testing mode into a `carrier.TLSPolicy`.
+  The engine does the rest (carrier's README): MX hosts by preference,
+  IPv4 addresses for an IPv4 source, sessions reused per address and MX
+  up to the provider's messages per session, one path per (sending
+  address, provider by MX suffix or the MX site) with adaptive
+  connections under `carrier.DefaultProviders` (`PerProvider` and
+  `PerDomain` override the ceilings when set; `Connections` reports them
+  per mailbox for the sending limits endpoint), a pause of the path on a
+  throttle reply (Gmail 4.7.28 for 10 minutes), opportunistic TLS with a
+  clear-text retry after a broken handshake, `TLSRequired` and only the
+  hosts the policy names under an enforced MTA-STS policy, and the RFC
+  8460 result of each connection. The limits and pauses are per process.
+  `Queue.Record` stores each `carrier.Outcome` in one transaction: the
+  event through `ingest.StoreIn` (key `<type>:<row>:<attempts>`), and
+  when it is new, the outcome in `ip_rollups` of the address of
+  `Outcome.Source` and every session as an `mta_sessions` row (MX and
+  port, public address, TLS version, reply, duration, the transcript as
+  JSON with a `connect` line on a new connection and the enforced policy
+  line, the recipient address shown as `<recipient>` in the server's
+  lines, and the next try on the last session of a deferral); then
+  deletes a delivered or bounced row or reschedules a deferred one at
+  `Outcome.NotBefore` when set, else `delivery.Backoff` (the outbox's
+  equal-jitter doubling from `AFLUEM_SEND_RETRY_BASE` to
+  `AFLUEM_SEND_RETRY_MAX`). A path paused or at its rate
+  (`carrier.ErrPaused`, `carrier.ErrRateLimited`) waits until
+  `NotBefore` without an event and without using a try
+  (`WaitMTAQueue`). Past `AFLUEM_SEND_GIVE_UP_AFTER` a deferral or a wait
+  bounces as expired (category `expired`, 4.4.7) with the last reply.
+  With `TLSReports`, each reported connection adds one to its UTC day's
+  `tlsrpt_results` row after the transaction: the RFC 8460 result type,
+  "" for a success (counted without address and host), `sts` with the
+  policy id, else `no-policy-found`. `DeliverNow` claims one queued row
+  by id and delivers it at once with `carrier.Item.Force`, through a
+  mailbox pause, a path's pause and its rate, for a test send; the
+  record is written even when the caller's context ends. `mta_backoffs`
+  is no longer written; the sending limits endpoint still reads it.
 - `internal/suppressions`: the suppression records of the instance
   (`suppression_records`, tenant `default`) behind the
   `github.com/afluem/suppression` `List`: `Store` meets the library's

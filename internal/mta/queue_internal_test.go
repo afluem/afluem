@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/afluem/bounce"
 	"github.com/afluem/carrier"
@@ -41,8 +42,10 @@ func TestReadOutcome(t *testing.T) {
 			attemptOf{note: (&carrier.Error{Temporary: true, Err: carrier.ErrPaused}).Error(), wait: true}},
 		{"rate", carrier.Outcome{Status: carrier.StatusDeferred, Err: &carrier.Error{Temporary: true, Err: fmt.Errorf("%w for 2s", carrier.ErrRateLimited)}},
 			attemptOf{note: (&carrier.Error{Temporary: true, Err: fmt.Errorf("%w for 2s", carrier.ErrRateLimited)}).Error(), wait: true}},
-		{"held", carrier.Outcome{Status: carrier.StatusDeferred, Err: &carrier.Error{Temporary: true, Err: fmt.Errorf("%w: no address ready", errHeld)}},
-			attemptOf{note: (&carrier.Error{Temporary: true, Err: fmt.Errorf("%w: no address ready", errHeld)}).Error(), held: true}},
+		{"held", carrier.Outcome{Status: carrier.StatusDeferred, Err: &carrier.Error{Temporary: true, Err: fmt.Errorf("TLS policy: %w", held("no address %s", "ready"))}},
+			attemptOf{note: "no address ready", held: true}},
+		{"held until", carrier.Outcome{Status: carrier.StatusDeferred, Err: &carrier.Error{Temporary: true, Err: carrier.DeferUntil(time.Now(), held("warm-up limit"))}},
+			attemptOf{note: "warm-up limit", held: true}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := readOutcome(tc.out); got != tc.want {

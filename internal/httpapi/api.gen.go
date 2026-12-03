@@ -4657,7 +4657,7 @@ type ProviderLimit struct {
 		Since             time.Time `json:"since"`
 	} `json:"backoff,omitempty"`
 
-	// Connections The most sessions one worker opens to it at once.
+	// Connections The most sessions open at once from one sending address to it.
 	Connections      int `json:"connections"`
 	ConnectionsInUse int `json:"connections_in_use"`
 

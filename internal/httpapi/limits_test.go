@@ -87,7 +87,7 @@ func TestSendingLimits(t *testing.T) {
 	s.h = New(Deps{Pool: pool})
 	l = SendingLimits{}
 	s.do(http.MethodGet, "/v1/settings/sending-limits", "", http.StatusOK, &l)
-	if l.Instance.MessagesPerSecond != 0 || l.Providers[0].Connections != 10 {
+	if l.Instance.MessagesPerSecond != 0 || l.Providers[0].Connections != 5 {
 		t.Fatalf("without a deliverer %+v", l)
 	}
 }

@@ -79,23 +79,25 @@ The instance delivers at most `AFLUEM_SEND_MX_RATE` messages a second
 to MX hosts, 100 by default, over every worker, with a burst of one
 second; 0 sets no limit.
 
-Afluem opens at most 10 sessions at once to one mailbox provider it
-knows (Gmail, Outlook.com, Yahoo, Apple iCloud and Proton, over all
-their domains) and 5 to any other recipient domain. The limits hold per
-MTA process; the chart and the compose file run one. Each session
-delivers one message, so a provider receives at most its session limit
-divided by the time of one session: with 200 ms sessions, 50 messages a
-second, about 4 million a day.
+Afluem keeps the sessions it opens and sends the next message to the
+same host over them, up to a number of messages per session. Sessions
+and their limits are kept per path: one sending address and one mailbox
+provider, which Afluem recognizes by its MX hosts (Google, Yahoo and
+AOL, Outlook.com, Microsoft 365, Apple iCloud, Comcast, GMX and WEB.DE,
+Orange), so a Google Workspace domain shares the path to Google with
+gmail.com, and any other recipient is its MX hosts. A path starts at 5
+sessions and adds one after as many clean deliveries as its limit, up to
+the provider's ceiling (2 for Orange, 25 for Comcast, 5 for an unknown
+host); a refused connection or a busy greeting takes one away. The
+limits hold per MTA process; the chart and the compose file run one.
 
-When a provider answers that the instance sends too fast, a temporary
-reply with an enhanced code of 4.4.5, 4.5.3 or 4.7.28, Afluem backs off
-that provider: it sends it 60 messages a minute, halves the rate on each
-further such reply a minute or more after the last change, down to one
-a minute, and goes back to its full speed 30 minutes after the last such
-reply. Mail to the provider waits in the queue meanwhile without using
-up a retry, and expires like any other past `AFLUEM_SEND_GIVE_UP_AFTER`.
-A test send does not wait. The backoff applies to the whole instance,
-over every worker.
+When a provider answers that the instance sends too fast (Gmail 4.7.28,
+Yahoo `[TSS04]`, Outlook.com 4.7.650, Orange `OFR_999`), Afluem pauses
+that path: 10 minutes for Gmail, as Google documents, an hour for
+Outlook.com, two hours for Yahoo and Orange. Then it restarts the path
+at one session and grows it again. Mail to the path waits in the queue
+meanwhile without using up a retry, and expires like any other past
+`AFLUEM_SEND_GIVE_UP_AFTER`. A test send does not wait.
 
 ## Adopt an address you already have
 

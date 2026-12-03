@@ -2705,7 +2705,7 @@ export interface components {
         };
         ProviderLimit: {
             provider: components["schemas"]["DimensionValue"];
-            /** @description The most sessions one worker opens to it at once. */
+            /** @description The most sessions open at once from one sending address to it. */
             connections: number;
             /** @description The most messages per minute from each IP; absent for no limit. */
             messages_per_minute?: number;

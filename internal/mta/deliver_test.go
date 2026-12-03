@@ -17,6 +17,7 @@ import (
 	"log/slog"
 	"math/big"
 	"net"
+	"net/netip"
 	"slices"
 	"strings"
 	"sync"
@@ -247,11 +248,20 @@ func (d dns) LookupMX(_ context.Context, name string) ([]*net.MX, error) {
 	return nil, &net.DNSError{Err: "no such host", Name: name, IsNotFound: true}
 }
 
-func (d dns) LookupIPAddr(_ context.Context, host string) ([]net.IPAddr, error) {
-	if v, ok := d.addr[host]; ok {
-		return v, nil
+func (d dns) LookupNetIP(_ context.Context, network, host string) ([]netip.Addr, error) {
+	v, ok := d.addr[strings.TrimSuffix(host, ".")]
+	if !ok {
+		return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
 	}
-	return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
+	var out []netip.Addr
+	for _, a := range v {
+		addr, _ := netip.AddrFromSlice(a.IP)
+		addr = addr.Unmap()
+		if network == "ip" || (network == "ip4") == addr.Is4() {
+			out = append(out, addr)
+		}
+	}
+	return out, nil
 }
 
 func sendingIP(t *testing.T, pool *pgxpool.Pool, private string) {
@@ -579,7 +589,7 @@ func TestSessionsAreRecorded(t *testing.T) {
 		t.Errorf("delivered session: mx %q, ip %q, reply %q", s.mx, s.ip, s.replyText)
 	}
 	tr := lines(s.transcript)
-	for _, want := range []string{"C connect 203.0.113.10 -> 127.0.0.1:", "C EHLO o1.mail.example.com", "C STARTTLS", "S TLS 1.3 ", "certificate not verified", "C RCPT TO:<ana@example.org>", "C <message, ", "S 250 2.0.0 ok queued as Q1", "C QUIT"} {
+	for _, want := range []string{"C connect 203.0.113.10 -> 127.0.0.1:", "C EHLO o1.mail.example.com", "C STARTTLS", "S TLS 1.3 ", "certificate not verified", "C RCPT TO:<ana@example.org>", "C <message, ", "S 250 2.0.0 ok queued as Q1"} {
 		if !strings.Contains(tr, want) {
 			t.Errorf("transcript lacks %q:\n%s", want, tr)
 		}
@@ -754,7 +764,7 @@ func TestAnEnforcedMTASTSPolicy(t *testing.T) {
 		if err := pool.QueryRow(t.Context(), `SELECT COALESCE(reply_text, '') FROM delivery_events WHERE provider_message_id = $1 AND type = 'deferred'`, queued[0].ID).Scan(&lastError); err != nil {
 			t.Fatal(err)
 		}
-		if state, _ := messageState(t, pool, queued[0].ID); state != "deferred" || !strings.Contains(lastError, "matches its MTA-STS policy (mx: *.mail.example.org)") {
+		if state, _ := messageState(t, pool, queued[0].ID); state != "deferred" || !strings.Contains(lastError, "no mail host matches the enforced TLS policy: example.org names *.mail.example.org") {
 			t.Fatalf("%s %q", state, lastError)
 		}
 		server.mu.Lock()
@@ -841,6 +851,8 @@ func TestTLSResultsAreCounted(t *testing.T) {
 		}},
 		{"enforce, valid", func(m *mx) { m.tls = valid }, enforce, true,
 			[]string{`example.org sts e1 ""   1`}},
+		{"a policy in mode none is no policy", func(m *mx) { m.tls = valid }, &mtasts.Policy{ID: "n1", Mode: mtasts.ModeNone}, false,
+			[]string{`example.org no-policy-found  ""   1`}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			server := newMX(t, nil)
