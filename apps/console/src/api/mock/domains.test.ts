@@ -63,7 +63,7 @@ test("a pending domain has no check until one runs", () => {
   const checked = checkDomain("dom_04", later);
   expect(checked.checked_at).toBe("2026-11-30T14:38:12Z");
   expect(checked.status).toBe("verified");
-  expect(checked.last_check?.queries).toHaveLength(7);
+  expect(checked.last_check?.queries).toHaveLength(8);
 });
 
 test("an unknown domain answers 404", () => {
@@ -74,7 +74,7 @@ test("a domain added by hand is pending, then every record is missing until it i
   const { addDomain } = await import("./domains.ts");
   const d = addDomain("Mail.Acme-Example.com.", NOW);
   expect(d).toMatchObject({ name: "mail.acme-example.com", status: "pending" });
-  expect(checkDomain(d.id, NOW).dns_records.map((r) => r.state)).toEqual(Array(8).fill("missing"));
+  expect(checkDomain(d.id, NOW).dns_records.map((r) => r.state)).toEqual(Array(9).fill("missing"));
   expect(() => addDomain("mail.acme-example.com", NOW)).toThrow(/already/);
   expect(() => addDomain("not a domain", NOW)).toThrow(ApiError);
 });
@@ -120,7 +120,12 @@ test("each domain points its return path's MTA-STS records at the instance, and 
   });
   const { addDomain } = await import("./domains.ts");
   const checked = checkDomain(addDomain("mta.example.net", NOW).id, NOW);
-  for (const kind of ["mta_sts", "mta_sts_host"]) {
+  expect(net.dns_records.find((r) => r.kind === "tls_rpt")).toMatchObject({
+    type: "CNAME",
+    host: "_smtp._tls.bounce",
+    expected: "_smtp._tls.mail.example.com",
+  });
+  for (const kind of ["mta_sts", "mta_sts_host", "tls_rpt"]) {
     expect(checked.dns_records.find((r) => r.kind === kind)).toMatchObject({
       state: "missing",
       severity: "warn",

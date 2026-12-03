@@ -71,6 +71,11 @@ export function instanceSettings(log: Log, update: boolean, now = log.now): Inst
           host: "_mta-sts.mail.example.com",
           value: "v=STSv1; id=3f9c2a7d41b0e6c85d12",
         },
+        {
+          type: "TXT",
+          host: "_smtp._tls.mail.example.com",
+          value: "v=TLSRPTv1; rua=mailto:tlsrpt@mail.example.com",
+        },
       ],
     },
     database: { name: "afluem", size_bytes: 1_840_000_000, status: "ok" },

@@ -41,10 +41,11 @@ func TestInstanceSettings(t *testing.T) {
 		t.Errorf("spf %+v", s.Spf)
 	}
 	id := mtasts.PolicyID(mtasts.PolicyText(mtasts.ModeTesting, "mail.example.com"))
-	if m := s.MtaSts; m == nil || m.Mode != InstanceMtaStsModeTesting || m.Id != id || len(m.Records) != 3 ||
+	if m := s.MtaSts; m == nil || m.Mode != InstanceMtaStsModeTesting || m.Id != id || len(m.Records) != 4 ||
 		m.Records[0] != (ZoneRecord{Type: ZoneRecordTypeMX, Host: "mail.example.com", Value: "10 mail.example.com"}) ||
 		m.Records[1] != (ZoneRecord{Type: ZoneRecordTypeCNAME, Host: "mta-sts.mail.example.com", Value: "mail.example.com"}) ||
-		m.Records[2] != (ZoneRecord{Type: ZoneRecordTypeTXT, Host: "_mta-sts.mail.example.com", Value: "v=STSv1; id=" + id}) {
+		m.Records[2] != (ZoneRecord{Type: ZoneRecordTypeTXT, Host: "_mta-sts.mail.example.com", Value: "v=STSv1; id=" + id}) ||
+		m.Records[3] != (ZoneRecord{Type: ZoneRecordTypeTXT, Host: "_smtp._tls.mail.example.com", Value: "v=TLSRPTv1; rua=mailto:tlsrpt@mail.example.com"}) {
 		t.Errorf("mta-sts %+v", s.MtaSts)
 	}
 	if s.Database.Name == "" || s.Database.SizeBytes <= 0 || s.Database.Status != CheckStatusOk {

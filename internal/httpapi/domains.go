@@ -20,7 +20,7 @@ import (
 )
 
 // severityOf: a missing DMARC record, a missing or wrong report
-// authorization, or a missing or wrong MTA-STS record costs
+// authorization, or a missing or wrong MTA-STS or TLS-RPT record costs
 // deliverability, reports or the TLS of mail to the return path; any
 // other missing or wrong record stops mail or bounces it.
 func severityOf(kind, state string) CheckStatus {
@@ -28,7 +28,7 @@ func severityOf(kind, state string) CheckStatus {
 	case state == domains.Verified || state == "pending":
 		return CheckStatusOk
 	case kind == domains.KindDMARC && state == domains.Missing, kind == domains.KindDMARCReport,
-		kind == domains.KindMTASTS, kind == domains.KindMTASTSHost:
+		kind == domains.KindMTASTS, kind == domains.KindMTASTSHost, kind == domains.KindTLSRPT:
 		return CheckStatusWarn
 	}
 	return CheckStatusFail

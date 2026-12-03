@@ -46,7 +46,7 @@ func TestDomains(t *testing.T) {
 
 	var added DomainDetail
 	a.do(http.MethodPost, "/v1/domains", `{"name":"Example.COM."}`, http.StatusCreated, &added)
-	if added.Name != "example.com" || added.Status != DomainStatusPending || len(added.DnsRecords) != 6 || added.CheckedAt != nil {
+	if added.Name != "example.com" || added.Status != DomainStatusPending || len(added.DnsRecords) != 7 || added.CheckedAt != nil {
 		t.Fatalf("added %+v", added)
 	}
 	want := map[RecordKind][2]string{
@@ -55,6 +55,7 @@ func TestDomains(t *testing.T) {
 		RecordKindReturnPath: {"bounce", "mail.example.com"},
 		RecordKindMtaSts:     {"_mta-sts.bounce", "_mta-sts.mail.example.com"},
 		RecordKindMtaStsHost: {"mta-sts.bounce", "mail.example.com"},
+		RecordKindTlsRpt:     {"_smtp._tls.bounce", "_smtp._tls.mail.example.com"},
 	}
 	var dkim string
 	for _, r := range added.DnsRecords {
@@ -88,13 +89,13 @@ func TestDomains(t *testing.T) {
 
 	var checked DomainDetail
 	a.do(http.MethodPost, "/v1/domains/"+added.Id+"/check", "", http.StatusOK, &checked)
-	if checked.Status != DomainStatusFailing || checked.CheckedAt == nil || checked.LastCheck == nil || len(checked.LastCheck.Queries) != 6 ||
+	if checked.Status != DomainStatusFailing || checked.CheckedAt == nil || checked.LastCheck == nil || len(checked.LastCheck.Queries) != 7 ||
 		checked.LastCheck.Queries[0].Answer != "NXDOMAIN" {
 		t.Fatalf("nothing published %+v", checked)
 	}
 	for _, r := range checked.DnsRecords {
 		wantSev := CheckStatusFail
-		if r.Kind == RecordKindDmarc || r.Kind == RecordKindMtaSts || r.Kind == RecordKindMtaStsHost {
+		if r.Kind == RecordKindDmarc || r.Kind == RecordKindMtaSts || r.Kind == RecordKindMtaStsHost || r.Kind == RecordKindTlsRpt {
 			wantSev = CheckStatusWarn
 		}
 		if r.State != RecordStateMissing || r.Severity != wantSev {
@@ -115,6 +116,7 @@ func TestDomains(t *testing.T) {
 		t.Fatalf("all but MTA-STS: %+v", checked.Records)
 	}
 	dns.cname["_mta-sts.bounce.example.com"] = "_mta-sts.mail.example.com."
+	dns.cname["_smtp._tls.bounce.example.com"] = "_smtp._tls.mail.example.com."
 	dns.cname["mta-sts.bounce.example.com"] = "mta-sts.mail.example.com."
 	a.do(http.MethodPost, "/v1/domains/"+added.Id+"/check", "", http.StatusOK, &checked)
 	for _, r := range checked.DnsRecords {
@@ -196,15 +198,15 @@ func TestDomainOfAnotherOrganizationAuthorizesTheReports(t *testing.T) {
 
 	var same DomainDetail
 	a.do(http.MethodPost, "/v1/domains", `{"name":"news.example.com"}`, http.StatusCreated, &same)
-	if len(same.DnsRecords) != 6 {
+	if len(same.DnsRecords) != 7 {
 		t.Fatalf("a domain under the hostname's organization: %+v", same.DnsRecords)
 	}
 	var d DomainDetail
 	a.do(http.MethodPost, "/v1/domains", `{"name":"example.co.uk"}`, http.StatusCreated, &d)
-	if len(d.DnsRecords) != 7 {
+	if len(d.DnsRecords) != 8 {
 		t.Fatalf("records %+v", d.DnsRecords)
 	}
-	auth := d.DnsRecords[6]
+	auth := d.DnsRecords[7]
 	if auth.Kind != RecordKindDmarcReport || auth.Type != DnsRecordCheckTypeTXT || auth.Host != "example.co.uk._report._dmarc.mail.example.com." || auth.Expected != "v=DMARC1" {
 		t.Fatalf("authorization %+v", auth)
 	}
@@ -220,12 +222,13 @@ func TestDomainOfAnotherOrganizationAuthorizesTheReports(t *testing.T) {
 	dns.cname["bounce.example.co.uk"] = "mail.example.com."
 	dns.cname["_mta-sts.bounce.example.co.uk"] = "_mta-sts.mail.example.com"
 	dns.cname["mta-sts.bounce.example.co.uk"] = "mail.example.com"
+	dns.cname["_smtp._tls.bounce.example.co.uk"] = "_smtp._tls.mail.example.com"
 	var checked DomainDetail
 	a.do(http.MethodPost, "/v1/domains/"+d.Id+"/check", "", http.StatusOK, &checked)
-	if got := checked.DnsRecords[6]; checked.Status != DomainStatusAttention || got.State != RecordStateMissing || got.Severity != CheckStatusWarn {
+	if got := checked.DnsRecords[7]; checked.Status != DomainStatusAttention || got.State != RecordStateMissing || got.Severity != CheckStatusWarn {
 		t.Fatalf("without the authorization: %s %+v", checked.Status, got)
 	}
-	if q := checked.LastCheck.Queries[6]; q.Question != "TXT example.co.uk._report._dmarc.mail.example.com" {
+	if q := checked.LastCheck.Queries[7]; q.Question != "TXT example.co.uk._report._dmarc.mail.example.com" {
 		t.Fatalf("question %q", q.Question)
 	}
 	dns.txt["example.co.uk._report._dmarc.mail.example.com"] = []string{"v=DMARC1"}

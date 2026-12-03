@@ -152,7 +152,7 @@ func TestServeOverTLS(t *testing.T) {
 
 func TestRecordsLeadSendersToThePolicy(t *testing.T) {
 	recs := mtasts.Records(mtasts.ModeTesting, "MX.Afluem.example.")
-	if len(recs) != 3 {
+	if len(recs) != 4 {
 		t.Fatalf("records %+v", recs)
 	}
 	if recs[0] != (mtasts.Record{Type: "MX", Host: "mx.afluem.example", Value: "10 mx.afluem.example"}) ||

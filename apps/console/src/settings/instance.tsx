@@ -198,7 +198,7 @@ export function InstanceSettingsPage() {
                     value: (
                       <span className="inline-flex items-center gap-2">
                         {r.host} {r.value}
-                        <CopyButton value={r.value} label={`Copy ${r.type} value`} />
+                        <CopyButton value={r.value} label={`Copy ${r.host} ${r.type} value`} />
                       </span>
                     ),
                     mono: true,

@@ -33,13 +33,15 @@ type Record struct {
 // Records are what the zone of hostname needs for senders to find the
 // policy of mode: an MX of the hostname to itself, since RFC 8461 checks
 // MX hosts only, the policy host pointing at the instance, and the
-// _mta-sts record with the policy's id.
+// _mta-sts record with the policy's id, and the _smtp._tls record that
+// sends the senders' TLS reports (RFC 8460) to tlsrpt@<hostname>.
 func Records(mode Mode, hostname string) []Record {
 	h := lowerASCII(strings.TrimSuffix(hostname, "."))
 	return []Record{
 		{"MX", h, "10 " + h},
 		{"CNAME", "mta-sts." + h, h},
 		{"TXT", "_mta-sts." + h, "v=STSv1; id=" + PolicyID(PolicyText(mode, h))},
+		{"TXT", "_smtp._tls." + h, "v=TLSRPTv1; rua=mailto:tlsrpt@" + h},
 	}
 }
 

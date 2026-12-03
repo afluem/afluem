@@ -2379,10 +2379,10 @@ export interface components {
          */
         DomainStatus: "verified" | "attention" | "failing" | "pending";
         /**
-         * @description tracking is the CNAME click.<domain> to the instance's tracking host, which carries the links and the open pixel of marketing mail. dmarc_report is the TXT record, in the zone of the instance's hostname, that lets it receive the domain's DMARC reports (RFC 7489 section 7.1); a domain in the same organizational domain as the hostname needs none. mta_sts is the CNAME _mta-sts.bounce.<domain> to _mta-sts.<hostname>, which announces the MTA-STS policy of the instance's inbound to senders of bounces and reports to the return path, and mta_sts_host the CNAME mta-sts.bounce.<domain> to the hostname, where the instance serves that policy (RFC 8461).
+         * @description tracking is the CNAME click.<domain> to the instance's tracking host, which carries the links and the open pixel of marketing mail. dmarc_report is the TXT record, in the zone of the instance's hostname, that lets it receive the domain's DMARC reports (RFC 7489 section 7.1); a domain in the same organizational domain as the hostname needs none. mta_sts is the CNAME _mta-sts.bounce.<domain> to _mta-sts.<hostname>, which announces the MTA-STS policy of the instance's inbound to senders of bounces and reports to the return path, and mta_sts_host the CNAME mta-sts.bounce.<domain> to the hostname, where the instance serves that policy (RFC 8461). tls_rpt is the CNAME _smtp._tls.bounce.<domain> to _smtp._tls.<hostname>, which sends the TLS reports about mail to the return path to the instance (RFC 8460).
          * @enum {string}
          */
-        RecordKind: "spf" | "dkim" | "dmarc" | "return_path" | "tracking" | "mta_sts" | "mta_sts_host" | "dmarc_report";
+        RecordKind: "spf" | "dkim" | "dmarc" | "return_path" | "tracking" | "mta_sts" | "mta_sts_host" | "tls_rpt" | "dmarc_report";
         /** @enum {string} */
         RecordState: "verified" | "missing" | "mismatch" | "pending";
         DnsRecordSummary: {
@@ -2704,7 +2704,7 @@ export interface components {
                 status: components["schemas"]["CheckStatus"];
             };
         };
-        /** @description The MTA-STS policy (RFC 8461) of the instance's inbound, which the HTTPS listener serves, and the records to publish in the zone of the hostname so senders find it: an MX of the hostname to itself, mta-sts.<hostname> to the instance and the _mta-sts TXT record with the policy's id. Each domain's mta_sts and mta_sts_host CNAMEs lead to these. Absent while AFLUEM_HOSTNAME is not set. */
+        /** @description The MTA-STS policy (RFC 8461) of the instance's inbound, which the HTTPS listener serves, and the records to publish in the zone of the hostname so senders find it: an MX of the hostname to itself, mta-sts.<hostname> to the instance, the _mta-sts TXT record with the policy's id, and the _smtp._tls TXT record that sends senders' TLS reports (RFC 8460) to tlsrpt@<hostname>. Each domain's mta_sts, mta_sts_host and tls_rpt CNAMEs lead to these. Absent while AFLUEM_HOSTNAME is not set. */
         InstanceMtaSts: {
             /** @enum {string} */
             mode: "testing" | "enforce";

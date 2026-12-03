@@ -54,6 +54,7 @@ function expected(
     tracking: { type: "CNAME", host: "click", value: "track.mail.example.com" },
     mta_sts: { type: "CNAME", host: "_mta-sts.bounce", value: "_mta-sts.mail.example.com" },
     mta_sts_host: { type: "CNAME", host: "mta-sts.bounce", value: "mail.example.com" },
+    tls_rpt: { type: "CNAME", host: "_smtp._tls.bounce", value: "_smtp._tls.mail.example.com" },
     dmarc_report: {
       type: "TXT",
       host: `${name}._report._dmarc.mail.example.com.`,
@@ -72,14 +73,15 @@ function kinds(name: string): RecordKind[] {
     "tracking",
     "mta_sts",
     "mta_sts_host",
+    "tls_rpt",
   ];
   return name === "example.com" || name.endsWith(".example.com") ? base : [...base, "dmarc_report"];
 }
 
-/** A missing DMARC or tracking CNAME, or a report authorization or MTA-STS CNAME in any state but verified, costs deliverability, reports or TLS to the return path; any other missing or wrong record stops mail or bounces. */
+/** A missing DMARC or tracking CNAME, or a report authorization or MTA-STS or TLS-RPT CNAME in any state but verified, costs deliverability, reports or TLS to the return path; any other missing or wrong record stops mail or bounces. */
 function severity(kind: RecordKind, state: RecordState): CheckStatus {
   if (state === "verified" || state === "pending") return "ok";
-  if (kind === "dmarc_report" || kind === "mta_sts" || kind === "mta_sts_host") return "warn";
+  if (["dmarc_report", "mta_sts", "mta_sts_host", "tls_rpt"].includes(kind)) return "warn";
   return (kind === "dmarc" || kind === "tracking") && state === "missing" ? "warn" : "fail";
 }
 
@@ -204,6 +206,7 @@ export function addDomain(name: string, now: Date) {
       tracking: null,
       mta_sts: null,
       mta_sts_host: null,
+      tls_rpt: null,
       dmarc_report: null,
     },
     pending: true,

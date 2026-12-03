@@ -3930,7 +3930,10 @@ components:
         instance's inbound to senders of bounces and reports to the return
         path, and mta_sts_host the CNAME mta-sts.bounce.<domain> to the
         hostname, where the instance serves that policy (RFC 8461).
-      enum: [spf, dkim, dmarc, return_path, tracking, mta_sts, mta_sts_host, dmarc_report]
+        tls_rpt is the CNAME _smtp._tls.bounce.<domain> to
+        _smtp._tls.<hostname>, which sends the TLS reports about mail to the
+        return path to the instance (RFC 8460).
+      enum: [spf, dkim, dmarc, return_path, tracking, mta_sts, mta_sts_host, tls_rpt, dmarc_report]
     RecordState:
       type: string
       enum: [verified, missing, mismatch, pending]
@@ -4508,9 +4511,10 @@ components:
         The MTA-STS policy (RFC 8461) of the instance's inbound, which the
         HTTPS listener serves, and the records to publish in the zone of
         the hostname so senders find it: an MX of the hostname to
-        itself, mta-sts.<hostname> to the instance and the _mta-sts TXT
-        record with the policy's id. Each domain's mta_sts and
-        mta_sts_host CNAMEs lead to these. Absent while AFLUEM_HOSTNAME
+        itself, mta-sts.<hostname> to the instance, the _mta-sts TXT
+        record with the policy's id, and the _smtp._tls TXT record that
+        sends senders' TLS reports (RFC 8460) to tlsrpt@<hostname>. Each
+        domain's mta_sts, mta_sts_host and tls_rpt CNAMEs lead to these. Absent while AFLUEM_HOSTNAME
         is not set.
       required: [mode, id, records]
       properties:

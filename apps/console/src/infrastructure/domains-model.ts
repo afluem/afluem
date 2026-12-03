@@ -20,6 +20,7 @@ export const RECORD_LABEL: Record<RecordKind, string> = {
   tracking: "Tracking",
   mta_sts: "MTA-STS",
   mta_sts_host: "MTA-STS host",
+  tls_rpt: "TLS reports",
   dmarc_report: "DMARC reports",
 };
 

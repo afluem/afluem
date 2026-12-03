@@ -19,7 +19,10 @@ test("Instance shows each listener with its TLS and authentication", async () =>
   expect(screen.getByText("afluem")).toBeTruthy();
   expect(screen.getByText("1840 MB")).toBeTruthy();
   expect(screen.getByText("Testing")).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Copy TXT value" })).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "Copy _smtp._tls.mail.example.com TXT value" }),
+  ).toBeTruthy();
+  expect(screen.getByText(/v=TLSRPTv1; rua=mailto:tlsrpt@mail\.example\.com/)).toBeTruthy();
   expect(
     screen.getByText(/_mta-sts\.mail\.example\.com v=STSv1; id=3f9c2a7d41b0e6c85d12/),
   ).toBeTruthy();

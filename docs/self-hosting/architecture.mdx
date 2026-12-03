@@ -282,19 +282,22 @@ max_age: 604800
   request, and only once the name resolves to an address of
   `AFLUEM_HOSTNAME`, so a client that sends a name before its DNS record
   exists costs no order against the CA's limits.
-- A domain's record list includes two CNAMEs: `_mta-sts.bounce` to
-  `_mta-sts.AFLUEM_HOSTNAME`, which announces the policy, and
-  `mta-sts.bounce` to `AFLUEM_HOSTNAME`, the policy host. A missing or
-  different one warns; mail is sent either way.
+- A domain's record list includes three CNAMEs: `_mta-sts.bounce` to
+  `_mta-sts.AFLUEM_HOSTNAME`, which announces the policy,
+  `mta-sts.bounce` to `AFLUEM_HOSTNAME`, the policy host, and
+  `_smtp._tls.bounce` to `_smtp._tls.AFLUEM_HOSTNAME`, where senders find
+  the TLS report address. A missing or different one warns; mail is sent
+  either way.
 - A sender looks for the policy only once the `_mta-sts` TXT record
   announces it, and checks it only for MX hosts. Settings > Instance
-  (`mta_sts` in `GET /v1/settings/instance`) lists the three records to
+  (`mta_sts` in `GET /v1/settings/instance`) lists the four records to
   publish in the zone of `AFLUEM_HOSTNAME`, for example:
 
   ```text
-  mail.example.com           MX     10 mail.example.com
-  mta-sts.mail.example.com   CNAME  mail.example.com
-  _mta-sts.mail.example.com  TXT    "v=STSv1; id=3f9c2a7d41b0e6c85d12"
+  mail.example.com             MX     10 mail.example.com
+  mta-sts.mail.example.com     CNAME  mail.example.com
+  _mta-sts.mail.example.com    TXT    "v=STSv1; id=3f9c2a7d41b0e6c85d12"
+  _smtp._tls.mail.example.com  TXT    "v=TLSRPTv1; rua=mailto:tlsrpt@mail.example.com"
   ```
 
   The id changes whenever the policy does; Afluem does not check these

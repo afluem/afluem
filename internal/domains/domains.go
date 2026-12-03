@@ -47,10 +47,14 @@ const (
 	// KindMTASTSHost points mta-sts.bounce.<domain>, the policy host, at
 	// the instance, which serves the policy there (RFC 8461 section 8.2).
 	KindMTASTSHost = "mta_sts_host"
+	// KindTLSRPT points _smtp._tls.bounce.<domain> at the instance's
+	// _smtp._tls record, so TLS reports about mail to the return path
+	// reach the instance (RFC 8460 section 3).
+	KindTLSRPT = "tls_rpt"
 )
 
 // Kinds lists them in order.
-var Kinds = []string{KindSPF, KindDKIM, KindDMARC, KindReturnPath, KindMTASTS, KindMTASTSHost, KindDMARCReport}
+var Kinds = []string{KindSPF, KindDKIM, KindDMARC, KindReturnPath, KindMTASTS, KindMTASTSHost, KindTLSRPT, KindDMARCReport}
 
 // ReportAddress is the address DMARC aggregate reports go to.
 func ReportAddress(hostname string) string { return "dmarc@" + hostname }
@@ -94,6 +98,7 @@ func Expected(d store.Domain, hostname string) []Record {
 		{KindReturnPath, "CNAME", "bounce", hostname},
 		{KindMTASTS, "CNAME", "_mta-sts.bounce", "_mta-sts." + hostname},
 		{KindMTASTSHost, "CNAME", "mta-sts.bounce", hostname},
+		{KindTLSRPT, "CNAME", "_smtp._tls.bounce", "_smtp._tls." + hostname},
 	}
 	if !sameOrganization(d.Name, hostname) {
 		out = append(out, Record{KindDMARCReport, "TXT", d.Name + "._report._dmarc." + hostname + ".", "v=DMARC1"})

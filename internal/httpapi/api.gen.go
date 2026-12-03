@@ -1519,6 +1519,7 @@ const (
 	RecordKindMtaStsHost  RecordKind = "mta_sts_host"
 	RecordKindReturnPath  RecordKind = "return_path"
 	RecordKindSpf         RecordKind = "spf"
+	RecordKindTlsRpt      RecordKind = "tls_rpt"
 	RecordKindTracking    RecordKind = "tracking"
 )
 
@@ -1538,6 +1539,8 @@ func (e RecordKind) Valid() bool {
 	case RecordKindReturnPath:
 		return true
 	case RecordKindSpf:
+		return true
+	case RecordKindTlsRpt:
 		return true
 	case RecordKindTracking:
 		return true
@@ -2666,7 +2669,7 @@ type DnsQuery struct {
 	// Answer The answer as DNS gave it, or NXDOMAIN.
 	Answer string `json:"answer"`
 
-	// Kind tracking is the CNAME click.<domain> to the instance's tracking host, which carries the links and the open pixel of marketing mail. dmarc_report is the TXT record, in the zone of the instance's hostname, that lets it receive the domain's DMARC reports (RFC 7489 section 7.1); a domain in the same organizational domain as the hostname needs none. mta_sts is the CNAME _mta-sts.bounce.<domain> to _mta-sts.<hostname>, which announces the MTA-STS policy of the instance's inbound to senders of bounces and reports to the return path, and mta_sts_host the CNAME mta-sts.bounce.<domain> to the hostname, where the instance serves that policy (RFC 8461).
+	// Kind tracking is the CNAME click.<domain> to the instance's tracking host, which carries the links and the open pixel of marketing mail. dmarc_report is the TXT record, in the zone of the instance's hostname, that lets it receive the domain's DMARC reports (RFC 7489 section 7.1); a domain in the same organizational domain as the hostname needs none. mta_sts is the CNAME _mta-sts.bounce.<domain> to _mta-sts.<hostname>, which announces the MTA-STS policy of the instance's inbound to senders of bounces and reports to the return path, and mta_sts_host the CNAME mta-sts.bounce.<domain> to the hostname, where the instance serves that policy (RFC 8461). tls_rpt is the CNAME _smtp._tls.bounce.<domain> to _smtp._tls.<hostname>, which sends the TLS reports about mail to the return path to the instance (RFC 8460).
 	Kind RecordKind `json:"kind"`
 	Ms   float32    `json:"ms"`
 
@@ -2687,7 +2690,7 @@ type DnsRecordCheck struct {
 	// Examples: afl1._domainkey
 	Host string `json:"host"`
 
-	// Kind tracking is the CNAME click.<domain> to the instance's tracking host, which carries the links and the open pixel of marketing mail. dmarc_report is the TXT record, in the zone of the instance's hostname, that lets it receive the domain's DMARC reports (RFC 7489 section 7.1); a domain in the same organizational domain as the hostname needs none. mta_sts is the CNAME _mta-sts.bounce.<domain> to _mta-sts.<hostname>, which announces the MTA-STS policy of the instance's inbound to senders of bounces and reports to the return path, and mta_sts_host the CNAME mta-sts.bounce.<domain> to the hostname, where the instance serves that policy (RFC 8461).
+	// Kind tracking is the CNAME click.<domain> to the instance's tracking host, which carries the links and the open pixel of marketing mail. dmarc_report is the TXT record, in the zone of the instance's hostname, that lets it receive the domain's DMARC reports (RFC 7489 section 7.1); a domain in the same organizational domain as the hostname needs none. mta_sts is the CNAME _mta-sts.bounce.<domain> to _mta-sts.<hostname>, which announces the MTA-STS policy of the instance's inbound to senders of bounces and reports to the return path, and mta_sts_host the CNAME mta-sts.bounce.<domain> to the hostname, where the instance serves that policy (RFC 8461). tls_rpt is the CNAME _smtp._tls.bounce.<domain> to _smtp._tls.<hostname>, which sends the TLS reports about mail to the return path to the instance (RFC 8460).
 	Kind RecordKind `json:"kind"`
 
 	// Severity ok, or warn and fail past the thresholds set for this instance.
@@ -2701,7 +2704,7 @@ type DnsRecordCheckType string
 
 // DnsRecordSummary defines model for DnsRecordSummary.
 type DnsRecordSummary struct {
-	// Kind tracking is the CNAME click.<domain> to the instance's tracking host, which carries the links and the open pixel of marketing mail. dmarc_report is the TXT record, in the zone of the instance's hostname, that lets it receive the domain's DMARC reports (RFC 7489 section 7.1); a domain in the same organizational domain as the hostname needs none. mta_sts is the CNAME _mta-sts.bounce.<domain> to _mta-sts.<hostname>, which announces the MTA-STS policy of the instance's inbound to senders of bounces and reports to the return path, and mta_sts_host the CNAME mta-sts.bounce.<domain> to the hostname, where the instance serves that policy (RFC 8461).
+	// Kind tracking is the CNAME click.<domain> to the instance's tracking host, which carries the links and the open pixel of marketing mail. dmarc_report is the TXT record, in the zone of the instance's hostname, that lets it receive the domain's DMARC reports (RFC 7489 section 7.1); a domain in the same organizational domain as the hostname needs none. mta_sts is the CNAME _mta-sts.bounce.<domain> to _mta-sts.<hostname>, which announces the MTA-STS policy of the instance's inbound to senders of bounces and reports to the return path, and mta_sts_host the CNAME mta-sts.bounce.<domain> to the hostname, where the instance serves that policy (RFC 8461). tls_rpt is the CNAME _smtp._tls.bounce.<domain> to _smtp._tls.<hostname>, which sends the TLS reports about mail to the return path to the instance (RFC 8460).
 	Kind RecordKind `json:"kind"`
 
 	// Severity ok, or warn and fail past the thresholds set for this instance.
@@ -2903,7 +2906,7 @@ type Instance struct {
 	Version string `json:"version"`
 }
 
-// InstanceMtaSts The MTA-STS policy (RFC 8461) of the instance's inbound, which the HTTPS listener serves, and the records to publish in the zone of the hostname so senders find it: an MX of the hostname to itself, mta-sts.<hostname> to the instance and the _mta-sts TXT record with the policy's id. Each domain's mta_sts and mta_sts_host CNAMEs lead to these. Absent while AFLUEM_HOSTNAME is not set.
+// InstanceMtaSts The MTA-STS policy (RFC 8461) of the instance's inbound, which the HTTPS listener serves, and the records to publish in the zone of the hostname so senders find it: an MX of the hostname to itself, mta-sts.<hostname> to the instance, the _mta-sts TXT record with the policy's id, and the _smtp._tls TXT record that sends senders' TLS reports (RFC 8460) to tlsrpt@<hostname>. Each domain's mta_sts, mta_sts_host and tls_rpt CNAMEs lead to these. Absent while AFLUEM_HOSTNAME is not set.
 type InstanceMtaSts struct {
 	// Id Changes whenever the policy does.
 	//
@@ -2945,7 +2948,7 @@ type InstanceSettings struct {
 	// Listeners The listeners a process in the submission mode ran. state is stopped when none reported for 90 seconds.
 	Listeners []ListenerSettings `json:"listeners"`
 
-	// MtaSts The MTA-STS policy (RFC 8461) of the instance's inbound, which the HTTPS listener serves, and the records to publish in the zone of the hostname so senders find it: an MX of the hostname to itself, mta-sts.<hostname> to the instance and the _mta-sts TXT record with the policy's id. Each domain's mta_sts and mta_sts_host CNAMEs lead to these. Absent while AFLUEM_HOSTNAME is not set.
+	// MtaSts The MTA-STS policy (RFC 8461) of the instance's inbound, which the HTTPS listener serves, and the records to publish in the zone of the hostname so senders find it: an MX of the hostname to itself, mta-sts.<hostname> to the instance, the _mta-sts TXT record with the policy's id, and the _smtp._tls TXT record that sends senders' TLS reports (RFC 8460) to tlsrpt@<hostname>. Each domain's mta_sts, mta_sts_host and tls_rpt CNAMEs lead to these. Absent while AFLUEM_HOSTNAME is not set.
 	MtaSts *InstanceMtaSts `json:"mta_sts,omitempty"`
 	Queue  struct {
 		FirstRetrySeconds int `json:"first_retry_seconds"`
@@ -4850,7 +4853,7 @@ type QueuedEmail struct {
 	To string `json:"to"`
 }
 
-// RecordKind tracking is the CNAME click.<domain> to the instance's tracking host, which carries the links and the open pixel of marketing mail. dmarc_report is the TXT record, in the zone of the instance's hostname, that lets it receive the domain's DMARC reports (RFC 7489 section 7.1); a domain in the same organizational domain as the hostname needs none. mta_sts is the CNAME _mta-sts.bounce.<domain> to _mta-sts.<hostname>, which announces the MTA-STS policy of the instance's inbound to senders of bounces and reports to the return path, and mta_sts_host the CNAME mta-sts.bounce.<domain> to the hostname, where the instance serves that policy (RFC 8461).
+// RecordKind tracking is the CNAME click.<domain> to the instance's tracking host, which carries the links and the open pixel of marketing mail. dmarc_report is the TXT record, in the zone of the instance's hostname, that lets it receive the domain's DMARC reports (RFC 7489 section 7.1); a domain in the same organizational domain as the hostname needs none. mta_sts is the CNAME _mta-sts.bounce.<domain> to _mta-sts.<hostname>, which announces the MTA-STS policy of the instance's inbound to senders of bounces and reports to the return path, and mta_sts_host the CNAME mta-sts.bounce.<domain> to the hostname, where the instance serves that policy (RFC 8461). tls_rpt is the CNAME _smtp._tls.bounce.<domain> to _smtp._tls.<hostname>, which sends the TLS reports about mail to the return path to the instance (RFC 8460).
 type RecordKind string
 
 // RecordState defines model for RecordState.

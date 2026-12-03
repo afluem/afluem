@@ -159,7 +159,8 @@ tools without shell activation; call tools directly only inside
   `_spf.<AFLUEM_HOSTNAME>`, DKIM, DMARC with `rua=mailto:` the
   `ReportAddress` `dmarc@<hostname>`, the `bounce` CNAME to the hostname,
   `mta_sts` (CNAME `_mta-sts.bounce` to `_mta-sts.<hostname>`),
-  `mta_sts_host` (CNAME `mta-sts.bounce` to the hostname), and
+  `mta_sts_host` (CNAME `mta-sts.bounce` to the hostname), `tls_rpt`
+  (CNAME `_smtp._tls.bounce` to `_smtp._tls.<hostname>`), and
   `dmarc_report`, the absolute TXT
   `<domain>._report._dmarc.<hostname>.` with `v=DMARC1`, only when the
   domain and the hostname differ in organizational domain
@@ -171,7 +172,7 @@ tools without shell activation; call tools directly only inside
   DKIM when `p=` is the domain's key, DMARC when a policy exists (the
   rua is not checked), the report authorization when any `v=DMARC1`
   exists, a CNAME when it targets its value; a missing DMARC or any
-  `dmarc_report`, `mta_sts` or `mta_sts_host` state other than verified
+  `dmarc_report`, `mta_sts`, `mta_sts_host` or `tls_rpt` state other than verified
   warns.
 - `internal/dmarc`: `Parse` reads the aggregate reports of a message
   (XML, gzip or zip, sniffed by their first bytes, in the body or any
@@ -315,7 +316,8 @@ tools without shell activation; call tools directly only inside
   one week; `PolicyID` hashes it) at `mta-sts.<hostname>` and
   `mta-sts.bounce.<domain>` for a domain `Known` (`domains.Known`) reports;
   `Allowed` is also the certificate's host policy. `Records` are the MX,
-  `mta-sts` CNAME and `_mta-sts` TXT the hostname's zone needs, served
+  `mta-sts` CNAME, `_mta-sts` TXT and `_smtp._tls` TXT (rua
+  `tlsrpt@<hostname>`) the hostname's zone needs, served
   as `mta_sts` in `/v1/settings/instance` for `ServedMode`.
 - `internal/tlsrpt`: SMTP TLS Reporting (RFC 8460), on when
   `AFLUEM_TLSRPT_FROM` is set (`Deliverer.TLSReports` counts; the worker
@@ -685,7 +687,7 @@ size.
 - Domains (`domains.tsx`, `domain.tsx`, from `/v1/domains`, read from the
   server; a record kind no domain carries has no column): each sending
   domain with the state of its SPF, DKIM, DMARC, Return-Path and MTA-STS
-  records (and DMARC reports, the `dmarc_report` authorization, when it has one); a
+  records, with TLS reports (and DMARC reports, the `dmarc_report` authorization, when it has one); a
   domain shows what to publish, what DNS returned and the last check, and
   Check DNS now runs one. A domain's SPF only includes the instance's
   (`include:_spf.<hostname>`), so adding an address changes no domain's

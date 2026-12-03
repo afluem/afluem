@@ -18,6 +18,7 @@ const KINDS: RecordKind[] = [
   "tracking",
   "mta_sts",
   "mta_sts_host",
+  "tls_rpt",
   "dmarc_report",
 ];
 
