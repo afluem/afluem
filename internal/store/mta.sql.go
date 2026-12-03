@@ -33,6 +33,12 @@ WHERE id IN (
     WHERE state = 'queued' AND next_attempt_at <= $2::timestamptz
         AND NOT EXISTS (SELECT 1 FROM mta_pauses p WHERE p.mailbox = mta_queue.mailbox)
         AND NOT EXISTS (
+            SELECT 1 FROM mta_domain_holds h
+            WHERE h.sending_domain = mta_queue.sending_domain
+                AND h.provider = CASE WHEN mta_queue.mailbox = 'other' THEN mta_queue.recipient_domain ELSE mta_queue.mailbox END
+                AND h.until > $2::timestamptz
+        )
+        AND NOT EXISTS (
             SELECT 1 FROM mta_backoffs b
             WHERE b.provider = CASE WHEN mta_queue.mailbox = 'other' THEN mta_queue.recipient_domain ELSE mta_queue.mailbox END
                 AND b.until > $2::timestamptz AND b.next_send_at > $2::timestamptz
@@ -264,6 +270,36 @@ func (q *Queries) GetMailboxPause(ctx context.Context, mailbox string) (MtaPause
 	return i, err
 }
 
+const holdMTADomain = `-- name: HoldMTADomain :exec
+INSERT INTO mta_domain_holds AS h (sending_domain, provider, since, until, rule, reply)
+VALUES ($1, $2, $3::timestamptz, $4::timestamptz, $5, $6)
+ON CONFLICT (sending_domain, provider) DO UPDATE SET
+    since = CASE WHEN h.until <= EXCLUDED.since THEN EXCLUDED.since ELSE h.since END,
+    until = greatest(h.until, EXCLUDED.until),
+    rule = EXCLUDED.rule, reply = EXCLUDED.reply
+`
+
+type HoldMTADomainParams struct {
+	SendingDomain string
+	Provider      string
+	Now           pgtype.Timestamptz
+	Until         pgtype.Timestamptz
+	Rule          string
+	Reply         string
+}
+
+func (q *Queries) HoldMTADomain(ctx context.Context, arg HoldMTADomainParams) error {
+	_, err := q.db.Exec(ctx, holdMTADomain,
+		arg.SendingDomain,
+		arg.Provider,
+		arg.Now,
+		arg.Until,
+		arg.Rule,
+		arg.Reply,
+	)
+	return err
+}
+
 const iPSentSince = `-- name: IPSentSince :one
 SELECT coalesce(sum(sent), 0)::bigint FROM ip_sends WHERE ip_id = $1 AND hour >= $2::timestamptz
 `
@@ -402,6 +438,37 @@ func (q *Queries) ListActiveBackoffs(ctx context.Context, now pgtype.Timestamptz
 			&i.ReplyEnhanced,
 			&i.ReplyText,
 			&i.RemoteMta,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listActiveDomainHolds = `-- name: ListActiveDomainHolds :many
+SELECT sending_domain, provider, since, until, rule, reply FROM mta_domain_holds WHERE until > $1::timestamptz ORDER BY sending_domain, provider
+`
+
+func (q *Queries) ListActiveDomainHolds(ctx context.Context, now pgtype.Timestamptz) ([]MtaDomainHold, error) {
+	rows, err := q.db.Query(ctx, listActiveDomainHolds, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MtaDomainHold
+	for rows.Next() {
+		var i MtaDomainHold
+		if err := rows.Scan(
+			&i.SendingDomain,
+			&i.Provider,
+			&i.Since,
+			&i.Until,
+			&i.Rule,
+			&i.Reply,
 		); err != nil {
 			return nil, err
 		}

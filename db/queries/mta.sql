@@ -25,6 +25,12 @@ WHERE id IN (
     WHERE state = 'queued' AND next_attempt_at <= sqlc.arg(now)::timestamptz
         AND NOT EXISTS (SELECT 1 FROM mta_pauses p WHERE p.mailbox = mta_queue.mailbox)
         AND NOT EXISTS (
+            SELECT 1 FROM mta_domain_holds h
+            WHERE h.sending_domain = mta_queue.sending_domain
+                AND h.provider = CASE WHEN mta_queue.mailbox = 'other' THEN mta_queue.recipient_domain ELSE mta_queue.mailbox END
+                AND h.until > sqlc.arg(now)::timestamptz
+        )
+        AND NOT EXISTS (
             SELECT 1 FROM mta_backoffs b
             WHERE b.provider = CASE WHEN mta_queue.mailbox = 'other' THEN mta_queue.recipient_domain ELSE mta_queue.mailbox END
                 AND b.until > sqlc.arg(now)::timestamptz AND b.next_send_at > sqlc.arg(now)::timestamptz
@@ -166,3 +172,14 @@ UPDATE mta_rate SET tokens = least(tokens + sqlc.arg(n)::float8, sqlc.arg(burst)
 -- name: SourceSendsSince :one
 SELECT count(*)::int AS sent, min(created_at)::timestamptz AS oldest FROM messages
 WHERE source_type = sqlc.arg(source_type) AND source_id = sqlc.arg(source_id) AND created_at > sqlc.arg(since)::timestamptz;
+
+-- name: HoldMTADomain :exec
+INSERT INTO mta_domain_holds AS h (sending_domain, provider, since, until, rule, reply)
+VALUES (sqlc.arg(sending_domain), sqlc.arg(provider), sqlc.arg(now)::timestamptz, sqlc.arg(until)::timestamptz, sqlc.arg(rule), sqlc.arg(reply))
+ON CONFLICT (sending_domain, provider) DO UPDATE SET
+    since = CASE WHEN h.until <= EXCLUDED.since THEN EXCLUDED.since ELSE h.since END,
+    until = greatest(h.until, EXCLUDED.until),
+    rule = EXCLUDED.rule, reply = EXCLUDED.reply;
+
+-- name: ListActiveDomainHolds :many
+SELECT * FROM mta_domain_holds WHERE until > sqlc.arg(now)::timestamptz ORDER BY sending_domain, provider;

@@ -200,7 +200,16 @@ tools without shell activation; call tools directly only inside
   tokens from the `mta_rate` bucket (`TakeSendTokens`, `Rate` from
   `AFLUEM_SEND_MX_RATE`, 100 a second over every worker, a burst of one
   second, the unused returned by `ReturnSendTokens`) and claims due rows
-  whose `mailbox` is not in `mta_pauses` (`FOR UPDATE SKIP LOCKED`).
+  whose `mailbox` is not in `mta_pauses` and whose sending domain is not
+  held for their provider in `mta_domain_holds` (`FOR UPDATE SKIP
+  LOCKED`). `Record` writes that hold (`hold`, `HoldMTADomain`) when
+  carrier's `Outcome.Signal` names the domain rather than the address
+  (`carrier.ScopeDomain` with a pause, such as Gmail's 4.7.28 for a DKIM
+  domain), until the pause ends, keeping the later end; the provider is
+  `Provider(mailbox, recipient domain)`, so every path and node stops
+  that domain to that provider, while other domains and providers go on.
+  A domain signal without a pause (Gmail's authentication codes) holds
+  nothing. `ListActiveDomainHolds` reads the holds in force.
   `Deliverer.route` reads the row, picks a random address of its pool
   whose reverse DNS is confirmed and that is not paused
   (`ListSendingIPs`, only `warming` and `active`), reserves it under its

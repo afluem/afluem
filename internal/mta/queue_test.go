@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -244,5 +245,91 @@ func TestClaimWithinTheInstanceRate(t *testing.T) {
 	}
 	if items, err := q.Claim(t.Context(), 10); err != nil || len(items) != 0 {
 		t.Errorf("second Claim at the same instant = %d items (%v), want none", len(items), err)
+	}
+}
+
+func TestADomainSignalHoldsTheSendingDomain(t *testing.T) {
+	now := time.Now()
+	pool, q, it := queued(t, &now, "ana@example.org")
+	box, _ := secrets.New(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{5}, 32)))
+	e := &mta.Enqueuer{Pool: pool, Secrets: box, Now: func() time.Time { return now }}
+	if _, err := e.Enqueue(t.Context(), mta.Message{Raw: signedFrom(), To: []string{"bia@example.org", "caio@example.net"}}); err != nil {
+		t.Fatal(err)
+	}
+	fail := &carrier.Error{Stage: bounce.StageRCPT, Temporary: true, Reply: carrier.Reply{Code: 421, Enhanced: "4.7.28", Text: "unusual rate from your DKIM domain"}}
+	out := carrier.Outcome{Status: carrier.StatusDeferred, Reason: carrier.ReasonRefused, Err: fail, NotBefore: now.Add(10 * time.Minute),
+		Signal: carrier.Signal{Class: carrier.ClassThrottle, Scope: carrier.ScopeDomain, Pause: 10 * time.Minute, Rule: "gmail-rate"}}
+	if err := q.Record(t.Context(), it, out); err != nil {
+		t.Fatal(err)
+	}
+	short := out
+	short.Signal.Pause = time.Minute
+	if err := q.Record(t.Context(), it, short); err != nil {
+		t.Fatal(err)
+	}
+	var rule, reply string
+	var until time.Time
+	if err := pool.QueryRow(t.Context(), `SELECT rule, reply, until FROM mta_domain_holds WHERE sending_domain = 'example.com' AND provider = 'example.org'`).Scan(&rule, &reply, &until); err != nil {
+		t.Fatalf("no hold on the sending domain: %v", err)
+	}
+	if rule != "gmail-rate" || reply != "421 4.7.28 unusual rate from your DKIM domain" || !until.Equal(now.Add(10*time.Minute).Truncate(time.Microsecond)) {
+		t.Errorf("hold %q %q until %s, want the rule, the reply and the pause's end", rule, reply, until)
+	}
+	recipients := func() []string {
+		items, err := q.Claim(t.Context(), 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, it := range items {
+			got = append(got, it.Message.To[0])
+			if err := q.Record(t.Context(), it, carrier.Outcome{Status: carrier.StatusDelivered, Reason: carrier.ReasonDelivered}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		slices.Sort(got)
+		return got
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO mta_queue (id, recipient, recipient_domain, mailbox, mail_from, sending_domain, pool_id, raw, next_attempt_at, created_at)
+		SELECT gen_random_uuid(), 'dan@example.org', recipient_domain, mailbox, mail_from, 'example.net', pool_id, raw, $1, created_at
+		FROM mta_queue WHERE recipient = 'bia@example.org'`, now); err != nil {
+		t.Fatal(err)
+	}
+	other, err := q.Claim(t.Context(), 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, it := range other {
+		got = append(got, it.Message.To[0])
+	}
+	slices.Sort(got)
+	if !slices.Equal(got, []string{"caio@example.net", "dan@example.org"}) {
+		t.Errorf("claimed %q during the hold, want the other provider and the other sending domain", got)
+	}
+	if _, err := pool.Exec(t.Context(), `DELETE FROM mta_queue WHERE recipient IN ('caio@example.net', 'dan@example.org')`); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(10*time.Minute + time.Second)
+	if got := recipients(); !slices.Equal(got, []string{"ana@example.org", "bia@example.org"}) {
+		t.Errorf("claimed %q after the hold, want the held domain again", got)
+	}
+}
+
+func TestAnAddressSignalHoldsNoDomain(t *testing.T) {
+	now := time.Now()
+	pool, q, it := queued(t, &now, "ana@example.org")
+	fail := &carrier.Error{Stage: bounce.StageRCPT, Temporary: true, Reply: carrier.Reply{Code: 421, Enhanced: "4.7.28", Text: "unusual rate from your IP"}}
+	for _, sig := range []carrier.Signal{
+		{Class: carrier.ClassThrottle, Scope: carrier.ScopeIP, Pause: 10 * time.Minute, Rule: "gmail-rate"},
+		{Class: carrier.ClassAuthentication, Scope: carrier.ScopeDomain, Rule: "gmail-authentication"},
+	} {
+		if err := q.Record(t.Context(), it, carrier.Outcome{Status: carrier.StatusDeferred, Reason: carrier.ReasonRefused, Err: fail, Signal: sig}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var n int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM mta_domain_holds`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("%d holds, want none for an address signal or one without a pause", n)
 	}
 }

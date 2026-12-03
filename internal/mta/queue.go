@@ -156,6 +156,25 @@ func waits(reason carrier.Reason) bool {
 	return false
 }
 
+// hold stops every path from sending the row's sending domain to its
+// provider until the signal's pause ends, when the receiver named the
+// domain rather than the address (carrier.ScopeDomain, such as Gmail's
+// 4.7.28 for a DKIM domain); Claim skips the held rows on every node.
+func hold(ctx context.Context, db *store.Queries, row store.MtaQueue, out carrier.Outcome, now time.Time) error {
+	sig := out.Signal
+	if sig.Scope != carrier.ScopeDomain || sig.Pause <= 0 || out.Err == nil {
+		return nil
+	}
+	err := db.HoldMTADomain(ctx, store.HoldMTADomainParams{
+		SendingDomain: row.SendingDomain, Provider: Provider(row.Mailbox, row.RecipientDomain),
+		Now: ts(now), Until: ts(now.Add(sig.Pause)), Rule: sig.Rule, Reply: describe(replyOf(out.Err.Reply, "")),
+	})
+	if err != nil {
+		return fmt.Errorf("mta: hold the sending domain: %w", err)
+	}
+	return nil
+}
+
 // note is the last error of a row: the carrier reason, then the detail.
 func note(reason carrier.Reason, detail string) string {
 	return string(reason) + ": " + detail
@@ -211,6 +230,9 @@ func (q *Queue) Record(ctx context.Context, item carrier.Item, out carrier.Outco
 	ctx = context.WithoutCancel(ctx)
 	err = pgx.BeginFunc(ctx, q.Pool, func(tx pgx.Tx) error {
 		db := store.New(tx)
+		if err := hold(ctx, db, row, out, now); err != nil {
+			return err
+		}
 		switch {
 		case a.wait:
 			return db.WaitMTAQueue(ctx, store.WaitMTAQueueParams{ID: row.ID, NextAttemptAt: next, LastError: &a.note})

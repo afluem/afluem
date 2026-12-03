@@ -270,6 +270,15 @@ type MtaBackoff struct {
 	RemoteMta         string
 }
 
+type MtaDomainHold struct {
+	SendingDomain string
+	Provider      string
+	Since         pgtype.Timestamptz
+	Until         pgtype.Timestamptz
+	Rule          string
+	Reply         string
+}
+
 type MtaPause struct {
 	Mailbox  string
 	PausedAt pgtype.Timestamptz
