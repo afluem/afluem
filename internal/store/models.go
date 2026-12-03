@@ -525,6 +525,25 @@ type SuppressionRecord struct {
 	MessageID  pgtype.UUID
 }
 
+type TlsrptReceived struct {
+	ID         pgtype.UUID
+	OrgName    string
+	Contact    string
+	ReportID   string
+	BeginAt    pgtype.Timestamptz
+	EndAt      pgtype.Timestamptz
+	ReceivedAt pgtype.Timestamptz
+}
+
+type TlsrptReceivedPolicy struct {
+	ReportID     pgtype.UUID
+	PolicyType   string
+	PolicyDomain string
+	Successful   int64
+	Failed       int64
+	Failures     []byte
+}
+
 type TlsrptReport struct {
 	Day           pgtype.Date
 	Domain        string

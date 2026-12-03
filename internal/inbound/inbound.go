@@ -2,9 +2,10 @@
 // asynchronous bounces that receiving servers send to the VERP return path
 // b+<message>@bounce.<domain> of a message the instance sent, and stores
 // each failed recipient of the report as a bounce of that message, the
-// DMARC aggregate reports receivers send to dmarc@<hostname>, and the
-// feedback loop complaints (ARF) mailbox providers send to fbl@<hostname>
-// or to the return path.
+// DMARC aggregate reports receivers send to dmarc@<hostname>, the TLS
+// reports (RFC 8460) about mail to the instance sent to tlsrpt@<hostname>,
+// and the feedback loop complaints (ARF) mailbox providers send to
+// fbl@<hostname> or to the return path.
 package inbound
 
 import (
@@ -34,6 +35,7 @@ import (
 	"github.com/afluem/afluem/internal/listeners"
 	"github.com/afluem/afluem/internal/mta"
 	"github.com/afluem/afluem/internal/store"
+	"github.com/afluem/afluem/internal/tlsrpt"
 )
 
 // MaxMessageBytes is the largest message the listener takes.
@@ -94,6 +96,7 @@ type session struct {
 	messages []store.Message
 	dmarc    bool
 	feedback bool
+	tls      bool
 }
 
 // FeedbackAddress is where mailbox providers send the feedback loop
@@ -110,7 +113,8 @@ func (s *session) Mail(string, *smtp.MailOptions) error {
 	return nil
 }
 
-// Rcpt takes the DMARC report address, the feedback loop address, and the
+// Rcpt takes the DMARC report address, the feedback loop address, the TLS
+// report address, and the
 // return path of a message the instance sent from the same domain.
 func (s *session) Rcpt(to string, _ *smtp.RcptOptions) error {
 	switch addr := strings.TrimSpace(to); {
@@ -119,6 +123,9 @@ func (s *session) Rcpt(to string, _ *smtp.RcptOptions) error {
 		return nil
 	case strings.EqualFold(addr, FeedbackAddress(s.s.Hostname)):
 		s.feedback = true
+		return nil
+	case strings.EqualFold(addr, tlsrpt.Address(s.s.Hostname)):
+		s.tls = true
 		return nil
 	}
 	m, found, err := s.sent(to)
@@ -169,7 +176,7 @@ func ReturnPath(addr string) (uuid.UUID, string, bool) {
 // report, such as an automatic reply, is dropped, since its sender cannot
 // correct it.
 func (s *session) Data(r io.Reader) error {
-	if len(s.messages) == 0 && !s.dmarc && !s.feedback {
+	if len(s.messages) == 0 && !s.dmarc && !s.feedback && !s.tls {
 		return &smtp.SMTPError{Code: 503, EnhancedCode: smtp.EnhancedCode{5, 5, 1}, Message: "Send RCPT TO first"}
 	}
 	var raw bytes.Buffer
@@ -178,6 +185,11 @@ func (s *session) Data(r io.Reader) error {
 	}
 	if s.dmarc {
 		if err := s.reports(raw.Bytes()); err != nil {
+			return err
+		}
+	}
+	if s.tls {
+		if err := s.tlsReports(raw.Bytes()); err != nil {
 			return err
 		}
 	}
@@ -267,6 +279,25 @@ func (s *session) reports(raw []byte) error {
 	return nil
 }
 
+// tlsReports stores the TLS reports in raw about the instance's inbound; a
+// message without a readable report is dropped.
+func (s *session) tlsReports(raw []byte) error {
+	reports, err := tlsrpt.Parse(bytes.NewReader(raw))
+	if err != nil {
+		s.s.Log.Info("inbound: dropped a message without a readable TLS report", "error", err)
+		return nil
+	}
+	n, err := tlsrpt.Store(context.Background(), s.s.Pool, s.s.Hostname, domains.Known(s.s.Pool), reports, s.s.Now())
+	if err != nil {
+		s.s.Log.Error("inbound: store the TLS reports", "error", err)
+		return errTry
+	}
+	if n < len(reports) {
+		s.s.Log.Info("inbound: skipped TLS reports about other domains or already stored", "skipped", len(reports)-n)
+	}
+	return nil
+}
+
 // recipientFor is the DSN recipient of the message's recipient, or the
 // only recipient of a DSN about one address.
 func recipientFor(dsn *bounce.DSN, recipient string) (bounce.Recipient, bool) {
@@ -319,7 +350,7 @@ func outcome(rcpt bounce.Recipient) (delivery.Reply, delivery.Classification) {
 	return reply, class
 }
 
-func (s *session) Reset() { s.messages, s.dmarc, s.feedback = nil, false, false }
+func (s *session) Reset() { s.messages, s.dmarc, s.feedback, s.tls = nil, false, false, false }
 
 func (s *session) Logout() error { return nil }
 

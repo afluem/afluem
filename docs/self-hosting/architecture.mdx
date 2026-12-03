@@ -301,6 +301,12 @@ max_age: 604800
   records in DNS.
 - The policy stays in `testing` mode: a sender that cannot verify the
   certificate still delivers, and reports it (TLS-RPT).
+- The port 25 listener takes those TLS reports at
+  `tlsrpt@AFLUEM_HOSTNAME`: JSON or gzipped JSON, as the body or an
+  attachment, up to 8 MiB uncompressed, 100 policies and 1,000 failure
+  details per policy. It keeps the policies about `AFLUEM_HOSTNAME` and
+  `bounce.<domain>` of a domain on the instance, and drops a report about
+  neither and a second copy of a report.
 
 Each `submission` process records its listeners every 30 seconds.
 `GET /v1/settings/instance` lists them, each stopped when no process
@@ -318,8 +324,8 @@ publishes points to `AFLUEM_HOSTNAME`, so those notifications reach port
 - The listener offers STARTTLS with the same certificate, asks for no
   AUTH and takes messages up to 10 MiB.
 - RCPT accepts only the return path of a message the instance sent from
-  that domain and the DMARC report address below; any other address gets
-  `550 5.1.1`.
+  that domain, the DMARC report address below and the TLS report address
+  `tlsrpt@AFLUEM_HOSTNAME`; any other address gets `550 5.1.1`.
 - A recipient the DSN reports as `failed` becomes a bounce of the
   message, with the reply, the remote MTA and the classification of the
   report, and a hard bounce suppresses the address as a synchronous one

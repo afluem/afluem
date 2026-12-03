@@ -328,14 +328,21 @@ tools without shell activation; call tools directly only inside
   `sent` or `no_rua` and deletes the day's counts. A report that reached
   no destination becomes `retry` (`RetryAfter` doubling, keeping the
   counts) up to `MaxAttempts`, then `failed`; `ReclaimTLSReports` takes
-  back due retries and `sending` rows older than `Lease`.
+  back due retries and `sending` rows older than `Lease`. `Parse`
+  (`receive.go`) reads received reports (JSON or gzip, body or
+  attachment; `MaxReportBytes`, `MaxPolicies`, `MaxFailures`) and
+  `Store` keeps those about the instance's inbound.
 - `internal/inbound`: the port 25 listener (`smtp`, `starttls_optional`,
   no AUTH, `MaxMessageBytes` 10 MiB) of the `submission` mode, on
   `AFLUEM_INBOUND_ADDR`. RCPT takes only `ReturnPath`
   (`b+<queue id>@bounce.<domain>`) of a local message
   (`GetLocalMessage`) whose sending domain matches, else `550 5.1.1`.
   RCPT also takes `domains.ReportAddress`, whose DATA goes to
-  `dmarc.Parse` and `dmarc.Store`. DATA parses `bounce.ParseDSN`; each `failed` recipient (matched by
+  `dmarc.Parse` and `dmarc.Store`, and `tlsrpt.Address`, whose DATA goes
+  to `tlsrpt.Parse` and `tlsrpt.Store` (`tlsrpt_received` and
+  `tlsrpt_received_policies`, only the hostname's and
+  `bounce.<domain>` policies of a `domains.Known` domain, once per
+  organization and report id). DATA parses `bounce.ParseDSN`; each `failed` recipient (matched by
   address, or the only one) is stored through `ingest.StoreIn` as
   `bounced` with key `dsn:<queue id>`, so it moves a delivered message
   and suppresses a hard bounce; anything else is accepted and dropped.

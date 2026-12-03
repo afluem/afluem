@@ -45,3 +45,13 @@ DELETE FROM tlsrpt_results WHERE day = $1 AND domain = $2;
 
 -- name: PruneTLSReports :exec
 DELETE FROM tlsrpt_reports WHERE day < sqlc.arg(before)::date;
+
+-- name: InsertReceivedTLSReport :one
+INSERT INTO tlsrpt_received (org_name, contact, report_id, begin_at, end_at, received_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (org_name, report_id) DO NOTHING
+RETURNING id;
+
+-- name: InsertReceivedTLSPolicy :exec
+INSERT INTO tlsrpt_received_policies (report_id, policy_type, policy_domain, successful, failed, failures)
+VALUES ($1, $2, $3, $4, $5, $6);

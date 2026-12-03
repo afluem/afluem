@@ -1,7 +1,8 @@
 // Package tlsrpt sends SMTP TLS Reporting (RFC 8460) reports: once a UTC
 // day ends, each recipient domain whose _smtp._tls record names a rua
 // gets the day's TLS results of the sessions to its MX hosts, as gzipped
-// JSON by email or HTTPS POST.
+// JSON by email or HTTPS POST. It also reads and stores the reports
+// senders send about mail to the instance's own inbound.
 package tlsrpt
 
 import (
@@ -72,6 +73,9 @@ type Failure struct {
 	SendingMTAIP        string `json:"sending-mta-ip"`
 	ReceivingMXHostname string `json:"receiving-mx-hostname"`
 	FailedSessionCount  int64  `json:"failed-session-count"`
+	ReceivingIP         string `json:"receiving-ip,omitempty"`
+	FailureReasonCode   string `json:"failure-reason-code,omitempty"`
+	AdditionalInfo      string `json:"additional-information,omitempty"`
 }
 
 // RUA is the report destinations of the one v=TLSRPTv1 record among the

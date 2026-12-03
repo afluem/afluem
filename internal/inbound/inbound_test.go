@@ -25,6 +25,7 @@ import (
 	"github.com/afluem/afluem/internal/ingest"
 	"github.com/afluem/afluem/internal/mta"
 	"github.com/afluem/afluem/internal/secrets"
+	"github.com/afluem/afluem/internal/tlsrpt"
 )
 
 func TestReturnPath(t *testing.T) {
@@ -300,6 +301,46 @@ func TestInboundStoresDMARCReports(t *testing.T) {
 	}
 	if n := code(c.Rcpt("dmarc@example.com", nil)); n != 550 {
 		t.Fatalf("dmarc@ of another name: %d", n)
+	}
+}
+
+func TestInboundStoresTLSReports(t *testing.T) {
+	f := start(t)
+	day := time.Now().UTC().Truncate(24 * time.Hour).Add(-24 * time.Hour)
+	r := tlsrpt.Report{
+		OrganizationName: "google.com", ReportID: "g-1",
+		DateRange: tlsrpt.DateRange{Start: day, End: day.Add(24*time.Hour - time.Second)},
+		Policies: []tlsrpt.PolicyResult{
+			{Policy: tlsrpt.Policy{Type: "sts", Domain: "bounce.example.com"}, Summary: tlsrpt.Summary{Successful: 12, Failed: 1}},
+			{Policy: tlsrpt.Policy{Type: "sts", Domain: "elsewhere.example"}, Summary: tlsrpt.Summary{Successful: 5}},
+		},
+	}
+	body, err := tlsrpt.Gzip(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg := string(tlsrpt.Message(r, "bounce.example.com", "noreply@google.com", []string{"tlsrpt@mail.example.com"}, body, time.Now()))
+	for range 2 {
+		if err := f.send("TLSRPT@Mail.Example.com", msg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := f.send("tlsrpt@mail.example.com", "From: a@b.example\nSubject: hi\n\nNot a report.\n"); err != nil {
+		t.Fatalf("a message without a report: %v", err)
+	}
+	var reports, policies, ok int
+	if err := f.pool.QueryRow(t.Context(), `SELECT count(DISTINCT r.id), count(p.*), COALESCE(sum(p.successful), 0) FROM tlsrpt_received r LEFT JOIN tlsrpt_received_policies p ON p.report_id = r.id`).Scan(&reports, &policies, &ok); err != nil {
+		t.Fatal(err)
+	}
+	if reports != 1 || policies != 1 || ok != 12 {
+		t.Fatalf("stored %d reports, %d policies, %d sessions", reports, policies, ok)
+	}
+	c := f.dial()
+	if err := c.Mail("", nil); err != nil {
+		t.Fatal(err)
+	}
+	if n := code(c.Rcpt("tlsrpt@example.com", nil)); n != 550 {
+		t.Fatalf("tlsrpt@ of another name: %d", n)
 	}
 }
 

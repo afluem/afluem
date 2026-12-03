@@ -145,6 +145,62 @@ func (q *Queries) GetMTASTSPolicyByID(ctx context.Context, arg GetMTASTSPolicyBy
 	return i, err
 }
 
+const insertReceivedTLSPolicy = `-- name: InsertReceivedTLSPolicy :exec
+INSERT INTO tlsrpt_received_policies (report_id, policy_type, policy_domain, successful, failed, failures)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type InsertReceivedTLSPolicyParams struct {
+	ReportID     pgtype.UUID
+	PolicyType   string
+	PolicyDomain string
+	Successful   int64
+	Failed       int64
+	Failures     []byte
+}
+
+func (q *Queries) InsertReceivedTLSPolicy(ctx context.Context, arg InsertReceivedTLSPolicyParams) error {
+	_, err := q.db.Exec(ctx, insertReceivedTLSPolicy,
+		arg.ReportID,
+		arg.PolicyType,
+		arg.PolicyDomain,
+		arg.Successful,
+		arg.Failed,
+		arg.Failures,
+	)
+	return err
+}
+
+const insertReceivedTLSReport = `-- name: InsertReceivedTLSReport :one
+INSERT INTO tlsrpt_received (org_name, contact, report_id, begin_at, end_at, received_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (org_name, report_id) DO NOTHING
+RETURNING id
+`
+
+type InsertReceivedTLSReportParams struct {
+	OrgName    string
+	Contact    string
+	ReportID   string
+	BeginAt    pgtype.Timestamptz
+	EndAt      pgtype.Timestamptz
+	ReceivedAt pgtype.Timestamptz
+}
+
+func (q *Queries) InsertReceivedTLSReport(ctx context.Context, arg InsertReceivedTLSReportParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, insertReceivedTLSReport,
+		arg.OrgName,
+		arg.Contact,
+		arg.ReportID,
+		arg.BeginAt,
+		arg.EndAt,
+		arg.ReceivedAt,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const listTLSResults = `-- name: ListTLSResults :many
 SELECT policy_type, policy_id, result, sending_ip, mx_host, sessions FROM tlsrpt_results
 WHERE day = $1 AND domain = $2
