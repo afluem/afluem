@@ -315,13 +315,16 @@ tools without shell activation; call tools directly only inside
   missing or the fetch fails, and fetches with `webhooks.SafeClient`
   (no private addresses, no redirects). `ststest.Certificate` issues a
   test CA and server certificate. `Server` serves the instance's own
-  inbound policy (`PolicyText`: `testing`, `mx` the hostname, `max_age`
-  one week; `PolicyID` hashes it) at `mta-sts.<hostname>` and
+  inbound policy (`PolicyText`: the mode, `mx` the hostname, `max_age`
+  one week; `PolicyID` hashes it; `Server.Mode` reads `StoredMode`, the
+  `mta_sts_settings` row, `DefaultMode` `testing` without one) at `mta-sts.<hostname>` and
   `mta-sts.bounce.<domain>` for a domain `Known` (`domains.Known`) reports;
   `Allowed` is also the certificate's host policy. `Records` are the MX,
   `mta-sts` CNAME, `_mta-sts` TXT and `_smtp._tls` TXT (rua
   `tlsrpt@<hostname>`) the hostname's zone needs, served
-  as `mta_sts` in `/v1/settings/instance` for `ServedMode`.
+  as `mta_sts` in `/v1/settings/instance` for the stored mode;
+  `PUT /v1/settings/mta-sts` (admin only, 409 without a hostname) calls
+  `SetMode`.
 - `internal/tlsrpt`: SMTP TLS Reporting (RFC 8460), on when
   `AFLUEM_TLSRPT_FROM` is set (`Deliverer.TLSReports` counts; the worker
   runs `Reporter`). `Reporter.Once` claims finished days per domain into
@@ -930,7 +933,8 @@ outside it.
   `/v1/settings/instance`: hostname, version, listeners with TLS and
   authentication, certificate, queue lifetime and retries, the SPF record
   `_spf.<hostname>` with every sending address, the MTA-STS mode, id
-  and hostname records to publish, the database; the
+  and hostname records to publish, with a confirmed switch between
+  `testing` and `enforce`, the database; the
   server answers it from `AFLUEM_HOSTNAME`, the send settings and
   `pg_database_size`, with no listener and the SPF record built from
   every recorded address, `warn` while there is none; the console reads it from

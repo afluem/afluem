@@ -18,7 +18,7 @@ import (
 func policyServer() *mtasts.Server {
 	return &mtasts.Server{
 		Hostname: "mx.afluem.example",
-		Mode:     mtasts.ModeTesting,
+		Mode:     func(context.Context) (mtasts.Mode, error) { return mtasts.ModeTesting, nil },
 		Known: func(_ context.Context, domain string) (bool, error) {
 			switch domain {
 			case "example.com":
@@ -166,5 +166,16 @@ func TestRecordsLeadSendersToThePolicy(t *testing.T) {
 	}
 	if enforce := mtasts.Records(mtasts.ModeEnforce, "mx.afluem.example"); enforce[2].Value == recs[2].Value {
 		t.Error("the id stays the same when the mode changes")
+	}
+}
+
+func TestServerWithoutItsModeAnswers503(t *testing.T) {
+	s := policyServer()
+	s.Mode = func(context.Context) (mtasts.Mode, error) { return "", errors.New("database unavailable") }
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest(http.MethodGet, "https://mta-sts.mx.afluem.example"+mtasts.PolicyPath, nil)
+	s.ServeHTTP(w, r)
+	if w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("GET without the mode = %d, want 503 so senders keep their cached policy", w.Code)
 	}
 }

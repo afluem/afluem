@@ -35,6 +35,17 @@ func (q *Queries) GetMTASTSPolicy(ctx context.Context, arg GetMTASTSPolicyParams
 	return i, err
 }
 
+const getServedMTASTSMode = `-- name: GetServedMTASTSMode :one
+SELECT COALESCE((SELECT mode FROM mta_sts_settings), 'testing')::text
+`
+
+func (q *Queries) GetServedMTASTSMode(ctx context.Context) (string, error) {
+	row := q.db.QueryRow(ctx, getServedMTASTSMode)
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const putMTASTSPolicy = `-- name: PutMTASTSPolicy :exec
 INSERT INTO mta_sts_policies (domain, policy_id, mode, mx, max_age_seconds, fetched_at, expires_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -62,5 +73,20 @@ func (q *Queries) PutMTASTSPolicy(ctx context.Context, arg PutMTASTSPolicyParams
 		arg.FetchedAt,
 		arg.ExpiresAt,
 	)
+	return err
+}
+
+const setServedMTASTSMode = `-- name: SetServedMTASTSMode :exec
+INSERT INTO mta_sts_settings (singleton, mode, updated_at) VALUES (true, $1, $2)
+ON CONFLICT (singleton) DO UPDATE SET mode = EXCLUDED.mode, updated_at = EXCLUDED.updated_at
+`
+
+type SetServedMTASTSModeParams struct {
+	Mode string
+	At   pgtype.Timestamptz
+}
+
+func (q *Queries) SetServedMTASTSMode(ctx context.Context, arg SetServedMTASTSModeParams) error {
+	_, err := q.db.Exec(ctx, setServedMTASTSMode, arg.Mode, arg.At)
 	return err
 }

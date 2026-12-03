@@ -1,12 +1,13 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { getBrand } from "../api/mock/brand.ts";
+import { resetMtaSts } from "../api/mock/settings.ts";
 import { fixClock, wrap } from "../testing.tsx";
 import { BrandSettingsPage } from "./brand.tsx";
 import { InstanceSettingsPage } from "./instance.tsx";
 import { SendingLimitsPage } from "./sending-limits.tsx";
 
-fixClock();
+fixClock(resetMtaSts);
 
 test("Instance shows each listener with its TLS and authentication", async () => {
   wrap(<InstanceSettingsPage />);
@@ -25,6 +26,19 @@ test("Instance shows each listener with its TLS and authentication", async () =>
   expect(screen.getByText(/v=TLSRPTv1; rua=mailto:tlsrpt@mail\.example\.com/)).toBeTruthy();
   expect(
     screen.getByText(/_mta-sts\.mail\.example\.com v=STSv1; id=3f9c2a7d41b0e6c85d12/),
+  ).toBeTruthy();
+});
+
+test("Instance enforces the MTA-STS policy only after a confirmation, and shows the new id", async () => {
+  wrap(<InstanceSettingsPage />);
+  fireEvent.click(await screen.findByRole("button", { name: "Enforce" }));
+  const dialog = await screen.findByRole("dialog", { name: "Enforce the MTA-STS policy?" });
+  expect(dialog.textContent).toContain("TLS reports");
+  expect(screen.getByText("Testing")).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Enforce" }));
+  await screen.findByRole("button", { name: "Back to testing" });
+  expect(
+    screen.getByText(/_mta-sts\.mail\.example\.com v=STSv1; id=8b41e0c6a95d27f3104e/),
   ).toBeTruthy();
 });
 

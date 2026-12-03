@@ -701,6 +701,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/settings/mta-sts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change the mode of the inbound's MTA-STS policy
+         * @description Sets the mode of the MTA-STS policy (RFC 8461) the instance serves for its own inbound, and answers the policy with its new id, which the _mta-sts TXT record must carry before senders fetch the change. In enforce, a sender that cannot verify the hostname's certificate holds bounces and reports for the instance instead of sending them in clear text; a sender keeps an enforce policy it fetched for up to a week. Only an admin may change it; a member gets 403. 409 while AFLUEM_HOSTNAME is not set.
+         */
+        put: operations["updateMtaStsSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/settings/sending-limits": {
         parameters: {
             query?: never;
@@ -2784,6 +2804,10 @@ export interface components {
              */
             id: string;
             records: components["schemas"]["ZoneRecord"][];
+        };
+        MtaStsSettingsUpdate: {
+            /** @enum {string} */
+            mode: "testing" | "enforce";
         };
         /** @description A record to publish in the zone of the instance's hostname. */
         ZoneRecord: {
@@ -5294,6 +5318,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SignUpSettings"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateMtaStsSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MtaStsSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description The policy and the records to publish. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceMtaSts"];
                 };
             };
             default: components["responses"]["Problem"];

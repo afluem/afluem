@@ -1069,6 +1069,35 @@ paths:
                 $ref: "#/components/schemas/SignUpSettings"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/settings/mta-sts:
+    put:
+      operationId: updateMtaStsSettings
+      summary: Change the mode of the inbound's MTA-STS policy
+      description: >-
+        Sets the mode of the MTA-STS policy (RFC 8461) the instance serves
+        for its own inbound, and answers the policy with its new id, which
+        the _mta-sts TXT record must carry before senders fetch the change.
+        In enforce, a sender that cannot verify the hostname's certificate
+        holds bounces and reports for the instance instead of sending them
+        in clear text; a sender keeps an enforce policy it fetched for up to
+        a week. Only an admin may change it; a member gets 403. 409 while
+        AFLUEM_HOSTNAME is not set.
+      tags: [Settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MtaStsSettingsUpdate"
+      responses:
+        "200":
+          description: The policy and the records to publish.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstanceMtaSts"
+        default:
+          $ref: "#/components/responses/Problem"
   /v1/settings/sending-limits:
     get:
       operationId: getSendingLimits
@@ -4640,6 +4669,13 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ZoneRecord"
+    MtaStsSettingsUpdate:
+      type: object
+      required: [mode]
+      properties:
+        mode:
+          type: string
+          enum: [testing, enforce]
     ZoneRecord:
       type: object
       description: A record to publish in the zone of the instance's hostname.

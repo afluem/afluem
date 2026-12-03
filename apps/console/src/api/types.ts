@@ -23,6 +23,7 @@ import type {
   FindingList,
   GetMessageQuery,
   Instance,
+  InstanceMtaSts,
   InstanceSettings,
   IpAddress,
   IpDetail,
@@ -53,6 +54,7 @@ import type {
   MessageList,
   MessageStatus,
   MetricsReport,
+  MtaStsMode,
   NewsletterApproval,
   NewsletterChecks,
   NewsletterDetail,
@@ -160,6 +162,7 @@ export type {
   GetMessageQuery,
   HttpExchange,
   Instance,
+  InstanceMtaSts,
   InstanceSettings,
   IpAddress,
   IpDetail,
@@ -218,6 +221,7 @@ export type {
   MetricRow,
   MetricsReport,
   MetricValues,
+  MtaStsMode,
   Newsletter,
   NewsletterApproval,
   NewsletterBlock,
@@ -343,6 +347,7 @@ export interface Api {
   verifySignUp(request: SignUpCode): Promise<User>;
   getSignUpSettings(): Promise<SignUpSettings>;
   updateSignUpSettings(request: SignUpSettingsUpdate): Promise<SignUpSettings>;
+  updateMtaStsSettings(mode: MtaStsMode): Promise<InstanceMtaSts>;
   logIn(request: LogInRequest): Promise<User>;
   logOut(): Promise<void>;
   getMe(): Promise<User>;

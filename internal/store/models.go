@@ -333,6 +333,12 @@ type MtaStsPolicy struct {
 	ExpiresAt     pgtype.Timestamptz
 }
 
+type MtaStsSetting struct {
+	Singleton bool
+	Mode      string
+	UpdatedAt pgtype.Timestamptz
+}
+
 type Outbox struct {
 	ID                pgtype.UUID
 	ConnectionID      pgtype.UUID

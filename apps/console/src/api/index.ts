@@ -16,6 +16,7 @@ export const SERVED = [
   "verifySignUp",
   "getSignUpSettings",
   "updateSignUpSettings",
+  "updateMtaStsSettings",
   "logIn",
   "logOut",
   "getMe",

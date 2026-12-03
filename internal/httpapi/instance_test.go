@@ -11,6 +11,7 @@ import (
 	"encoding/pem"
 	"math/big"
 	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"testing"
 	"time"
@@ -189,4 +190,51 @@ func TestInstanceState(t *testing.T) {
 	if i.Queue.Status != CheckStatusWarn || i.Queue.OldestSeconds < 7*3600 {
 		t.Errorf("the other message the oldest %+v", i.Queue)
 	}
+}
+
+func TestMtaStsModeIsTheAdminsToChange(t *testing.T) {
+	pool := connectiontest.Database(t)
+	a := &api{t: t, h: New(Deps{Pool: pool, Hostname: "mail.example.com"}), pool: pool}
+	var s InstanceSettings
+	a.do(http.MethodGet, "/v1/settings/instance", "", http.StatusOK, &s)
+	if s.MtaSts == nil || s.MtaSts.Mode != InstanceMtaStsModeTesting {
+		t.Fatalf("before a change %+v", s.MtaSts)
+	}
+	testingID := s.MtaSts.Id
+
+	var m InstanceMtaSts
+	a.do(http.MethodPut, "/v1/settings/mta-sts", `{"mode":"enforce"}`, http.StatusOK, &m)
+	id := mtasts.PolicyID(mtasts.PolicyText(mtasts.ModeEnforce, "mail.example.com"))
+	if m.Mode != InstanceMtaStsModeEnforce || m.Id != id || m.Id == testingID || m.Records[2].Value != "v=STSv1; id="+id {
+		t.Fatalf("enforce %+v", m)
+	}
+	a.do(http.MethodGet, "/v1/settings/instance", "", http.StatusOK, &s)
+	if s.MtaSts.Mode != InstanceMtaStsModeEnforce || s.MtaSts.Id != id {
+		t.Fatalf("the instance after enforce %+v", s.MtaSts)
+	}
+	served := &mtasts.Server{Hostname: "mail.example.com", Mode: mtasts.StoredMode(pool)}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "https://mta-sts.mail.example.com"+mtasts.PolicyPath, nil)
+	served.ServeHTTP(rec, req)
+	if rec.Body.String() != mtasts.PolicyText(mtasts.ModeEnforce, "mail.example.com") {
+		t.Fatalf("served %q", rec.Body)
+	}
+
+	for _, body := range []string{`{"mode":"none"}`, `{}`, `{"mode":"ENFORCE"}`} {
+		a.do(http.MethodPut, "/v1/settings/mta-sts", body, http.StatusBadRequest, nil)
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE users SET role = 'member'`); err != nil {
+		t.Fatal(err)
+	}
+	a.do(http.MethodPut, "/v1/settings/mta-sts", `{"mode":"testing"}`, http.StatusForbidden, nil)
+	if _, err := pool.Exec(t.Context(), `UPDATE users SET role = 'admin'`); err != nil {
+		t.Fatal(err)
+	}
+	a.do(http.MethodPut, "/v1/settings/mta-sts", `{"mode":"testing"}`, http.StatusOK, &m)
+	if m.Mode != InstanceMtaStsModeTesting || m.Id != testingID {
+		t.Fatalf("back to testing %+v", m)
+	}
+
+	unnamed := &api{t: t, h: New(Deps{Pool: pool}), pool: pool}
+	unnamed.do(http.MethodPut, "/v1/settings/mta-sts", `{"mode":"enforce"}`, http.StatusConflict, nil)
 }

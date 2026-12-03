@@ -1,5 +1,6 @@
 import { runtimeConfig } from "../../runtime.ts";
-import type { InstanceSettings, SendingLimits } from "../types.ts";
+import { ApiError } from "../errors.ts";
+import type { InstanceMtaSts, InstanceSettings, MtaStsMode, SendingLimits } from "../types.ts";
 import {
   INCIDENT_SECONDS,
   M365,
@@ -60,24 +61,7 @@ export function instanceSettings(log: Log, update: boolean, now = log.now): Inst
         .join(" ")} -all`,
       status: "ok",
     },
-    mta_sts: {
-      mode: "testing",
-      id: "3f9c2a7d41b0e6c85d12",
-      records: [
-        { type: "MX", host: "mail.example.com", value: "10 mail.example.com" },
-        { type: "CNAME", host: "mta-sts.mail.example.com", value: "mail.example.com" },
-        {
-          type: "TXT",
-          host: "_mta-sts.mail.example.com",
-          value: "v=STSv1; id=3f9c2a7d41b0e6c85d12",
-        },
-        {
-          type: "TXT",
-          host: "_smtp._tls.mail.example.com",
-          value: "v=TLSRPTv1; rua=mailto:tlsrpt@mail.example.com",
-        },
-      ],
-    },
+    mta_sts: mtaSts(),
     database: { name: "afluem", size_bytes: 1_840_000_000, status: "ok" },
   };
 }
@@ -145,4 +129,42 @@ export function sendingLimits(log: Log): SendingLimits {
       sent_last_hour: bySource[k] ?? 0,
     })),
   };
+}
+
+const POLICY_IDS: Record<MtaStsMode, string> = {
+  testing: "3f9c2a7d41b0e6c85d12",
+  enforce: "8b41e0c6a95d27f3104e",
+};
+
+let mtaStsMode: MtaStsMode = "testing";
+
+/** The inbound's MTA-STS policy and the hostname's records; the id follows the mode. */
+export function mtaSts(): InstanceMtaSts {
+  const id = POLICY_IDS[mtaStsMode];
+  return {
+    mode: mtaStsMode,
+    id,
+    records: [
+      { type: "MX", host: "mail.example.com", value: "10 mail.example.com" },
+      { type: "CNAME", host: "mta-sts.mail.example.com", value: "mail.example.com" },
+      { type: "TXT", host: "_mta-sts.mail.example.com", value: `v=STSv1; id=${id}` },
+      {
+        type: "TXT",
+        host: "_smtp._tls.mail.example.com",
+        value: "v=TLSRPTv1; rua=mailto:tlsrpt@mail.example.com",
+      },
+    ],
+  };
+}
+
+export function updateMtaStsSettings(mode: MtaStsMode): InstanceMtaSts {
+  if (mode !== "testing" && mode !== "enforce") {
+    throw new ApiError(400, "mode must be one of testing, enforce");
+  }
+  mtaStsMode = mode;
+  return mtaSts();
+}
+
+export function resetMtaSts() {
+  mtaStsMode = "testing";
 }

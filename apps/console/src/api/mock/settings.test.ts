@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { logAt } from "./engine.ts";
-import { instanceSettings, sendingLimits } from "./settings.ts";
+import { instanceSettings, resetMtaSts, sendingLimits, updateMtaStsSettings } from "./settings.ts";
 
 const log = logAt(new Date("2026-11-30T14:37:12Z"));
 
@@ -42,4 +42,15 @@ test("the instance keeps one SPF record with every sending address, and each dom
     (r) => r.kind === "spf",
   );
   expect(spf?.expected).toBe("v=spf1 include:_spf.mail.example.com -all");
+});
+
+test("the MTA-STS mode changes the policy id and the _mta-sts record", () => {
+  const before = instanceSettings(log, false).mta_sts;
+  const after = updateMtaStsSettings("enforce");
+  expect(after.mode).toBe("enforce");
+  expect(after.id).not.toBe(before?.id);
+  expect(after.records[2]?.value).toBe(`v=STSv1; id=${after.id}`);
+  expect(instanceSettings(log, false).mta_sts?.mode).toBe("enforce");
+  resetMtaSts();
+  expect(() => updateMtaStsSettings("none" as "testing")).toThrow(/mode/);
 });

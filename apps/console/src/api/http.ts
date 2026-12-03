@@ -95,6 +95,8 @@ export function createHttpApi(baseUrl = window.location.origin): Api {
     getSignUpSettings: async () => unwrap(await client.GET("/v1/settings/sign-up")),
     updateSignUpSettings: async (body) =>
       unwrap(await client.PUT("/v1/settings/sign-up", { body })),
+    updateMtaStsSettings: async (mode) =>
+      unwrap(await client.PUT("/v1/settings/mta-sts", { body: { mode } })),
     logIn: async (body) => unwrap(await client.POST("/v1/auth/login", { body })),
     logOut: async () => {
       const { error, response } = await client.POST("/v1/auth/logout");

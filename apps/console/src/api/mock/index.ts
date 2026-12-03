@@ -87,7 +87,7 @@ import {
   verifyProviderAccess,
 } from "./providers.ts";
 import { pauseQueue, resumeQueue, retryQueue } from "./queue-control.ts";
-import { instanceSettings, sendingLimits } from "./settings.ts";
+import { instanceSettings, sendingLimits, updateMtaStsSettings } from "./settings.ts";
 import { deliveryStats, metricsReport, queueSnapshot, replyStats, sourceStats } from "./stats.ts";
 import {
   addSuppression,
@@ -250,6 +250,7 @@ export const mockApi: Api = {
   verifySignUp: (request) => answer(() => verifySignUp(request)),
   getSignUpSettings: () => answer(() => getSignUpSettings()),
   updateSignUpSettings: (request) => answer(() => updateSignUpSettings(request)),
+  updateMtaStsSettings: (mode) => answer(() => updateMtaStsSettings(mode)),
   logOut: () => answer(() => logOut()),
   getMe: () => answer(() => me()),
   listApiKeys: () => answer(() => listApiKeys()),

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/afluem/afluem/internal/certs"
@@ -49,7 +50,11 @@ func (s Server) GetInstanceSettings(ctx context.Context, _ GetInstanceSettingsRe
 	}
 	if d.Hostname != "" {
 		out.Spf.Host = ips.SPFHost(d.Hostname)
-		out.MtaSts = mtaSTSSettings(d.Hostname)
+		mode, err := mtasts.StoredMode(s.pool)(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("instance settings: %w", err)
+		}
+		out.MtaSts = mtaSTSSettings(d.Hostname, mode)
 	}
 	rows, err := q.ListListeners(ctx)
 	if err != nil {
@@ -149,14 +154,33 @@ func certificateStatus(notAfter, now time.Time) CheckStatus {
 	return CheckStatusOk
 }
 
-func mtaSTSSettings(hostname string) *InstanceMtaSts {
+func mtaSTSSettings(hostname string, mode mtasts.Mode) *InstanceMtaSts {
 	out := &InstanceMtaSts{
-		Id:      mtasts.PolicyID(mtasts.PolicyText(mtasts.ServedMode, hostname)),
-		Mode:    InstanceMtaStsMode(mtasts.ServedMode),
+		Id:      mtasts.PolicyID(mtasts.PolicyText(mode, hostname)),
+		Mode:    InstanceMtaStsMode(mode),
 		Records: []ZoneRecord{},
 	}
-	for _, r := range mtasts.Records(mtasts.ServedMode, hostname) {
+	for _, r := range mtasts.Records(mode, hostname) {
 		out.Records = append(out.Records, ZoneRecord{Host: r.Host, Type: ZoneRecordType(r.Type), Value: r.Value})
 	}
 	return out
+}
+
+// UpdateMtaStsSettings sets the mode of the inbound's MTA-STS policy;
+// only an admin may.
+func (s Server) UpdateMtaStsSettings(ctx context.Context, req UpdateMtaStsSettingsRequestObject) (UpdateMtaStsSettingsResponseObject, error) {
+	if user, _ := ctx.Value(userContext{}).(store.User); user.Role != string(UserRoleAdmin) {
+		return nil, problem{http.StatusForbidden, "only the admin may change the MTA-STS policy"}
+	}
+	if s.instance.Hostname == "" {
+		return nil, problem{http.StatusConflict, "set AFLUEM_HOSTNAME: the policy names it as the MX"}
+	}
+	if req.Body == nil || !req.Body.Mode.Valid() {
+		return nil, badRequest("mode must be one of testing, enforce")
+	}
+	mode := mtasts.Mode(req.Body.Mode)
+	if err := mtasts.SetMode(ctx, s.pool, mode, time.Now()); err != nil {
+		return nil, err
+	}
+	return UpdateMtaStsSettings200JSONResponse(*mtaSTSSettings(s.instance.Hostname, mode)), nil
 }

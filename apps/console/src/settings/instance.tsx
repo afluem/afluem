@@ -1,16 +1,19 @@
 import {
+  Button,
   Card,
   type Column,
   CopyButton,
   DataTable,
+  Dialog,
   EmptyState,
   KeyValue,
   PageHeader,
   Status,
+  useToast,
 } from "@afluem/react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CloudOff } from "lucide-react";
-import type { ListenerSettings } from "../api/index.ts";
+import { api, type InstanceMtaSts, type ListenerSettings } from "../api/index.ts";
 import { failure } from "../infrastructure/copy.ts";
 import { stamp } from "../infrastructure/messages-model.ts";
 import { placeholder } from "../infrastructure/placeholder.tsx";
@@ -66,6 +69,68 @@ const COLUMNS: Column<ListenerSettings>[] = [
     cell: (l) => <Status status={STATE[l.state].kind}>{STATE[l.state].word}</Status>,
   },
 ];
+
+const SWITCH = {
+  testing: {
+    to: "enforce",
+    button: "Enforce",
+    title: "Enforce the MTA-STS policy?",
+    description:
+      "Senders that cannot verify the hostname's certificate stop sending bounces, DMARC reports and complaints here, and hold them, instead of sending them in clear text. Switch once Infrastructure > TLS reports shows no failures, then publish the new _mta-sts record. A sender keeps an enforce policy it fetched for up to a week.",
+  },
+  enforce: {
+    to: "testing",
+    button: "Back to testing",
+    title: "Go back to testing?",
+    description:
+      "Senders deliver to the instance even when they cannot verify its certificate, and report the failures. Publish the new _mta-sts record so they fetch the change.",
+  },
+} as const;
+
+function ChangeMtaStsMode({ policy }: { policy: InstanceMtaSts }) {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const next = SWITCH[policy.mode];
+  const change = useMutation({
+    mutationFn: () => api.updateMtaStsSettings(next.to),
+    onSuccess: (p) => {
+      toast.add({
+        kind: "ok",
+        title: `MTA-STS policy in ${p.mode}`,
+        description: `Publish v=STSv1; id=${p.id} at _mta-sts.`,
+      });
+      return queryClient.invalidateQueries({ queryKey: instanceSettingsQuery().queryKey });
+    },
+    onError: (error: Error) =>
+      toast.add({ kind: "fail", title: "The mode did not change.", description: error.message }),
+  });
+  return (
+    <Dialog.Root>
+      <Dialog.Trigger render={<Button size="sm" variant="ghost" loading={change.isPending} />}>
+        {next.button}
+      </Dialog.Trigger>
+      <Dialog.Popup>
+        <Dialog.Body>
+          <Dialog.Title>{next.title}</Dialog.Title>
+          <Dialog.Description>{next.description}</Dialog.Description>
+        </Dialog.Body>
+        <Dialog.Footer>
+          <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
+          <Dialog.Close
+            render={
+              <Button
+                variant={next.to === "enforce" ? "danger" : "primary"}
+                onClick={() => change.mutate()}
+              />
+            }
+          >
+            {next.button}
+          </Dialog.Close>
+        </Dialog.Footer>
+      </Dialog.Popup>
+    </Dialog.Root>
+  );
+}
 
 /** How this instance is set up: its name, listeners, certificate, queue and database. */
 export function InstanceSettingsPage() {
@@ -182,7 +247,12 @@ export function InstanceSettingsPage() {
         title="MTA-STS"
         aside={
           s?.mta_sts ? (
-            <Status status="info">{s.mta_sts.mode === "enforce" ? "Enforce" : "Testing"}</Status>
+            <span className="inline-flex items-center gap-2">
+              <Status status={s.mta_sts.mode === "enforce" ? "ok" : "info"}>
+                {s.mta_sts.mode === "enforce" ? "Enforce" : "Testing"}
+              </Status>
+              <ChangeMtaStsMode policy={s.mta_sts} />
+            </span>
           ) : undefined
         }
         padded

@@ -89,6 +89,8 @@ test("calls the provider operations at their paths", async () => {
     configuration_sets: ["prod-transactional"],
   });
   expect(last()).toBe("PUT /v1/providers/prv_02/event-stream");
+  await api.updateMtaStsSettings("enforce");
+  expect(last()).toBe("PUT /v1/settings/mta-sts");
   await api.disconnectProviderConnection("prv_01", { account_id: "123456789012" });
   expect(last()).toBe("POST /v1/providers/prv_01/disconnect");
 });

@@ -250,7 +250,7 @@ func TestKnownDomainOpensItsPolicyHost(t *testing.T) {
 			t.Errorf("Known(%s) = %v, %v; want %v", name, got, err, want)
 		}
 	}
-	s := &mtasts.Server{Hostname: "mail.example.com", Mode: mtasts.ModeTesting, Known: known}
+	s := &mtasts.Server{Hostname: "mail.example.com", Mode: mtasts.StoredMode(pool), Known: known}
 	if ok, err := s.Allowed(t.Context(), "mta-sts.bounce.example.com"); !ok || err != nil {
 		t.Errorf("the policy host of a domain on the instance: %v, %v", ok, err)
 	}

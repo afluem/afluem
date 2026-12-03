@@ -1090,6 +1090,24 @@ func (e MetricName) Valid() bool {
 	}
 }
 
+// Defines values for MtaStsSettingsUpdateMode.
+const (
+	MtaStsSettingsUpdateModeEnforce MtaStsSettingsUpdateMode = "enforce"
+	MtaStsSettingsUpdateModeTesting MtaStsSettingsUpdateMode = "testing"
+)
+
+// Valid indicates whether the value is a known member of the MtaStsSettingsUpdateMode enum.
+func (e MtaStsSettingsUpdateMode) Valid() bool {
+	switch e {
+	case MtaStsSettingsUpdateModeEnforce:
+		return true
+	case MtaStsSettingsUpdateModeTesting:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for NewsletterCheckGroupId.
 const (
 	NewsletterCheckGroupIdContent        NewsletterCheckGroupId = "content"
@@ -3885,6 +3903,14 @@ type MetricsReport struct {
 	Totals MetricValues `json:"totals"`
 }
 
+// MtaStsSettingsUpdate defines model for MtaStsSettingsUpdate.
+type MtaStsSettingsUpdate struct {
+	Mode MtaStsSettingsUpdateMode `json:"mode"`
+}
+
+// MtaStsSettingsUpdateMode defines model for MtaStsSettingsUpdate.Mode.
+type MtaStsSettingsUpdateMode string
+
 // Newsletter defines model for Newsletter.
 type Newsletter struct {
 	ApprovedBy  *string   `json:"approved_by,omitempty"`
@@ -6006,6 +6032,9 @@ type VerifyProviderAccessJSONRequestBody = ProviderAccessRequest
 // PutBrandJSONRequestBody defines body for PutBrand for application/json ContentType.
 type PutBrandJSONRequestBody = Brand
 
+// UpdateMtaStsSettingsJSONRequestBody defines body for UpdateMtaStsSettings for application/json ContentType.
+type UpdateMtaStsSettingsJSONRequestBody = MtaStsSettingsUpdate
+
 // UpdateSignUpSettingsJSONRequestBody defines body for UpdateSignUpSettings for application/json ContentType.
 type UpdateSignUpSettingsJSONRequestBody = SignUpSettingsUpdate
 
@@ -6251,6 +6280,9 @@ type ServerInterface interface {
 	// GetInstanceSettings Show how this instance is set up
 	// (GET /v1/settings/instance)
 	GetInstanceSettings(w http.ResponseWriter, r *http.Request)
+	// UpdateMtaStsSettings Change the mode of the inbound's MTA-STS policy
+	// (PUT /v1/settings/mta-sts)
+	UpdateMtaStsSettings(w http.ResponseWriter, r *http.Request)
 	// GetSendingLimits Show the sending limits and how much of each is in use
 	// (GET /v1/settings/sending-limits)
 	GetSendingLimits(w http.ResponseWriter, r *http.Request)
@@ -8762,6 +8794,20 @@ func (siw *ServerInterfaceWrapper) GetInstanceSettings(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// UpdateMtaStsSettings operation middleware
+func (siw *ServerInterfaceWrapper) UpdateMtaStsSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateMtaStsSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetSendingLimits operation middleware
 func (siw *ServerInterfaceWrapper) GetSendingLimits(w http.ResponseWriter, r *http.Request) {
 
@@ -9941,6 +9987,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/settings/instance", wrapper.GetInstanceSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/settings/sign-up", wrapper.GetSignUpSettings)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/settings/sign-up", wrapper.UpdateSignUpSettings)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/settings/mta-sts", wrapper.UpdateMtaStsSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/settings/sending-limits", wrapper.GetSendingLimits)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/test-sends", wrapper.SendTest)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/ips/{address}", wrapper.GetIp)
@@ -13015,6 +13062,45 @@ func (response GetInstanceSettingsdefaultApplicationProblemPlusJSONResponse) Vis
 	return err
 }
 
+type UpdateMtaStsSettingsRequestObject struct {
+	Body *UpdateMtaStsSettingsJSONRequestBody
+}
+
+type UpdateMtaStsSettingsResponseObject interface {
+	VisitUpdateMtaStsSettingsResponse(w http.ResponseWriter) error
+}
+
+type UpdateMtaStsSettings200JSONResponse InstanceMtaSts
+
+func (response UpdateMtaStsSettings200JSONResponse) VisitUpdateMtaStsSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMtaStsSettingsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateMtaStsSettingsdefaultApplicationProblemPlusJSONResponse) VisitUpdateMtaStsSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetSendingLimitsRequestObject struct {
 }
 
@@ -14172,6 +14258,9 @@ type StrictServerInterface interface {
 	// GetInstanceSettings Show how this instance is set up
 	// (GET /v1/settings/instance)
 	GetInstanceSettings(ctx context.Context, request GetInstanceSettingsRequestObject) (GetInstanceSettingsResponseObject, error)
+	// UpdateMtaStsSettings Change the mode of the inbound's MTA-STS policy
+	// (PUT /v1/settings/mta-sts)
+	UpdateMtaStsSettings(ctx context.Context, request UpdateMtaStsSettingsRequestObject) (UpdateMtaStsSettingsResponseObject, error)
 	// GetSendingLimits Show the sending limits and how much of each is in use
 	// (GET /v1/settings/sending-limits)
 	GetSendingLimits(ctx context.Context, request GetSendingLimitsRequestObject) (GetSendingLimitsResponseObject, error)
@@ -16426,6 +16515,37 @@ func (sh *strictHandler) GetInstanceSettings(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetInstanceSettingsResponseObject); ok {
 		if err := validResponse.VisitGetInstanceSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateMtaStsSettings operation middleware
+func (sh *strictHandler) UpdateMtaStsSettings(w http.ResponseWriter, r *http.Request) {
+	var request UpdateMtaStsSettingsRequestObject
+
+	var body UpdateMtaStsSettingsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateMtaStsSettings(ctx, request.(UpdateMtaStsSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateMtaStsSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateMtaStsSettingsResponseObject); ok {
+		if err := validResponse.VisitUpdateMtaStsSettingsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

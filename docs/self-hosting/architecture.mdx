@@ -302,8 +302,15 @@ max_age: 604800
 
   The id changes whenever the policy does; Afluem does not check these
   records in DNS.
-- The policy stays in `testing` mode: a sender that cannot verify the
-  certificate still delivers, and reports it (TLS-RPT).
+- The policy starts in `testing` mode: a sender that cannot verify the
+  certificate still delivers, and reports it (TLS-RPT). Once
+  Infrastructure > TLS reports shows no failures, an admin switches it to
+  `enforce` in Settings > Instance (`PUT /v1/settings/mta-sts`), and
+  publishes the `_mta-sts` record with the new id. In `enforce`, a sender
+  that cannot verify the certificate holds the bounces and reports
+  instead of sending them in clear text, and keeps the policy it fetched
+  for up to a week, so going back to `testing` takes effect only as
+  senders fetch it again.
 - The port 25 listener takes those TLS reports at
   `tlsrpt@AFLUEM_HOSTNAME`: JSON or gzipped JSON, as the body or an
   attachment, up to 8 MiB uncompressed, 100 policies and 1,000 failure

@@ -12,6 +12,11 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/afluem/afluem/internal/store"
 )
 
 // PolicyPath is where a policy file is served (RFC 8461 section 3.2).
@@ -22,8 +27,31 @@ const PolicyPath = "/.well-known/mta-sts.txt"
 // to undo enforce within days.
 const ServedMaxAge = 7 * 24 * time.Hour
 
-// ServedMode is the mode of the policy the instance serves.
-const ServedMode = ModeTesting
+// DefaultMode is the mode of the policy the instance serves until an
+// admin changes it.
+const DefaultMode = ModeTesting
+
+// StoredMode reads the mode of the policy the instance serves.
+func StoredMode(pool *pgxpool.Pool) func(context.Context) (Mode, error) {
+	return func(ctx context.Context) (Mode, error) {
+		m, err := store.New(pool).GetServedMTASTSMode(ctx)
+		if err != nil {
+			return "", fmt.Errorf("mtasts: mode: %w", err)
+		}
+		return Mode(m), nil
+	}
+}
+
+// SetMode stores the mode of the policy the instance serves.
+func SetMode(ctx context.Context, pool *pgxpool.Pool, mode Mode, now time.Time) error {
+	if mode != ModeTesting && mode != ModeEnforce {
+		return fmt.Errorf("mtasts: mode %q", mode)
+	}
+	if err := store.New(pool).SetServedMTASTSMode(ctx, store.SetServedMTASTSModeParams{Mode: string(mode), At: pgtype.Timestamptz{Time: now, Valid: true}}); err != nil {
+		return fmt.Errorf("mtasts: set mode: %w", err)
+	}
+	return nil
+}
 
 // Record is a DNS record to publish in the zone of the hostname.
 type Record struct {
@@ -62,7 +90,8 @@ func PolicyID(text string) string {
 // mta-sts.bounce.<domain> for each domain Known reports.
 type Server struct {
 	Hostname string
-	Mode     Mode
+	// Mode reads the mode of the policy at each request.
+	Mode func(ctx context.Context) (Mode, error)
 	// Known reports whether the policy covers bounce.<domain>; nil covers
 	// none.
 	Known func(ctx context.Context, domain string) (bool, error)
@@ -106,7 +135,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	text := PolicyText(s.Mode, s.Hostname)
+	mode, err := s.Mode(r.Context())
+	if err != nil {
+		http.Error(w, "policy unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	text := PolicyText(mode, s.Hostname)
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Content-Length", strconv.Itoa(len(text)))
 	w.Header().Set("Cache-Control", "no-store")
