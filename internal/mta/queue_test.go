@@ -123,7 +123,7 @@ func TestRecordDeferredBacksOff(t *testing.T) {
 	pool, q, it := queued(t, &now, "full@example.org")
 	fail := &carrier.Error{Stage: bounce.StageRCPT, Temporary: true, Reply: carrier.Reply{Code: 452, Enhanced: "4.2.2", Text: "mailbox full"},
 		Result: bounce.Result{Failure: bounce.FailureTemporary, Category: bounce.CategoryMailboxFull}}
-	out := carrier.Outcome{Status: carrier.StatusDeferred, Err: fail, Source: carrier.Source{Addr: sender}, Sessions: []carrier.SessionLog{session("mxa.example.org", fail)}}
+	out := carrier.Outcome{Status: carrier.StatusDeferred, Reason: carrier.ReasonRefused, Err: fail, Source: carrier.Source{Addr: sender}, Sessions: []carrier.SessionLog{session("mxa.example.org", fail)}}
 	if err := q.Record(t.Context(), it, out); err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestRecordDeferredBacksOff(t *testing.T) {
 	if err := pool.QueryRow(t.Context(), `SELECT q.next_attempt_at, q.attempts, q.last_error, s.reply_category FROM mta_queue q, mta_sessions s`).Scan(&next, &attempts, &last, &category); err != nil {
 		t.Fatal(err)
 	}
-	if want := now.Add(time.Minute); next.Sub(want).Abs() > 2*time.Second || attempts != 1 || last != "452 4.2.2 mailbox full" || category != string(bounce.CategoryMailboxFull) {
+	if want := now.Add(time.Minute); next.Sub(want).Abs() > 2*time.Second || attempts != 1 || last != "refused: 452 4.2.2 mailbox full" || category != string(bounce.CategoryMailboxFull) {
 		t.Errorf("row next %v attempts %d last %q category %q; want a 1-minute backoff", next, attempts, last, category)
 	}
 }
@@ -142,7 +142,7 @@ func TestRecordWaitsForThePath(t *testing.T) {
 	now := time.Now()
 	pool, q, it := queued(t, &now, "ana@example.org")
 	until := now.Add(10 * time.Minute)
-	out := carrier.Outcome{Status: carrier.StatusDeferred, NotBefore: until, Err: &carrier.Error{Stage: bounce.StageConnect, Temporary: true, Err: carrier.ErrPaused}}
+	out := carrier.Outcome{Status: carrier.StatusDeferred, Reason: carrier.ReasonSignalPause, NotBefore: until, Err: &carrier.Error{Stage: bounce.StageConnect, Temporary: true, Err: carrier.ErrPaused}}
 	if err := q.Record(t.Context(), it, out); err != nil {
 		t.Fatal(err)
 	}

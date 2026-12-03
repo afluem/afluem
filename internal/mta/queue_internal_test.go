@@ -17,6 +17,7 @@ func TestReadOutcome(t *testing.T) {
 		Result: bounce.Result{Failure: bounce.FailurePermanent, Category: bounce.CategoryRecipientUnknown, RulesVersion: 3}}
 	nullMX := &carrier.Error{Stage: bounce.StageRCPT, Reply: carrier.Reply{Code: 556, Text: "accepts no mail"},
 		Result: bounce.Result{Failure: bounce.FailurePermanent, Category: bounce.CategoryDomainUnknown}}
+	waiting := &carrier.Error{Stage: bounce.StageConnect, Temporary: true, Err: carrier.ErrPaused}
 	unknown := &carrier.Error{Stage: bounce.StageDATA, Temporary: true, Reply: carrier.Reply{Code: 451, Text: "try later"},
 		Result: bounce.Result{Failure: bounce.FailureTemporary, Category: bounce.CategoryUnknown}}
 	for _, tc := range []struct {
@@ -38,14 +39,24 @@ func TestReadOutcome(t *testing.T) {
 				classification: delivery.Classification{Failure: bounce.FailureTemporary, Category: bounce.CategoryUnknown}}},
 		{"no reply", carrier.Outcome{Status: carrier.StatusDeferred, Err: &carrier.Error{Stage: bounce.StageConnect, Temporary: true, Session: true, Err: errors.New("refused")}},
 			attemptOf{typ: delivery.TypeDeferred, reply: delivery.Reply{Text: "carrier: CONNECT: refused"}}},
-		{"paused", carrier.Outcome{Status: carrier.StatusDeferred, Err: &carrier.Error{Temporary: true, Err: carrier.ErrPaused}},
-			attemptOf{note: (&carrier.Error{Temporary: true, Err: carrier.ErrPaused}).Error(), wait: true}},
-		{"rate", carrier.Outcome{Status: carrier.StatusDeferred, Err: &carrier.Error{Temporary: true, Err: fmt.Errorf("%w for 2s", carrier.ErrRateLimited)}},
-			attemptOf{note: (&carrier.Error{Temporary: true, Err: fmt.Errorf("%w for 2s", carrier.ErrRateLimited)}).Error(), wait: true}},
-		{"held", carrier.Outcome{Status: carrier.StatusDeferred, Err: &carrier.Error{Temporary: true, Err: fmt.Errorf("TLS policy: %w", held("no address %s", "ready"))}},
-			attemptOf{note: "no address ready", held: true}},
-		{"held until", carrier.Outcome{Status: carrier.StatusDeferred, Err: &carrier.Error{Temporary: true, Err: carrier.DeferUntil(time.Now(), held("warm-up limit"))}},
-			attemptOf{note: "warm-up limit", held: true}},
+		{"signal pause", carrier.Outcome{Status: carrier.StatusDeferred, Reason: carrier.ReasonSignalPause, Err: waiting},
+			attemptOf{reason: carrier.ReasonSignalPause, note: string(carrier.ReasonSignalPause) + ": " + waiting.Error(), wait: true}},
+		{"override pause", carrier.Outcome{Status: carrier.StatusDeferred, Reason: carrier.ReasonOverridePause, Err: waiting},
+			attemptOf{reason: carrier.ReasonOverridePause, note: string(carrier.ReasonOverridePause) + ": " + waiting.Error(), wait: true}},
+		{"rate", carrier.Outcome{Status: carrier.StatusDeferred, Reason: carrier.ReasonRate, Err: waiting},
+			attemptOf{reason: carrier.ReasonRate, note: string(carrier.ReasonRate) + ": " + waiting.Error(), wait: true}},
+		{"timeout", carrier.Outcome{Status: carrier.StatusDeferred, Reason: carrier.ReasonTimeout, Err: waiting},
+			attemptOf{reason: carrier.ReasonTimeout, note: string(carrier.ReasonTimeout) + ": " + waiting.Error(), wait: true}},
+		{"admit", carrier.Outcome{Status: carrier.StatusDeferred, Reason: carrier.ReasonAdmit, Err: waiting},
+			attemptOf{reason: carrier.ReasonAdmit, note: string(carrier.ReasonAdmit) + ": " + waiting.Error(), wait: true}},
+		{"canceled", carrier.Outcome{Status: carrier.StatusDeferred, Reason: carrier.ReasonCanceled, Err: waiting},
+			attemptOf{reason: carrier.ReasonCanceled, note: string(carrier.ReasonCanceled) + ": " + waiting.Error(), wait: true}},
+		{"held", carrier.Outcome{Status: carrier.StatusDeferred, Reason: carrier.ReasonPolicyLookup, Err: &carrier.Error{Temporary: true, Err: fmt.Errorf("TLS policy: %w", held("no address %s", "ready"))}},
+			attemptOf{reason: carrier.ReasonPolicyLookup, note: "tls-policy-lookup: no address ready", held: true}},
+		{"held until", carrier.Outcome{Status: carrier.StatusDeferred, Reason: carrier.ReasonRoute, Err: &carrier.Error{Temporary: true, Err: carrier.DeferUntil(time.Now(), held("warm-up limit"))}},
+			attemptOf{reason: carrier.ReasonRoute, note: "route: warm-up limit", held: true}},
+		{"a reason the queue does not know", carrier.Outcome{Status: carrier.StatusDeferred, Reason: "new-reason", Err: waiting},
+			attemptOf{reason: "new-reason", typ: delivery.TypeDeferred, reply: delivery.Reply{Text: waiting.Error()}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := readOutcome(tc.out); got != tc.want {

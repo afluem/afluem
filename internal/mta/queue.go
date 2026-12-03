@@ -104,9 +104,10 @@ func (q *Queue) row(ctx context.Context, item carrier.Item) (store.MtaQueue, err
 }
 
 // attemptOf is what one attempt came to for the row: an event, or a wait
-// without one. wait leaves the attempt uncounted, as for a path that is
-// paused or at its rate; held stores the reason without an event.
+// without one. wait leaves the attempt uncounted, for the reasons waits
+// names; held stores the reason without an event.
 type attemptOf struct {
+	reason         carrier.Reason
 	typ            delivery.Type
 	reply          delivery.Reply
 	classification delivery.Classification
@@ -121,17 +122,18 @@ func readOutcome(out carrier.Outcome) attemptOf {
 	}
 	switch {
 	case out.Status == carrier.StatusDelivered:
-		return attemptOf{typ: delivery.TypeDelivered, reply: replyOf(out.Result.Reply, host)}
+		return attemptOf{reason: out.Reason, typ: delivery.TypeDelivered, reply: replyOf(out.Result.Reply, host)}
 	case out.Err == nil:
-		return attemptOf{typ: delivery.Type(out.Status), reply: delivery.Reply{Text: "no reason recorded"}}
-	case errors.Is(out.Err, carrier.ErrPaused), errors.Is(out.Err, carrier.ErrRateLimited):
-		return attemptOf{note: out.Err.Error(), wait: true}
+		return attemptOf{reason: out.Reason, typ: delivery.Type(out.Status), reply: delivery.Reply{Text: "no reason recorded"}}
 	}
 	var h *heldError
 	if errors.As(out.Err, &h) {
-		return attemptOf{note: h.reason, held: true}
+		return attemptOf{reason: out.Reason, note: note(out.Reason, h.reason), held: true}
 	}
-	a := attemptOf{typ: delivery.TypeDeferred, reply: replyOf(out.Err.Reply, host), classification: classificationOf(out.Err)}
+	if waits(out.Reason) {
+		return attemptOf{reason: out.Reason, note: note(out.Reason, out.Err.Error()), wait: true}
+	}
+	a := attemptOf{reason: out.Reason, typ: delivery.TypeDeferred, reply: replyOf(out.Err.Reply, host), classification: classificationOf(out.Err)}
 	if out.Status == carrier.StatusBounced {
 		a.typ = delivery.TypeBounced
 	}
@@ -139,6 +141,24 @@ func readOutcome(out carrier.Outcome) attemptOf {
 		a.reply.Text = out.Err.Error()
 	}
 	return a
+}
+
+// waits reports whether an outcome of reason waits for its next try
+// without an event and without using a try: the instance held it back
+// (a pause, a rate, no free session, a shared budget) or stopped (its
+// context ended); the recipient's server said nothing about it.
+func waits(reason carrier.Reason) bool {
+	switch reason {
+	case carrier.ReasonSignalPause, carrier.ReasonOverridePause, carrier.ReasonRate,
+		carrier.ReasonTimeout, carrier.ReasonAdmit, carrier.ReasonCanceled:
+		return true
+	}
+	return false
+}
+
+// note is the last error of a row: the carrier reason, then the detail.
+func note(reason carrier.Reason, detail string) string {
+	return string(reason) + ": " + detail
 }
 
 func replyOf(r carrier.Reply, host string) delivery.Reply {
@@ -247,7 +267,7 @@ func (q *Queue) store(ctx context.Context, tx pgx.Tx, row store.MtaQueue, out ca
 		}
 	}
 	if a.typ == delivery.TypeDeferred {
-		msg := describe(a.reply)
+		msg := note(a.reason, describe(a.reply))
 		return db.RescheduleMTAQueue(ctx, store.RescheduleMTAQueueParams{ID: row.ID, NextAttemptAt: next, LastError: &msg})
 	}
 	return db.DeleteMTAQueue(ctx, row.ID)

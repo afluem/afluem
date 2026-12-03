@@ -321,7 +321,7 @@ func TestDeliverToTheMX(t *testing.T) {
 		t.Fatalf("a pool without a ready address: %d %v", n, err)
 	}
 	var waiting int
-	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM mta_queue WHERE state = 'queued' AND last_error LIKE 'the pool has no address ready%'`).Scan(&waiting); err != nil || waiting != 6 {
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM mta_queue WHERE state = 'queued' AND last_error LIKE 'route: the pool has no address ready%'`).Scan(&waiting); err != nil || waiting != 6 {
 		t.Fatalf("%d rows wait for an address, want 6", waiting)
 	}
 	if state, _ := messageState(t, pool, id["ana@example.org"]); state != "accepted" {
@@ -648,7 +648,7 @@ func TestAWarmingAddressStopsAtItsDailyLimit(t *testing.T) {
 	if err := pool.QueryRow(t.Context(), `SELECT next_attempt_at, last_error FROM mta_queue`).Scan(&next, &note); err != nil {
 		t.Fatalf("the message over the limit did not wait in the queue: %v", err)
 	}
-	if !next.Equal(time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)) || !strings.Contains(note, "warm-up limit") {
+	if !next.Equal(time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)) || !strings.HasPrefix(note, "route: ") || !strings.Contains(note, "warm-up limit") {
 		t.Fatalf("waits until %s: %q", next, note)
 	}
 	if got := count(`SELECT count(*) FROM delivery_events WHERE type = 'deferred'`); got != 0 {

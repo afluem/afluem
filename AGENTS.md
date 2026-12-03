@@ -235,10 +235,14 @@ tools without shell activation; call tools directly only inside
   deletes a delivered or bounced row or reschedules a deferred one at
   `Outcome.NotBefore` when set, else `delivery.Backoff` (the outbox's
   equal-jitter doubling from `AFLUEM_SEND_RETRY_BASE` to
-  `AFLUEM_SEND_RETRY_MAX`). A path paused or at its rate
-  (`carrier.ErrPaused`, `carrier.ErrRateLimited`) waits until
-  `NotBefore` without an event and without using a try
-  (`WaitMTAQueue`). Past `AFLUEM_SEND_GIVE_UP_AFTER` a deferral or a wait
+  `AFLUEM_SEND_RETRY_MAX`). The decision reads `carrier.Outcome.Reason`
+  (`waits`): `paused-signal`, `paused-override`, `rate`, `timeout`,
+  `admit` and `canceled` wait until `NotBefore` (or the backoff) without
+  an event and without using a try (`WaitMTAQueue`), since the
+  recipient's server said nothing; any other reason, one carrier adds
+  later included, is a deferral or a bounce with its event. `last_error`
+  starts with the reason (`refused: 452 4.2.2 mailbox full`,
+  `route: warm-up limit`). Past `AFLUEM_SEND_GIVE_UP_AFTER` a deferral or a wait
   bounces as expired (category `expired`, 4.4.7) with the last reply.
   With `TLSReports`, each reported connection adds one to its UTC day's
   `tlsrpt_results` row after the transaction: the RFC 8460 result type,
