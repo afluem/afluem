@@ -57,11 +57,13 @@ type Policy struct {
 func (p *Policy) Enforced() bool { return p != nil && p.Mode == ModeEnforce }
 
 // Matches reports whether host is one of the policy's MX patterns: a name,
-// or *. and a name that matches one more label on the left.
+// or *. and a name that matches one more label on the left. Names compare
+// without ASCII case, as in DNS (RFC 4343): a non-ASCII byte matches only
+// itself.
 func (p *Policy) Matches(host string) bool {
-	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	host = lowerASCII(strings.TrimSuffix(host, "."))
 	for _, pattern := range p.MX {
-		pattern = strings.ToLower(pattern)
+		pattern = lowerASCII(pattern)
 		if suffix, ok := strings.CutPrefix(pattern, "*."); ok {
 			label, rest, found := strings.Cut(host, ".")
 			if found && label != "" && rest == suffix {
@@ -162,7 +164,7 @@ type Policies struct {
 // policy stands while the TXT record keeps its id, while the record
 // cannot be read, and while a changed policy cannot be fetched.
 func (p *Policies) Lookup(ctx context.Context, domain string) (*Policy, error) {
-	domain = strings.ToLower(strings.TrimSuffix(domain, "."))
+	domain = lowerASCII(strings.TrimSuffix(domain, "."))
 	now := p.Now()
 	q := store.New(p.Pool)
 	row, err := q.GetMTASTSPolicy(ctx, store.GetMTASTSPolicyParams{Domain: domain, Now: pgtype.Timestamptz{Time: now, Valid: true}})
@@ -218,4 +220,15 @@ func (p *Policies) fetch(ctx context.Context, domain, id string) (Policy, error)
 		return Policy{}, fmt.Errorf("mta-sts: policy over %d bytes", MaxPolicyBytes)
 	}
 	return ParsePolicy(id, string(body))
+}
+
+// lowerASCII maps A-Z to a-z and leaves every other byte as it is.
+func lowerASCII(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		if 'A' <= c && c <= 'Z' {
+			b[i] = c + 'a' - 'A'
+		}
+	}
+	return string(b)
 }

@@ -77,6 +77,13 @@ func TestMatches(t *testing.T) {
 			t.Errorf("%s: %v, want %v", host, got, want)
 		}
 	}
+	k := &mtasts.Policy{MX: []string{"key.example.org"}}
+	if k.Matches("\u212Aey.example.org") {
+		t.Error("a Kelvin sign matches the K of a policy name")
+	}
+	if (&mtasts.Policy{MX: []string{"\u212Aey.example.org"}}).Matches("key.example.org") {
+		t.Error("an ASCII host matches a pattern that only folds to it under Unicode")
+	}
 	var none *mtasts.Policy
 	if none.Enforced() {
 		t.Error("a nil policy is enforced")
