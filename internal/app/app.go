@@ -114,7 +114,11 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 			IdleTimeout:       120 * time.Second,
 		})
 	}
-	var workers []func(context.Context) error
+	clock, err := database.NewClockWatch(prometheus.DefaultRegisterer, pool, log, time.Minute)
+	if err != nil {
+		return err
+	}
+	workers := []func(context.Context) error{clock.Run}
 	if cfg.Has(config.ModeWorker) {
 		metrics, err := ingest.NewMetrics(prometheus.DefaultRegisterer)
 		if err != nil {

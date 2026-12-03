@@ -20,7 +20,7 @@ tools without shell activation; call tools directly only inside
   after a change; a change is done when it passes. The code passes its
   own time to queries while fixtures and column defaults use the
   database's `now()`, so `connectiontest.Database` fails a test when the
-  container's clock is more than `MaxClockSkew` (2s) off the host's:
+  container's clock is more than `database.MaxClockSkew` (2s) off the host's:
   Docker Desktop's VM clock drifts after the host sleeps, and a restart
   of Docker Desktop fixes it.
 - `just check-ci`: what CI runs: `check` plus generated-code drift, the
@@ -426,7 +426,11 @@ tools without shell activation; call tools directly only inside
   the `connection.AWS` and the principal).
 - `internal/database`, `db/migrations`, `db/queries`, `internal/store`:
   the pool, goose migrations (embedded), sqlc queries and their generated
-  code.
+  code. `database.ClockSkew` measures the database clock against the
+  process's; `ClockWatch`, started in every mode by `app.Run`, exports it
+  each minute as `afluem_database_clock_skew_seconds` and warns once per
+  excursion past `MaxClockSkew` (2s), which `connectiontest.Database`
+  also enforces in tests.
 - `internal/web`: serves the console embedded from `internal/web/dist`
   and `/config.js`.
 - `internal/health`, `internal/telemetry`, `internal/version`.

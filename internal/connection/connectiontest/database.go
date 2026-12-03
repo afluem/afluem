@@ -15,14 +15,10 @@ import (
 	"github.com/afluem/afluem/internal/database"
 )
 
-// MaxClockSkew is how far the database's clock may be from the test's
-// before Database fails: the code under test passes its own time to
-// queries, while fixtures and column defaults use the database's now().
-const MaxClockSkew = 2 * time.Second
-
 // Database starts PostgreSQL in Docker, migrates it and returns its pool,
 // closed and removed when t ends. It skips t under -short, and fails t
-// when the container's clock is more than MaxClockSkew from the host's.
+// when the container's clock is more than database.MaxClockSkew from the
+// host's.
 func Database(t testing.TB) *pgxpool.Pool {
 	t.Helper()
 	if testing.Short() {
@@ -43,12 +39,11 @@ func Database(t testing.TB) *pgxpool.Pool {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	before := time.Now()
-	var dbNow time.Time
-	if err := pool.QueryRow(ctx, `SELECT now()`).Scan(&dbNow); err != nil {
+	skew, err := database.ClockSkew(ctx, pool)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := checkClock(dbNow, before, time.Now()); err != nil {
+	if err := checkClock(skew); err != nil {
 		t.Fatal(err)
 	}
 	if err := database.Migrate(ctx, pool, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
@@ -57,11 +52,10 @@ func Database(t testing.TB) *pgxpool.Pool {
 	return pool
 }
 
-func checkClock(dbNow, before, after time.Time) error {
-	skew := dbNow.Sub(before.Add(after.Sub(before) / 2))
-	if skew.Abs() <= MaxClockSkew {
+func checkClock(skew time.Duration) error {
+	if skew.Abs() <= database.MaxClockSkew {
 		return nil
 	}
 	return fmt.Errorf("the database clock is %s off the host clock (more than %s), so tests that compare the two fail; "+
-		"Docker Desktop's VM clock drifts after the host sleeps: restart Docker Desktop", skew.Round(time.Second), MaxClockSkew)
+		"Docker Desktop's VM clock drifts after the host sleeps: restart Docker Desktop", skew.Round(time.Second), database.MaxClockSkew)
 }

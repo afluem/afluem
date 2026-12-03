@@ -25,6 +25,14 @@ PostgreSQL holds all state, the send queue included: a message is either
 in the database or accepted by the provider, never only in memory or in a
 cache.
 
+Every process passes its own time to the database while some columns
+default to the database's `now()`, so both clocks must agree: sync the
+hosts with NTP. Each process measures the difference every minute as
+`afluem_database_clock_skew_seconds` (positive when the database is
+ahead) and logs a warning when it passes 2 seconds, and again when it is
+back. With a larger skew, leases, rate windows and the statistics of the
+last minute or hour drift by that much.
+
 The migrations create the `pg_trgm` extension for the message search, so
 the database user needs the CREATE privilege on the database. `pg_trgm`
 is a trusted extension, so that user does not need to be a superuser.
