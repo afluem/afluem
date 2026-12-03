@@ -158,7 +158,9 @@ tools without shell activation; call tools directly only inside
   domain name as label; `Expected` lists the records (SPF include of
   `_spf.<AFLUEM_HOSTNAME>`, DKIM, DMARC with `rua=mailto:` the
   `ReportAddress` `dmarc@<hostname>`, the `bounce` CNAME to the hostname,
-  and `dmarc_report`, the absolute TXT
+  `mta_sts` (CNAME `_mta-sts.bounce` to `_mta-sts.<hostname>`),
+  `mta_sts_host` (CNAME `mta-sts.bounce` to the hostname), and
+  `dmarc_report`, the absolute TXT
   `<domain>._report._dmarc.<hostname>.` with `v=DMARC1`, only when the
   domain and the hostname differ in organizational domain
   (`publicsuffix`); a host ending in a dot is absolute in `FQDN`; no
@@ -168,7 +170,8 @@ tools without shell activation; call tools directly only inside
   SPF passes when a single `v=spf1` record includes the instance's,
   DKIM when `p=` is the domain's key, DMARC when a policy exists (the
   rua is not checked), the report authorization when any `v=DMARC1`
-  exists; a missing DMARC or any `dmarc_report` state other than verified
+  exists, a CNAME when it targets its value; a missing DMARC or any
+  `dmarc_report`, `mta_sts` or `mta_sts_host` state other than verified
   warns.
 - `internal/dmarc`: `Parse` reads the aggregate reports of a message
   (XML, gzip or zip, sniffed by their first bytes, in the body or any
@@ -307,7 +310,11 @@ tools without shell activation; call tools directly only inside
   `max_age`, keeps the cached one while the record keeps its id, is
   missing or the fetch fails, and fetches with `webhooks.SafeClient`
   (no private addresses, no redirects). `ststest.Certificate` issues a
-  test CA and server certificate.
+  test CA and server certificate. `Server` serves the instance's own
+  inbound policy (`PolicyText`: `testing`, `mx` the hostname, `max_age`
+  one week; `PolicyID` hashes it) at `mta-sts.<hostname>` and
+  `mta-sts.bounce.<domain>` for a domain `Known` (`domains.Known`) reports;
+  `Allowed` is also the certificate's host policy.
 - `internal/tlsrpt`: SMTP TLS Reporting (RFC 8460), on when
   `AFLUEM_TLSRPT_FROM` is set (`Deliverer.TLSReports` counts; the worker
   runs `Reporter`). `Reporter.Once` claims finished days per domain into
@@ -356,12 +363,16 @@ tools without shell activation; call tools directly only inside
 - `internal/certs`: the ACME certificate of `AFLUEM_HOSTNAME`
   (`golang.org/x/crypto/acme/autocert`). `Cache` keeps the account key,
   the certificates and the HTTP-01 tokens in `acme_cache`, each sealed by
-  `AFLUEM_SECRET_KEY` with the label `acme:<key>`; `New` allows only the
-  hostname and renews 30 days before expiry; `Hello` asks for the ECDSA
+  `AFLUEM_SECRET_KEY` with the label `acme:<key>`; `New` allows the
+  hostname, and the names its `also` func accepts, and renews 30 days
+  before expiry; `PointingHere` accepts a name only once it resolves to
+  an address of the hostname, so an SNI sent before the DNS record exists
+  orders nothing from the CA; `Hello` asks for the ECDSA
   certificate (key `<hostname>`; autocert keeps an RSA one under
   `<hostname>+rsa` for clients without ECDSA); `Current` reads the stored
   one for `/v1/settings/instance`. The submission mode serves
-  `HTTPHandler` on `AFLUEM_ACME_HTTP_ADDR` and asks for the certificate at
+  `HTTPHandler` on `AFLUEM_ACME_HTTP_ADDR`, the MTA-STS policy with
+  TLS-ALPN-01 on `AFLUEM_HTTPS_ADDR`, and asks for the certificate at
   start. The test issues one from Pebble (`PEBBLE_VA_ALWAYS_VALID`).
 - `internal/worker`: the `worker` mode: a supervisor that reads the active
   `provider_connections` every minute and keeps one event source running
@@ -664,8 +675,8 @@ size.
   place of the local connection's deferred messages.
 - Domains (`domains.tsx`, `domain.tsx`, from `/v1/domains`, read from the
   server; a record kind no domain carries has no column): each sending
-  domain with the state of its SPF, DKIM, DMARC and Return-Path records
-  (and DMARC reports, the `dmarc_report` authorization, when it has one); a
+  domain with the state of its SPF, DKIM, DMARC, Return-Path and MTA-STS
+  records (and DMARC reports, the `dmarc_report` authorization, when it has one); a
   domain shows what to publish, what DNS returned and the last check, and
   Check DNS now runs one. A domain's SPF only includes the instance's
   (`include:_spf.<hostname>`), so adding an address changes no domain's

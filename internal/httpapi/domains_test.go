@@ -11,6 +11,7 @@ import (
 
 	"github.com/afluem/afluem/internal/connection/connectiontest"
 	"github.com/afluem/afluem/internal/domains"
+	"github.com/afluem/afluem/internal/mtasts"
 	"github.com/afluem/afluem/internal/secrets"
 	"github.com/afluem/afluem/internal/store"
 )
@@ -45,13 +46,15 @@ func TestDomains(t *testing.T) {
 
 	var added DomainDetail
 	a.do(http.MethodPost, "/v1/domains", `{"name":"Example.COM."}`, http.StatusCreated, &added)
-	if added.Name != "example.com" || added.Status != DomainStatusPending || len(added.DnsRecords) != 4 || added.CheckedAt != nil {
+	if added.Name != "example.com" || added.Status != DomainStatusPending || len(added.DnsRecords) != 6 || added.CheckedAt != nil {
 		t.Fatalf("added %+v", added)
 	}
 	want := map[RecordKind][2]string{
 		RecordKindSpf:        {"@", "v=spf1 include:_spf.mail.example.com -all"},
 		RecordKindDmarc:      {"_dmarc", "v=DMARC1; p=none; rua=mailto:dmarc@mail.example.com"},
 		RecordKindReturnPath: {"bounce", "mail.example.com"},
+		RecordKindMtaSts:     {"_mta-sts.bounce", "_mta-sts.mail.example.com"},
+		RecordKindMtaStsHost: {"mta-sts.bounce", "mail.example.com"},
 	}
 	var dkim string
 	for _, r := range added.DnsRecords {
@@ -85,13 +88,13 @@ func TestDomains(t *testing.T) {
 
 	var checked DomainDetail
 	a.do(http.MethodPost, "/v1/domains/"+added.Id+"/check", "", http.StatusOK, &checked)
-	if checked.Status != DomainStatusFailing || checked.CheckedAt == nil || checked.LastCheck == nil || len(checked.LastCheck.Queries) != 4 ||
+	if checked.Status != DomainStatusFailing || checked.CheckedAt == nil || checked.LastCheck == nil || len(checked.LastCheck.Queries) != 6 ||
 		checked.LastCheck.Queries[0].Answer != "NXDOMAIN" {
 		t.Fatalf("nothing published %+v", checked)
 	}
 	for _, r := range checked.DnsRecords {
 		wantSev := CheckStatusFail
-		if r.Kind == RecordKindDmarc {
+		if r.Kind == RecordKindDmarc || r.Kind == RecordKindMtaSts || r.Kind == RecordKindMtaStsHost {
 			wantSev = CheckStatusWarn
 		}
 		if r.State != RecordStateMissing || r.Severity != wantSev {
@@ -107,6 +110,22 @@ func TestDomains(t *testing.T) {
 		t.Fatalf("all but DMARC: %+v", checked.Records)
 	}
 	dns.txt["_dmarc.example.com"] = []string{"v=DMARC1; p=reject"}
+	a.do(http.MethodPost, "/v1/domains/"+added.Id+"/check", "", http.StatusOK, &checked)
+	if checked.Status != DomainStatusAttention {
+		t.Fatalf("all but MTA-STS: %+v", checked.Records)
+	}
+	dns.cname["_mta-sts.bounce.example.com"] = "_mta-sts.mail.example.com."
+	dns.cname["mta-sts.bounce.example.com"] = "mta-sts.mail.example.com."
+	a.do(http.MethodPost, "/v1/domains/"+added.Id+"/check", "", http.StatusOK, &checked)
+	for _, r := range checked.DnsRecords {
+		if r.Kind == RecordKindMtaStsHost && (r.State != RecordStateMismatch || r.Severity != CheckStatusWarn || r.Found == nil || *r.Found != "mta-sts.mail.example.com") {
+			t.Errorf("a policy host CNAME to another name %+v", r)
+		}
+		if r.Kind == RecordKindMtaSts && r.State != RecordStateVerified {
+			t.Errorf("the _mta-sts CNAME %+v", r)
+		}
+	}
+	dns.cname["mta-sts.bounce.example.com"] = "MAIL.example.com."
 	a.do(http.MethodPost, "/v1/domains/"+added.Id+"/check", "", http.StatusOK, &checked)
 	if checked.Status != DomainStatusVerified {
 		t.Fatalf("every record published: %+v", checked.DnsRecords)
@@ -177,15 +196,15 @@ func TestDomainOfAnotherOrganizationAuthorizesTheReports(t *testing.T) {
 
 	var same DomainDetail
 	a.do(http.MethodPost, "/v1/domains", `{"name":"news.example.com"}`, http.StatusCreated, &same)
-	if len(same.DnsRecords) != 4 {
+	if len(same.DnsRecords) != 6 {
 		t.Fatalf("a domain under the hostname's organization: %+v", same.DnsRecords)
 	}
 	var d DomainDetail
 	a.do(http.MethodPost, "/v1/domains", `{"name":"example.co.uk"}`, http.StatusCreated, &d)
-	if len(d.DnsRecords) != 5 {
+	if len(d.DnsRecords) != 7 {
 		t.Fatalf("records %+v", d.DnsRecords)
 	}
-	auth := d.DnsRecords[4]
+	auth := d.DnsRecords[6]
 	if auth.Kind != RecordKindDmarcReport || auth.Type != DnsRecordCheckTypeTXT || auth.Host != "example.co.uk._report._dmarc.mail.example.com." || auth.Expected != "v=DMARC1" {
 		t.Fatalf("authorization %+v", auth)
 	}
@@ -199,17 +218,37 @@ func TestDomainOfAnotherOrganizationAuthorizesTheReports(t *testing.T) {
 	dns.txt["afl1._domainkey.example.co.uk"] = []string{dkim}
 	dns.txt["_dmarc.example.co.uk"] = []string{"v=DMARC1; p=none; rua=mailto:dmarc@mail.example.com"}
 	dns.cname["bounce.example.co.uk"] = "mail.example.com."
+	dns.cname["_mta-sts.bounce.example.co.uk"] = "_mta-sts.mail.example.com"
+	dns.cname["mta-sts.bounce.example.co.uk"] = "mail.example.com"
 	var checked DomainDetail
 	a.do(http.MethodPost, "/v1/domains/"+d.Id+"/check", "", http.StatusOK, &checked)
-	if got := checked.DnsRecords[4]; checked.Status != DomainStatusAttention || got.State != RecordStateMissing || got.Severity != CheckStatusWarn {
+	if got := checked.DnsRecords[6]; checked.Status != DomainStatusAttention || got.State != RecordStateMissing || got.Severity != CheckStatusWarn {
 		t.Fatalf("without the authorization: %s %+v", checked.Status, got)
 	}
-	if q := checked.LastCheck.Queries[4]; q.Question != "TXT example.co.uk._report._dmarc.mail.example.com" {
+	if q := checked.LastCheck.Queries[6]; q.Question != "TXT example.co.uk._report._dmarc.mail.example.com" {
 		t.Fatalf("question %q", q.Question)
 	}
 	dns.txt["example.co.uk._report._dmarc.mail.example.com"] = []string{"v=DMARC1"}
 	a.do(http.MethodPost, "/v1/domains/"+d.Id+"/check", "", http.StatusOK, &checked)
 	if checked.Status != DomainStatusVerified {
 		t.Fatalf("with the authorization: %+v", checked.DnsRecords)
+	}
+}
+
+func TestKnownDomainOpensItsPolicyHost(t *testing.T) {
+	pool := connectiontest.Database(t)
+	box, _ := secrets.New(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{3}, 32)))
+	if _, err := domains.Add(t.Context(), pool, box, "example.com", "mail.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	known := domains.Known(pool)
+	for name, want := range map[string]bool{"example.com": true, "example.org": false} {
+		if got, err := known(t.Context(), name); got != want || err != nil {
+			t.Errorf("Known(%s) = %v, %v; want %v", name, got, err, want)
+		}
+	}
+	s := &mtasts.Server{Hostname: "mail.example.com", Mode: mtasts.ModeTesting, Known: known}
+	if ok, err := s.Allowed(t.Context(), "mta-sts.bounce.example.com"); !ok || err != nil {
+		t.Errorf("the policy host of a domain on the instance: %v, %v", ok, err)
 	}
 }

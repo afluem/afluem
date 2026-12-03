@@ -2379,10 +2379,10 @@ export interface components {
          */
         DomainStatus: "verified" | "attention" | "failing" | "pending";
         /**
-         * @description tracking is the CNAME click.<domain> to the instance's tracking host, which carries the links and the open pixel of marketing mail. dmarc_report is the TXT record, in the zone of the instance's hostname, that lets it receive the domain's DMARC reports (RFC 7489 section 7.1); a domain in the same organizational domain as the hostname needs none.
+         * @description tracking is the CNAME click.<domain> to the instance's tracking host, which carries the links and the open pixel of marketing mail. dmarc_report is the TXT record, in the zone of the instance's hostname, that lets it receive the domain's DMARC reports (RFC 7489 section 7.1); a domain in the same organizational domain as the hostname needs none. mta_sts is the CNAME _mta-sts.bounce.<domain> to _mta-sts.<hostname>, which announces the MTA-STS policy of the instance's inbound to senders of bounces and reports to the return path, and mta_sts_host the CNAME mta-sts.bounce.<domain> to the hostname, where the instance serves that policy (RFC 8461).
          * @enum {string}
          */
-        RecordKind: "spf" | "dkim" | "dmarc" | "return_path" | "tracking" | "dmarc_report";
+        RecordKind: "spf" | "dkim" | "dmarc" | "return_path" | "tracking" | "mta_sts" | "mta_sts_host" | "dmarc_report";
         /** @enum {string} */
         RecordState: "verified" | "missing" | "mismatch" | "pending";
         DnsRecordSummary: {

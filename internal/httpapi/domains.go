@@ -19,14 +19,16 @@ import (
 	"github.com/afluem/afluem/internal/store"
 )
 
-// severityOf: a missing DMARC record, or a missing or wrong report
-// authorization, costs deliverability or reports; any other
-// missing or wrong record stops mail or bounces it.
+// severityOf: a missing DMARC record, a missing or wrong report
+// authorization, or a missing or wrong MTA-STS record costs
+// deliverability, reports or the TLS of mail to the return path; any
+// other missing or wrong record stops mail or bounces it.
 func severityOf(kind, state string) CheckStatus {
 	switch {
 	case state == domains.Verified || state == "pending":
 		return CheckStatusOk
-	case kind == domains.KindDMARC && state == domains.Missing, kind == domains.KindDMARCReport:
+	case kind == domains.KindDMARC && state == domains.Missing, kind == domains.KindDMARCReport,
+		kind == domains.KindMTASTS, kind == domains.KindMTASTSHost:
 		return CheckStatusWarn
 	}
 	return CheckStatusFail

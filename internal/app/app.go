@@ -156,7 +156,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		}
 	}
 	if cfg.Has(config.ModeSubmission) {
-		policy := &mtasts.Server{Hostname: cfg.Hostname, Mode: mtasts.ModeTesting}
+		policy := &mtasts.Server{Hostname: cfg.Hostname, Mode: mtasts.ModeTesting, Known: domains.Known(pool)}
 		manager := certs.New(certs.Cache{Pool: pool, Box: box}, cfg.Hostname, cfg.ACMEEmail, &acme.Client{DirectoryURL: cfg.ACMEDirectory}, certs.PointingHere(net.DefaultResolver, cfg.Hostname, policy.Allowed))
 		servers = append(servers, &http.Server{Addr: cfg.ACMEHTTPAddr, Handler: manager.HTTPHandler(http.NotFoundHandler()), ReadHeaderTimeout: 5 * time.Second})
 		listener := &submission.Server{

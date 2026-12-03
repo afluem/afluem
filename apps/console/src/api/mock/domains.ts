@@ -52,6 +52,8 @@ function expected(
     },
     return_path: { type: "CNAME", host: "bounce", value: "mail.example.com" },
     tracking: { type: "CNAME", host: "click", value: "track.mail.example.com" },
+    mta_sts: { type: "CNAME", host: "_mta-sts.bounce", value: "_mta-sts.mail.example.com" },
+    mta_sts_host: { type: "CNAME", host: "mta-sts.bounce", value: "mail.example.com" },
     dmarc_report: {
       type: "TXT",
       host: `${name}._report._dmarc.mail.example.com.`,
@@ -62,14 +64,22 @@ function expected(
 
 /** A domain outside the hostname's organization also authorizes the instance to receive its DMARC reports. */
 function kinds(name: string): RecordKind[] {
-  const base: RecordKind[] = ["spf", "dkim", "dmarc", "return_path", "tracking"];
+  const base: RecordKind[] = [
+    "spf",
+    "dkim",
+    "dmarc",
+    "return_path",
+    "tracking",
+    "mta_sts",
+    "mta_sts_host",
+  ];
   return name === "example.com" || name.endsWith(".example.com") ? base : [...base, "dmarc_report"];
 }
 
-/** A missing DMARC or tracking CNAME, or a report authorization in any state but verified, costs deliverability or reports; any other missing or wrong record stops mail or bounces. */
+/** A missing DMARC or tracking CNAME, or a report authorization or MTA-STS CNAME in any state but verified, costs deliverability, reports or TLS to the return path; any other missing or wrong record stops mail or bounces. */
 function severity(kind: RecordKind, state: RecordState): CheckStatus {
   if (state === "verified" || state === "pending") return "ok";
-  if (kind === "dmarc_report") return "warn";
+  if (kind === "dmarc_report" || kind === "mta_sts" || kind === "mta_sts_host") return "warn";
   return (kind === "dmarc" || kind === "tracking") && state === "missing" ? "warn" : "fail";
 }
 
@@ -192,6 +202,8 @@ export function addDomain(name: string, now: Date) {
       dmarc: null,
       return_path: null,
       tracking: null,
+      mta_sts: null,
+      mta_sts_host: null,
       dmarc_report: null,
     },
     pending: true,

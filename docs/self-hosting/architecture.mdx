@@ -256,14 +256,17 @@ expires. The CA validates a name with TLS-ALPN-01 on port 443
 (`AFLUEM_HTTPS_ADDR`) or over HTTP on port 80 (`AFLUEM_ACME_HTTP_ADDR`),
 so ports 443 and 80 of `AFLUEM_HOSTNAME` must reach a process in the
 `submission` role; a validation that reaches neither counts against the
-CA's failed validation limit of 5 per hour.
+CA's failed validation limit of 5 per hour. The account key, the
+certificate with its private key and the challenge tokens are kept in
+the database, sealed by `AFLUEM_SECRET_KEY`, so every process presents
+the same certificate and any of them answers a challenge another one
+asked for.
+
+### MTA-STS policy of the inbound
 
 The HTTPS listener on 443 serves only the MTA-STS policy (RFC 8461) of
-the instance's inbound, at `https://mta-sts.AFLUEM_HOSTNAME/.well-known/mta-sts.txt`,
-with a certificate of its own. The instance asks the CA for it at the
-first request, and only once `mta-sts.AFLUEM_HOSTNAME` resolves to an
-address of `AFLUEM_HOSTNAME`, so a client that sends that name before
-its DNS record exists costs no order against the CA's limits:
+the instance's inbound, so a sender of bounces, DMARC reports or
+complaints to the instance can require TLS with a valid certificate:
 
 ```text
 version: STSv1
@@ -272,14 +275,22 @@ mx: AFLUEM_HOSTNAME
 max_age: 604800
 ```
 
-Any other name or path gets 404. The policy stays in `testing` mode: a
-sender that cannot verify the certificate still delivers, and reports it
-(TLS-RPT). A sender looks for the policy only once the `_mta-sts` TXT
-record of the domain announces it; this release publishes no such record
-for you. The account key, the certificate with its private key
-and the challenge tokens are kept in the database, sealed by
-`AFLUEM_SECRET_KEY`, so every process presents the same certificate and
-any of them answers a challenge another one asked for.
+- It answers `GET /.well-known/mta-sts.txt` at `mta-sts.AFLUEM_HOSTNAME`
+  and at `mta-sts.bounce.<domain>` for each domain on the instance; any
+  other name or path gets 404.
+- Each name gets a certificate of its own, asked for at its first
+  request, and only once the name resolves to an address of
+  `AFLUEM_HOSTNAME`, so a client that sends a name before its DNS record
+  exists costs no order against the CA's limits.
+- A domain's record list includes two CNAMEs: `_mta-sts.bounce` to
+  `_mta-sts.AFLUEM_HOSTNAME`, which announces the policy, and
+  `mta-sts.bounce` to `AFLUEM_HOSTNAME`, the policy host. A missing or
+  different one warns; mail is sent either way.
+- A sender looks for the policy only once the `_mta-sts` TXT record
+  announces it. The CNAMEs lead there, but this release does not yet
+  list the TXT record of `_mta-sts.AFLUEM_HOSTNAME` itself.
+- The policy stays in `testing` mode: a sender that cannot verify the
+  certificate still delivers, and reports it (TLS-RPT).
 
 Each `submission` process records its listeners every 30 seconds.
 `GET /v1/settings/instance` lists them, each stopped when no process

@@ -63,7 +63,7 @@ test("a pending domain has no check until one runs", () => {
   const checked = checkDomain("dom_04", later);
   expect(checked.checked_at).toBe("2026-11-30T14:38:12Z");
   expect(checked.status).toBe("verified");
-  expect(checked.last_check?.queries).toHaveLength(5);
+  expect(checked.last_check?.queries).toHaveLength(7);
 });
 
 test("an unknown domain answers 404", () => {
@@ -74,14 +74,7 @@ test("a domain added by hand is pending, then every record is missing until it i
   const { addDomain } = await import("./domains.ts");
   const d = addDomain("Mail.Acme-Example.com.", NOW);
   expect(d).toMatchObject({ name: "mail.acme-example.com", status: "pending" });
-  expect(checkDomain(d.id, NOW).dns_records.map((r) => r.state)).toEqual([
-    "missing",
-    "missing",
-    "missing",
-    "missing",
-    "missing",
-    "missing",
-  ]);
+  expect(checkDomain(d.id, NOW).dns_records.map((r) => r.state)).toEqual(Array(8).fill("missing"));
   expect(() => addDomain("mail.acme-example.com", NOW)).toThrow(/already/);
   expect(() => addDomain("not a domain", NOW)).toThrow(ApiError);
 });
@@ -111,4 +104,26 @@ test("a subdomain is added like any domain, and a missing tracking CNAME only wa
     host: "click",
   });
   expect(checked.status).toBe("failing");
+});
+
+test("each domain points its return path's MTA-STS records at the instance, and a missing one only warns", async () => {
+  const net = getDomain("dom_03", NOW);
+  expect(net.dns_records.find((r) => r.kind === "mta_sts")).toMatchObject({
+    type: "CNAME",
+    host: "_mta-sts.bounce",
+    expected: "_mta-sts.mail.example.com",
+  });
+  expect(net.dns_records.find((r) => r.kind === "mta_sts_host")).toMatchObject({
+    type: "CNAME",
+    host: "mta-sts.bounce",
+    expected: "mail.example.com",
+  });
+  const { addDomain } = await import("./domains.ts");
+  const checked = checkDomain(addDomain("mta.example.net", NOW).id, NOW);
+  for (const kind of ["mta_sts", "mta_sts_host"]) {
+    expect(checked.dns_records.find((r) => r.kind === kind)).toMatchObject({
+      state: "missing",
+      severity: "warn",
+    });
+  }
 });

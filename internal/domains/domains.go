@@ -40,10 +40,17 @@ const (
 	// receive the domain's DMARC reports (RFC 7489 section 7.1); a domain
 	// in the same organizational domain as the instance needs none.
 	KindDMARCReport = "dmarc_report"
+	// KindMTASTS points _mta-sts.bounce.<domain> at the instance's
+	// _mta-sts record, which announces the MTA-STS policy of the return
+	// path's inbound (RFC 8461 section 3.1).
+	KindMTASTS = "mta_sts"
+	// KindMTASTSHost points mta-sts.bounce.<domain>, the policy host, at
+	// the instance, which serves the policy there (RFC 8461 section 8.2).
+	KindMTASTSHost = "mta_sts_host"
 )
 
 // Kinds lists them in order.
-var Kinds = []string{KindSPF, KindDKIM, KindDMARC, KindReturnPath, KindDMARCReport}
+var Kinds = []string{KindSPF, KindDKIM, KindDMARC, KindReturnPath, KindMTASTS, KindMTASTSHost, KindDMARCReport}
 
 // ReportAddress is the address DMARC aggregate reports go to.
 func ReportAddress(hostname string) string { return "dmarc@" + hostname }
@@ -85,6 +92,8 @@ func Expected(d store.Domain, hostname string) []Record {
 		{KindDKIM, "TXT", d.DkimSelector + "._domainkey", "v=DKIM1; k=rsa; p=" + d.DkimPublicKey},
 		{KindDMARC, "TXT", "_dmarc", "v=DMARC1; p=none; rua=mailto:" + ReportAddress(hostname)},
 		{KindReturnPath, "CNAME", "bounce", hostname},
+		{KindMTASTS, "CNAME", "_mta-sts.bounce", "_mta-sts." + hostname},
+		{KindMTASTSHost, "CNAME", "mta-sts.bounce", hostname},
 	}
 	if !sameOrganization(d.Name, hostname) {
 		out = append(out, Record{KindDMARCReport, "TXT", d.Name + "._report._dmarc." + hostname + ".", "v=DMARC1"})
@@ -148,6 +157,20 @@ func Add(ctx context.Context, pool *pgxpool.Pool, box *secrets.Box, name, hostna
 		return store.Domain{}, ErrExists
 	}
 	return d, err
+}
+
+// Known reports whether the instance has the domain name.
+func Known(pool *pgxpool.Pool) func(context.Context, string) (bool, error) {
+	return func(ctx context.Context, name string) (bool, error) {
+		_, err := store.New(pool).GetDomainByName(ctx, name)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			return false, nil
+		case err != nil:
+			return false, fmt.Errorf("domains: %w", err)
+		}
+		return true, nil
+	}
 }
 
 // PrivateKey opens the domain's DKIM signing key.
@@ -243,7 +266,7 @@ func checkOne(ctx context.Context, r Resolver, rec Record, d store.Domain, hostn
 		default:
 			q.Answer = canonical(target)
 			res.State = Verified
-			if canonical(target) != canonical(hostname) {
+			if canonical(target) != canonical(rec.Value) {
 				res.State, res.Found = Mismatch, canonical(target)
 			}
 		}

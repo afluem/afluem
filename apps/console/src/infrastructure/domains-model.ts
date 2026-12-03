@@ -18,6 +18,8 @@ export const RECORD_LABEL: Record<RecordKind, string> = {
   dmarc: "DMARC",
   return_path: "Return-Path",
   tracking: "Tracking",
+  mta_sts: "MTA-STS",
+  mta_sts_host: "MTA-STS host",
   dmarc_report: "DMARC reports",
 };
 
