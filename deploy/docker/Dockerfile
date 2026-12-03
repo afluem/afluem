@@ -35,6 +35,6 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 COPY --from=build /out/afluem /usr/local/bin/afluem
-EXPOSE 8080 9090 587 80
+EXPOSE 8080 9090 587 80 443
 ENTRYPOINT ["/usr/local/bin/afluem"]
 CMD ["serve"]

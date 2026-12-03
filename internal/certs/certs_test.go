@@ -2,13 +2,16 @@ package certs_test
 
 import (
 	"bytes"
+	"context"
 	"crypto/ecdsa"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
 	"errors"
 	"io"
+	"net"
 	"net/http"
+	"net/netip"
 	"testing"
 	"time"
 
@@ -106,7 +109,7 @@ func TestCacheSealsByKey(t *testing.T) {
 func TestManagerIssuesOnceForTheHostname(t *testing.T) {
 	c := cache(t)
 	client := pebble(t)
-	m := certs.New(c, "mail.example.com", "postmaster@example.com", client)
+	m := certs.New(c, "mail.example.com", "postmaster@example.com", client, nil)
 	if _, err := m.GetCertificate(certs.Hello("other.example.com")); err == nil {
 		t.Fatal("issued for a name other than the hostname")
 	}
@@ -125,9 +128,73 @@ func TestManagerIssuesOnceForTheHostname(t *testing.T) {
 		t.Fatalf("stored %v %v", leaf, err)
 	}
 
-	offline := certs.New(c, "mail.example.com", "", &acme.Client{DirectoryURL: "https://127.0.0.1:1/dir"})
+	offline := certs.New(c, "mail.example.com", "", &acme.Client{DirectoryURL: "https://127.0.0.1:1/dir"}, nil)
 	again, err := offline.GetCertificate(certs.Hello("mail.example.com"))
 	if err != nil || again.Leaf.SerialNumber.Cmp(cert.Leaf.SerialNumber) != 0 {
 		t.Fatalf("another process did not read the stored certificate: %v", err)
+	}
+}
+
+func TestManagerIssuesForTheNamesItAlsoAllows(t *testing.T) {
+	c := cache(t)
+	also := func(_ context.Context, host string) (bool, error) {
+		switch host {
+		case "mta-sts.mail.example.com":
+			return true, nil
+		case "mta-sts.down.example":
+			return false, errors.New("database unavailable")
+		}
+		return false, nil
+	}
+	m := certs.New(c, "mail.example.com", "", pebble(t), also)
+	cert, err := m.GetCertificate(certs.Hello("mta-sts.mail.example.com"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cert.Leaf == nil || len(cert.Leaf.DNSNames) != 1 || cert.Leaf.DNSNames[0] != "mta-sts.mail.example.com" {
+		t.Fatalf("leaf %+v", cert.Leaf)
+	}
+	for _, host := range []string{"other.example.com", "mta-sts.down.example"} {
+		if _, err := m.GetCertificate(certs.Hello(host)); err == nil {
+			t.Errorf("issued for %s, which the policy refuses", host)
+		}
+	}
+}
+
+type resolver map[string][]netip.Addr
+
+func (r resolver) LookupNetIP(_ context.Context, _, host string) ([]netip.Addr, error) {
+	if host == "broken.example.com" {
+		return nil, &net.DNSError{Err: "server misbehaving", Name: host, IsTemporary: true}
+	}
+	a, ok := r[host]
+	if !ok {
+		return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
+	}
+	return a, nil
+}
+
+func TestPointingHereNeedsTheNameToResolveToTheInstance(t *testing.T) {
+	r := resolver{
+		"mail.example.com":         {netip.MustParseAddr("192.0.2.10"), netip.MustParseAddr("2001:db8::10")},
+		"mta-sts.mail.example.com": {netip.MustParseAddr("::ffff:192.0.2.10")},
+		"mta-sts.elsewhere.com":    {netip.MustParseAddr("198.51.100.7")},
+		"mta-sts.v6.example.com":   {netip.MustParseAddr("2001:db8::10")},
+	}
+	allowed := func(_ context.Context, host string) (bool, error) { return host != "mta-sts.refused.com", nil }
+	policy := certs.PointingHere(r, "mail.example.com", allowed)
+	for host, want := range map[string]bool{
+		"mta-sts.mail.example.com": true,
+		"mta-sts.v6.example.com":   true,
+		"mta-sts.elsewhere.com":    false,
+		"mta-sts.missing.com":      false,
+		"mta-sts.refused.com":      false,
+	} {
+		if got, err := policy(t.Context(), host); got != want || err != nil {
+			t.Errorf("%s: %v, %v; want %v", host, got, err, want)
+		}
+	}
+	if ok, err := policy(t.Context(), "broken.example.com"); ok || err == nil {
+		t.Errorf("a failed lookup: %v, %v; want an error and no certificate", ok, err)
 	}
 }

@@ -53,15 +53,15 @@ mail without it.
 ## The MTA pod
 
 The instance sends from the private address of each sending address and
-takes mail on ports 587, 25 and 80, so the `mta` Deployment runs one pod on
+takes mail on ports 587 and 25 and serves HTTP on 80 and 443, so the `mta` Deployment runs one pod on
 the node's network (`hostNetwork`), on the Amazon EC2 node whose network
 interface holds the sending addresses: pick it with `mta.nodeSelector`.
 It replaces its pod with `Recreate`, since two pods on one node cannot
 bind the same ports. Point the A record of `mta.hostname` to that node,
-and allow ports 587, 25 and 80 from the internet in its security group:
+and allow ports 587, 25, 80 and 443 from the internet in its security group:
 port 25 takes asynchronous bounces, DMARC reports and feedback loop
-complaints, and Let's Encrypt validates the name
-on port 80. The pod needs `AFLUEM_SECRET_KEY`
+complaints, Let's Encrypt validates the names on port 80 or 443, and
+port 443 serves the MTA-STS policy of the instance's inbound. The pod needs `AFLUEM_SECRET_KEY`
 from `env`, which seals the certificate as it seals the DKIM keys.
 
 ```bash

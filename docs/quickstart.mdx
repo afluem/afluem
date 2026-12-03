@@ -127,9 +127,11 @@ provider connections stay in the console and the API.
 
 Applications that speak SMTP send through port 587 with STARTTLS and an
 API key as the password. Point the A record of the instance's name to
-the machine, open ports 587, 25 and 80 to the internet (port 25 takes
-the bounces receiving servers send later, DMARC reports and feedback
-loop complaints; Let's Encrypt validates the name on port 80), then add to `.env`:
+the machine, open ports 587, 25, 80 and 443 to the internet (port 25
+takes the bounces receiving servers send later, DMARC reports and
+feedback loop complaints; Let's Encrypt validates the names on port 443
+or 80; port 443 serves the MTA-STS policy of the instance's inbound),
+then add to `.env`:
 
 ```bash
 AFLUEM_MODES=api,worker,submission

@@ -251,13 +251,32 @@ needs `AFLUEM_HOSTNAME` and `AFLUEM_SECRET_KEY`.
   the rest as a second message (SMTP smuggling).
 
 The certificate comes from Let's Encrypt (`AFLUEM_ACME_DIRECTORY`) for
-`AFLUEM_HOSTNAME` only, at the first start, and is renewed 30 days before
-it expires. The CA validates the name over HTTP on port 80, so port 80 of
-`AFLUEM_HOSTNAME` must reach `AFLUEM_ACME_HTTP_ADDR` of a process in the
-`submission` role. The CA tries TLS-ALPN-01 on port 443 first; that
-attempt fails unless the instance answers on 443, and counts against the
-CA's failed validation limit of 5 per hour, so one issuance or renewal
-uses one of them. The account key, the certificate with its private key
+`AFLUEM_HOSTNAME`, at the first start, and is renewed 30 days before it
+expires. The CA validates a name with TLS-ALPN-01 on port 443
+(`AFLUEM_HTTPS_ADDR`) or over HTTP on port 80 (`AFLUEM_ACME_HTTP_ADDR`),
+so ports 443 and 80 of `AFLUEM_HOSTNAME` must reach a process in the
+`submission` role; a validation that reaches neither counts against the
+CA's failed validation limit of 5 per hour.
+
+The HTTPS listener on 443 serves only the MTA-STS policy (RFC 8461) of
+the instance's inbound, at `https://mta-sts.AFLUEM_HOSTNAME/.well-known/mta-sts.txt`,
+with a certificate of its own. The instance asks the CA for it at the
+first request, and only once `mta-sts.AFLUEM_HOSTNAME` resolves to an
+address of `AFLUEM_HOSTNAME`, so a client that sends that name before
+its DNS record exists costs no order against the CA's limits:
+
+```text
+version: STSv1
+mode: testing
+mx: AFLUEM_HOSTNAME
+max_age: 604800
+```
+
+Any other name or path gets 404. The policy stays in `testing` mode: a
+sender that cannot verify the certificate still delivers, and reports it
+(TLS-RPT). A sender looks for the policy only once the `_mta-sts` TXT
+record of the domain announces it; this release publishes no such record
+for you. The account key, the certificate with its private key
 and the challenge tokens are kept in the database, sealed by
 `AFLUEM_SECRET_KEY`, so every process presents the same certificate and
 any of them answers a challenge another one asked for.

@@ -10,6 +10,9 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"net"
+	"net/netip"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -66,11 +69,27 @@ func (c Cache) Delete(ctx context.Context, key string) error {
 	return nil
 }
 
-// New returns a manager that gets a certificate for hostname only, with
-// the account email when set, from the directory of client.
-func New(c Cache, hostname, email string, client *acme.Client) *autocert.Manager {
+// New returns a manager that gets a certificate for hostname, and for the
+// names also allows when also is set, with the account email when set,
+// from the directory of client.
+func New(c Cache, hostname, email string, client *acme.Client, also func(ctx context.Context, host string) (bool, error)) *autocert.Manager {
+	only := autocert.HostWhitelist(hostname)
 	return &autocert.Manager{
-		Prompt: autocert.AcceptTOS, HostPolicy: autocert.HostWhitelist(hostname),
+		Prompt: autocert.AcceptTOS,
+		HostPolicy: func(ctx context.Context, host string) error {
+			err := only(ctx, host)
+			if err == nil || also == nil {
+				return err
+			}
+			ok, aerr := also(ctx, host)
+			switch {
+			case aerr != nil:
+				return fmt.Errorf("certs: %w", aerr)
+			case !ok:
+				return err
+			}
+			return nil
+		},
 		Cache: c, Email: email, Client: client, RenewBefore: RenewBefore,
 	}
 }
@@ -108,5 +127,40 @@ func Current(ctx context.Context, c Cache, hostname string) (*x509.Certificate, 
 		if b.Type == "CERTIFICATE" {
 			return x509.ParseCertificate(b.Bytes)
 		}
+	}
+}
+
+// Resolver looks up the addresses of a name.
+type Resolver interface {
+	LookupNetIP(ctx context.Context, network, host string) ([]netip.Addr, error)
+}
+
+// PointingHere allows a name that allowed accepts and whose addresses
+// include one of hostname's, so a certificate is asked for only once the
+// name's DNS points at the instance: a name whose validation would fail
+// costs no order against the CA's limits, whoever sends it as SNI.
+func PointingHere(r Resolver, hostname string, allowed func(context.Context, string) (bool, error)) func(context.Context, string) (bool, error) {
+	return func(ctx context.Context, host string) (bool, error) {
+		if ok, err := allowed(ctx, host); !ok || err != nil {
+			return ok, err
+		}
+		here, err := r.LookupNetIP(ctx, "ip", hostname)
+		if err != nil {
+			return false, fmt.Errorf("look up %s: %w", hostname, err)
+		}
+		there, err := r.LookupNetIP(ctx, "ip", host)
+		var dns *net.DNSError
+		if errors.As(err, &dns) && dns.IsNotFound {
+			return false, nil
+		}
+		if err != nil {
+			return false, fmt.Errorf("look up %s: %w", host, err)
+		}
+		for _, a := range there {
+			if slices.ContainsFunc(here, func(h netip.Addr) bool { return h.Unmap() == a.Unmap() }) {
+				return true, nil
+			}
+		}
+		return false, nil
 	}
 }

@@ -50,6 +50,8 @@ spec:
               containerPort: 587
             - name: acme
               containerPort: 80
+            - name: https
+              containerPort: 443
             - name: admin
               containerPort: 9090
           startupProbe:

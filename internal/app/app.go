@@ -156,7 +156,8 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		}
 	}
 	if cfg.Has(config.ModeSubmission) {
-		manager := certs.New(certs.Cache{Pool: pool, Box: box}, cfg.Hostname, cfg.ACMEEmail, &acme.Client{DirectoryURL: cfg.ACMEDirectory})
+		policy := &mtasts.Server{Hostname: cfg.Hostname, Mode: mtasts.ModeTesting}
+		manager := certs.New(certs.Cache{Pool: pool, Box: box}, cfg.Hostname, cfg.ACMEEmail, &acme.Client{DirectoryURL: cfg.ACMEDirectory}, certs.PointingHere(net.DefaultResolver, cfg.Hostname, policy.Allowed))
 		servers = append(servers, &http.Server{Addr: cfg.ACMEHTTPAddr, Handler: manager.HTTPHandler(http.NotFoundHandler()), ReadHeaderTimeout: 5 * time.Second})
 		listener := &submission.Server{
 			Pool: pool, Enqueuer: enqueuer, Hostname: cfg.Hostname, Certificate: manager.GetCertificate,
@@ -180,6 +181,13 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 			}
 			log.InfoContext(ctx, "listening", "addr", l.Addr().String(), "protocol", "smtp inbound")
 			return inboundServer.Serve(ctx, l)
+		}, func(ctx context.Context) error {
+			l, err := new(net.ListenConfig).Listen(ctx, "tcp", cfg.HTTPSAddr)
+			if err != nil {
+				return fmt.Errorf("https: %w", err)
+			}
+			log.InfoContext(ctx, "listening", "addr", l.Addr().String(), "protocol", "https mta-sts")
+			return policy.Serve(ctx, l, manager.TLSConfig())
 		}, func(ctx context.Context) error {
 			go func() {
 				if _, err := manager.GetCertificate(certs.Hello(cfg.Hostname)); err != nil {
