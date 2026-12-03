@@ -32,6 +32,12 @@ WITH busy AS (
     FROM mta_queue
     WHERE state = 'sending'
     GROUP BY 1, 2
+), addresses AS (
+    SELECT p.id AS pool_id, greatest(1, count(ips.id)) AS n
+    FROM ip_pools p
+    LEFT JOIN ips ON ips.pool_id = p.id AND ips.state IN ('warming', 'active') AND ips.reverse_dns_at IS NOT NULL
+        AND ips.paused_at IS NULL AND ips.private_address IS NOT NULL
+    GROUP BY p.id
 ), due AS (
     SELECT id, pool_id, mailbox, CASE WHEN mailbox = 'other' THEN recipient_domain ELSE mailbox END AS dest, next_attempt_at
     FROM mta_queue
@@ -48,8 +54,17 @@ WITH busy AS (
             WHERE b.provider = CASE WHEN mta_queue.mailbox = 'other' THEN mta_queue.recipient_domain ELSE mta_queue.mailbox END
                 AND b.until > $2::timestamptz AND b.next_send_at > $2::timestamptz
         )
+        AND NOT EXISTS (
+            SELECT 1 FROM busy JOIN addresses a ON a.pool_id = busy.pool_id
+            WHERE busy.pool_id = mta_queue.pool_id
+                AND busy.dest = CASE WHEN mta_queue.mailbox = 'other' THEN mta_queue.recipient_domain ELSE mta_queue.mailbox END
+                AND busy.n >= 2 * a.n * coalesce(
+                    ($3::int[])[array_position($4::text[], mta_queue.mailbox)],
+                    $5::int
+                )
+        )
     ORDER BY next_attempt_at
-    LIMIT $3
+    LIMIT $6
     FOR UPDATE SKIP LOCKED
 ), ranked AS (
     SELECT due.id, due.pool_id, due.mailbox, due.dest, due.next_attempt_at, row_number() OVER (PARTITION BY pool_id, dest ORDER BY next_attempt_at) AS r
@@ -58,15 +73,11 @@ WITH busy AS (
     SELECT ranked.id
     FROM ranked
     LEFT JOIN busy ON busy.pool_id = ranked.pool_id AND busy.dest = ranked.dest
-    WHERE ranked.r + coalesce(busy.n, 0) <= 2
-        * greatest(1, (
-            SELECT count(*) FROM ips
-            WHERE ips.pool_id = ranked.pool_id AND ips.state IN ('warming', 'active') AND ips.reverse_dns_at IS NOT NULL
-                AND ips.paused_at IS NULL AND ips.private_address IS NOT NULL
-        ))
+    LEFT JOIN addresses a ON a.pool_id = ranked.pool_id
+    WHERE ranked.r + coalesce(busy.n, 0) <= 2 * coalesce(a.n, 1)
         * coalesce(
-            ($4::int[])[array_position($5::text[], ranked.mailbox)],
-            $6::int
+            ($3::int[])[array_position($4::text[], ranked.mailbox)],
+            $5::int
         )
     ORDER BY ranked.next_attempt_at
     LIMIT $7
@@ -79,10 +90,10 @@ RETURNING id, recipient, recipient_domain, mail_from, sending_domain, pool_id, r
 type ClaimMTAQueueParams struct {
 	LeaseUntil       pgtype.Timestamptz
 	Now              pgtype.Timestamptz
-	Scan             int32
 	Connections      []int32
 	Mailboxes        []string
 	OtherConnections int32
+	Scan             int32
 	Max              int32
 }
 
@@ -90,10 +101,10 @@ func (q *Queries) ClaimMTAQueue(ctx context.Context, arg ClaimMTAQueueParams) ([
 	rows, err := q.db.Query(ctx, claimMTAQueue,
 		arg.LeaseUntil,
 		arg.Now,
-		arg.Scan,
 		arg.Connections,
 		arg.Mailboxes,
 		arg.OtherConnections,
+		arg.Scan,
 		arg.Max,
 	)
 	if err != nil {

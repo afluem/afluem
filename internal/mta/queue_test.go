@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/netip"
@@ -412,5 +413,33 @@ func TestAStaleClaimsDeferralChangesNothing(t *testing.T) {
 	var left int
 	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM mta_queue`).Scan(&left); err != nil || left != 0 {
 		t.Errorf("%d rows after the stale claim's delivery (%v), want it ended", left, err)
+	}
+}
+
+func TestABacklogAtItsCapDoesNotHideOtherDestinations(t *testing.T) {
+	now := time.Now()
+	pool, q, _ := queued(t, &now, "ana@example.org")
+	q.Connections = func(string) int { return 2 }
+	box, _ := secrets.New(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{5}, 32)))
+	e := &mta.Enqueuer{Pool: pool, Secrets: box, Now: func() time.Time { return now }}
+	var backlog []string
+	for i := range 20 {
+		backlog = append(backlog, fmt.Sprintf("u%d@example.org", i))
+	}
+	if _, err := e.Enqueue(t.Context(), mta.Message{Raw: signedFrom(), To: backlog}); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(time.Second)
+	if _, err := e.Enqueue(t.Context(), mta.Message{Raw: signedFrom(), To: []string{"x@example.net"}}); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		if items, err := q.Claim(t.Context(), 1); err != nil || len(items) != 1 || !strings.HasSuffix(items[0].Message.To[0], "@example.org") {
+			t.Fatalf("Claim(1) = %+v, %v; want one more of example.org below its cap", items, err)
+		}
+	}
+	items, err := q.Claim(t.Context(), 1)
+	if err != nil || len(items) != 1 || items[0].Message.To[0] != "x@example.net" {
+		t.Errorf("Claim(1) with example.org at its cap = %+v, %v; want x@example.net behind the 20 rows of example.org", items, err)
 	}
 }

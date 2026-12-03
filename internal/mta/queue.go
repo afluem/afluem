@@ -56,8 +56,8 @@ type Queue struct {
 	Now    func() time.Time
 }
 
-// claimScan is how many due rows per row wanted Claim reads to find rows
-// of destinations under their limit.
+// claimScan is how many due rows per row wanted Claim reads, among the
+// destinations not yet at their limit, to find rows under it.
 const claimScan = 8
 
 // limits returns each known mailbox with its connection limit.
