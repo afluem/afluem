@@ -245,8 +245,12 @@ tools without shell activation; call tools directly only inside
   "" for a success (counted without address and host), `sts` with the
   policy id, else `no-policy-found`. `DeliverNow` claims one queued row
   by id and delivers it at once with `carrier.Item.Force`, through a
-  mailbox pause, a path's pause and its rate, for a test send; the
-  record is written even when the caller's context ends. `mta_backoffs`
+  mailbox pause and the pause and rate carrier set on its path after a
+  signal, never a carrier `Override`'s, for a test send; the record is
+  written even when the caller's context ends. `Record` is idempotent,
+  as the carrier `Queue` contract asks: a row that already left the
+  queue ignores a later outcome (the conformance cases "recorded twice"
+  and "delivered after the lease", with `Harness.Expire`). `mta_backoffs`
   is no longer written; the sending limits endpoint still reads it.
 - `internal/suppressions`: the suppression records of the instance
   (`suppression_records`, tenant `default`) behind the

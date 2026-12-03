@@ -55,7 +55,11 @@ func TestQueueConformance(t *testing.T) {
 			})
 			return id.String(), err
 		}
-		return queuetest.Harness{Queue: q, Add: add}
+		expire := func(ctx context.Context, id string) error {
+			_, err := pool.Exec(ctx, `UPDATE mta_queue SET next_attempt_at = now() - interval '1 second' WHERE id = $1 AND state = 'sending'`, id)
+			return err
+		}
+		return queuetest.Harness{Queue: q, Add: add, Expire: expire}
 	})
 }
 

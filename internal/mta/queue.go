@@ -164,9 +164,16 @@ func classificationOf(e *carrier.Error) delivery.Classification {
 
 // Record stores out as the row's attempt: the next try of a deferral at
 // Outcome.NotBefore when set, else after the backoff of its attempts; an
-// expired message bounces; a delivery or a bounce leaves the queue.
+// expired message bounces; a delivery or a bounce leaves the queue. A
+// row no longer queued was delivered or bounced already, by this attempt
+// or by an attempt after its lease ran out, so the outcome changes
+// nothing: the Engine retries Record, and a late deferral must not bring
+// the message back.
 func (q *Queue) Record(ctx context.Context, item carrier.Item, out carrier.Outcome) error {
 	row, err := q.row(ctx, item)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
