@@ -159,8 +159,11 @@ func TestSessionsPerProviderAreLimited(t *testing.T) {
 	if _, err := e.Enqueue(t.Context(), mta.Message{Raw: signedFrom(), To: to}); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := d.Once(t.Context()); n != 6 || err != nil {
-		t.Fatalf("pass: %d %v", n, err)
+	if n, err := d.Once(t.Context()); n != 4 || err != nil {
+		t.Fatalf("first pass: %d %v, want 4: twice the 2 sessions of the one address", n, err)
+	}
+	if n, err := d.Once(t.Context()); n != 2 || err != nil {
+		t.Fatalf("second pass: %d %v, want the other 2", n, err)
 	}
 	server.mu.Lock()
 	defer server.mu.Unlock()

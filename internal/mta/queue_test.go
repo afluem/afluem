@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/afluem/afluem/internal/connection/connectiontest"
+	"github.com/afluem/afluem/internal/delivery"
 	"github.com/afluem/afluem/internal/domains"
 	"github.com/afluem/afluem/internal/mta"
 	"github.com/afluem/afluem/internal/secrets"
@@ -46,6 +47,7 @@ func TestQueueConformance(t *testing.T) {
 			t.Fatal(err)
 		}
 		q := newQueue(pool, time.Now)
+		q.Connections = func(string) int { return 1000 }
 		add := func(ctx context.Context, it carrier.Item) (string, error) {
 			var id pgtype.UUID
 			_, _ = rand.Read(id.Bytes[:])
@@ -331,5 +333,50 @@ func TestAnAddressSignalHoldsNoDomain(t *testing.T) {
 	var n int
 	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM mta_domain_holds`).Scan(&n); err != nil || n != 0 {
 		t.Errorf("%d holds, want none for an address signal or one without a pause", n)
+	}
+}
+
+func TestClaimCapsADestinationInSending(t *testing.T) {
+	now := time.Now()
+	pool, q, _ := queued(t, &now, "ana@example.org")
+	q.Connections = func(mailbox string) int {
+		if mailbox == delivery.OtherMailbox.ID {
+			return 2
+		}
+		return 100
+	}
+	box, _ := secrets.New(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{5}, 32)))
+	e := &mta.Enqueuer{Pool: pool, Secrets: box, Now: func() time.Time { return now }}
+	backlog := []string{"b@example.org", "c@example.org", "d@example.org", "f@example.org", "g@example.org", "h@example.org"}
+	if _, err := e.Enqueue(t.Context(), mta.Message{Raw: signedFrom(), To: backlog}); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(time.Second)
+	if _, err := e.Enqueue(t.Context(), mta.Message{Raw: signedFrom(), To: []string{"x@example.net", "y@example.net"}}); err != nil {
+		t.Fatal(err)
+	}
+	claim := func() map[string]int {
+		items, err := q.Claim(t.Context(), 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]int{}
+		for _, it := range items {
+			got[strings.SplitN(it.Message.To[0], "@", 2)[1]]++
+		}
+		return got
+	}
+	if got := claim(); got["example.org"] != 3 || got["example.net"] != 2 {
+		t.Errorf("claimed %v, want 3 of example.org (4 in sending with the first, 2 x 2 connections x 1 address) and both of example.net", got)
+	}
+	if got := claim(); len(got) != 0 {
+		t.Errorf("claimed %v with example.org at its limit, want none", got)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO ips (pool_id, network_interface_id, public_address, private_address, allocation_id, association_id, allocated_at, reverse_dns_at, hostname, state)
+		SELECT id, 'eni-2', '203.0.113.11', '127.0.0.2', 'eipalloc-2', 'eipassoc-2', now(), now(), 'o2.mail.example.com', 'active' FROM ip_pools WHERE name = 'default'`); err != nil {
+		t.Fatal(err)
+	}
+	if got := claim(); got["example.org"] != 3 {
+		t.Errorf("claimed %v with a second sending address, want the other 3 of example.org", got)
 	}
 }

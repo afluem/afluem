@@ -27,9 +27,14 @@ func (q *Queries) AddIPSend(ctx context.Context, arg AddIPSendParams) error {
 }
 
 const claimMTAQueue = `-- name: ClaimMTAQueue :many
-UPDATE mta_queue SET state = 'sending', attempts = attempts + 1, next_attempt_at = $1::timestamptz
-WHERE id IN (
-    SELECT id FROM mta_queue
+WITH busy AS (
+    SELECT pool_id, CASE WHEN mailbox = 'other' THEN recipient_domain ELSE mailbox END AS dest, count(*) AS n
+    FROM mta_queue
+    WHERE state = 'sending'
+    GROUP BY 1, 2
+), due AS (
+    SELECT id, pool_id, mailbox, CASE WHEN mailbox = 'other' THEN recipient_domain ELSE mailbox END AS dest, next_attempt_at
+    FROM mta_queue
     WHERE state = 'queued' AND next_attempt_at <= $2::timestamptz
         AND NOT EXISTS (SELECT 1 FROM mta_pauses p WHERE p.mailbox = mta_queue.mailbox)
         AND NOT EXISTS (
@@ -46,18 +51,51 @@ WHERE id IN (
     ORDER BY next_attempt_at
     LIMIT $3
     FOR UPDATE SKIP LOCKED
+), ranked AS (
+    SELECT due.id, due.pool_id, due.mailbox, due.dest, due.next_attempt_at, row_number() OVER (PARTITION BY pool_id, dest ORDER BY next_attempt_at) AS r
+    FROM due
+), allowed AS (
+    SELECT ranked.id
+    FROM ranked
+    LEFT JOIN busy ON busy.pool_id = ranked.pool_id AND busy.dest = ranked.dest
+    WHERE ranked.r + coalesce(busy.n, 0) <= 2
+        * greatest(1, (
+            SELECT count(*) FROM ips
+            WHERE ips.pool_id = ranked.pool_id AND ips.state IN ('warming', 'active') AND ips.reverse_dns_at IS NOT NULL
+                AND ips.paused_at IS NULL AND ips.private_address IS NOT NULL
+        ))
+        * coalesce(
+            ($4::int[])[array_position($5::text[], ranked.mailbox)],
+            $6::int
+        )
+    ORDER BY ranked.next_attempt_at
+    LIMIT $7
 )
+UPDATE mta_queue SET state = 'sending', attempts = attempts + 1, next_attempt_at = $1::timestamptz
+WHERE id IN (SELECT id FROM allowed)
 RETURNING id, recipient, recipient_domain, mail_from, sending_domain, pool_id, raw, state, attempts, next_attempt_at, last_error, created_at, mailbox
 `
 
 type ClaimMTAQueueParams struct {
-	LeaseUntil pgtype.Timestamptz
-	Now        pgtype.Timestamptz
-	Max        int32
+	LeaseUntil       pgtype.Timestamptz
+	Now              pgtype.Timestamptz
+	Scan             int32
+	Connections      []int32
+	Mailboxes        []string
+	OtherConnections int32
+	Max              int32
 }
 
 func (q *Queries) ClaimMTAQueue(ctx context.Context, arg ClaimMTAQueueParams) ([]MtaQueue, error) {
-	rows, err := q.db.Query(ctx, claimMTAQueue, arg.LeaseUntil, arg.Now, arg.Max)
+	rows, err := q.db.Query(ctx, claimMTAQueue,
+		arg.LeaseUntil,
+		arg.Now,
+		arg.Scan,
+		arg.Connections,
+		arg.Mailboxes,
+		arg.OtherConnections,
+		arg.Max,
+	)
 	if err != nil {
 		return nil, err
 	}

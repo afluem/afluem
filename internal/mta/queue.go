@@ -44,13 +44,44 @@ type Queue struct {
 	GiveUpAfter time.Duration
 	// TLSReports counts each session's TLS result for TLS reporting.
 	TLSReports bool
+	// Connections is the most sessions one sending address opens to the
+	// provider of a mailbox; Claim keeps at most twice that, times the
+	// pool's sending addresses, of one pool's rows to one destination
+	// (a mailbox, or the recipient domain for other) in sending, so a
+	// backlog to one destination cannot fill the batch. Nil allows
+	// carrier.DefaultConnections for each.
+	Connections func(mailbox string) int
 	// Jitter is uniform in [0, 1); nil uses math/rand.
 	Jitter func() float64
 	Now    func() time.Time
 }
 
+// claimScan is how many due rows per row wanted Claim reads to find rows
+// of destinations under their limit.
+const claimScan = 8
+
+// limits returns each known mailbox with its connection limit.
+func (q *Queue) limits() ([]string, []int32) {
+	names := make([]string, len(delivery.Mailboxes))
+	conns := make([]int32, len(delivery.Mailboxes))
+	for i, m := range delivery.Mailboxes {
+		names[i], conns[i] = m.ID, q.connections(m.ID)
+	}
+	return names, conns
+}
+
+func (q *Queue) connections(mailbox string) int32 {
+	n := carrier.DefaultConnections
+	if q.Connections != nil {
+		n = q.Connections(mailbox)
+	}
+	return int32(max(n, 1)) //nolint:gosec // G115: a connection limit is small
+}
+
 // Claim takes back rows whose lease ran out, then claims up to max due
-// rows of mailboxes that are not paused, within the instance's rate.
+// rows of mailboxes that are not paused, within the instance's rate,
+// oldest first, skipping a destination whose rows in sending reach its
+// limit (Connections).
 func (q *Queue) Claim(ctx context.Context, max int) ([]carrier.Item, error) {
 	now := q.Now()
 	db := store.New(q.Pool)
@@ -67,7 +98,11 @@ func (q *Queue) Claim(ctx context.Context, max int) ([]carrier.Item, error) {
 			return nil, nil
 		}
 	}
-	rows, err := db.ClaimMTAQueue(ctx, store.ClaimMTAQueueParams{Now: ts(now), LeaseUntil: ts(now.Add(q.Lease)), Max: want})
+	mailboxes, conns := q.limits()
+	rows, err := db.ClaimMTAQueue(ctx, store.ClaimMTAQueueParams{
+		Now: ts(now), LeaseUntil: ts(now.Add(q.Lease)), Max: want, Scan: want * claimScan,
+		Mailboxes: mailboxes, Connections: conns, OtherConnections: q.connections(delivery.OtherMailbox.ID),
+	})
 	if q.Rate > 0 && int(want) > len(rows) {
 		if rerr := db.ReturnSendTokens(ctx, store.ReturnSendTokensParams{N: float64(int(want) - len(rows)), Burst: float64(q.Rate)}); rerr != nil {
 			q.Log.WarnContext(ctx, "send tokens not returned", "error", rerr)

@@ -202,7 +202,14 @@ tools without shell activation; call tools directly only inside
   second, the unused returned by `ReturnSendTokens`) and claims due rows
   whose `mailbox` is not in `mta_pauses` and whose sending domain is not
   held for their provider in `mta_domain_holds` (`FOR UPDATE SKIP
-  LOCKED`). `Record` writes that hold (`hold`, `HoldMTADomain`) when
+  LOCKED`), oldest first from the `8 x max` oldest due rows, keeping
+  each (pool, destination) under twice `Deliverer.Connections` of its
+  mailbox times the pool's sending addresses, counting its rows already
+  in `sending` on every node (`mta_queue_sending` index); the
+  destination is the mailbox, or the recipient domain for `other`. A
+  backlog to one provider so takes only its share of a batch, and the
+  other destinations are claimed with it (carrier leaves fairness to the
+  claim). `Record` writes that hold (`hold`, `HoldMTADomain`) when
   carrier's `Outcome.Signal` names the domain rather than the address
   (`carrier.ScopeDomain` with a pause, such as Gmail's 4.7.28 for a DKIM
   domain), until the pause ends, keeping the later end; the provider is

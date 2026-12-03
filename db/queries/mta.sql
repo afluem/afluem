@@ -19,9 +19,14 @@ UPDATE mta_queue SET state = 'queued'
 WHERE state = 'sending' AND next_attempt_at < sqlc.arg(now)::timestamptz;
 
 -- name: ClaimMTAQueue :many
-UPDATE mta_queue SET state = 'sending', attempts = attempts + 1, next_attempt_at = sqlc.arg(lease_until)::timestamptz
-WHERE id IN (
-    SELECT id FROM mta_queue
+WITH busy AS (
+    SELECT pool_id, CASE WHEN mailbox = 'other' THEN recipient_domain ELSE mailbox END AS dest, count(*) AS n
+    FROM mta_queue
+    WHERE state = 'sending'
+    GROUP BY 1, 2
+), due AS (
+    SELECT id, pool_id, mailbox, CASE WHEN mailbox = 'other' THEN recipient_domain ELSE mailbox END AS dest, next_attempt_at
+    FROM mta_queue
     WHERE state = 'queued' AND next_attempt_at <= sqlc.arg(now)::timestamptz
         AND NOT EXISTS (SELECT 1 FROM mta_pauses p WHERE p.mailbox = mta_queue.mailbox)
         AND NOT EXISTS (
@@ -36,9 +41,30 @@ WHERE id IN (
                 AND b.until > sqlc.arg(now)::timestamptz AND b.next_send_at > sqlc.arg(now)::timestamptz
         )
     ORDER BY next_attempt_at
-    LIMIT sqlc.arg(max)
+    LIMIT sqlc.arg(scan)
     FOR UPDATE SKIP LOCKED
+), ranked AS (
+    SELECT due.*, row_number() OVER (PARTITION BY pool_id, dest ORDER BY next_attempt_at) AS r
+    FROM due
+), allowed AS (
+    SELECT ranked.id
+    FROM ranked
+    LEFT JOIN busy ON busy.pool_id = ranked.pool_id AND busy.dest = ranked.dest
+    WHERE ranked.r + coalesce(busy.n, 0) <= 2
+        * greatest(1, (
+            SELECT count(*) FROM ips
+            WHERE ips.pool_id = ranked.pool_id AND ips.state IN ('warming', 'active') AND ips.reverse_dns_at IS NOT NULL
+                AND ips.paused_at IS NULL AND ips.private_address IS NOT NULL
+        ))
+        * coalesce(
+            (sqlc.arg(connections)::int[])[array_position(sqlc.arg(mailboxes)::text[], ranked.mailbox)],
+            sqlc.arg(other_connections)::int
+        )
+    ORDER BY ranked.next_attempt_at
+    LIMIT sqlc.arg(max)
 )
+UPDATE mta_queue SET state = 'sending', attempts = attempts + 1, next_attempt_at = sqlc.arg(lease_until)::timestamptz
+WHERE id IN (SELECT id FROM allowed)
 RETURNING *;
 
 -- name: RescheduleMTAQueue :exec

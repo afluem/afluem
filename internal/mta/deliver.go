@@ -92,6 +92,7 @@ func (d *Deliverer) setup() {
 		d.queue = &Queue{
 			Pool: d.Pool, Log: d.Log, Lease: d.Lease, Rate: d.Rate, RetryBase: d.RetryBase, RetryMax: d.RetryMax,
 			GiveUpAfter: d.GiveUpAfter, TLSReports: d.TLSReports, Jitter: d.Jitter, Now: d.Now,
+			Connections: d.Connections,
 		}
 		d.engine = &carrier.Engine{
 			Queue: d.queue, Resolver: d.Resolver,
