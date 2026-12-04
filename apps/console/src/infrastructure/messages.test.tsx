@@ -13,9 +13,9 @@ function renderMessages(search: MessagesSearch, scenario?: string) {
 }
 
 const bodyRows = () =>
-  within(screen.getByRole("table", { name: "Messages" }))
-    .getAllByRole("row")
-    .slice(1);
+  within(screen.getByRole("list", { name: "Messages" }))
+    .getAllByRole("link")
+    .filter((a) => a.classList.contains("af-link-row"));
 
 test("shows 25 messages and how many match", async () => {
   renderMessages({ window: "24h" });
@@ -26,10 +26,23 @@ test("shows 25 messages and how many match", async () => {
 test("each row opens its message with the list kept in the URL", async () => {
   renderMessages({ window: "24h", status: ["returned"] });
   await screen.findByText(/^25 of /);
-  const link = bodyRows()[0]?.querySelector("a.af-rowlink");
+  const link = bodyRows()[0];
   expect(link?.getAttribute("href")).toMatch(
     /^\/infrastructure\/messages\/msg_[0-9A-Z]+\?window=24h&status=returned$/,
   );
+});
+
+test("J and K move through the rows and the line names a reply that was not a delivery", async () => {
+  renderMessages({ window: "24h", status: ["returned"] });
+  await screen.findByText(/^25 of /);
+  fireEvent.keyDown(document.body, { key: "j" });
+  expect(document.activeElement).toBe(bodyRows()[0]);
+  fireEvent.keyDown(document.body, { key: "j" });
+  expect(document.activeElement).toBe(bodyRows()[1]);
+  fireEvent.keyDown(document.body, { key: "k" });
+  expect(document.activeElement).toBe(bodyRows()[0]);
+  expect(bodyRows()[0]?.textContent).toMatch(/5\d\d \d\.\d+\.\d+/);
+  expect(screen.getByText(/ messages match in the last 24h$/)).toBeTruthy();
 });
 
 test("fetches every page the URL asks for", async () => {
@@ -64,7 +77,7 @@ test("a newsletter's messages are its whole send, behind a chip that gives the r
   );
   expect(await screen.findByText(/^25 of 10,000\+$/)).toBeTruthy();
   expect(screen.queryByRole("group", { name: "Range" })).toBeNull();
-  const link = bodyRows()[0]?.querySelector("a.af-rowlink");
+  const link = bodyRows()[0];
   expect(link?.getAttribute("href")).toMatch(
     /^\/infrastructure\/messages\/msg_NL04X[0-9A-Z]+\?window=1h&newsletter=nl_04$/,
   );
@@ -80,7 +93,7 @@ test("a journey's messages are all its emails, behind a Journey chip", async () 
   );
   expect(await screen.findByText(/^25 of 1,/)).toBeTruthy();
   expect(screen.queryByRole("group", { name: "Range" })).toBeNull();
-  const link = bodyRows()[0]?.querySelector("a.af-rowlink");
+  const link = bodyRows()[0];
   expect(link?.getAttribute("href")).toMatch(
     /^\/infrastructure\/messages\/msg_JN01S\d+X[0-9A-Z]+\?window=1h&journey=jrn_01$/,
   );

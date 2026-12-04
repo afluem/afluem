@@ -1,26 +1,24 @@
 import {
+  Alert,
   Button,
   Card,
   CodeBlock,
+  DisclosureList,
   EmptyState,
   KeyValue,
+  Metric,
+  Metrics,
   PageHeader,
-  Panel,
-  PanelSection,
   Receipt,
   type ReceiptLine,
-  Segmented,
-  Select,
+  Section,
   Status,
-  Tabs,
   Timeline,
   type TimelineItem,
-  Toolbar,
   useShortcut,
 } from "@afluem/react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronUp, Clock, CloudOff } from "lucide-react";
-import { useState } from "react";
+import { ArrowRight, ChevronDown, ChevronUp, Clock, CloudOff } from "lucide-react";
 import { ApiError, type MessageDetail, type Session } from "../api/index.ts";
 import { MESSAGING } from "../features.ts";
 import { journeyPath } from "../messaging/journeys-model.ts";
@@ -33,6 +31,7 @@ import {
   listQuery,
   type MessagesSearch,
   messageHref,
+  messageIssue,
   STATUS_KIND,
   STATUS_WORD,
   stamp,
@@ -40,6 +39,7 @@ import {
 import { formatCount } from "./metric-model.ts";
 import { replyCode } from "./overview-model.ts";
 import { dash } from "./placeholder.tsx";
+import { queuePath } from "./queues.tsx";
 import { observedName, SourceText } from "./source.tsx";
 
 export interface MessageProps {
@@ -145,53 +145,12 @@ export const receiptLines = (s: Session): ReceiptLine[] =>
       : {}),
   }));
 
-function Sessions({ sessions }: { sessions: Session[] }) {
-  const [picked, setPicked] = useState<string | null>(null);
-  const last = String(sessions.length);
-  const value = picked && Number(picked) <= sessions.length ? picked : last;
-  const session = sessions[Number(value) - 1];
-  if (!session) return null;
-  return (
-    <section className="af-stack" aria-labelledby="session-heading">
-      <Toolbar
-        end={
-          sessions.length === 1 ? undefined : sessions.length <= 4 ? (
-            <Segmented
-              label="Attempt"
-              value={value}
-              onValueChange={setPicked}
-              options={sessions.map((s) => ({ value: String(s.number), label: String(s.number) }))}
-            />
-          ) : (
-            <Select aria-label="Attempt" value={value} onChange={(e) => setPicked(e.target.value)}>
-              {sessions.map((s) => (
-                <option key={s.number} value={s.number}>
-                  {`Attempt ${s.number}, ${stamp(s.started_at)}`}
-                </option>
-              ))}
-            </Select>
-          )
-        }
-      >
-        <h2 id="session-heading">Session</h2>
-      </Toolbar>
-      <Receipt
-        title={`Attempt ${session.number}`}
-        target={session.mx}
-        lines={receiptLines(session)}
-        total
-      />
-    </section>
-  );
-}
-
 function Facts({ m }: { m: MessageDetail }) {
   const last = m.sessions[m.sessions.length - 1];
   return (
-    <Panel label="Message facts">
-      <PanelSection title="Message">
+    <div className="af-columns">
+      <Card title="Message" padded>
         <KeyValue
-          wide
           items={[
             { label: "Id", value: m.id, mono: true },
             { label: "From", value: m.from },
@@ -207,37 +166,81 @@ function Facts({ m }: { m: MessageDetail }) {
             {
               label: "Source",
               value: m.source ? (
-                <>
+                <span>
                   <SourceName m={m} />, {SOURCE_TYPE_LABEL[m.source.type]}
-                </>
+                </span>
               ) : (
                 <SourceName m={m} />
               ),
             },
           ]}
         />
-      </PanelSection>
-      <PanelSection title="Delivery">
+      </Card>
+      <Card title="Delivery" padded>
         <KeyValue
-          wide
           items={[
-            { label: "Provider", value: m.provider.label },
+            {
+              label: "Provider",
+              value: <a href={queuePath(m.provider.id)}>{m.provider.label}</a>,
+            },
             { label: "MX", value: last?.mx ?? "-", mono: true },
-            { label: "IP", value: `${m.ip}, ${m.ip_pool}`, mono: true },
+            { label: "IP", value: m.ip ? `${m.ip}, ${m.ip_pool}` : "-", mono: true },
             { label: "TLS", value: last?.tls ?? "None", mono: true },
             { label: "DKIM", value: m.dkim_domain ? `d=${m.dkim_domain}` : "-", mono: true },
-            ...(m.status === "deferred"
-              ? [
-                  { label: "Next try", value: stamp(m.next_attempt_at), mono: true },
-                  { label: "Gives up", value: stamp(m.expires_at), mono: true },
-                ]
-              : [{ label: "Finished", value: stamp(m.finished_at), mono: true }]),
           ]}
         />
-      </PanelSection>
-    </Panel>
+      </Card>
+    </div>
   );
 }
+
+/** The three numbers under the title: when it came in, how many tries, and when it ended or tries next. */
+function Numbers({ m }: { m?: MessageDetail }) {
+  const n = m?.sessions.length ?? 0;
+  const last = m?.sessions.at(-1);
+  const at = (iso?: string) => (iso ? stamp(iso).slice(6) : "-");
+  const day = (iso?: string) => (iso ? `${stamp(iso).slice(0, 5)}, UTC` : "\u00a0");
+  const end =
+    m?.status === "deferred"
+      ? {
+          label: "Next try",
+          value: at(m.next_attempt_at),
+          detail: m.expires_at ? `gives up ${stamp(m.expires_at).slice(0, 11)} UTC` : "\u00a0",
+        }
+      : {
+          label: m?.status === "returned" ? "Returned" : "Delivered",
+          value: at(m?.finished_at),
+          detail: day(m?.finished_at),
+        };
+  return (
+    <Metrics aria-busy={!m}>
+      <Metric label="Accepted" value={at(m?.created_at)} detail={day(m?.created_at)} />
+      <Metric
+        label="Attempts"
+        value={m ? formatCount(n) : "-"}
+        detail={
+          !m
+            ? "\u00a0"
+            : n === 0
+              ? "none yet"
+              : m.status === "deferred"
+                ? n === 1
+                  ? "deferred"
+                  : "all deferred"
+                : last?.reply
+                  ? `last ${replyCode(last.reply)}`
+                  : "\u00a0"
+        }
+      />
+      <Metric label={end.label} value={end.value} detail={end.detail} />
+    </Metrics>
+  );
+}
+
+const sessionKind = (s: Session) => {
+  const code = s.reply?.code ?? 0;
+  return code >= 500 ? "fail" : code >= 200 && code < 300 ? "ok" : "warn";
+};
 
 /** One message: what happened to it, step by step, and each SMTP session as it went. */
 export function Message({ id, tab, search, onNavigate }: MessageProps) {
@@ -266,11 +269,14 @@ export function Message({ id, tab, search, onNavigate }: MessageProps) {
 
   useTitle(`${m?.to ?? "Message"}`);
 
+  const back = { label: "Messages", href: listHref(search) };
+  const issue = m ? messageIssue(m) : undefined;
+
   if (message.isError && !m) {
     const notFound = message.error instanceof ApiError && message.error.status === 404;
     return (
       <>
-        <PageHeader crumbs="Messages" title={id} mono />
+        <PageHeader back={back} title={id} mono />
         <EmptyState
           icon={<CloudOff size={16} aria-hidden />}
           title={
@@ -290,8 +296,19 @@ export function Message({ id, tab, search, onNavigate }: MessageProps) {
   return (
     <>
       <PageHeader
-        crumbs="Messages"
+        back={back}
         title={m?.to ?? "-"}
+        status={
+          m ? (
+            <Status
+              status={STATUS_KIND[m.status]}
+              icon={m.status === "deferred" ? <Clock size={14} aria-hidden /> : undefined}
+            >
+              {STATUS_WORD[m.status]}
+            </Status>
+          ) : null
+        }
+        description={m ? m.subject || "(no subject)" : "\u00a0"}
         actions={
           <>
             {neighbors ? (
@@ -316,48 +333,83 @@ export function Message({ id, tab, search, onNavigate }: MessageProps) {
           </>
         }
       />
-      <Tabs
-        label="Message"
-        current={tab}
-        tabs={[
-          { id: "timeline", label: "Timeline", href: messageHref(id, search) },
-          { id: "headers", label: "Headers", href: messageHref(id, search, "headers") },
-        ]}
-      />
-      {!m ? (
-        <div aria-busy="true" className="af-split af-split--narrow">
-          <Card title="-" className="af-paper">
-            <div className="h-64" />
-          </Card>
-        </div>
-      ) : tab === "headers" ? (
-        <CodeBlock
-          title="Headers"
-          code={m.headers.map((h) => `${h.name}: ${h.value}`).join("\n")}
-          copy
-        />
-      ) : (
-        <div className="af-split af-split--narrow" aria-busy={message.isPlaceholderData}>
-          <div className="af-stack af-stack--loose">
-            <Card
-              className="af-paper"
-              title={m.subject || "(no subject)"}
-              aside={
-                <Status
-                  status={STATUS_KIND[m.status]}
-                  icon={m.status === "deferred" ? <Clock size={14} aria-hidden /> : undefined}
-                >
-                  {STATUS_WORD[m.status]}
+      {m && issue ? (
+        <Alert
+          tone={issue.tone}
+          title={issue.title}
+          action={
+            m.status === "deferred" ? (
+              <Button size="sm" render={<a href={queuePath(m.provider.id)} />}>
+                {`${m.provider.label} queue`}
+                <ArrowRight size={16} aria-hidden />
+              </Button>
+            ) : undefined
+          }
+        >
+          {issue.text}
+        </Alert>
+      ) : null}
+      <Numbers m={m} />
+      <Section title="What happened" description="Each step, in UTC." aria-busy={!m}>
+        {m ? <Timeline items={timeline(m)} /> : null}
+      </Section>
+      {m && m.sessions.length > 0 ? (
+        <Section
+          title="Sessions"
+          description="What each attempt sent and what the receiver answered."
+        >
+          <DisclosureList
+            key={m.id}
+            items={m.sessions.map((s, k) => ({
+              id: String(s.number),
+              title: sessionTitle(s),
+              detail: `${stamp(s.started_at)} UTC, ${s.mx}`,
+              end: (
+                <Status status={sessionKind(s)}>
+                  {sessionKind(s) === "ok"
+                    ? "Accepted"
+                    : sessionKind(s) === "fail"
+                      ? "Refused"
+                      : "Deferred"}
                 </Status>
-              }
-            >
-              <Timeline items={timeline(m)} />
-            </Card>
-            {m.sessions.length > 0 ? <Sessions key={m.id} sessions={m.sessions} /> : null}
-          </div>
+              ),
+              defaultOpen: k === m.sessions.length - 1 && m.status !== "delivered",
+              children: (
+                <Receipt
+                  title={`Attempt ${s.number}`}
+                  target={s.mx}
+                  lines={receiptLines(s)}
+                  total
+                />
+              ),
+            }))}
+          />
+        </Section>
+      ) : null}
+      {m ? (
+        <Section title="Details" description="Who sent it, and how it was sent.">
           <Facts m={m} />
-        </div>
-      )}
+        </Section>
+      ) : null}
+      {m ? (
+        <DisclosureList
+          items={[
+            {
+              id: "headers",
+              title: "Headers",
+              detail: `The message headers as sent, ${formatCount(m.headers.length)} lines`,
+              defaultOpen: tab === "headers",
+              children: (
+                <CodeBlock
+                  title="Headers"
+                  code={m.headers.map((h) => `${h.name}: ${h.value}`).join("\n")}
+                  copy
+                />
+              ),
+            },
+          ]}
+        />
+      ) : null}
     </>
   );
 }

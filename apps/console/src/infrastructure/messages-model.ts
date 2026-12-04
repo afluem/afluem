@@ -1,8 +1,9 @@
 import type { StatusKind } from "@afluem/react";
-import type { MessageStatus, StatsWindow } from "../api/index.ts";
+import type { MessageDetail, MessageStatus, StatsWindow } from "../api/index.ts";
 import { MESSAGE_STATUSES } from "../api/index.ts";
 import { many, stringifySearch } from "../search.ts";
 import { parseWindow } from "../windows.ts";
+import { REPLY_CATEGORY_LABEL } from "./copy.ts";
 
 export const MESSAGES_PATH = "/infrastructure/messages";
 
@@ -149,3 +150,57 @@ export function listHref(search: MessagesSearch) {
 
 /** "11-30 14:28:40", in UTC. */
 export const stamp = (iso?: string) => (iso ? `${iso.slice(5, 10)} ${iso.slice(11, 19)}` : "-");
+
+const formatCount = (n: number) => n.toLocaleString("en-US");
+
+/** The line under the page title: how many messages the list holds and over what. */
+export function messagesCount(
+  total: number,
+  capped: boolean,
+  over: { filtered: boolean; window: StatsWindow; range: boolean; whole: boolean },
+): string {
+  const n = `${formatCount(total)}${capped ? "+" : ""}`;
+  const noun = `${total === 1 && !capped ? "message" : "messages"}${over.filtered ? " match" : ""}`;
+  if (over.whole) return `${n} ${noun}`;
+  if (over.range) return `${n} ${noun} in this range`;
+  return `${n} ${noun} in the last ${over.window}`;
+}
+
+export interface MessageIssue {
+  tone: "info" | "warn" | "fail";
+  title: string;
+  text: string;
+}
+
+const domainOf = (address: string) => address.split("@").at(-1) ?? address;
+
+/** What a message that is not delivered waits on, or why it was returned. */
+export function messageIssue(m: MessageDetail): MessageIssue | undefined {
+  const last = m.sessions.at(-1);
+  const n = m.sessions.length;
+  if (m.status === "deferred" && n === 0)
+    return {
+      tone: "info",
+      title: "This message waits for its first attempt.",
+      text: `It was queued for ${m.provider.label} at ${stamp(m.created_at)} UTC; the first try is at ${stamp(m.next_attempt_at)} UTC.`,
+    };
+  if (m.status === "deferred")
+    return {
+      tone: "warn",
+      title: `${m.provider.label} has deferred this message ${n === 1 ? "once" : `${n} times`}.`,
+      text: `${n === 1 ? "The attempt" : "The last attempt"} got: ${last?.reply_text ?? "no reply"}. The next try is at ${stamp(m.next_attempt_at)} UTC; if it is not delivered by ${stamp(m.expires_at)} UTC, it is returned to the sender.`,
+    };
+  if (m.status !== "returned") return undefined;
+  const cause = m.last_reply?.category;
+  if (cause === "expired")
+    return {
+      tone: "fail",
+      title: `${m.provider.label} did not take this message before its queue lifetime ran out.`,
+      text: `${formatCount(n)} ${n === 1 ? "attempt was" : "attempts were"} deferred; the message went back to the sender at ${stamp(m.finished_at)} UTC.`,
+    };
+  return {
+    tone: "fail",
+    title: `${domainOf(m.to)} refused this message${cause ? `: ${REPLY_CATEGORY_LABEL[cause].toLowerCase()}` : ""}.`,
+    text: `${last ? `Attempt ${last.number} got: ${last.reply_text}. ` : ""}A permanent refusal ends the attempts.`,
+  };
+}

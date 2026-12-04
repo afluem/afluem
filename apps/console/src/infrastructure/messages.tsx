@@ -1,9 +1,8 @@
 import {
   Button,
-  type Column,
-  DataTable,
   EmptyState,
   FilterChip,
+  LinkList,
   ListSearch,
   LoadMore,
   Menu,
@@ -14,85 +13,61 @@ import {
 } from "@afluem/react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Clock, CloudOff, Inbox, RefreshCw, Search } from "lucide-react";
+import { useRef } from "react";
 import { MESSAGE_STATUSES, type Message, STATS_WINDOWS, type StatsWindow } from "../api/index.ts";
 import {
   journeyQuery,
   messagesQuery,
   metricsQuery,
   newsletterQuery,
-  PAGE_SIZE,
   sourceStatsQuery,
   useWantedPages,
 } from "../queries.ts";
 import { useTitle } from "../title.ts";
 import { failure } from "./copy.ts";
+import { useListKeys } from "./list-keys.ts";
 import {
   changeMessagesSearch,
   fullTime,
   listQuery,
   type MessagesSearch,
   messageHref,
+  messagesCount,
   messageTime,
   STATUS_KIND,
   STATUS_WORD,
 } from "./messages-model.ts";
 import { replyCode } from "./overview-model.ts";
-import { dash, placeholder } from "./placeholder.tsx";
-import { SourceText } from "./source.tsx";
 
-function columns(window: StatsWindow): Column<Message>[] {
-  return [
-    { id: "to", header: "Recipient", width: 230, cell: (m) => m.to },
-    { id: "subject", header: "Subject", cell: (m) => m.subject || dash },
-    {
-      id: "source",
-      header: "Source",
-      width: 150,
-      cell: (m) => <SourceText m={m} muted />,
-    },
-    {
-      id: "status",
-      header: "Status",
-      width: 120,
-      cell: (m) => (
-        <Status
-          status={STATUS_KIND[m.status]}
-          icon={m.status === "deferred" ? <Clock size={14} aria-hidden /> : undefined}
-        >
-          {STATUS_WORD[m.status]}
-        </Status>
-      ),
-    },
-    {
-      id: "reply",
-      header: "Reply",
-      width: 110,
-      mono: true,
-      cell: (m) => (m.last_reply ? replyCode(m.last_reply) : dash),
-    },
-    {
-      id: "created_at",
-      header: "Time, UTC",
-      width: window === "7d" ? 120 : 100,
-      align: "end",
-      mono: true,
-      sortable: true,
-      firstSort: "descending",
-      cell: (m) => (
-        <time dateTime={m.created_at} title={fullTime(m.created_at)}>
-          {messageTime(m.created_at, window)}
-        </time>
-      ),
-    },
-    {
-      id: "attempts",
-      header: "Tries",
-      width: 80,
-      align: "end",
-      mono: true,
-      cell: (m) => m.attempts,
-    },
-  ];
+function MessageEnd({ m, window }: { m: Message; window: StatsWindow }) {
+  return (
+    <span className="inline-flex items-center gap-4">
+      <Status
+        status={STATUS_KIND[m.status]}
+        icon={m.status === "deferred" ? <Clock size={14} aria-hidden /> : undefined}
+      >
+        {STATUS_WORD[m.status]}
+      </Status>
+      <time
+        dateTime={m.created_at}
+        title={fullTime(m.created_at)}
+        className={`af-mono hidden text-right text-ink-muted sm:inline-block ${window === "7d" ? "w-[104px]" : "w-[72px]"}`}
+      >
+        {messageTime(m.created_at, window)}
+      </time>
+    </span>
+  );
+}
+
+function MessageLine({ m, window }: { m: Message; window: StatsWindow }) {
+  const code = m.status !== "delivered" && m.last_reply ? replyCode(m.last_reply) : undefined;
+  return (
+    <>
+      <span className="af-mono mr-2 sm:hidden">{messageTime(m.created_at, window)}</span>
+      {m.subject || "(no subject)"}
+      {code ? <span className="af-mono ml-2 text-ink">{code}</span> : null}
+    </>
+  );
 }
 
 export interface MessagesProps {
@@ -106,7 +81,6 @@ export function Messages({ search, onSearchChange }: MessagesProps) {
     q,
     status,
     source,
-    sort,
     provider,
     sending_domain,
     ip_pool,
@@ -134,9 +108,30 @@ export function Messages({ search, onSearchChange }: MessagesProps) {
   const { data, isPlaceholderData } = list;
   const { rows, total, more } = useWantedPages(list, wanted);
 
+  const box = useRef<HTMLDivElement>(null);
+  useListKeys(box);
+
   useTitle("Messages");
 
-  const header = <PageHeader crumbs="Infrastructure" title="Messages" />;
+  const filtered = Boolean(
+    q || status || source || provider || sending_domain || ip_pool || ip || newsletter || journey,
+  );
+  const header = (
+    <PageHeader
+      crumbs="Infrastructure"
+      title="Messages"
+      description={
+        data
+          ? messagesCount(total, more.totalCapped ?? false, {
+              filtered,
+              window,
+              range: Boolean(start && end),
+              whole,
+            })
+          : "\u00a0"
+      }
+    />
+  );
 
   if (list.isError && !data) {
     return (
@@ -159,9 +154,6 @@ export function Messages({ search, onSearchChange }: MessagesProps) {
 
   const sourceName = (id: string) =>
     sources.data?.data.find((s) => s.source.id === id)?.source.name ?? id;
-  const filtered = Boolean(
-    q || status || source || provider || sending_domain || ip_pool || ip || newsletter || journey,
-  );
   const extra = [
     { key: "provider", label: "Provider", values: provider },
     { key: "sending_domain", label: "Sending domain", values: sending_domain },
@@ -169,7 +161,13 @@ export function Messages({ search, onSearchChange }: MessagesProps) {
     { key: "ip", label: "IP", values: ip },
   ] as const;
   const span = start && end ? Date.parse(end) - Date.parse(start) : 0;
-  const cols = columns(whole ? "7d" : start && end ? (span > 86_400_000 ? "7d" : "24h") : window);
+  const shown: StatsWindow = whole
+    ? "7d"
+    : start && end
+      ? span > 86_400_000
+        ? "7d"
+        : "24h"
+      : window;
 
   return (
     <>
@@ -270,55 +268,55 @@ export function Messages({ search, onSearchChange }: MessagesProps) {
           />
         ) : null}
       </Toolbar>
-      <DataTable
-        label="Messages"
-        columns={cols}
-        rows={rows}
-        rowKey={(m) => m.id}
-        rowHref={(m) => messageHref(m.id, search)}
-        rowNavigation
-        sort={sort ?? "-created_at"}
-        onSortChange={(next) => go({ sort: next === "created_at" ? "created_at" : undefined })}
-        pending={isPlaceholderData}
-        {...(data ? {} : placeholder(cols, PAGE_SIZE))}
-        empty={
-          data ? (
-            filtered ? (
-              <EmptyState
-                icon={<Search size={16} aria-hidden />}
-                title={q ? `No message matches "${q}".` : "No message matches these filters."}
-                action={
-                  <Button
-                    size="sm"
-                    onClick={() =>
-                      go({
-                        q: undefined,
-                        status: undefined,
-                        source: undefined,
-                        provider: undefined,
-                        sending_domain: undefined,
-                        ip_pool: undefined,
-                        ip: undefined,
-                        newsletter: undefined,
-                        journey: undefined,
-                      })
-                    }
-                  >
-                    Clear filters
-                  </Button>
+      {data && rows.length === 0 ? (
+        filtered ? (
+          <EmptyState
+            icon={<Search size={16} aria-hidden />}
+            title={q ? `No message matches "${q}".` : "No message matches these filters."}
+            action={
+              <Button
+                size="sm"
+                onClick={() =>
+                  go({
+                    q: undefined,
+                    status: undefined,
+                    source: undefined,
+                    provider: undefined,
+                    sending_domain: undefined,
+                    ip_pool: undefined,
+                    ip: undefined,
+                    newsletter: undefined,
+                    journey: undefined,
+                  })
                 }
-              />
-            ) : (
-              <EmptyState icon={<Inbox size={16} aria-hidden />} title="No mail in this window." />
-            )
-          ) : undefined
-        }
-        footer={
-          data && total > 0 ? (
-            <LoadMore {...more} onLoadMore={() => go({ page: wanted + 1 })} keysHint />
-          ) : undefined
-        }
-      />
+              >
+                Clear filters
+              </Button>
+            }
+          />
+        ) : (
+          <EmptyState icon={<Inbox size={16} aria-hidden />} title="No mail in this window." />
+        )
+      ) : (
+        <div ref={box}>
+          <LinkList
+            label="Messages"
+            aria-busy={!data || isPlaceholderData}
+            rows={rows.map((m) => ({
+              id: m.id,
+              href: messageHref(m.id, search),
+              title: m.to,
+              detail: <MessageLine m={m} window={shown} />,
+              end: <MessageEnd m={m} window={shown} />,
+            }))}
+            footer={
+              data && total > 0 ? (
+                <LoadMore {...more} onLoadMore={() => go({ page: wanted + 1 })} keysHint />
+              ) : undefined
+            }
+          />
+        </div>
+      )}
     </>
   );
 }

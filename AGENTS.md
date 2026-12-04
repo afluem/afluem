@@ -763,11 +763,20 @@ change keep the scroll (`splitHref` and `resetScroll: false` in
   with the names the API takes, and Messages opens with the same range and
   filters. A breakdown row adds its value as a filter. Deferred reads the
   deferrals over the range; what waits now is Queues.
-- Messages: a row opens the message (`message.tsx`,
-  `/infrastructure/messages/<id>` and `/headers`, from
-  `/v1/messages/{id}`); the list it came from stays in the URL, so the
-  page shows its position and J and K open the next and previous message
-  of that list. `newsletter` and `journey` on `listMessages` and
+- Messages (`messages.tsx`): a `LinkList` of recipients, each with its
+  subject, the reply of a message not delivered, its status and time,
+  under a count of the list (`messagesCount`); J and K move through the
+  rows (`useListKeys` in `list-keys.ts`, the `LinkList` counterpart of
+  the design system's `useRowNavigation`). A row opens the message
+  (`message.tsx`, `/infrastructure/messages/<id>` and `/headers`, from
+  `/v1/messages/{id}`): an alert for a deferred or returned message
+  (`messageIssue`; a deferred one links its provider's queue,
+  `queuePath`), when it was accepted, its attempts and when it ended or
+  tries next, the steps, each session's receipt (the last one open while
+  not delivered), the message and delivery facts, and the headers, open
+  on `/headers`. The list it came from stays in the URL, so the page
+  shows its position and J and K open the next and previous message of
+  that list. `newsletter` and `journey` on `listMessages` and
   `getMessage` hold a whole send in place of the range, behind a
   Newsletter or Journey chip; picking a newsletter source opens its chip,
   and a newsletter message links to its report. A message read from a

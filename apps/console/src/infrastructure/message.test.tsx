@@ -27,7 +27,7 @@ test("shows the steps of a message, its session and its facts", async () => {
   renderMessage(id, search);
   expect(await screen.findByText(`2 of ${list().total}`)).toBeTruthy();
   expect(screen.getByText("Accepted from API key", { exact: false })).toBeTruthy();
-  expect(screen.getByRole("heading", { level: 2, name: "Session" })).toBeTruthy();
+  expect(screen.getByRole("heading", { level: 2, name: "Sessions" })).toBeTruthy();
   expect(screen.getByText(id, { selector: "dd" })).toBeTruthy();
 });
 
@@ -45,7 +45,7 @@ test("J and K open the next and previous message of the same list", async () => 
   );
 });
 
-test("the headers tab shows the headers as sent", async () => {
+test("the headers link opens the headers as sent", async () => {
   renderMessage(list().data[0]?.id ?? "", search, "headers");
   expect(await screen.findByText(/^From: /)).toBeTruthy();
 });
@@ -65,4 +65,15 @@ test("a newsletter's message names the newsletter, without a link while Messagin
   expect(screen.getAllByText("October product update").length).toBeGreaterThan(0);
   expect(screen.queryByRole("link", { name: "October product update" })).toBeNull();
   expect(screen.getByText(`1 of ${sent.total.toLocaleString("en-US")}+`)).toBeTruthy();
+});
+
+test("a deferred message says why and links its provider's queue", async () => {
+  const deferred = listMessages(logAt(NOW), { window: "24h", status: ["deferred"], limit: 1 });
+  renderMessage(deferred.data[0]?.id ?? "", { window: "24h", status: ["deferred"] });
+  expect(
+    await screen.findByText(/has deferred this message|waits for its first attempt/),
+  ).toBeTruthy();
+  expect(screen.getByRole("link", { name: / queue$/ }).getAttribute("href")).toMatch(
+    /^\/infrastructure\/queues\/.+/,
+  );
 });

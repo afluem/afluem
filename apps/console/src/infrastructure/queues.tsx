@@ -26,7 +26,7 @@ import { placeholder } from "./placeholder.tsx";
 
 export const QUEUES_PATH = "/infrastructure/queues";
 
-const queuePath = (provider: string) => `${QUEUES_PATH}/${provider}`;
+export const queuePath = (provider: string) => `${QUEUES_PATH}/${provider}`;
 
 const LIMIT_COLUMNS: Column<QueueProviderRow>[] = [
   {
