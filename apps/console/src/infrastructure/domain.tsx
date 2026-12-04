@@ -1,25 +1,35 @@
 import {
   Alert,
   Button,
-  Card,
-  DnsRecord,
+  CopyButton,
+  DisclosureList,
   EmptyState,
+  KeyValue,
   Metric,
   Metrics,
   PageHeader,
   Receipt,
   type ReceiptLine,
-  Toolbar,
+  Section,
+  Status,
 } from "@afluem/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, CircleCheck, CircleX, CloudOff, RefreshCw, Send } from "lucide-react";
-import { ApiError, api, type DomainDetail } from "../api/index.ts";
+import { ArrowRight, CircleCheck, CircleX, Clock, CloudOff, RefreshCw, Send } from "lucide-react";
+import { ApiError, api, type DnsRecordCheck, type DomainDetail } from "../api/index.ts";
 import { domainQuery, domainsQuery, metricsQuery } from "../queries.ts";
 import { stringifySearch } from "../search.ts";
 import { useTitle } from "../title.ts";
 import { failure } from "./copy.ts";
 import { dmarcHref } from "./dmarc-model.ts";
-import { RECORD_LABEL, RECORD_WORD } from "./domains-model.ts";
+import {
+  DOMAIN_STATUS,
+  DOMAINS_PATH,
+  domainIssue,
+  RECORD_GROUPS,
+  RECORD_LABEL,
+  RECORD_PURPOSE,
+  RECORD_WORD,
+} from "./domains-model.ts";
 import { MESSAGES_PATH } from "./messages-model.ts";
 import { formatCount, formatPercent, metricPath, value } from "./metric-model.ts";
 
@@ -43,6 +53,48 @@ function checkLines(d: DomainDetail): ReceiptLine[] {
       { from: "S" as const, text: q.answer, ms: q.ms, notes: [note] },
     ];
   });
+}
+
+const pendingIcon = <Clock size={14} aria-hidden />;
+
+function recordStatus(r: DnsRecordCheck) {
+  if (r.state === "pending") {
+    return (
+      <Status status="info" icon={pendingIcon}>
+        {RECORD_WORD.pending}
+      </Status>
+    );
+  }
+  return <Status status={r.severity}>{RECORD_WORD[r.state]}</Status>;
+}
+
+function copyable(value: string, label: string) {
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <code className="whitespace-normal break-all">{value}</code>
+      <CopyButton value={value} label={label} />
+    </span>
+  );
+}
+
+function recordFacts(r: DnsRecordCheck) {
+  const name = RECORD_LABEL[r.kind];
+  return (
+    <KeyValue
+      wide
+      items={[
+        { label: "Type", value: r.type, mono: true },
+        { label: "Host", value: copyable(r.host, `Copy ${name} host`), mono: true },
+        { label: "Value", value: copyable(r.expected, `Copy ${name} value`), mono: true },
+        ...(r.state === "mismatch" && r.found
+          ? [{ label: "Found", value: <span className="text-fail">{r.found}</span>, mono: true }]
+          : []),
+        ...(r.state === "missing"
+          ? [{ label: "Found", value: <span className="text-fail">Nothing at this host</span> }]
+          : []),
+      ]}
+    />
+  );
 }
 
 /** One sending domain: the records to publish, what DNS returned, and the mail it sent. */
@@ -72,13 +124,13 @@ export function DomainPage({ id }: { id: string }) {
     const missing = domain.error instanceof ApiError && domain.error.status === 404;
     return (
       <>
-        <PageHeader crumbs="Domains" title={id} mono />
+        <PageHeader back={{ label: "Domains", href: DOMAINS_PATH }} title={id} mono />
         <EmptyState
           icon={<CloudOff size={16} aria-hidden />}
           title={missing ? "This domain is not on this instance." : "The domain did not load."}
           description={missing ? undefined : failure(domain.error)}
           action={
-            <Button size="sm" render={<a href="/infrastructure/domains" />}>
+            <Button size="sm" render={<a href={DOMAINS_PATH} />}>
               All domains
             </Button>
           }
@@ -89,19 +141,28 @@ export function DomainPage({ id }: { id: string }) {
 
   const t = stats.data?.totals;
   const range = stringifySearch({ window: "24h", sending_domain: d?.name });
+  const issue = d ? domainIssue(d) : null;
   return (
     <>
       <PageHeader
-        crumbs="Domains"
-        title={d?.name ?? "-"}
+        back={{ label: "Domains", href: DOMAINS_PATH }}
+        title={d?.name ?? id}
         mono
+        status={
+          d ? (
+            <Status
+              status={DOMAIN_STATUS[d.status].kind}
+              icon={d.status === "pending" ? pendingIcon : undefined}
+            >
+              {DOMAIN_STATUS[d.status].word}
+            </Status>
+          ) : null
+        }
+        description={
+          d ? (d.checked_at ? `Checked ${time(d.checked_at)}` : "Not checked yet") : "\u00a0"
+        }
         actions={
           <>
-            {d ? (
-              <span className="af-mono af-muted">
-                {d.checked_at ? `Checked ${time(d.checked_at)}` : "Not checked yet"}
-              </span>
-            ) : null}
             <Button render={<a href={dmarcHref({ domain: id })} />}>
               DMARC
               <ArrowRight size={16} aria-hidden />
@@ -127,6 +188,11 @@ export function DomainPage({ id }: { id: string }) {
           {check.error.message}
         </Alert>
       ) : null}
+      {issue ? (
+        <Alert tone={issue.tone} title={issue.title}>
+          {issue.text}
+        </Alert>
+      ) : null}
       <Metrics aria-busy={!stats.data}>
         <Metric
           href={`${metricPath("sent")}${range}`}
@@ -149,30 +215,40 @@ export function DomainPage({ id }: { id: string }) {
           unit={value(t, "returned_rate") === null ? undefined : "%"}
         />
       </Metrics>
-      <Card title="Records" aria-busy={!d || check.isPending}>
-        {(d?.dns_records ?? []).map((r) => (
-          <DnsRecord
-            key={r.kind}
-            name={RECORD_LABEL[r.kind]}
-            host={`${r.type} ${r.host}`}
-            expected={r.expected}
-            found={r.state === "missing" ? "No record" : r.found}
-            status={r.state === "pending" ? "info" : r.severity}
-            word={RECORD_WORD[r.state]}
-          />
-        ))}
-      </Card>
+      {RECORD_GROUPS.map((group) => {
+        const records = (d?.dns_records ?? []).filter((r) => group.kinds.includes(r.kind));
+        if (d && records.length === 0) return null;
+        return (
+          <Section
+            key={group.title}
+            title={group.title}
+            description={group.description}
+            aria-busy={!d || check.isPending}
+          >
+            <DisclosureList
+              items={records.map((r) => ({
+                id: r.kind,
+                title: RECORD_LABEL[r.kind],
+                detail: RECORD_PURPOSE[r.kind],
+                end: recordStatus(r),
+                defaultOpen: r.state !== "verified",
+                children: recordFacts(r),
+              }))}
+            />
+          </Section>
+        );
+      })}
       {d?.last_check ? (
-        <section className="af-stack" aria-labelledby="check-heading">
-          <Toolbar>
-            <h2 id="check-heading">Last check</h2>
-          </Toolbar>
+        <Section
+          title="Last check"
+          description={`What the resolver at ${d.last_check.resolver} answered.`}
+        >
           <Receipt
             title="DNS check"
             target={`resolver ${d.last_check.resolver}`}
             lines={checkLines(d)}
           />
-        </section>
+        </Section>
       ) : null}
     </>
   );

@@ -815,12 +815,17 @@ change keep the scroll (`splitHref` and `resetScroll: false` in
   on the outbox of Messaging; the snapshot counts `mta_queue` rows in
   place of the local connection's deferred messages.
 - Domains (`domains.tsx`, `domain.tsx`, from `/v1/domains`, read from the
-  server): the list shows each sending domain's name and status only,
-  each row a link to the domain. A domain shows the state of its SPF,
-  DKIM, DMARC, Return-Path and MTA-STS records, with TLS reports (and
-  DMARC reports, the `dmarc_report` authorization, when it has one), what
-  to publish, what DNS returned, the mail it sent in 24 hours and the last
-  check, and Check DNS now runs one. A domain's SPF only includes the instance's
+  server): the list (`LinkList`) shows each sending domain's name and
+  status only, each row a link to the domain, under how many need a fix.
+  A domain opens with what is wrong (`domainIssue`: the records that stop
+  mail or bounces, or that cost deliverability, or what to publish first
+  while pending), the mail it sent in 24 hours, then its records in three
+  `RECORD_GROUPS` (Authentication; Bounces and links; Inbound security and
+  reports), each record with what it does (`RECORD_PURPOSE`) and its state,
+  open when it is not verified, with what to publish and what DNS
+  returned; then the last check, and Check DNS now runs one. The records
+  are SPF, DKIM, DMARC, Return-Path, MTA-STS, TLS reports (and DMARC
+  reports, the `dmarc_report` authorization, when it has one). A domain's SPF only includes the instance's
   (`include:_spf.<hostname>`), so adding an address changes no domain's
   record. The mock also has a tracking record, the CNAME
   `click.<domain>` to `track.<hostname>`, which only warns when missing;

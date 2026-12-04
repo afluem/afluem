@@ -9,14 +9,13 @@ fixClock();
 
 test("lists each domain with its status alone, linked to its page", async () => {
   wrap(<Domains />);
-  const table = screen.getByRole("table", { name: "Domains" });
-  const link = await within(table).findByRole("link", { name: "example.com" });
-  expect(link.getAttribute("href")).toBe("/infrastructure/domains/dom_01");
-  expect(link.closest("tr")?.textContent).toBe("example.comFailing");
-  const headers = within(table).getAllByRole("columnheader");
-  expect(headers.map((h) => h.textContent)).toEqual(["Domain", "Status"]);
-  const pending = within(table).getByRole("link", { name: "news.example.com" }).closest("tr");
+  const list = screen.getByRole("list", { name: "Domains" });
+  const link = (await within(list).findByText("example.com")).closest("a");
+  expect(link?.getAttribute("href")).toBe("/infrastructure/domains/dom_01");
+  expect(link?.textContent).toBe("example.comFailing");
+  const pending = within(list).getByText("news.example.com").closest("a");
   expect(pending?.textContent).toBe("news.example.comPending");
+  expect(screen.getByText("4 domains, 2 need a fix")).toBeTruthy();
 });
 
 test("no domain shows the empty state under the header", async () => {
@@ -24,16 +23,37 @@ test("no domain shows the empty state under the header", async () => {
   client.setQueryData(domainsQuery().queryKey, { data: [] });
   render(providers(<Domains />, client));
   expect(await screen.findByText("No domains yet.")).toBeTruthy();
-  expect(screen.getAllByRole("columnheader")).toHaveLength(2);
+  expect(screen.queryByRole("list", { name: "Domains" })).toBeNull();
 });
 
-test("a domain shows each record, what was found and the last check", async () => {
+test("a domain leads with what is wrong, opens that record and keeps the rest closed", async () => {
   wrap(<DomainPage id="dom_01" />);
-  expect(await screen.findAllByText("bounce.example.net")).toHaveLength(2);
+  expect(
+    await screen.findByText("Return-Path for example.com is not set up as this instance needs."),
+  ).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Domains" }).getAttribute("href")).toBe(
+    "/infrastructure/domains",
+  );
+  const returnPath = screen.getByText("Return-Path").closest("details");
+  expect(returnPath?.open).toBe(true);
+  expect(within(returnPath as HTMLElement).getByText("bounce.example.net")).toBeTruthy();
+  expect(within(returnPath as HTMLElement).getByText("mail.example.com")).toBeTruthy();
+  const spf = screen.getByText("SPF").closest("details");
+  expect(spf?.open).toBe(false);
+  expect(screen.getByRole("heading", { level: 2, name: "Authentication" })).toBeTruthy();
   expect(screen.getByRole("heading", { level: 2, name: "Last check" })).toBeTruthy();
   expect(screen.getByText("expected mail.example.com")).toBeTruthy();
-  expect(screen.getByText("CNAME click")).toBeTruthy();
-  expect(screen.getAllByText("track.mail.example.com").length).toBeGreaterThan(0);
+});
+
+test("a missing record says nothing was found at its host", async () => {
+  wrap(<DomainPage id="dom_02" />);
+  await screen.findByText("Nothing at this host");
+  const dmarc = screen
+    .getAllByText("DMARC")
+    .map((e) => e.closest("details"))
+    .find(Boolean);
+  expect(dmarc?.open).toBe(true);
+  expect(within(dmarc as HTMLElement).getByText("Nothing at this host")).toBeTruthy();
 });
 
 test("Check DNS now runs a check and shows its time", async () => {
