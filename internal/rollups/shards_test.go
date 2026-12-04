@@ -58,17 +58,14 @@ func TestShardedRollupsSum(t *testing.T) {
 		if err := rollups.Add(t.Context(), q, k, rollups.Counts{Sent: 1, Delivered: 1}); err != nil {
 			t.Fatal(err)
 		}
-		if err := rollups.AddSource(t.Context(), q, at, "api_key", "k1", rollups.Counts{Sent: 1}); err != nil {
-			t.Fatal(err)
-		}
 		if err := rollups.AddReply(t.Context(), q, k, rollups.Reply{Code: 550, Enhanced: "5.1.1", Category: "recipient", At: at}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	var rows, sourceRows, replyRows int
-	_ = pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM delivery_rollups), (SELECT count(*) FROM source_rollups), (SELECT count(*) FROM reply_rollups)`).Scan(&rows, &sourceRows, &replyRows)
-	if rows != 2 || sourceRows != 2 || replyRows != 2 {
-		t.Errorf("rows %d %d %d, want each key in two shards", rows, sourceRows, replyRows)
+	var rows, replyRows int
+	_ = pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM delivery_rollups), (SELECT count(*) FROM reply_rollups)`).Scan(&rows, &replyRows)
+	if rows != 2 || replyRows != 2 {
+		t.Errorf("rows %d %d, want each key in two shards", rows, replyRows)
 	}
 
 	if err := a.AddDeferredFirst(t.Context(), store.AddDeferredFirstParams{
@@ -86,10 +83,6 @@ func TestShardedRollupsSum(t *testing.T) {
 	}
 	if _, c := rollups.Row(list[0]); c.Sent != 3 || c.Delivered != 3 {
 		t.Errorf("summed counts %+v", c)
-	}
-	sources, err := q.SourceTotals(t.Context(), store.SourceTotalsParams{RangeFrom: span.RangeFrom, RangeTo: span.RangeTo, Max: 10})
-	if err != nil || len(sources) != 1 || sources[0].Sent != 3 {
-		t.Errorf("source totals %+v %v", sources, err)
 	}
 	replies, err := q.ReplyGroups(t.Context(), store.ReplyGroupsParams{RangeFrom: span.RangeFrom, RangeTo: span.RangeTo, CodeFrom: 500, CodeTo: 599, Mailboxes: []string{}, SendingDomains: []string{}})
 	if err != nil || len(replies) != 1 || replies[0].Attempts != 3 || replies[0].DeferredFirst != 1 || !replies[0].LastSeenAt.Time.Equal(at.Add(time.Minute)) {

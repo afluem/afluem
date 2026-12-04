@@ -2,19 +2,15 @@ package reports
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"sort"
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/afluem/afluem/internal/delivery"
 	"github.com/afluem/afluem/internal/rollups"
 	"github.com/afluem/afluem/internal/stats"
 	"github.com/afluem/afluem/internal/store"
@@ -126,12 +122,17 @@ func (r *Runner) Run(ctx context.Context, def Definition) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	pools, err := r.poolIDs(ctx, def.Filters[DimensionPool])
-	if err != nil {
+	if err := r.checkPools(ctx, def.Filters[DimensionPool]); err != nil {
 		return Result{}, err
 	}
-	var prev []store.DeliveryReportRow
-	rows, err := r.query(ctx, def, sp, pools)
+	query := func(sp span) ([]Sum, error) {
+		return r.Sums(ctx, Query{
+			From: sp.from, To: sp.to, Slot: sp.slot, Dimensions: def.Dimensions, Filters: def.Filters,
+			Domains: slices.Contains(def.Metrics, "sending_domains"),
+		})
+	}
+	var prev []Sum
+	sums, err := query(sp)
 	if err != nil {
 		return Result{}, err
 	}
@@ -144,15 +145,15 @@ func (r *Runner) Run(ctx context.Context, def Definition) (Result, error) {
 		if before.from.Before(now.Add(-r.Retention)) {
 			return Result{}, TooLarge{"the previous period starts before the counters kept (AFLUEM_REPORTS_RETENTION); shorten the range or drop the comparison"}
 		}
-		if prev, err = r.query(ctx, def, before, pools); err != nil {
+		if prev, err = query(before); err != nil {
 			return Result{}, err
 		}
 	}
-	names, err := r.labels(ctx, rows, prev)
+	names, err := r.Names(ctx, sums, prev)
 	if err != nil {
 		return Result{}, err
 	}
-	return build(def, sp, rows, prev, names)
+	return build(def, sp, sums, prev, names)
 }
 
 func validate(ds Dataset, def *Definition) error {
@@ -250,164 +251,21 @@ func (r *Runner) span(def Definition, now time.Time) (span, error) {
 	return sp, nil
 }
 
-func (r *Runner) poolIDs(ctx context.Context, names []string) ([]string, error) {
+// checkPools refuses a pool name that does not exist.
+func (r *Runner) checkPools(ctx context.Context, names []string) error {
 	if len(names) == 0 {
-		return []string{}, nil
+		return nil
 	}
 	pools, err := store.New(r.Pool).ReportPoolNames(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("reports: pools: %w", err)
+		return fmt.Errorf("reports: pools: %w", err)
 	}
-	var ids []string
 	for _, n := range names {
-		i := slices.IndexFunc(pools, func(p store.ReportPoolNamesRow) bool { return p.Name == n })
-		if i < 0 {
-			return nil, invalid("ip_pool %q does not exist", n)
-		}
-		ids = append(ids, pools[i].ID)
-	}
-	return ids, nil
-}
-
-// query reads sp in one read-only repeatable-read transaction under the
-// timeout: slots of an hour or more read the hourly rows up to the hour
-// rollup_state marks current and the 5-minute rows after it, so a
-// compaction between reads cannot count a row twice; shorter slots read
-// the 5-minute rows only.
-func (r *Runner) query(ctx context.Context, def Definition, sp span, pools []string) ([]store.DeliveryReportRow, error) {
-	list := func(d string, lower bool) []string {
-		out := []string{}
-		for _, v := range def.Filters[d] {
-			if lower {
-				v = strings.ToLower(v)
-			}
-			out = append(out, v)
-		}
-		return out
-	}
-	var rows []store.DeliveryReportRow
-	err := pgx.BeginTxFunc(ctx, r.Pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
-		limit := r.Timeout
-		if limit == 0 {
-			limit = Timeout
-		}
-		if _, err := tx.Exec(ctx, fmt.Sprintf("SET LOCAL statement_timeout = %d; SET LOCAL work_mem = '64MB'; SET LOCAL jit = off", limit.Milliseconds())); err != nil {
-			return err
-		}
-		q := store.New(tx)
-		five := store.DeliveryReportFiveMinutesParams{
-			SlotSeconds: sp.slot.Seconds(), RangeFrom: ts(sp.from), RangeTo: ts(sp.to),
-			Mailboxes: list(DimensionProvider, false), SendingDomains: list(DimensionDomain, true),
-			SourceIds: list(DimensionSource, false), IpPools: pools,
-			ByProvider: slices.Contains(def.Dimensions, DimensionProvider),
-			ByDomain:   slices.Contains(def.Dimensions, DimensionDomain) || slices.Contains(def.Metrics, "sending_domains"),
-			BySource:   slices.Contains(def.Dimensions, DimensionSource),
-			ByPool:     slices.Contains(def.Dimensions, DimensionPool),
-		}
-		if sp.slot >= time.Hour {
-			until, err := q.GetDeliveryHourlyUntil(ctx)
-			if err != nil {
-				return err
-			}
-			rows, err = q.DeliveryReport(ctx, store.DeliveryReportParams{
-				SlotSeconds: five.SlotSeconds, RangeFrom: five.RangeFrom, RangeTo: five.RangeTo, HourlyUntil: until,
-				Mailboxes: five.Mailboxes, SendingDomains: five.SendingDomains, SourceIds: five.SourceIds, IpPools: five.IpPools,
-				ByProvider: five.ByProvider, ByDomain: five.ByDomain, BySource: five.BySource, ByPool: five.ByPool,
-			})
-			return err
-		}
-		got, err := q.DeliveryReportFiveMinutes(ctx, five)
-		for _, r := range got {
-			rows = append(rows, store.DeliveryReportRow(r))
-		}
-		return err
-	})
-	var pg *pgconn.PgError
-	if errors.As(err, &pg) && pg.Code == "57014" {
-		return nil, TooLarge{"the report took too long; shorten the range, drop a dimension or add a filter"}
-	}
-	if err != nil {
-		return nil, fmt.Errorf("reports: query: %w", err)
-	}
-	return rows, nil
-}
-
-// labels names the pools and API keys the rows hold.
-func (r *Runner) labels(ctx context.Context, sets ...[]store.DeliveryReportRow) (map[string]string, error) {
-	q := store.New(r.Pool)
-	out := map[string]string{}
-	pools, err := q.ReportPoolNames(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("reports: pools: %w", err)
-	}
-	for _, p := range pools {
-		out[DimensionPool+"\x00"+p.ID] = p.Name
-	}
-	var keys []string
-	for _, rows := range sets {
-		for _, row := range rows {
-			if row.SourceType == "api_key" && !slices.Contains(keys, row.SourceID) {
-				keys = append(keys, row.SourceID)
-			}
+		if !slices.ContainsFunc(pools, func(p store.ReportPoolNamesRow) bool { return p.Name == n }) {
+			return invalid("ip_pool %q does not exist", n)
 		}
 	}
-	if len(keys) > 0 {
-		named, err := q.ReportSourceNames(ctx, keys)
-		if err != nil {
-			return nil, fmt.Errorf("reports: sources: %w", err)
-		}
-		for _, k := range named {
-			out[DimensionSource+"\x00"+k.ID] = k.Name
-		}
-	}
-	for _, m := range append(slices.Clone(delivery.Mailboxes), delivery.OtherMailbox) {
-		out[DimensionProvider+"\x00"+m.ID] = m.Label
-	}
-	return out, nil
-}
-
-func valueOf(dim string, row store.DeliveryReportRow, names map[string]string) Value {
-	var key string
-	switch dim {
-	case DimensionProvider:
-		key = row.Mailbox
-	case DimensionDomain:
-		return Value{Key: row.SendingDomain, Label: row.SendingDomain}
-	case DimensionSource:
-		key = row.SourceID
-	case DimensionPool:
-		key = row.IpPool
-	}
-	label, ok := names[dim+"\x00"+key]
-	switch {
-	case key == "":
-		label = "none"
-	case !ok:
-		label = key
-	}
-	return Value{Key: key, Label: label}
-}
-
-func countsOf(row store.DeliveryReportRow) rollups.Counts {
-	return rollups.Counts{
-		Sent: row.Sent, Delivered: row.Delivered, Deferred: row.Deferred, Returned: row.Returned, Complained: row.Complained,
-		ReturnedRecipient: row.ReturnedRecipient, ReturnedPolicy: row.ReturnedPolicy, ReturnedExpired: row.ReturnedExpired,
-		SuppressionsAdded: row.SuppressionsAdded,
-		Latency:           [rollups.Bins]int64{row.Lat0, row.Lat1, row.Lat2, row.Lat3, row.Lat4, row.Lat5, row.Lat6, row.Lat7, row.Lat8, row.Lat9, row.Lat10, row.Lat11},
-		DeliveredTLS:      row.DeliveredTls,
-		Attempts:          [4]int64{row.Attempts1, row.Attempts2, row.Attempts35, row.Attempts6Plus},
-	}
-}
-
-func add(g *stats.Group, row store.DeliveryReportRow) {
-	c := countsOf(row)
-	g.Counts.Add(c)
-	if c.Sent > 0 {
-		if g.Domains == nil {
-			g.Domains = map[string]bool{}
-		}
-		g.Domains[row.SendingDomain] = true
-	}
+	return nil
 }
 
 // slotOf returns the start of the report slot holding t: weeks start on
@@ -434,12 +292,12 @@ type cell struct {
 // build groups the rows by slot and dimension values, ranks the values
 // by the sort metric over the range, sums those past Limit into one other
 // row per slot, and pairs each row with the previous period's.
-func build(def Definition, sp span, rows, prev []store.DeliveryReportRow, names map[string]string) (Result, error) {
-	keyOf := func(row store.DeliveryReportRow) (string, map[string]Value) {
+func build(def Definition, sp span, rows, prev []Sum, names Names) (Result, error) {
+	keyOf := func(row Sum) (string, map[string]Value) {
 		vals := map[string]Value{}
 		parts := make([]string, len(def.Dimensions))
 		for i, d := range def.Dimensions {
-			v := valueOf(d, row, names)
+			v := names.Value(d, row.Key)
 			vals[d], parts[i] = v, v.Key
 		}
 		return strings.Join(parts, "\x00"), vals
@@ -448,13 +306,13 @@ func build(def Definition, sp span, rows, prev []store.DeliveryReportRow, names 
 	byKey := map[string]*stats.Group{}
 	dims := map[string]map[string]Value{}
 	for _, row := range rows {
-		add(&total, row)
+		total.Merge(row.Group)
 		k, v := keyOf(row)
 		if byKey[k] == nil {
 			byKey[k] = &stats.Group{}
 			dims[k] = v
 		}
-		add(byKey[k], row)
+		byKey[k].Merge(row.Group)
 	}
 	keys := make([]string, 0, len(byKey))
 	for k := range byKey {
@@ -482,16 +340,16 @@ func build(def Definition, sp span, rows, prev []store.DeliveryReportRow, names 
 	}
 	const other = "\x01other"
 	cells := map[cell]*stats.Group{}
-	place := func(row store.DeliveryReportRow, shift time.Duration, into map[cell]*stats.Group) {
+	place := func(row Sum, shift time.Duration, into map[cell]*stats.Group) {
 		k, _ := keyOf(row)
 		if _, ok := kept[k]; !ok {
 			k = other
 		}
-		c := cell{slotOf(def.Granularity, row.Slot.Time.Add(shift)), k}
+		c := cell{slotOf(def.Granularity, row.Slot.Add(shift)), k}
 		if into[c] == nil {
 			into[c] = &stats.Group{}
 		}
-		add(into[c], row)
+		into[c].Merge(row.Group)
 	}
 	for _, row := range rows {
 		place(row, 0, cells)
@@ -504,7 +362,7 @@ func build(def Definition, sp span, rows, prev []store.DeliveryReportRow, names 
 	if def.ComparePrevious {
 		var before stats.Group
 		for _, row := range prev {
-			add(&before, row)
+			before.Merge(row.Group)
 			place(row, sp.to.Sub(sp.from), previous)
 		}
 		res.PreviousTotals = stats.Values(before, def.Metrics)

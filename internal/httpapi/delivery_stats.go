@@ -1,12 +1,15 @@
 package httpapi
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
+	"github.com/afluem/afluem/internal/reports"
 	"github.com/afluem/afluem/internal/rollups"
-	"github.com/afluem/afluem/internal/store"
 )
 
 func outcomeOf(c rollups.Counts) OutcomeCounts {
@@ -21,7 +24,7 @@ func (s Server) GetDeliveryStats(ctx context.Context, req GetDeliveryStatsReques
 	}
 	w, from, to := bounds(req.Params.Window, nil, nil, time.Now())
 	res := bucketOf[w]
-	f := rollupFilter{mailboxes: []string{}, domains: []string{}}
+	f := metricQuery{}
 	slots, err := s.slots(ctx, f, from, to, res)
 	if err != nil {
 		return nil, err
@@ -43,7 +46,7 @@ func (s Server) GetDeliveryStats(ctx context.Context, req GetDeliveryStatsReques
 }
 
 // ListSourceStats answers the sources with delivery events in a window,
-// the most messages sent first.
+// the most messages sent first, from the delivery counters by source.
 func (s Server) ListSourceStats(ctx context.Context, req ListSourceStatsRequestObject) (ListSourceStatsResponseObject, error) {
 	if err := checkWindow(req.Params.Window); err != nil {
 		return nil, err
@@ -56,15 +59,30 @@ func (s Server) ListSourceStats(ctx context.Context, req ListSourceStatsRequestO
 		limit = *req.Params.Limit
 	}
 	w, from, to := bounds(req.Params.Window, nil, nil, time.Now())
-	rows, err := store.New(s.pool).SourceTotals(ctx, store.SourceTotalsParams{RangeFrom: ts(from), RangeTo: ts(to), Max: int32(limit)}) //nolint:gosec // G115: limit is at most 100
+	rows, err := s.groups(ctx, metricQuery{}, from, to, to.Sub(from), reports.DimensionSource)
 	if err != nil {
 		return nil, fmt.Errorf("source stats: %w", err)
 	}
+	names, err := s.reports().Names(ctx, rows)
+	if err != nil {
+		return nil, fmt.Errorf("source stats: %w", err)
+	}
+	slices.SortFunc(rows, func(a, b reports.Sum) int {
+		return cmp.Or(cmp.Compare(b.Group.Sent, a.Group.Sent), cmp.Compare(b.Group.Delivered, a.Group.Delivered),
+			strings.Compare(a.Key.SourceType, b.Key.SourceType), strings.Compare(a.Key.SourceID, b.Key.SourceID))
+	})
 	out := ListSourceStats200JSONResponse{Window: w, From: from, To: to, Data: []SourceStats{}}
 	for _, r := range rows {
+		c := r.Group.Counts
+		if r.Key.SourceType == "" || c.Sent+c.Delivered+c.Deferred+c.Returned == 0 {
+			continue
+		}
+		if len(out.Data) == limit {
+			break
+		}
 		out.Data = append(out.Data, SourceStats{
-			Source: sourceOf(r.SourceType, r.SourceID, r.Name),
-			Sent:   int(r.Sent), Delivered: int(r.Delivered), Deferred: int(r.Deferred), Returned: int(r.Returned),
+			Source: sourceOf(r.Key.SourceType, r.Key.SourceID, names.Source(r.Key.SourceType, r.Key.SourceID)),
+			Sent:   int(c.Sent), Delivered: int(c.Delivered), Deferred: int(c.Deferred), Returned: int(c.Returned),
 		})
 	}
 	return out, nil

@@ -4,7 +4,6 @@ package stats
 
 import (
 	"github.com/afluem/afluem/internal/rollups"
-	"github.com/afluem/afluem/internal/store"
 )
 
 // Group is the sum of the rollup rows of one total, time slot or
@@ -19,21 +18,15 @@ type Group struct {
 	HasPeak bool
 }
 
-// Add adds one row of RollupGroups to g.
-func (g *Group) Add(r store.RollupGroupsRow) {
-	g.Counts.Add(rollups.Counts{
-		Sent: r.Sent, Delivered: r.Delivered, Deferred: r.Deferred, Returned: r.Returned, Complained: r.Complained,
-		ReturnedRecipient: r.ReturnedRecipient, ReturnedPolicy: r.ReturnedPolicy, ReturnedExpired: r.ReturnedExpired,
-		SuppressionsAdded: r.SuppressionsAdded,
-		Latency:           [rollups.Bins]int64{r.Lat0, r.Lat1, r.Lat2, r.Lat3, r.Lat4, r.Lat5, r.Lat6, r.Lat7, r.Lat8, r.Lat9, r.Lat10, r.Lat11},
-		DeliveredTLS:      r.DeliveredTls,
-		Attempts:          [4]int64{r.Attempts1, r.Attempts2, r.Attempts35, r.Attempts6Plus},
-	})
-	if r.Sent > 0 {
+// Add adds the counts of one row sent from domain to g; an empty domain
+// is one the row did not split by.
+func (g *Group) Add(c rollups.Counts, domain string) {
+	g.Counts.Add(c)
+	if c.Sent > 0 && domain != "" {
 		if g.Domains == nil {
 			g.Domains = map[string]bool{}
 		}
-		g.Domains[r.SendingDomain] = true
+		g.Domains[domain] = true
 	}
 }
 

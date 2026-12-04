@@ -220,53 +220,6 @@ func (q *Queries) ListRollups(ctx context.Context, arg ListRollupsParams) ([]Lis
 	return items, nil
 }
 
-const rollupBucketSent = `-- name: RollupBucketSent :many
-SELECT bucket, sum(sent)::bigint AS sent
-FROM delivery_rollups
-WHERE bucket >= $1::timestamptz AND bucket < $2::timestamptz
-    AND (cardinality($3::text[]) = 0 OR mailbox = ANY($3::text[]))
-    AND (cardinality($4::text[]) = 0 OR sending_domain = ANY($4::text[]))
-GROUP BY bucket
-ORDER BY bucket
-`
-
-type RollupBucketSentParams struct {
-	RangeFrom      pgtype.Timestamptz
-	RangeTo        pgtype.Timestamptz
-	Mailboxes      []string
-	SendingDomains []string
-}
-
-type RollupBucketSentRow struct {
-	Bucket pgtype.Timestamptz
-	Sent   int64
-}
-
-func (q *Queries) RollupBucketSent(ctx context.Context, arg RollupBucketSentParams) ([]RollupBucketSentRow, error) {
-	rows, err := q.db.Query(ctx, rollupBucketSent,
-		arg.RangeFrom,
-		arg.RangeTo,
-		arg.Mailboxes,
-		arg.SendingDomains,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []RollupBucketSentRow
-	for rows.Next() {
-		var i RollupBucketSentRow
-		if err := rows.Scan(&i.Bucket, &i.Sent); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const rollupGroups = `-- name: RollupGroups :many
 SELECT date_bin(make_interval(secs => $1::float8), bucket, $2::timestamptz)::timestamptz AS slot,
     mailbox, sending_domain,

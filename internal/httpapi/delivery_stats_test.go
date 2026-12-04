@@ -90,7 +90,7 @@ func TestDeliveryAndSourceStats(t *testing.T) {
 	if len(src.Data) != 1 || src.Data[0].Source.Id != s.key.Id {
 		t.Fatalf("limit 1 %+v", src)
 	}
-	if _, err := s.pool.Exec(t.Context(), `UPDATE source_rollups SET bucket = bucket - interval '2 days'`); err != nil {
+	if _, err := s.pool.Exec(t.Context(), `UPDATE delivery_rollups SET bucket = bucket - interval '2 days'`); err != nil {
 		t.Fatal(err)
 	}
 	src = SourceStatsList{}

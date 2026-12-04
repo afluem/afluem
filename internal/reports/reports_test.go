@@ -2,6 +2,8 @@ package reports_test
 
 import (
 	"errors"
+	"io"
+	"log/slog"
 	"math"
 	"testing"
 	"time"
@@ -10,6 +12,7 @@ import (
 
 	"github.com/afluem/afluem/internal/connection/connectiontest"
 	"github.com/afluem/afluem/internal/reports"
+	"github.com/afluem/afluem/internal/rollups"
 )
 
 var now = time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
@@ -84,8 +87,8 @@ func TestDimensionsAreLabelledAndFiltered(t *testing.T) {
 		source, pool reports.Value
 		sent         float64
 	}{
-		{reports.Value{Key: s.key, Label: "Billing"}, reports.Value{Key: s.defaultPool, Label: "default"}, 15},
-		{reports.Value{Key: s.key, Label: "Billing"}, reports.Value{Key: s.txn, Label: "transactional"}, 4},
+		{reports.Value{Key: s.key, Label: "Billing"}, reports.Value{Key: "default", Label: "default"}, 15},
+		{reports.Value{Key: s.key, Label: "Billing"}, reports.Value{Key: "transactional", Label: "transactional"}, 4},
 		{reports.Value{Label: "none"}, reports.Value{Label: "none"}, 1},
 	}
 	if len(res.Rows) != len(want) {
@@ -191,5 +194,38 @@ func TestSendingDomainsCountsDistinctDomainsWithoutTheDimension(t *testing.T) {
 		if !near(res.Totals["sending_domains"], 2) || !near(res.Totals["sent"], 22) {
 			t.Errorf("granularity %q: totals sent %v, sending_domains %v; want 22 and 2", g, *res.Totals["sent"], *res.Totals["sending_domains"])
 		}
+	}
+}
+
+func TestAWindowNotOnTheHourReadsTheFiveMinuteRowsAfterACompaction(t *testing.T) {
+	s := seed(t)
+	at := now.Add(5 * time.Minute)
+	c := &rollups.Compactor{Pool: s.pool, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Retention: 396 * 24 * time.Hour, Now: func() time.Time { return at }}
+	if _, err := s.pool.Exec(t.Context(), `INSERT INTO delivery_rollups (bucket, mailbox, sending_domain, shard, sent) VALUES ($1, 'gmail', 'example.com', 0, 50)`, at.Add(-24*time.Hour+10*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Once(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	runner := &reports.Runner{Pool: s.pool, Retention: 396 * 24 * time.Hour, Now: func() time.Time { return at }}
+	for _, g := range []string{reports.GranularityNone, reports.GranularityHour} {
+		res, err := runner.Run(t.Context(), reports.Definition{Dataset: reports.Deliveries, Metrics: []string{"sent"}, Granularity: g, Window: "24h"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !near(res.Totals["sent"], 70) {
+			t.Errorf("granularity %q from %s: sent %v, want 70 with the rows of the first partial hour", g, res.Start, *res.Totals["sent"])
+		}
+	}
+
+	if _, err := s.pool.Exec(t.Context(), `INSERT INTO delivery_rollups (bucket, mailbox, sending_domain, shard, sent) VALUES ($1, 'gmail', 'example.com', 0, 3)`, at.Add(-35*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	res, err := runner.Run(t.Context(), reports.Definition{Dataset: reports.Deliveries, Metrics: []string{"sent"}, Granularity: reports.GranularityHour, Window: "24h"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !near(res.Totals["sent"], 73) {
+		t.Errorf("a late write into the hour before the current one: sent %v, want 73 before the next compaction", *res.Totals["sent"])
 	}
 }

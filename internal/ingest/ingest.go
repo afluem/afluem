@@ -189,11 +189,6 @@ func StoreIn(ctx context.Context, tx pgx.Tx, e delivery.Event) (bool, error) {
 	if err := rollups.Add(ctx, q, withOrigin, counts); err != nil {
 		return false, fmt.Errorf("ingest: %w", err)
 	}
-	if m.SourceType != nil && m.SourceID != nil {
-		if err := rollups.AddSource(ctx, q, e.At, *m.SourceType, *m.SourceID, counts); err != nil {
-			return false, fmt.Errorf("ingest: %w", err)
-		}
-	}
 	if e.Reply.Code >= 200 && e.Reply.Code <= 599 {
 		r := rollups.Reply{Code: e.Reply.Code, Enhanced: e.Reply.Enhanced, Category: e.Classification.Category, At: e.At}
 		if (e.Type == delivery.TypeBounced || e.Type == delivery.TypeRejected) && r.Category != "" {

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/afluem/afluem/internal/connection/connectiontest"
+	"github.com/afluem/afluem/internal/delivery"
 	"github.com/afluem/afluem/internal/rollups"
 	"github.com/afluem/afluem/internal/store"
 )
@@ -88,5 +89,42 @@ func TestStatsMetrics(t *testing.T) {
 		}
 		a.do(http.MethodGet, "/v1/stats/metrics?metrics=bogus", "", http.StatusBadRequest, nil)
 		a.do(http.MethodGet, "/v1/stats/metrics?metrics=sent&trend_points=30", "", http.StatusBadRequest, nil)
+	})
+
+	t.Run("sources and pools", func(t *testing.T) {
+		var defaultPool string
+		if err := pool.QueryRow(t.Context(), `SELECT id::text FROM ip_pools WHERE name = 'default'`).Scan(&defaultPool); err != nil {
+			t.Fatal(err)
+		}
+		k := rollups.Key{Bucket: base.Truncate(rollups.Bucket), Mailbox: "gmail", SendingDomain: "example.com",
+			Origin: delivery.Origin{SourceType: "api_key", SourceID: "key_01", Pool: defaultPool}}
+		if err := rollups.Add(t.Context(), q, k, rollups.Counts{Sent: 7}); err != nil {
+			t.Fatal(err)
+		}
+		for path, sent := range map[string]float32{
+			"/v1/stats/metrics?metrics=sent&source=key_01":                    7,
+			"/v1/stats/metrics?metrics=sent&ip_pool=default":                  7,
+			"/v1/stats/metrics?metrics=sent&ip_pool=bulk":                     0,
+			"/v1/stats/metrics?metrics=sent&ip_pool=default&provider=yahoo":   0,
+			"/v1/stats/metrics?metrics=sent&source=key_01&group_by=provider":  7,
+			"/v1/stats/metrics?metrics=sent&ip_pool=default&group_by=ip_pool": 7,
+		} {
+			var r MetricsReport
+			a.do(http.MethodGet, path, "", http.StatusOK, &r)
+			if got := *r.Totals["sent"]; got != sent {
+				t.Errorf("%s: %v, want %v", path, got, sent)
+			}
+		}
+		var r MetricsReport
+		a.do(http.MethodGet, "/v1/stats/metrics?window=24h&metrics=sent&group_by=source", "", http.StatusOK, &r)
+		if len(r.Rows) != 2 || r.Rows[0].Key.Id != "" || r.Rows[0].Key.Label != "none" || *r.Rows[0].Values["sent"] != 12 ||
+			r.Rows[1].Key.Id != "key_01" || *r.Rows[1].Values["sent"] != 7 {
+			t.Fatalf("by source %+v", r.Rows)
+		}
+		r = MetricsReport{}
+		a.do(http.MethodGet, "/v1/stats/metrics?window=24h&metrics=sent&group_by=ip_pool", "", http.StatusOK, &r)
+		if len(r.Rows) != 2 || r.Rows[1].Key.Id != "default" || r.Rows[1].Key.Label != "default" || *r.Rows[1].Values["sent"] != 7 {
+			t.Fatalf("by pool %+v", r.Rows)
+		}
 	})
 }

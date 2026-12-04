@@ -63,12 +63,3 @@ WHERE bucket >= sqlc.arg(range_from)::timestamptz AND bucket < sqlc.arg(range_to
     AND (cardinality(sqlc.arg(sending_domains)::text[]) = 0 OR sending_domain = ANY(sqlc.arg(sending_domains)::text[]))
 GROUP BY 1, mailbox, sending_domain
 ORDER BY 1, mailbox, sending_domain;
-
--- name: RollupBucketSent :many
-SELECT bucket, sum(sent)::bigint AS sent
-FROM delivery_rollups
-WHERE bucket >= sqlc.arg(range_from)::timestamptz AND bucket < sqlc.arg(range_to)::timestamptz
-    AND (cardinality(sqlc.arg(mailboxes)::text[]) = 0 OR mailbox = ANY(sqlc.arg(mailboxes)::text[]))
-    AND (cardinality(sqlc.arg(sending_domains)::text[]) = 0 OR sending_domain = ANY(sqlc.arg(sending_domains)::text[]))
-GROUP BY bucket
-ORDER BY bucket;

@@ -103,11 +103,11 @@ tools without shell activation; call tools directly only inside
   enhanced code and category; on a bounce, ingest checks for an earlier
   deferral of the message with the same category (`deferred_first`), and
   a deferral that arrives after its bounce adds it then, so the count does
-  not depend on the order SQS delivers. `source_rollups` counts sent,
-  delivered, deferred and returned per bucket and source (`AddSource`):
-  the `Enqueuer` adds sent with the message's origin, and ingest adds the
-  later events of a message that has a source.
-  The three tables split each key into 16 `shard` rows,
+  not depend on the order SQS delivers. `source_rollups` is no longer
+  written or read (the sources come from `delivery_rollups`); the
+  compactor still deletes its rows older than `Recent`, and the table
+  goes in a later release.
+  Both tables split each key into 16 `shard` rows,
   `pg_backend_pid() % 16`, so concurrent transactions on one hot key (one
   sending domain, one API key) do not wait on each other's row lock; one
   transaction uses one connection, so it writes one shard. Every reader
@@ -121,27 +121,38 @@ tools without shell activation; call tools directly only inside
   `delivery_rollups_hourly` and `reply_rollups_hourly` a day of buckets
   per statement (`MoveDeliveryRollups`: `DELETE ... RETURNING` feeding
   the upsert, so a row is counted once and a late write to a moved hour
-  is added by the next pass), older source rows are deleted, and hourly
+  is added by the next pass), and hourly
   and `ip_rollups` rows older than `AFLUEM_REPORTS_RETENTION` (396 days)
-  are deleted. Each pass also copies the closed hours of the last
-  `Refresh` (48h) of delivery rows into hourly rows with `final = false`
+  are deleted, as are `source_rollups` rows older than `Recent`. Each
+  pass also copies the closed hours of the last `Refresh` (48h) of
+  delivery rows into hourly rows with `final = false`
   (`CopyDeliveryRollups`, replacing the earlier copy) and sets
   `rollup_state.delivery_hourly_until` in the same transaction; the move
   of an hour replaces its copy and sets `final`. Readers of hourly rows
-  take `final OR hour < delivery_hourly_until` and the 5-minute rows
-  from that hour on, never both for one hour.
-- `internal/reports`: custom reports. `Catalog` lists the datasets
-  (`deliveries`: dimensions `provider`, `sending_domain`, `source`,
-  `ip_pool`; the metrics of `internal/stats`) and `Runner.Run` validates a
-  `Definition` (at most 2 dimensions, 32 metrics, `MaxPoints` cells),
-  aligns its range to the granularity, reads `DeliveryReport` (hourly
-  rows plus the 5-minute rows after `delivery_hourly_until`) or, for 5m
-  slots, `DeliveryReportFiveMinutes`, grouped only by the requested
-  dimensions, in one read-only repeatable-read transaction under
-  `Timeout`, then ranks dimension values by the sort metric, keeps
-  `Limit` and sums the rest into an `other` row per slot. `Invalid`
-  answers 400 and `TooLarge` 422 in `internal/httpapi/reports.go`
-  (`getReportCatalog`, `queryReport`).
+  take `final OR hour < mark` and the 5-minute rows from the mark on,
+  never both for one hour; the mark is `delivery_hourly_until`, or
+  `reports.Settle` (1h) before the current hour when that is earlier, so
+  an event written late into the last closed hour counts at once.
+- `internal/reports`: the one reader of the delivery counters by
+  dimension. `Runner.Sums` reads a `Query` (range, slot, dimensions,
+  filters by provider id, sending domain, source id and pool name; an
+  unknown pool name matches nothing) in one read-only repeatable-read
+  transaction under `Timeout`, grouped only by the requested dimensions:
+  `DeliveryReport` (the hourly rows to the mark, then 5-minute rows)
+  when the range and the slot are whole hours, else
+  `DeliveryReportFiveMinutes`, so a range not on the hour, which only
+  the last 15 days allow, never skips its first partial hour. A `Key`
+  holds the pool by name, so a key is what its filter takes. `Peaks`
+  reads the 5-minute sent counts for `peak_per_minute`; `Names` labels
+  providers, API keys by name, Send test, Sign-up code and TLS report.
+  Custom reports: `Catalog` lists the datasets (`deliveries`: dimensions
+  `provider`, `sending_domain`, `source`, `ip_pool`; the metrics of
+  `internal/stats`) and `Runner.Run` validates a `Definition` (at most 2
+  dimensions, 32 metrics, `MaxPoints` cells, pool names that exist),
+  aligns its range to the granularity, reads `Sums`, then ranks dimension
+  values by the sort metric, keeps `Limit` and sums the rest into an
+  `other` row per slot. `Invalid` answers 400 and `TooLarge` 422 in
+  `internal/httpapi/reports.go` (`getReportCatalog`, `queryReport`).
 - `internal/ips`: the instance's sending addresses on Amazon EC2. `Cloud`
   (`EC2`: the SDK with the instance's role, the interface and region from
   IMDSv2; faked by `ipstest`); `Allocate`, which Add IP calls: the row
@@ -453,14 +464,14 @@ tools without shell activation; call tools directly only inside
   `tooMany` or not implemented error is a tool error with its detail,
   any other is logged and answered without it. The Providers operations are in
   `providers.go`, the Messages operations in `messages.go`,
-  `getStatsMetrics` in `metrics.go` (two static queries over
-  `delivery_rollups`, `RollupGroups` by slot, mailbox provider and
-  sending domain, and `RollupBucketSent` for the peak; `internal/stats`
-  turns the sums into rates, latency bins and interpolated percentiles),
+  `getStatsMetrics` in `metrics.go` (`reports.Runner.Sums` by slot or by
+  one of provider, sending domain, source and pool, with the four
+  filters, and `Peaks` for the peak; `internal/stats` turns the sums into
+  rates, latency bins and interpolated percentiles),
   `getDeliveryStats` and `listSourceStats` in `delivery_stats.go` (the
   same slots for the window, the window before it and each bucket; the
-  top sources from `source_rollups` by sent, API keys named from
-  `api_keys`, all counted by event time),
+  top sources from `Sums` by source, most sent then most delivered, API
+  keys named from `api_keys`, all counted by event time),
   `listReplyStats` in `replies.go` (`reply_rollups` by code, enhanced
   code, category and mailbox provider; samples grouped from the latest
   1,000 matching `delivery_events` for the rows shown), `getStatsQueue` in `queue.go` (the
