@@ -180,7 +180,13 @@ tools without shell activation; call tools directly only inside
   another user's private report answers 404; at most 500 per instance
   (409). `builtinReports` are five read-only reports with ids
   `builtin-<slug>` (409 on change), listed first and run like the rest
-  (`runReport`).
+  (`runReport`). `exportReport` answers a run as CSV through
+  `reportTable` (`internal/httpapi/report_table.go`: time, each
+  dimension's label and `<dimension>_id`, each metric, `<metric>_previous`;
+  a text cell starting with `= + - @`, a tab or CR gets a leading `'`).
+  MCP tools `list_report_fields`, `query_report`, `list_reports` and
+  `run_report` answer the same table with the range and totals; a key
+  has no user, so they see built-in and shared reports only.
 - `internal/ips`: the instance's sending addresses on Amazon EC2. `Cloud`
   (`EC2`: the SDK with the instance's role, the interface and region from
   IMDSv2; faked by `ipstest`); `Allocate`, which Add IP calls: the row

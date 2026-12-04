@@ -1188,6 +1188,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/reports/{id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export a saved report as CSV
+         * @description Runs the report as runReport does and answers its rows as CSV (RFC 4180, UTF-8, a header row): time when the report has a granularity, each dimension's label and its id (<dimension>_id), then each metric, and <metric>_previous with the previous period. The row past limit has other as each dimension's label. An empty cell is a metric without a value. A text cell that starts with =, +, -, @, a tab or a carriage return gets a leading ' so a spreadsheet does not run it.
+         */
+        get: operations["exportReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/stats/queue": {
         parameters: {
             query?: never;
@@ -6283,6 +6303,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReportResult"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    exportReport: {
+        parameters: {
+            query?: {
+                /** @description The file format; only csv. */
+                format?: "csv";
+            };
+            header?: never;
+            path: {
+                /** @description A saved report's id, or builtin- and the name of a built-in report. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report's rows. */
+            200: {
+                headers: {
+                    /** @description attachment, with a file name from the report's name. */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
                 };
             };
             default: components["responses"]["Problem"];

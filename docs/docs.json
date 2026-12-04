@@ -131,7 +131,8 @@
               "GET /v1/reports/{id}",
               "PATCH /v1/reports/{id}",
               "DELETE /v1/reports/{id}",
-              "POST /v1/reports/{id}/run"
+              "POST /v1/reports/{id}/run",
+              "GET /v1/reports/{id}/export"
             ]
           },
           {

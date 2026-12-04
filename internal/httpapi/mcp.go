@@ -182,6 +182,9 @@ type (
 	domainInput struct {
 		Name string `json:"name" jsonschema:"the domain to send from, such as example.com"`
 	}
+	reportInput struct {
+		ID string `json:"id" jsonschema:"the id list_reports answered"`
+	}
 	sendInput struct {
 		EmailRequest
 		IdempotencyKey string `json:"idempotency_key,omitempty" jsonschema:"a value unique to this send; a retry with it within 24 hours queues nothing and answers the same ids"`
@@ -315,6 +318,34 @@ func (s Server) tools(m *mcp.Server, log *slog.Logger) {
 	tool(m, log, "resume_ip", "Resumes a paused sending address.", changes,
 		func(ctx context.Context, in ipInput) (any, error) {
 			return s.ResumeIp(ctx, ResumeIpRequestObject(in))
+		})
+	tool(m, log, "list_report_fields", "Lists the report datasets with their dimensions and metrics, each with a description and unit, to build a query_report definition.", readOnly,
+		func(ctx context.Context, _ noInput) (any, error) {
+			return s.GetReportCatalog(ctx, GetReportCatalogRequestObject{})
+		})
+	tool(m, log, "query_report", "Runs a custom report: a dataset, its metrics, up to two dimensions, filters, a window or start and end, a granularity and the previous period. Answers the range, the totals and the rows as columns and text cells to quote.", readOnly,
+		func(ctx context.Context, in ReportQuery) (any, error) {
+			def, err := definitionOf(in)
+			if err != nil {
+				return nil, err
+			}
+			res, err := s.runDefinition(ctx, def)
+			if err != nil {
+				return nil, err
+			}
+			return reportAnswerOf(in, res), nil
+		})
+	tool(m, log, "list_reports", "Lists the built-in reports and the reports users shared with the instance, with each definition.", readOnly,
+		func(ctx context.Context, _ noInput) (any, error) {
+			return s.ListReports(ctx, ListReportsRequestObject{})
+		})
+	tool(m, log, "run_report", "Runs a built-in or shared report now and answers it as query_report does.", readOnly,
+		func(ctx context.Context, in reportInput) (any, error) {
+			r, res, err := s.runSaved(ctx, in.ID)
+			if err != nil {
+				return nil, err
+			}
+			return reportAnswerOf(r.Definition, res), nil
 		})
 	tool(m, log, "send_email", "Queues an email from a verified sending domain to up to 50 recipients, as POST /v1/emails does with this key: suppressed recipients are left out and listed, and the key's hourly limit applies.", sends,
 		func(ctx context.Context, in sendInput) (any, error) {

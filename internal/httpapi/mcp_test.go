@@ -138,8 +138,8 @@ func TestMCPTools(t *testing.T) {
 	}
 	slices.Sort(names)
 	want := []string{"add_domain", "add_suppression", "check_domain", "get_delivery_stats", "get_domain", "get_instance", "get_ip", "get_message", "get_queue", "get_sending_limits", "get_suppression",
-		"list_dmarc_reports", "list_dmarc_sources", "list_domains", "list_findings", "list_ip_pools", "list_messages", "list_reply_stats", "list_source_stats", "list_suppressions", "list_tls_reports",
-		"pause_ip", "pause_queue", "remove_suppression", "resume_ip", "resume_queue", "retry_queue", "send_email"}
+		"list_dmarc_reports", "list_dmarc_sources", "list_domains", "list_findings", "list_ip_pools", "list_messages", "list_reply_stats", "list_report_fields", "list_reports", "list_source_stats", "list_suppressions", "list_tls_reports",
+		"pause_ip", "pause_queue", "query_report", "remove_suppression", "resume_ip", "resume_queue", "retry_queue", "run_report", "send_email"}
 	if !slices.Equal(names, want) {
 		t.Fatalf("tools %v", names)
 	}
@@ -290,5 +290,47 @@ func TestMCPWriteTools(t *testing.T) {
 	ok("resume_ip", map[string]any{"address": "203.0.113.9"}, "203.0.113.9")
 	if text, _ := call(t, cs, "get_ip", map[string]any{"address": "203.0.113.9"}); strings.Contains(text, `"paused"`) {
 		t.Errorf("address still paused: %s", text)
+	}
+}
+
+func TestMCPReportTools(t *testing.T) {
+	m := startMCP(t)
+	m.a.signIn()
+	cs, err := m.connect(m.full.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cs.Close()
+	hour := time.Now().UTC().Truncate(time.Hour).Add(-2 * time.Hour)
+	if _, err := m.a.pool.Exec(t.Context(), `INSERT INTO delivery_rollups (bucket, mailbox, sending_domain, sent, delivered) VALUES ($1, 'gmail', 'example.com', 10, 9)`, hour); err != nil {
+		t.Fatal(err)
+	}
+	var shared, private SavedReport
+	m.a.do(http.MethodPost, "/v1/reports", `{"name":"Shared","shared":true,"definition":{"dataset":"deliveries","metrics":["sent"],"dimensions":["provider"],"window":"24h"}}`, http.StatusCreated, &shared)
+	m.a.do(http.MethodPost, "/v1/reports", `{"name":"Private","definition":{"dataset":"deliveries","metrics":["sent"],"window":"24h"}}`, http.StatusCreated, &private)
+
+	text, isErr := call(t, cs, "list_report_fields", map[string]any{})
+	if isErr || !strings.Contains(text, `"tls_reports"`) {
+		t.Fatalf("list_report_fields: %s", text)
+	}
+	text, isErr = call(t, cs, "query_report", map[string]any{"dataset": "deliveries", "metrics": []string{"sent"}, "dimensions": []string{"provider"}, "window": "24h"})
+	if isErr || !strings.Contains(text, `"columns":["provider","provider_id","sent"]`) || !strings.Contains(text, `"rows":[["Gmail","gmail","10"]]`) {
+		t.Fatalf("query_report: %s", text)
+	}
+	if text, isErr = call(t, cs, "query_report", map[string]any{"dataset": "deliveries", "metrics": []string{"opens"}, "window": "24h"}); !isErr || !strings.Contains(text, "opens") {
+		t.Fatalf("query_report with an unknown metric: %v %s", isErr, text)
+	}
+	text, isErr = call(t, cs, "list_reports", map[string]any{})
+	if isErr || !strings.Contains(text, shared.Id) || strings.Contains(text, private.Id) || !strings.Contains(text, "builtin-tls-by-provider") {
+		t.Fatalf("list_reports: %s", text)
+	}
+	if text, isErr = call(t, cs, "run_report", map[string]any{"id": shared.Id}); isErr || !strings.Contains(text, `["Gmail","gmail","10"]`) {
+		t.Fatalf("run_report: %s", text)
+	}
+	if text, isErr = call(t, cs, "run_report", map[string]any{"id": private.Id}); !isErr || text != "no such report" {
+		t.Fatalf("run_report of a private report: %v %s", isErr, text)
+	}
+	if text, isErr = call(t, cs, "run_report", map[string]any{"id": "builtin-deliveries-by-provider"}); isErr || !strings.Contains(text, "sent_previous") {
+		t.Fatalf("run_report of a built-in: %s", text)
 	}
 }

@@ -88,7 +88,7 @@ func (s Server) savedReport(ctx context.Context, user store.User, id string) (st
 		return store.GetSavedReportRow{}, errNoReport
 	}
 	r, err := store.New(s.pool).GetSavedReport(ctx, uid)
-	if errors.Is(err, pgx.ErrNoRows) || err == nil && !r.Shared && r.CreatedBy != user.ID {
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && !r.Shared && (!user.ID.Valid || r.CreatedBy != user.ID) {
 		return store.GetSavedReportRow{}, errNoReport
 	}
 	if err != nil {
@@ -277,15 +277,7 @@ func (s Server) DeleteReport(ctx context.Context, req DeleteReportRequestObject)
 
 // RunReport runs a built-in report or a saved one the caller may see.
 func (s Server) RunReport(ctx context.Context, req RunReportRequestObject) (RunReportResponseObject, error) {
-	got, err := s.GetReport(ctx, GetReportRequestObject(req))
-	if err != nil {
-		return nil, err
-	}
-	def, err := definitionOf(got.(GetReport200JSONResponse).Definition)
-	if err != nil {
-		return nil, err
-	}
-	res, err := s.runDefinition(ctx, def)
+	_, res, err := s.runSaved(ctx, req.Id)
 	if err != nil {
 		return nil, err
 	}

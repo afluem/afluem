@@ -2191,6 +2191,21 @@ func (e StartOAuthParamsProvider) Valid() bool {
 	}
 }
 
+// Defines values for ExportReportParamsFormat.
+const (
+	ExportReportParamsFormatCsv ExportReportParamsFormat = "csv"
+)
+
+// Valid indicates whether the value is a known member of the ExportReportParamsFormat enum.
+func (e ExportReportParamsFormat) Valid() bool {
+	switch e {
+	case ExportReportParamsFormatCsv:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetStatsMetricsParamsCompare.
 const (
 	GetStatsMetricsParamsCompareNone           GetStatsMetricsParamsCompare = "none"
@@ -6117,6 +6132,15 @@ type ListProviderConnectionsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ExportReportParams defines parameters for ExportReport.
+type ExportReportParams struct {
+	// Format The file format; only csv.
+	Format *ExportReportParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// ExportReportParamsFormat defines parameters for ExportReport.
+type ExportReportParamsFormat string
+
 // GetDeliveryStatsParams defines parameters for GetDeliveryStats.
 type GetDeliveryStatsParams struct {
 	// Window How far back to count from now. Buckets are 5 minutes for 1h, 1 hour for 24h and 6 hours for 7d.
@@ -6611,6 +6635,9 @@ type ServerInterface interface {
 	// UpdateReport Change a saved report
 	// (PATCH /v1/reports/{id})
 	UpdateReport(w http.ResponseWriter, r *http.Request, id string)
+	// ExportReport Export a saved report as CSV
+	// (GET /v1/reports/{id}/export)
+	ExportReport(w http.ResponseWriter, r *http.Request, id string, params ExportReportParams)
 	// RunReport Run a saved report
 	// (POST /v1/reports/{id}/run)
 	RunReport(w http.ResponseWriter, r *http.Request, id string)
@@ -9229,6 +9256,48 @@ func (siw *ServerInterfaceWrapper) UpdateReport(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// ExportReport operation middleware
+func (siw *ServerInterfaceWrapper) ExportReport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportReportParams
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportReport(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RunReport operation middleware
 func (siw *ServerInterfaceWrapper) RunReport(w http.ResponseWriter, r *http.Request) {
 
@@ -10518,6 +10587,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/reports/{id}", wrapper.GetReport)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/reports/{id}", wrapper.UpdateReport)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/reports/{id}/run", wrapper.RunReport)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/reports/{id}/export", wrapper.ExportReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/stats/queue", wrapper.GetStatsQueue)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/newsletters", wrapper.ListNewsletters)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/newsletters", wrapper.CreateNewsletter)
@@ -13724,6 +13794,60 @@ func (response UpdateReportdefaultApplicationProblemPlusJSONResponse) VisitUpdat
 	return err
 }
 
+type ExportReportRequestObject struct {
+	Id     string `json:"id"`
+	Params ExportReportParams
+}
+
+type ExportReportResponseObject interface {
+	VisitExportReportResponse(w http.ResponseWriter) error
+}
+
+type ExportReport200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type ExportReport200TextcsvResponse struct {
+	Body          io.Reader
+	Headers       ExportReport200ResponseHeaders
+	ContentLength int64
+}
+
+func (response ExportReport200TextcsvResponse) VisitExportReportResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/csv")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		w.Header().Set("Content-Disposition", fmt.Sprint(*response.Headers.ContentDisposition))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportReportdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ExportReportdefaultApplicationProblemPlusJSONResponse) VisitExportReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RunReportRequestObject struct {
 	Id string `json:"id"`
 }
@@ -15086,6 +15210,9 @@ type StrictServerInterface interface {
 	// UpdateReport Change a saved report
 	// (PATCH /v1/reports/{id})
 	UpdateReport(ctx context.Context, request UpdateReportRequestObject) (UpdateReportResponseObject, error)
+	// ExportReport Export a saved report as CSV
+	// (GET /v1/reports/{id}/export)
+	ExportReport(ctx context.Context, request ExportReportRequestObject) (ExportReportResponseObject, error)
 	// RunReport Run a saved report
 	// (POST /v1/reports/{id}/run)
 	RunReport(ctx context.Context, request RunReportRequestObject) (RunReportResponseObject, error)
@@ -17471,6 +17598,33 @@ func (sh *strictHandler) UpdateReport(w http.ResponseWriter, r *http.Request, id
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateReportResponseObject); ok {
 		if err := validResponse.VisitUpdateReportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportReport operation middleware
+func (sh *strictHandler) ExportReport(w http.ResponseWriter, r *http.Request, id string, params ExportReportParams) {
+	var request ExportReportRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ExportReport(ctx, request.(ExportReportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportReport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportReportResponseObject); ok {
+		if err := validResponse.VisitExportReportResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

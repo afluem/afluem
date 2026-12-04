@@ -1810,6 +1810,48 @@ paths:
                 $ref: "#/components/schemas/ReportResult"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/reports/{id}/export:
+    get:
+      operationId: exportReport
+      summary: Export a saved report as CSV
+      description: >-
+        Runs the report as runReport does and answers its rows as CSV
+        (RFC 4180, UTF-8, a header row): time when the report has a
+        granularity, each dimension's label and its id (<dimension>_id),
+        then each metric, and <metric>_previous with the previous period.
+        The row past limit has other as each dimension's label. An empty
+        cell is a metric without a value. A text cell that starts with =,
+        +, -, @, a tab or a carriage return gets a leading ' so a
+        spreadsheet does not run it.
+      tags: [Reports]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: A saved report's id, or builtin- and the name of a built-in report.
+          schema:
+            type: string
+        - name: format
+          in: query
+          description: The file format; only csv.
+          schema:
+            type: string
+            enum: [csv]
+            default: csv
+      responses:
+        "200":
+          description: The report's rows.
+          headers:
+            Content-Disposition:
+              description: attachment, with a file name from the report's name.
+              schema:
+                type: string
+          content:
+            text/csv:
+              schema:
+                type: string
+        default:
+          $ref: "#/components/responses/Problem"
   /v1/stats/queue:
     get:
       operationId: getStatsQueue

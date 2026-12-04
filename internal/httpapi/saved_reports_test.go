@@ -96,3 +96,40 @@ func TestSavedReportsAreSharedOrPrivateAndBuiltInsRun(t *testing.T) {
 	bia.do(http.MethodGet, "/v1/reports/"+private.Id, "", http.StatusNotFound, nil)
 	bia.do(http.MethodGet, "/v1/reports/not-an-id", "", http.StatusNotFound, nil)
 }
+
+func TestExportReportAnswersCSV(t *testing.T) {
+	pool := connectiontest.Database(t)
+	a := newAPI(t, pool)
+	a.signIn()
+	hour := time.Now().UTC().Truncate(time.Hour).Add(-2 * time.Hour)
+	if _, err := pool.Exec(t.Context(), `INSERT INTO delivery_rollups (bucket, mailbox, sending_domain, sent, delivered) VALUES ($1, 'gmail', 'example.com', 10, 9), ($1, 'outlook', 'example.com', 4, 2)`, hour); err != nil {
+		t.Fatal(err)
+	}
+	var r SavedReport
+	a.do(http.MethodPost, "/v1/reports", `{"name":"=Week, by provider","definition":{"dataset":"deliveries","metrics":["sent","delivered_rate"],"dimensions":["provider"],"window":"24h","compare":"previous_period","limit":1}}`, http.StatusCreated, &r)
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/v1/reports/"+r.Id+"/export?format=csv", nil)
+	req.AddCookie(a.cookie)
+	a.h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/csv") || rec.Header().Get("Content-Disposition") != `attachment; filename="week-by-provider.csv"` {
+		t.Fatalf("%d %v", rec.Code, rec.Header())
+	}
+	want := "provider,provider_id,sent,delivered_rate,sent_previous,delivered_rate_previous\r\n" +
+		"Gmail,gmail,10,0.9,0,\r\n" +
+		"other,,4,0.5,0,\r\n"
+	if got := rec.Body.String(); got != want {
+		t.Fatalf("csv\n%q\nwant\n%q", got, want)
+	}
+
+	a.do(http.MethodGet, "/v1/reports/"+r.Id+"/export?format=xlsx", "", http.StatusBadRequest, nil)
+	a.do(http.MethodGet, "/v1/reports/builtin-returned-by-cause/export", "", http.StatusOK, nil)
+}
+
+func TestCSVCellsDoNotRunAsFormulas(t *testing.T) {
+	for in, want := range map[string]string{"=1+1": "'=1+1", "@sum": "'@sum", "-0.5": "-0.5", "+3": "+3", "-x": "'-x", "gmail": "gmail", "": ""} {
+		if got := csvCell(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}

@@ -105,8 +105,8 @@ receiving server's last answer.
   reports by reporter, source and policy, by 5 minutes up to month,
   with the previous period, over `AFLUEM_REPORTS_RETENTION` (13 months by
   default), through `POST /v1/reports/query`. Saved reports, private or
-  shared with the instance, and five built-in ones work today in the
-  API; CSV, MCP tools and the console builder are next.
+  shared with the instance, five built-in ones, CSV export and the MCP
+  tools work today; the console builder is next.
 
 ### Platform
 
