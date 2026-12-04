@@ -323,12 +323,14 @@ export const viewOf = (path: string) =>
  * Splits an href from the design system, which may carry ?sort=... or
  * #anchor, into the parts TanStack Router takes separately.
  */
+/** A link to the page on screen, such as a tab or a filter, keeps the scroll; one to another page starts at the top. */
 export function splitHref(href: string) {
   const url = new URL(href, "http://console.local");
   return {
     to: url.pathname,
     search: Object.fromEntries(url.searchParams),
     hash: url.hash.replace(/^#/, ""),
+    resetScroll: url.pathname !== globalThis.location?.pathname,
   };
 }
 
@@ -548,7 +550,11 @@ const overview = createRoute({
       <Overview
         window={window}
         onWindowChange={(next) =>
-          navigate({ search: (prev) => ({ ...prev, window: next }), replace: true })
+          navigate({
+            search: (prev) => ({ ...prev, window: next }),
+            replace: true,
+            resetScroll: false,
+          })
         }
       />
     );
@@ -566,7 +572,9 @@ const messages = createRoute({
     return (
       <Messages
         search={parseMessagesSearch(raw)}
-        onSearchChange={(next) => navigate({ search: { ...next, scenario }, replace: true })}
+        onSearchChange={(next) =>
+          navigate({ search: { ...next, scenario }, replace: true, resetScroll: false })
+        }
       />
     );
   },
@@ -590,7 +598,7 @@ const metricRoutes = (Object.keys(METRIC_COMPONENTS) as MetricPageId[]).map((id)
       return (
         <Page
           search={parseMetricSearch(raw)}
-          onSearchChange={(next) => navigate({ search: { ...next, scenario } })}
+          onSearchChange={(next) => navigate({ search: { ...next, scenario }, resetScroll: false })}
         />
       );
     },
@@ -718,7 +726,9 @@ const webhook = createRoute({
       <WebhookPage
         id={id}
         search={parseDeliveriesSearch(raw)}
-        onSearchChange={(next) => navigate({ search: { ...next, scenario }, replace: true })}
+        onSearchChange={(next) =>
+          navigate({ search: { ...next, scenario }, replace: true, resetScroll: false })
+        }
         onRemoved={() => navigate({ to: WEBHOOKS_PATH, search: { scenario }, replace: true })}
       />
     );
@@ -786,7 +796,9 @@ const suppressions = createRoute({
     return (
       <Suppressions
         search={parseSuppressionsSearch(raw)}
-        onSearchChange={(next) => navigate({ search: { ...next, scenario }, replace: true })}
+        onSearchChange={(next) =>
+          navigate({ search: { ...next, scenario }, replace: true, resetScroll: false })
+        }
       />
     );
   },
@@ -803,7 +815,9 @@ const dmarc = createRoute({
     return (
       <Dmarc
         search={parseDmarcSearch(raw)}
-        onSearchChange={(next) => navigate({ search: { ...next, scenario }, replace: true })}
+        onSearchChange={(next) =>
+          navigate({ search: { ...next, scenario }, replace: true, resetScroll: false })
+        }
       />
     );
   },
@@ -820,7 +834,9 @@ const tlsReports = createRoute({
     return (
       <TlsReports
         search={parseTlsReportsSearch(raw)}
-        onSearchChange={(next) => navigate({ search: { ...next, scenario }, replace: true })}
+        onSearchChange={(next) =>
+          navigate({ search: { ...next, scenario }, replace: true, resetScroll: false })
+        }
       />
     );
   },

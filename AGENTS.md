@@ -742,6 +742,10 @@ from `/v1/instance`) shows the host name, version, each listener, the
 queue (warn once the oldest message waited 3 hours) and the database
 size.
 
+A link to the page on screen (a tab, a filter) and a page's own search
+change keep the scroll (`splitHref` and `resetScroll: false` in
+`src/router.tsx`); a link to another page starts at the top.
+
 - Overview: reads `/v1/stats/metrics`, `/v1/stats/queue`,
   `/v1/stats/replies` and `/v1/findings`; while `/v1/providers` lists no
   connection it holds only "No provider connected yet." and Connect a
@@ -811,24 +815,32 @@ size.
   on the outbox of Messaging; the snapshot counts `mta_queue` rows in
   place of the local connection's deferred messages.
 - Domains (`domains.tsx`, `domain.tsx`, from `/v1/domains`, read from the
-  server; a record kind no domain carries has no column): each sending
-  domain with the state of its SPF, DKIM, DMARC, Return-Path and MTA-STS
-  records, with TLS reports (and DMARC reports, the `dmarc_report` authorization, when it has one); a
-  domain shows what to publish, what DNS returned and the last check, and
-  Check DNS now runs one. A domain's SPF only includes the instance's
+  server): the list shows each sending domain's name and status only,
+  each row a link to the domain. A domain shows the state of its SPF,
+  DKIM, DMARC, Return-Path and MTA-STS records, with TLS reports (and
+  DMARC reports, the `dmarc_report` authorization, when it has one), what
+  to publish, what DNS returned, the mail it sent in 24 hours and the last
+  check, and Check DNS now runs one. A domain's SPF only includes the instance's
   (`include:_spf.<hostname>`), so adding an address changes no domain's
   record. The mock also has a tracking record, the CNAME
   `click.<domain>` to `track.<hostname>`, which only warns when missing;
   the server has none until click tracking exists.
   Add domain (`POST /v1/domains`) takes a domain or a subdomain such as
   `news.example.net`, creates it pending and opens it.
-- DMARC (`dmarc.tsx`, `dmarc-model.ts`, from `/v1/dmarc/sources` and
-  `/v1/dmarc/reports`, read from the server): the sources by domain and IP
-  with the window (`7d` default, `30d`) and a domain filter in the URL; a
-  source passes from `PASSING` (98%) of its messages, and fails as `fail`
-  when it is the instance's and `warn` when it is another sender; the
-  totals count the other sources that fail. A domain's page links to it
-  (`dmarcHref`). The mock (`api/mock/dmarc.ts`) builds daily reports from
+- DMARC (`dmarc.tsx`, `dmarc-model.ts`, from `/v1/dmarc/sources`,
+  `/v1/dmarc/series` and `/v1/dmarc/reports`, read from the server): the
+  URL keeps the window (`7d` default, `30d`), a domain, the tab (`tab=`,
+  `noncompliant` default) and the ranking (`view=`, `source` default,
+  `domain`, `reporter`). Metrics, a stacked bar chart of the four classes
+  by day (today left out while nothing reported it), and a ranking with
+  each row's pass rate. `groupSources` puts a domain's sources in one row
+  for the instance, one per known sender and one per unknown address;
+  the tabs list the rows with mail in their class, each opening to its
+  addresses (reverse DNS, what receivers did) and a note: the fix text
+  for non-compliant mail, the catalog text for a threat. Rates read
+  neutral from `PASSING` (98%), `warn` from half and `fail` under it. A
+  domain whose latest report publishes `p=none` while mail fails it gets
+  a warning. A domain's page links to it (`dmarcHref`). The mock (`api/mock/dmarc.ts`) builds daily reports from
   three reporters for example.com and example.net (example.org publishes
   no DMARC record): the instance's addresses, Google Workspace without
   its own DKIM (`workspace_dkim`), SendGrid set up in part (`sender`), a

@@ -4,12 +4,21 @@ import { parseConnectSearch, parseProvidersSearch } from "./settings/providers-m
 import { parseWindow } from "./windows.ts";
 
 test("keeps the query string and hash of design-system links", () => {
+  window.history.replaceState(null, "", "/");
   expect(splitHref("/messages?sort=-time&status=bounced#row-4")).toEqual({
     to: "/messages",
     search: { sort: "-time", status: "bounced" },
     hash: "row-4",
+    resetScroll: true,
   });
-  expect(splitHref("/")).toEqual({ to: "/", search: {}, hash: "" });
+  expect(splitHref("/")).toEqual({ to: "/", search: {}, hash: "", resetScroll: false });
+});
+
+test("a link to the page on screen keeps the scroll", () => {
+  window.history.replaceState(null, "", "/infrastructure/dmarc?tab=threat");
+  expect(splitHref("/infrastructure/dmarc?tab=forwarded").resetScroll).toBe(false);
+  expect(splitHref("/infrastructure/domains").resetScroll).toBe(true);
+  window.history.replaceState(null, "", "/");
 });
 
 test("reads the Overview window from the URL, 24h when absent or unknown", () => {

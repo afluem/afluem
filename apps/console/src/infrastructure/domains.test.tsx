@@ -1,20 +1,30 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
-import { fixClock, wrap } from "../testing.tsx";
+import { createQueryClient, domainsQuery } from "../queries.ts";
+import { fixClock, providers, wrap } from "../testing.tsx";
 import { DomainPage } from "./domain.tsx";
 import { Domains } from "./domains.tsx";
 
 fixClock();
 
-test("lists each domain with the state of every record, linked to its page", async () => {
+test("lists each domain with its status alone, linked to its page", async () => {
   wrap(<Domains />);
   const table = screen.getByRole("table", { name: "Domains" });
   const link = await within(table).findByRole("link", { name: "example.com" });
   expect(link.getAttribute("href")).toBe("/infrastructure/domains/dom_01");
-  const row = link.closest("tr");
-  expect(row?.textContent).toContain("Failing");
-  expect(row?.textContent).toContain("Mismatch");
-  expect(within(table).getByRole("columnheader", { name: "Tracking" })).toBeTruthy();
+  expect(link.closest("tr")?.textContent).toBe("example.comFailing");
+  const headers = within(table).getAllByRole("columnheader");
+  expect(headers.map((h) => h.textContent)).toEqual(["Domain", "Status"]);
+  const pending = within(table).getByRole("link", { name: "news.example.com" }).closest("tr");
+  expect(pending?.textContent).toBe("news.example.comPending");
+});
+
+test("no domain shows the empty state under the header", async () => {
+  const client = createQueryClient();
+  client.setQueryData(domainsQuery().queryKey, { data: [] });
+  render(providers(<Domains />, client));
+  expect(await screen.findByText("No domains yet.")).toBeTruthy();
+  expect(screen.getAllByRole("columnheader")).toHaveLength(2);
 });
 
 test("a domain shows each record, what was found and the last check", async () => {

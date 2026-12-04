@@ -9,6 +9,7 @@ import {
   ApiError,
   api,
   currentScenario,
+  type GetDmarcSeriesQuery,
   type GetMessageQuery,
   type ListContactsQuery,
   type ListDmarcReportsQuery,
@@ -169,6 +170,13 @@ export const dmarcSourcesQuery = (query: ListDmarcSourcesQuery) =>
   queryOptions({
     queryKey: key("dmarc-sources", query),
     queryFn: () => api.listDmarcSources(query),
+    placeholderData: keepPreviousData,
+  });
+
+export const dmarcSeriesQuery = (query: GetDmarcSeriesQuery) =>
+  queryOptions({
+    queryKey: key("dmarc-series", query),
+    queryFn: () => api.getDmarcSeries(query),
     placeholderData: keepPreviousData,
   });
 

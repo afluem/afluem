@@ -6,33 +6,59 @@ import { DomainPage } from "./domain.tsx";
 
 fixClock();
 
-test("lists who sends as each domain, whether it passes, and the reports", async () => {
+test("opens on the non-compliant senders, each opening to its addresses and what to fix", async () => {
   wrap(<Dmarc search={{}} onSearchChange={() => {}} />);
   const table = screen.getByRole("table", { name: "Sources" });
-  const ours = (await within(table).findByText("198.51.100.20")).closest("tr");
-  expect(ours?.textContent).toContain("This instance");
-  expect(ours?.textContent).toMatch(/Passes 99\.\d%/);
-  const spoofer = within(table).getByText("203.0.113.66").closest("tr");
-  expect(spoofer?.textContent).toContain("Other");
-  expect(spoofer?.textContent).toContain("Fails 0.0%");
-  expect(screen.getByText("5 failing")).toBeTruthy();
+  const workspace = (await within(table).findByText("Google")).closest("tr");
+  expect(workspace?.textContent).toContain("Known sender google.com");
+  const tabs = screen.getByRole("navigation", { name: "DMARC result" });
+  expect(
+    within(tabs)
+      .getByRole("link", { name: /Threat/ })
+      .getAttribute("href"),
+  ).toBe("/infrastructure/dmarc?tab=threat");
+  expect(
+    within(tabs)
+      .getByRole("link", { name: /Non-compliant/ })
+      .getAttribute("aria-current"),
+  ).toBe("page");
+  expect(within(table).getByText("SendGrid")).toBeTruthy();
+  expect(within(table).queryByText("203.0.113.66")).toBeNull();
+  fireEvent.click(within(table).getByRole("button", { name: /Show addresses of google/i }));
+  expect(within(table).getByText("209.85.220.41")).toBeTruthy();
+  expect(within(table).getByText("mail-sor-f41.google.com")).toBeTruthy();
+  expect(
+    within(table).getByText(/Turn on DKIM for example.com in the Google Workspace/),
+  ).toBeTruthy();
+  expect(screen.getByText("Failing from unknown sources").closest("div")?.textContent).toContain(
+    "2 sources",
+  );
   const reports = await screen.findByRole("table", { name: "Reports" });
   expect((await within(reports).findAllByText("google.com")).length).toBeGreaterThan(0);
-  expect(within(reports).getAllByText("p=quarantine").length).toBeGreaterThan(0);
 });
 
-test("the range and the domain filter change the URL", async () => {
+test("the threat tab lists unknown addresses, and the ranking follows the view", async () => {
+  wrap(<Dmarc search={{ tab: "threat", view: "domain" }} onSearchChange={() => {}} />);
+  const table = screen.getByRole("table", { name: "Sources" });
+  expect(await within(table).findByText("203.0.113.66")).toBeTruthy();
+  expect(within(table).queryByText("SendGrid")).toBeNull();
+  fireEvent.click(within(table).getByRole("button", { name: "Show addresses of 203.0.113.66" }));
+  expect(within(table).getByText(/No sender in the catalog matches/)).toBeTruthy();
+  const ranked = screen.getByRole("list", { name: "Messages by domain" });
+  expect(within(ranked).getByText("example.com")).toBeTruthy();
+});
+
+test("the domain and the window change the URL, and a choice closes its menu", async () => {
   const change = vi.fn();
   wrap(<Dmarc search={{ domain: "dom_03" }} onSearchChange={change} />);
   const table = screen.getByRole("table", { name: "Sources" });
-  await within(table).findByText("198.51.100.23");
-  expect(within(table).queryByText("198.51.100.20")).toBeNull();
-  const remove = screen.getByRole("button", { name: /Remove/ });
-  await waitFor(() => expect(remove.parentElement?.textContent).toContain("example.net"));
-  fireEvent.click(screen.getByRole("button", { name: "30d" }));
+  await waitFor(() => expect(within(table).queryByText("SendGrid")).toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: /Last 7 days/ }));
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: "Last 30 days" }));
   expect(change).toHaveBeenLastCalledWith({ window: "30d", domain: "dom_03" });
-  fireEvent.click(remove);
-  expect(change).toHaveBeenLastCalledWith({});
+  await waitFor(() =>
+    expect(screen.queryByRole("menuitemradio", { name: "Last 30 days" })).toBeNull(),
+  );
 });
 
 test("without reports, the page says how they arrive", async () => {
