@@ -24,6 +24,8 @@ export function createHttpApi(baseUrl = window.location.origin): Api {
       unwrap(await client.GET("/v1/stats/delivery", { params: { query: { window } } })),
     listDmarcSources: async (query) =>
       unwrap(await client.GET("/v1/dmarc/sources", { params: { query } })),
+    getDmarcSeries: async (query) =>
+      unwrap(await client.GET("/v1/dmarc/series", { params: { query } })),
     listDmarcReports: async (query) =>
       unwrap(await client.GET("/v1/dmarc/reports", { params: { query } })),
     listTlsReports: async (query) =>

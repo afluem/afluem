@@ -16,11 +16,13 @@ import type {
   DeliveryStats,
   DiscoveredIpList,
   DmarcReportList,
+  DmarcSeries,
   DmarcSourceList,
   DmarcWindow,
   DomainDetail,
   DomainList,
   FindingList,
+  GetDmarcSeriesQuery,
   GetMessageQuery,
   Instance,
   InstanceMtaSts,
@@ -157,8 +159,14 @@ export type {
   DimensionValue,
   DiscoveredIp,
   DiscoveredIpList,
+  DmarcClass,
+  DmarcClassCounts,
+  DmarcDay,
+  DmarcFix,
   DmarcReport,
   DmarcReportList,
+  DmarcSender,
+  DmarcSeries,
   DmarcSource,
   DmarcSourceList,
   DmarcWindow,
@@ -170,6 +178,7 @@ export type {
   DomainStatus,
   Finding,
   FindingList,
+  GetDmarcSeriesQuery,
   GetMessageQuery,
   HttpExchange,
   Instance,
@@ -390,6 +399,7 @@ export interface Api {
   revokeApiKey(id: string): Promise<void>;
   listDomains(): Promise<DomainList>;
   listDmarcSources(query: ListDmarcSourcesQuery): Promise<DmarcSourceList>;
+  getDmarcSeries(query: GetDmarcSeriesQuery): Promise<DmarcSeries>;
   listDmarcReports(query: ListDmarcReportsQuery): Promise<DmarcReportList>;
   listTlsReports(query: ListTlsReportsQuery): Promise<TlsReportList>;
   addDomain(name: string): Promise<DomainDetail>;

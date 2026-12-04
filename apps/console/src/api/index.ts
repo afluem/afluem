@@ -55,6 +55,7 @@ export const SERVED = [
   "getInstanceSettings",
   "listDomains",
   "listDmarcSources",
+  "getDmarcSeries",
   "listDmarcReports",
   "listTlsReports",
   "addDomain",

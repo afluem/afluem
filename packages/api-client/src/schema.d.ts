@@ -456,9 +456,29 @@ export interface paths {
         };
         /**
          * List who sends as the instance's domains, from DMARC reports
-         * @description The sources of mail with a From header in the instance's domains, as the DMARC aggregate reports that receivers sent to the instance describe them, by domain and source IP, the most messages first. A report counts when its period ends in the window. ours marks an address of the instance; any other source is another service that sends as the domain, or someone who spoofs it.
+         * @description The sources of mail with a From header in the instance's domains, as the DMARC aggregate reports that receivers sent to the instance describe them, by domain and source IP, the most messages first. A report counts when its period ends in the window. ours marks an address of the instance; any other source is another service that sends as the domain, or someone who spoofs it. Each source splits its messages into the four DMARC classes and names its sender when its confirmed reverse DNS is in Afluem's catalog; totals count every source, not only the rows returned.
          */
         get: operations["listDmarcSources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/dmarc/series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count the messages of DMARC reports by day and class
+         * @description The messages DMARC aggregate reports describe, by the UTC day a report's period ends in and by DMARC class, for every day of the window, oldest first; a day without reports counts zero.
+         */
+        get: operations["getDmarcSeries"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1881,6 +1901,34 @@ export interface components {
          * @enum {string}
          */
         DmarcWindow: "7d" | "30d";
+        /**
+         * @description compliant passed DMARC. forwarded failed with evidence that a forwarder or mailing list passed it on: the receiver says so (forwarded, trusted_forwarder, mailing_list, or local_policy with arc=pass), the source only forwards, or the mail carries the instance's DKIM signature and a mailbox provider delivered it. noncompliant failed from the instance or a known sender without that evidence, Google and Microsoft 365 included: a setting the domain owner can fix. threat failed from an unknown source without that evidence.
+         * @enum {string}
+         */
+        DmarcClass: "compliant" | "forwarded" | "noncompliant" | "threat";
+        /** @description Messages by DMARC class. */
+        DmarcClassCounts: {
+            /** Format: int64 */
+            compliant: number;
+            /** Format: int64 */
+            forwarded: number;
+            /** Format: int64 */
+            noncompliant: number;
+            /** Format: int64 */
+            threat: number;
+        };
+        /** @description The sender in Afluem's catalog the source's confirmed reverse DNS ends in. */
+        DmarcSender: {
+            /** @example sendgrid */
+            id: string;
+            /** @example SendGrid */
+            name: string;
+        };
+        /**
+         * @description What to change so the source's non-compliant mail passes. instance: the instance's own mail failed; check the domain's DKIM and Return-Path records. workspace_dkim: Google signed only with its default gappssmtp.com key, which never aligns; turn on DKIM for the domain in Google Workspace. microsoft_auth: Microsoft 365 sent without the domain's signature; set up DKIM for the domain there and include spf.protection.outlook.com in SPF. sender: set up DKIM for the domain at the sender.
+         * @enum {string}
+         */
+        DmarcFix: "instance" | "workspace_dkim" | "microsoft_auth" | "sender";
         DmarcSource: {
             domain_id: string;
             /** @example example.com */
@@ -1889,6 +1937,16 @@ export interface components {
             source_ip: string;
             /** @description The address is one of the instance's sending addresses. */
             ours: boolean;
+            /**
+             * @description The reverse DNS name of the address, absent until it is looked up or when it has none.
+             * @example o1.ptr4021.sendgrid.net
+             */
+            ptr?: string;
+            /** @description The reverse DNS name resolves back to the address. */
+            ptr_confirmed: boolean;
+            sender?: components["schemas"]["DmarcSender"];
+            classes: components["schemas"]["DmarcClassCounts"];
+            fix?: components["schemas"]["DmarcFix"];
             /** Format: int64 */
             messages: number;
             /**
@@ -1925,7 +1983,26 @@ export interface components {
             window: components["schemas"]["DmarcWindow"];
             /** Format: date-time */
             from: string;
+            totals: components["schemas"]["DmarcClassCounts"];
             data: components["schemas"]["DmarcSource"][];
+        };
+        DmarcDay: {
+            /** Format: date */
+            day: string;
+            /** Format: int64 */
+            compliant: number;
+            /** Format: int64 */
+            forwarded: number;
+            /** Format: int64 */
+            noncompliant: number;
+            /** Format: int64 */
+            threat: number;
+        };
+        DmarcSeries: {
+            window: components["schemas"]["DmarcWindow"];
+            /** Format: date-time */
+            from: string;
+            data: components["schemas"]["DmarcDay"][];
         };
         DmarcReport: {
             id: string;
@@ -5223,6 +5300,8 @@ export interface operations {
                 window?: components["parameters"]["DmarcWindow"];
                 /** @description Keep one domain, by id. */
                 domain?: components["parameters"]["DmarcDomain"];
+                /** @description Keep the sources with messages in this class, the most such messages first. */
+                class?: components["schemas"]["DmarcClass"];
                 /** @description The most rows to return, the most messages first. */
                 limit?: number;
             };
@@ -5239,6 +5318,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DmarcSourceList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getDmarcSeries: {
+        parameters: {
+            query?: {
+                /** @description The days whose reports count, ending now. */
+                window?: components["parameters"]["DmarcWindow"];
+                /** @description Keep one domain, by id. */
+                domain?: components["parameters"]["DmarcDomain"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The days. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DmarcSeries"];
                 };
             };
             default: components["responses"]["Problem"];

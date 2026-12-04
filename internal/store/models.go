@@ -145,6 +145,8 @@ type DmarcRecord struct {
 	OverrideReasons   []byte
 	AfluemSigned      bool
 	ReceiverForwarded bool
+	AlignedSignature  bool
+	GoogleDefaultKey  bool
 }
 
 type DmarcReport struct {

@@ -325,6 +325,54 @@ func (e ContactStatus) Valid() bool {
 	}
 }
 
+// Defines values for DmarcClass.
+const (
+	DmarcClassCompliant    DmarcClass = "compliant"
+	DmarcClassForwarded    DmarcClass = "forwarded"
+	DmarcClassNoncompliant DmarcClass = "noncompliant"
+	DmarcClassThreat       DmarcClass = "threat"
+)
+
+// Valid indicates whether the value is a known member of the DmarcClass enum.
+func (e DmarcClass) Valid() bool {
+	switch e {
+	case DmarcClassCompliant:
+		return true
+	case DmarcClassForwarded:
+		return true
+	case DmarcClassNoncompliant:
+		return true
+	case DmarcClassThreat:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DmarcFix.
+const (
+	DmarcFixInstance      DmarcFix = "instance"
+	DmarcFixMicrosoftAuth DmarcFix = "microsoft_auth"
+	DmarcFixSender        DmarcFix = "sender"
+	DmarcFixWorkspaceDkim DmarcFix = "workspace_dkim"
+)
+
+// Valid indicates whether the value is a known member of the DmarcFix enum.
+func (e DmarcFix) Valid() bool {
+	switch e {
+	case DmarcFixInstance:
+		return true
+	case DmarcFixMicrosoftAuth:
+		return true
+	case DmarcFixSender:
+		return true
+	case DmarcFixWorkspaceDkim:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DmarcWindow.
 const (
 	DmarcWindowN30d DmarcWindow = "30d"
@@ -2811,6 +2859,29 @@ type DiscoveredIpList struct {
 	Data []DiscoveredIp `json:"data"`
 }
 
+// DmarcClass compliant passed DMARC. forwarded failed with evidence that a forwarder or mailing list passed it on: the receiver says so (forwarded, trusted_forwarder, mailing_list, or local_policy with arc=pass), the source only forwards, or the mail carries the instance's DKIM signature and a mailbox provider delivered it. noncompliant failed from the instance or a known sender without that evidence, Google and Microsoft 365 included: a setting the domain owner can fix. threat failed from an unknown source without that evidence.
+type DmarcClass string
+
+// DmarcClassCounts Messages by DMARC class.
+type DmarcClassCounts struct {
+	Compliant    int64 `json:"compliant"`
+	Forwarded    int64 `json:"forwarded"`
+	Noncompliant int64 `json:"noncompliant"`
+	Threat       int64 `json:"threat"`
+}
+
+// DmarcDay defines model for DmarcDay.
+type DmarcDay struct {
+	Compliant    int64              `json:"compliant"`
+	Day          openapi_types.Date `json:"day"`
+	Forwarded    int64              `json:"forwarded"`
+	Noncompliant int64              `json:"noncompliant"`
+	Threat       int64              `json:"threat"`
+}
+
+// DmarcFix What to change so the source's non-compliant mail passes. instance: the instance's own mail failed; check the domain's DKIM and Return-Path records. workspace_dkim: Google signed only with its default gappssmtp.com key, which never aligns; turn on DKIM for the domain in Google Workspace. microsoft_auth: Microsoft 365 sent without the domain's signature; set up DKIM for the domain there and include spf.protection.outlook.com in SPF. sender: set up DKIM for the domain at the sender.
+type DmarcFix string
+
 // DmarcReport defines model for DmarcReport.
 type DmarcReport struct {
 	Begin    time.Time `json:"begin"`
@@ -2842,14 +2913,36 @@ type DmarcReportList struct {
 	Window DmarcWindow   `json:"window"`
 }
 
+// DmarcSender The sender in Afluem's catalog the source's confirmed reverse DNS ends in.
+type DmarcSender struct {
+	// Id Examples: sendgrid
+	Id string `json:"id"`
+
+	// Name Examples: SendGrid
+	Name string `json:"name"`
+}
+
+// DmarcSeries defines model for DmarcSeries.
+type DmarcSeries struct {
+	Data   []DmarcDay  `json:"data"`
+	From   time.Time   `json:"from"`
+	Window DmarcWindow `json:"window"`
+}
+
 // DmarcSource defines model for DmarcSource.
 type DmarcSource struct {
+	// Classes Messages by DMARC class.
+	Classes DmarcClassCounts `json:"classes"`
+
 	// DkimPassed Messages with aligned DKIM that passed.
 	DkimPassed int64 `json:"dkim_passed"`
 
 	// Domain Examples: example.com
 	Domain   string `json:"domain"`
 	DomainId string `json:"domain_id"`
+
+	// Fix What to change so the source's non-compliant mail passes. instance: the instance's own mail failed; check the domain's DKIM and Return-Path records. workspace_dkim: Google signed only with its default gappssmtp.com key, which never aligns; turn on DKIM for the domain in Google Workspace. microsoft_auth: Microsoft 365 sent without the domain's signature; set up DKIM for the domain there and include spf.protection.outlook.com in SPF. sender: set up DKIM for the domain at the sender.
+	Fix *DmarcFix `json:"fix,omitempty"`
 
 	// LastSeen The end of the latest report period that names it.
 	LastSeen time.Time `json:"last_seen"`
@@ -2859,12 +2952,23 @@ type DmarcSource struct {
 	Ours bool `json:"ours"`
 
 	// Passed Messages that passed DMARC, DKIM or SPF aligned.
-	Passed      int64 `json:"passed"`
-	Quarantined int64 `json:"quarantined"`
-	Rejected    int64 `json:"rejected"`
+	Passed int64 `json:"passed"`
+
+	// Ptr The reverse DNS name of the address, absent until it is looked up or when it has none.
+	//
+	// Examples: o1.ptr4021.sendgrid.net
+	Ptr *string `json:"ptr,omitempty"`
+
+	// PtrConfirmed The reverse DNS name resolves back to the address.
+	PtrConfirmed bool  `json:"ptr_confirmed"`
+	Quarantined  int64 `json:"quarantined"`
+	Rejected     int64 `json:"rejected"`
 
 	// Reporters How many organizations reported the source.
 	Reporters int64 `json:"reporters"`
+
+	// Sender The sender in Afluem's catalog the source's confirmed reverse DNS ends in.
+	Sender *DmarcSender `json:"sender,omitempty"`
 
 	// SourceIp Examples: 203.0.113.7
 	SourceIp string `json:"source_ip"`
@@ -2875,9 +2979,12 @@ type DmarcSource struct {
 
 // DmarcSourceList defines model for DmarcSourceList.
 type DmarcSourceList struct {
-	Data   []DmarcSource `json:"data"`
-	From   time.Time     `json:"from"`
-	Window DmarcWindow   `json:"window"`
+	Data []DmarcSource `json:"data"`
+	From time.Time     `json:"from"`
+
+	// Totals Messages by DMARC class.
+	Totals DmarcClassCounts `json:"totals"`
+	Window DmarcWindow      `json:"window"`
 }
 
 // DmarcWindow defines model for DmarcWindow.
@@ -6009,6 +6116,15 @@ type ListDmarcReportsParams struct {
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// GetDmarcSeriesParams defines parameters for GetDmarcSeries.
+type GetDmarcSeriesParams struct {
+	// Window The days whose reports count, ending now.
+	Window *DmarcWindow `form:"window,omitempty" json:"window,omitempty"`
+
+	// Domain Keep one domain, by id.
+	Domain *DmarcDomain `form:"domain,omitempty" json:"domain,omitempty"`
+}
+
 // ListDmarcSourcesParams defines parameters for ListDmarcSources.
 type ListDmarcSourcesParams struct {
 	// Window The days whose reports count, ending now.
@@ -6016,6 +6132,9 @@ type ListDmarcSourcesParams struct {
 
 	// Domain Keep one domain, by id.
 	Domain *DmarcDomain `form:"domain,omitempty" json:"domain,omitempty"`
+
+	// Class Keep the sources with messages in this class, the most such messages first.
+	Class *DmarcClass `form:"class,omitempty" json:"class,omitempty"`
 
 	// Limit The most rows to return, the most messages first.
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
@@ -6523,6 +6642,9 @@ type ServerInterface interface {
 	// ListDmarcReports List the DMARC aggregate reports received
 	// (GET /v1/dmarc/reports)
 	ListDmarcReports(w http.ResponseWriter, r *http.Request, params ListDmarcReportsParams)
+	// GetDmarcSeries Count the messages of DMARC reports by day and class
+	// (GET /v1/dmarc/series)
+	GetDmarcSeries(w http.ResponseWriter, r *http.Request, params GetDmarcSeriesParams)
 	// ListDmarcSources List who sends as the instance's domains, from DMARC reports
 	// (GET /v1/dmarc/sources)
 	ListDmarcSources(w http.ResponseWriter, r *http.Request, params ListDmarcSourcesParams)
@@ -7343,6 +7465,52 @@ func (siw *ServerInterfaceWrapper) ListDmarcReports(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// GetDmarcSeries operation middleware
+func (siw *ServerInterfaceWrapper) GetDmarcSeries(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetDmarcSeriesParams
+
+	// ------------- Optional query parameter "window" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "window", r.URL.Query(), &params.Window, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "window"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "window", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "domain" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "domain", r.URL.Query(), &params.Domain, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "domain"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "domain", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDmarcSeries(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListDmarcSources operation middleware
 func (siw *ServerInterfaceWrapper) ListDmarcSources(w http.ResponseWriter, r *http.Request) {
 
@@ -7374,6 +7542,19 @@ func (siw *ServerInterfaceWrapper) ListDmarcSources(w http.ResponseWriter, r *ht
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "domain"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "domain", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "class" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "class", r.URL.Query(), &params.Class, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "class"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "class", Err: err})
 		}
 		return
 	}
@@ -10617,6 +10798,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/domains/{id}", wrapper.GetDomain)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/domains/{id}/check", wrapper.CheckDomain)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/dmarc/sources", wrapper.ListDmarcSources)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/dmarc/series", wrapper.GetDmarcSeries)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/dmarc/reports", wrapper.ListDmarcReports)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/tlsrpt/reports", wrapper.ListTlsReports)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/ip-pools", wrapper.ListIpPools)
@@ -11441,6 +11623,45 @@ type ListDmarcReportsdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ListDmarcReportsdefaultApplicationProblemPlusJSONResponse) VisitListDmarcReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDmarcSeriesRequestObject struct {
+	Params GetDmarcSeriesParams
+}
+
+type GetDmarcSeriesResponseObject interface {
+	VisitGetDmarcSeriesResponse(w http.ResponseWriter) error
+}
+
+type GetDmarcSeries200JSONResponse DmarcSeries
+
+func (response GetDmarcSeries200JSONResponse) VisitGetDmarcSeriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDmarcSeriesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetDmarcSeriesdefaultApplicationProblemPlusJSONResponse) VisitGetDmarcSeriesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -15098,6 +15319,9 @@ type StrictServerInterface interface {
 	// ListDmarcReports List the DMARC aggregate reports received
 	// (GET /v1/dmarc/reports)
 	ListDmarcReports(ctx context.Context, request ListDmarcReportsRequestObject) (ListDmarcReportsResponseObject, error)
+	// GetDmarcSeries Count the messages of DMARC reports by day and class
+	// (GET /v1/dmarc/series)
+	GetDmarcSeries(ctx context.Context, request GetDmarcSeriesRequestObject) (GetDmarcSeriesResponseObject, error)
 	// ListDmarcSources List who sends as the instance's domains, from DMARC reports
 	// (GET /v1/dmarc/sources)
 	ListDmarcSources(ctx context.Context, request ListDmarcSourcesRequestObject) (ListDmarcSourcesResponseObject, error)
@@ -15948,6 +16172,32 @@ func (sh *strictHandler) ListDmarcReports(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListDmarcReportsResponseObject); ok {
 		if err := validResponse.VisitListDmarcReportsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDmarcSeries operation middleware
+func (sh *strictHandler) GetDmarcSeries(w http.ResponseWriter, r *http.Request, params GetDmarcSeriesParams) {
+	var request GetDmarcSeriesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetDmarcSeries(ctx, request.(GetDmarcSeriesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDmarcSeries")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDmarcSeriesResponseObject); ok {
+		if err := validResponse.VisitGetDmarcSeriesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

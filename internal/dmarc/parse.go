@@ -18,6 +18,7 @@ import (
 	"mime/quotedprintable"
 	"net/mail"
 	"net/netip"
+	"slices"
 	"strings"
 	"time"
 )
@@ -100,6 +101,25 @@ func (r Record) SignedBy(domain, selector string) bool {
 		}
 	}
 	return false
+}
+
+// AlignedSignature reports whether the receiver saw a DKIM signature,
+// passing or not, of the header From domain, a domain under it, or a
+// domain it is under: a sender that signs for the domain, set up right or
+// not.
+func (r Record) AlignedSignature() bool {
+	return slices.ContainsFunc(r.Signatures, func(s Signature) bool {
+		return s.Domain != "" && r.HeaderFrom != "" && (under(r.HeaderFrom, s.Domain) || under(s.Domain, r.HeaderFrom))
+	})
+}
+
+// GoogleDefaultKey reports whether a DKIM signature of a domain under
+// gappssmtp.com passed: Google Workspace signs with that default key when
+// the domain has no DKIM key of its own, and it never aligns.
+func (r Record) GoogleDefaultKey() bool {
+	return slices.ContainsFunc(r.Signatures, func(s Signature) bool {
+		return s.Result == "pass" && strings.HasSuffix(s.Domain, ".gappssmtp.com")
+	})
 }
 
 // ReceiverForwarded reports whether the receiver says the messages were

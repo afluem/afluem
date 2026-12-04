@@ -1,9 +1,6 @@
 package dmarc
 
-import (
-	"slices"
-	"strings"
-)
+import "strings"
 
 // Sender is a service that sends mail as its customers' domains or passes
 // mail on for its users, named by the reverse DNS of its outbound servers.
@@ -101,10 +98,12 @@ type Evidence struct {
 	// AfluemSigned is whether the mail carried a signature of the domain
 	// with the instance's selector (Record.SignedBy).
 	AfluemSigned bool
-	// HeaderFrom is the domain of the mail's From header.
-	HeaderFrom string
-	// Signatures are the DKIM results the receiver reports.
-	Signatures []Signature
+	// AlignedSignature is whether the mail carried a DKIM signature of its
+	// From domain, passing or not (Record.AlignedSignature).
+	AlignedSignature bool
+	// GoogleDefaultKey is whether Google's default key signed the mail
+	// (Record.GoogleDefaultKey).
+	GoogleDefaultKey bool
 }
 
 // Classify puts a share of mail in its class. Mail that failed DMARC is
@@ -162,15 +161,10 @@ func Diagnose(e Evidence) Fix {
 	if e.Ours {
 		return FixInstance
 	}
-	aligned := slices.ContainsFunc(e.Signatures, func(s Signature) bool {
-		return s.Domain != "" && (under(e.HeaderFrom, s.Domain) || under(s.Domain, e.HeaderFrom))
-	})
 	switch {
-	case e.Sender.ID == "google" && !aligned && slices.ContainsFunc(e.Signatures, func(s Signature) bool {
-		return s.Result == "pass" && strings.HasSuffix(s.Domain, ".gappssmtp.com")
-	}):
+	case e.Sender.ID == "google" && !e.AlignedSignature && e.GoogleDefaultKey:
 		return FixWorkspaceDKIM
-	case e.Sender.ID == "microsoft" && !aligned:
+	case e.Sender.ID == "microsoft" && !e.AlignedSignature:
 		return FixMicrosoftAuth
 	default:
 		return FixSender

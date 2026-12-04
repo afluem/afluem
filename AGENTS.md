@@ -289,9 +289,16 @@ tools without shell activation; call tools directly only inside
   `instance`). `dmarctest` builds reports for tests (`AuthSPF`,
   `SPFDomain`, `AuthDKIM`, `DKIMDomain`, `Selector`, `Reason`,
   `Comment`).
-  `/v1/dmarc/sources` and `/v1/dmarc/reports` (`internal/httpapi/dmarc.go`)
-  read them by the report's end over 7d or 30d; MCP has
-  `list_dmarc_sources` and `list_dmarc_reports`. `/v1/tlsrpt/reports`
+  `/v1/dmarc/sources`, `/v1/dmarc/series` and `/v1/dmarc/reports`
+  (`internal/httpapi/dmarc.go`) read them by the report's end over 7d or
+  30d. Sources group `DMARCSourceEvidence` rows (by domain, IP, PTR and
+  the stored evidence flags) in Go: `dmarcEvidence` runs `Classify` and
+  `Diagnose` (the sender only from a confirmed PTR), each source gets
+  `classes`, the `fix` of most of its non-compliant messages, `sender`
+  and `ptr`; `totals` count every source before `class=` and `limit`.
+  The series (`DMARCDailyEvidence`) fills every UTC day of the window by
+  the day `end_at - 1s` falls in. MCP has `list_dmarc_sources` (with
+  `class`), `get_dmarc_series` and `list_dmarc_reports`. `/v1/tlsrpt/reports`
   (`internal/httpapi/tlsrpt.go`) reads the received TLS reports the same
   way, each with its policies and failure details; MCP has
   `list_tls_reports`.
@@ -823,7 +830,10 @@ size.
   totals count the other sources that fail. A domain's page links to it
   (`dmarcHref`). The mock (`api/mock/dmarc.ts`) builds daily reports from
   three reporters for example.com and example.net (example.org publishes
-  no DMARC record), with a provider that passes and spoofers that fail.
+  no DMARC record): the instance's addresses, Google Workspace without
+  its own DKIM (`workspace_dkim`), SendGrid set up in part (`sender`), a
+  Google forward and spoofers; each sender's failing mail takes its
+  class, and `getDmarcSeries` sums the same rows by day.
 - TLS reports (`tls-reports.tsx`, `tls-reports-model.ts`, from
   `/v1/tlsrpt/reports`, read from the server; key `l`): one row per
   report and policy with its sessions, failed sessions and failure

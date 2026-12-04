@@ -7,6 +7,8 @@ const source = (over: Partial<DmarcSource>): DmarcSource => ({
   domain: "example.com",
   source_ip: "198.51.100.20",
   ours: true,
+  ptr_confirmed: true,
+  classes: { compliant: 1000, forwarded: 0, noncompliant: 0, threat: 0 },
   messages: 1000,
   passed: 1000,
   dkim_passed: 1000,

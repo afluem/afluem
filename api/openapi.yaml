@@ -674,11 +674,21 @@ paths:
         describe them, by domain and source IP, the most messages first. A
         report counts when its period ends in the window. ours marks an
         address of the instance; any other source is another service that
-        sends as the domain, or someone who spoofs it.
+        sends as the domain, or someone who spoofs it. Each source splits
+        its messages into the four DMARC classes and names its sender when
+        its confirmed reverse DNS is in Afluem's catalog; totals count
+        every source, not only the rows returned.
       tags: [DMARC]
       parameters:
         - $ref: "#/components/parameters/DmarcWindow"
         - $ref: "#/components/parameters/DmarcDomain"
+        - name: class
+          in: query
+          description: >-
+            Keep the sources with messages in this class, the most such
+            messages first.
+          schema:
+            $ref: "#/components/schemas/DmarcClass"
         - name: limit
           in: query
           description: The most rows to return, the most messages first.
@@ -694,6 +704,27 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DmarcSourceList"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/dmarc/series:
+    get:
+      operationId: getDmarcSeries
+      summary: Count the messages of DMARC reports by day and class
+      description: >-
+        The messages DMARC aggregate reports describe, by the UTC day a
+        report's period ends in and by DMARC class, for every day of the
+        window, oldest first; a day without reports counts zero.
+      tags: [DMARC]
+      parameters:
+        - $ref: "#/components/parameters/DmarcWindow"
+        - $ref: "#/components/parameters/DmarcDomain"
+      responses:
+        "200":
+          description: The days.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DmarcSeries"
         default:
           $ref: "#/components/responses/Problem"
   /v1/dmarc/reports:
@@ -3075,9 +3106,62 @@ components:
       type: string
       enum: ["7d", "30d"]
       default: "7d"
+    DmarcClass:
+      type: string
+      enum: [compliant, forwarded, noncompliant, threat]
+      description: >-
+        compliant passed DMARC. forwarded failed with evidence that a
+        forwarder or mailing list passed it on: the receiver says so
+        (forwarded, trusted_forwarder, mailing_list, or local_policy with
+        arc=pass), the source only forwards, or the mail carries the
+        instance's DKIM signature and a mailbox provider delivered it.
+        noncompliant failed from the instance or a known sender without
+        that evidence, Google and Microsoft 365 included: a setting the
+        domain owner can fix. threat failed from an unknown source without
+        that evidence.
+    DmarcClassCounts:
+      type: object
+      required: [compliant, forwarded, noncompliant, threat]
+      description: Messages by DMARC class.
+      properties:
+        compliant:
+          type: integer
+          format: int64
+        forwarded:
+          type: integer
+          format: int64
+        noncompliant:
+          type: integer
+          format: int64
+        threat:
+          type: integer
+          format: int64
+    DmarcSender:
+      type: object
+      required: [id, name]
+      description: The sender in Afluem's catalog the source's confirmed reverse DNS ends in.
+      properties:
+        id:
+          type: string
+          examples: [sendgrid]
+        name:
+          type: string
+          examples: [SendGrid]
+    DmarcFix:
+      type: string
+      enum: [instance, workspace_dkim, microsoft_auth, sender]
+      description: >-
+        What to change so the source's non-compliant mail passes. instance:
+        the instance's own mail failed; check the domain's DKIM and
+        Return-Path records. workspace_dkim: Google signed only with its
+        default gappssmtp.com key, which never aligns; turn on DKIM for the
+        domain in Google Workspace. microsoft_auth: Microsoft 365 sent
+        without the domain's signature; set up DKIM for the domain there and
+        include spf.protection.outlook.com in SPF. sender: set up DKIM for
+        the domain at the sender.
     DmarcSource:
       type: object
-      required: [domain_id, domain, source_ip, ours, messages, passed, dkim_passed, spf_passed, quarantined, rejected, reporters, last_seen]
+      required: [domain_id, domain, source_ip, ours, ptr_confirmed, classes, messages, passed, dkim_passed, spf_passed, quarantined, rejected, reporters, last_seen]
       properties:
         domain_id:
           type: string
@@ -3090,6 +3174,21 @@ components:
         ours:
           type: boolean
           description: The address is one of the instance's sending addresses.
+        ptr:
+          type: string
+          description: >-
+            The reverse DNS name of the address, absent until it is looked
+            up or when it has none.
+          examples: [o1.ptr4021.sendgrid.net]
+        ptr_confirmed:
+          type: boolean
+          description: The reverse DNS name resolves back to the address.
+        sender:
+          $ref: "#/components/schemas/DmarcSender"
+        classes:
+          $ref: "#/components/schemas/DmarcClassCounts"
+        fix:
+          $ref: "#/components/schemas/DmarcFix"
         messages:
           type: integer
           format: int64
@@ -3121,6 +3220,40 @@ components:
           description: The end of the latest report period that names it.
     DmarcSourceList:
       type: object
+      required: [window, from, totals, data]
+      properties:
+        window:
+          $ref: "#/components/schemas/DmarcWindow"
+        from:
+          type: string
+          format: date-time
+        totals:
+          $ref: "#/components/schemas/DmarcClassCounts"
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/DmarcSource"
+    DmarcDay:
+      type: object
+      required: [day, compliant, forwarded, noncompliant, threat]
+      properties:
+        day:
+          type: string
+          format: date
+        compliant:
+          type: integer
+          format: int64
+        forwarded:
+          type: integer
+          format: int64
+        noncompliant:
+          type: integer
+          format: int64
+        threat:
+          type: integer
+          format: int64
+    DmarcSeries:
+      type: object
       required: [window, from, data]
       properties:
         window:
@@ -3131,7 +3264,7 @@ components:
         data:
           type: array
           items:
-            $ref: "#/components/schemas/DmarcSource"
+            $ref: "#/components/schemas/DmarcDay"
     DmarcReport:
       type: object
       required: [id, domain_id, domain, org_name, report_id, begin, end, policy, messages, passed, received_at]

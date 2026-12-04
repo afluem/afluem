@@ -98,10 +98,19 @@ export type StatsMetricsQuery = paths["/v1/stats/metrics"]["get"]["parameters"][
 export type DmarcWindow = Schemas["DmarcWindow"];
 export type DmarcSource = Schemas["DmarcSource"];
 export type DmarcSourceList = Schemas["DmarcSourceList"];
+export type DmarcClass = Schemas["DmarcClass"];
+export type DmarcClassCounts = Schemas["DmarcClassCounts"];
+export type DmarcSender = Schemas["DmarcSender"];
+export type DmarcFix = Schemas["DmarcFix"];
+export type DmarcDay = Schemas["DmarcDay"];
+export type DmarcSeries = Schemas["DmarcSeries"];
 export type DmarcReport = Schemas["DmarcReport"];
 export type DmarcReportList = Schemas["DmarcReportList"];
 export type ListDmarcSourcesQuery = NonNullable<
   paths["/v1/dmarc/sources"]["get"]["parameters"]["query"]
+>;
+export type GetDmarcSeriesQuery = NonNullable<
+  paths["/v1/dmarc/series"]["get"]["parameters"]["query"]
 >;
 export type ListDmarcReportsQuery = NonNullable<
   paths["/v1/dmarc/reports"]["get"]["parameters"]["query"]

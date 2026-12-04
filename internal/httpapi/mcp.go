@@ -142,6 +142,16 @@ type (
 		Domain string `json:"domain,omitempty" jsonschema:"keep one domain, by the id list_domains answered"`
 		Limit  int    `json:"limit,omitempty" jsonschema:"the most rows to answer, 1 to 500"`
 	}
+	dmarcSourcesInput struct {
+		Window string `json:"window,omitempty" jsonschema:"how far back: 7d (the default) or 30d"`
+		Domain string `json:"domain,omitempty" jsonschema:"keep one domain, by the id list_domains answered"`
+		Class  string `json:"class,omitempty" jsonschema:"keep the sources with mail in one DMARC class: compliant, forwarded, noncompliant or threat"`
+		Limit  int    `json:"limit,omitempty" jsonschema:"the most rows to answer, 1 to 500"`
+	}
+	dmarcSeriesInput struct {
+		Window string `json:"window,omitempty" jsonschema:"how far back: 7d (the default) or 30d"`
+		Domain string `json:"domain,omitempty" jsonschema:"keep one domain, by the id list_domains answered"`
+	}
 	tlsReportsInput struct {
 		Window string `json:"window,omitempty" jsonschema:"how far back: 7d (the default) or 30d"`
 		Limit  int    `json:"limit,omitempty" jsonschema:"the most reports to answer, 1 to 500"`
@@ -271,9 +281,15 @@ func (s Server) tools(m *mcp.Server, log *slog.Logger) {
 		func(ctx context.Context, _ noInput) (any, error) {
 			return s.ListFindings(ctx, ListFindingsRequestObject{})
 		})
-	tool(m, log, "list_dmarc_sources", "Lists who sends as the instance's domains, from the DMARC aggregate reports receivers sent: by domain and source IP, with the messages that passed DMARC, DKIM and SPF aligned, and whether the IP is the instance's.", readOnly,
-		func(ctx context.Context, in dmarcInput) (any, error) {
-			return s.ListDmarcSources(ctx, ListDmarcSourcesRequestObject{Params: ListDmarcSourcesParams{Window: optional(DmarcWindow(in.Window)), Domain: optional(in.Domain), Limit: optional(in.Limit)}})
+	tool(m, log, "list_dmarc_sources", "Lists who sends as the instance's domains, from the DMARC aggregate reports receivers sent: by domain and source IP, with the messages that passed DMARC, DKIM and SPF aligned, whether the IP is the instance's, its reverse DNS and known sender, its messages by DMARC class (compliant, forwarded only on evidence, noncompliant from the instance or a known sender, threat from an unknown source) and the fix for its non-compliant mail.", readOnly,
+		func(ctx context.Context, in dmarcSourcesInput) (any, error) {
+			return s.ListDmarcSources(ctx, ListDmarcSourcesRequestObject{Params: ListDmarcSourcesParams{
+				Window: optional(DmarcWindow(in.Window)), Domain: optional(in.Domain), Class: optional(DmarcClass(in.Class)), Limit: optional(in.Limit),
+			}})
+		})
+	tool(m, log, "get_dmarc_series", "Counts the messages of the DMARC aggregate reports by UTC day and DMARC class (compliant, forwarded, noncompliant, threat), every day of the window.", readOnly,
+		func(ctx context.Context, in dmarcSeriesInput) (any, error) {
+			return s.GetDmarcSeries(ctx, GetDmarcSeriesRequestObject{Params: GetDmarcSeriesParams{Window: optional(DmarcWindow(in.Window)), Domain: optional(in.Domain)}})
 		})
 	tool(m, log, "list_dmarc_reports", "Lists the DMARC aggregate reports received about the instance's domains, the latest first, with the reporting organization, the period and the messages that passed.", readOnly,
 		func(ctx context.Context, in dmarcInput) (any, error) {

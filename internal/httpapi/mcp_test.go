@@ -137,7 +137,7 @@ func TestMCPTools(t *testing.T) {
 		}
 	}
 	slices.Sort(names)
-	want := []string{"add_domain", "add_suppression", "check_domain", "get_delivery_stats", "get_domain", "get_instance", "get_ip", "get_message", "get_queue", "get_sending_limits", "get_suppression",
+	want := []string{"add_domain", "add_suppression", "check_domain", "get_delivery_stats", "get_dmarc_series", "get_domain", "get_instance", "get_ip", "get_message", "get_queue", "get_sending_limits", "get_suppression",
 		"list_dmarc_reports", "list_dmarc_sources", "list_domains", "list_findings", "list_ip_pools", "list_messages", "list_reply_stats", "list_report_fields", "list_reports", "list_source_stats", "list_suppressions", "list_tls_reports",
 		"pause_ip", "pause_queue", "query_report", "remove_suppression", "resume_ip", "resume_queue", "retry_queue", "run_report", "send_email"}
 	if !slices.Equal(names, want) {
@@ -193,6 +193,15 @@ func TestMCPTools(t *testing.T) {
 	}
 	if text, isErr := call(t, cs, "list_dmarc_sources", map[string]any{"window": "30d"}); isErr || !strings.Contains(text, `"window":"30d"`) {
 		t.Errorf("list_dmarc_sources: %v %s", isErr, text)
+	}
+	if text, isErr := call(t, cs, "list_dmarc_sources", map[string]any{"class": "threat"}); isErr || !strings.Contains(text, `"totals"`) {
+		t.Errorf("list_dmarc_sources by class: %v %s", isErr, text)
+	}
+	if text, isErr := call(t, cs, "list_dmarc_sources", map[string]any{"class": "spoofed"}); !isErr || !strings.Contains(text, "compliant, forwarded, noncompliant, threat") {
+		t.Errorf("list_dmarc_sources with a wrong class: %v %s", isErr, text)
+	}
+	if text, isErr := call(t, cs, "get_dmarc_series", map[string]any{"window": "7d"}); isErr || !strings.Contains(text, `"noncompliant"`) {
+		t.Errorf("get_dmarc_series: %v %s", isErr, text)
 	}
 	if text, isErr := call(t, cs, "list_dmarc_reports", map[string]any{"window": "1h"}); !isErr || !strings.Contains(text, "7d, 30d") {
 		t.Errorf("list_dmarc_reports with a wrong window: %v %s", isErr, text)

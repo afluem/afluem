@@ -15,7 +15,7 @@ test("lists who sends as each domain, whether it passes, and the reports", async
   const spoofer = within(table).getByText("203.0.113.66").closest("tr");
   expect(spoofer?.textContent).toContain("Other");
   expect(spoofer?.textContent).toContain("Fails 0.0%");
-  expect(screen.getByText("2 failing")).toBeTruthy();
+  expect(screen.getByText("5 failing")).toBeTruthy();
   const reports = await screen.findByRole("table", { name: "Reports" });
   expect((await within(reports).findAllByText("google.com")).length).toBeGreaterThan(0);
   expect(within(reports).getAllByText("p=quarantine").length).toBeGreaterThan(0);

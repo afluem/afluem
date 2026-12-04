@@ -55,6 +55,7 @@ func Store(ctx context.Context, pool *pgxpool.Pool, reports []Report, now time.T
 					Disposition: x.Disposition, Dkim: x.DKIM, Spf: x.SPF, HeaderFrom: x.HeaderFrom, EnvelopeFrom: x.EnvelopeFrom,
 					DkimDomain: x.DKIMDomain, SpfDomain: x.SPFDomain, DkimResult: x.DKIMResult, SpfResult: x.SPFResult,
 					DkimSignatures: signatures, OverrideReasons: reasons, AfluemSigned: x.SignedBy(d.Name, d.DkimSelector), ReceiverForwarded: x.ReceiverForwarded(),
+					AlignedSignature: x.AlignedSignature(), GoogleDefaultKey: x.GoogleDefaultKey(),
 				})
 				if err != nil {
 					return fmt.Errorf("dmarc: store a record: %w", err)

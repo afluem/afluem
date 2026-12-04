@@ -12,6 +12,157 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const dMARCDailyEvidence = `-- name: DMARCDailyEvidence :many
+SELECT ((r.end_at - interval '1 second') AT TIME ZONE 'UTC')::date AS day,
+    host(x.source_ip)::text AS source_ip,
+    EXISTS (SELECT 1 FROM ips WHERE ips.public_address = host(x.source_ip)) AS ours,
+    n.ptr, COALESCE(n.confirmed, false)::boolean AS ptr_confirmed,
+    (x.dkim = 'pass' OR x.spf = 'pass')::boolean AS passed,
+    x.afluem_signed, x.receiver_forwarded,
+    sum(x.count)::bigint AS messages
+FROM dmarc_records x
+JOIN dmarc_reports r ON r.id = x.report_id
+LEFT JOIN dmarc_source_names n ON n.source_ip = x.source_ip
+WHERE r.end_at > $1::timestamptz
+    AND ($2::uuid IS NULL OR r.domain_id = $2::uuid)
+GROUP BY 1, x.source_ip, n.ptr, n.confirmed, (x.dkim = 'pass' OR x.spf = 'pass'), x.afluem_signed, x.receiver_forwarded
+`
+
+type DMARCDailyEvidenceParams struct {
+	RangeFrom pgtype.Timestamptz
+	DomainID  pgtype.UUID
+}
+
+type DMARCDailyEvidenceRow struct {
+	Day               pgtype.Date
+	SourceIp          string
+	Ours              bool
+	Ptr               *string
+	PtrConfirmed      bool
+	Passed            bool
+	AfluemSigned      bool
+	ReceiverForwarded bool
+	Messages          int64
+}
+
+func (q *Queries) DMARCDailyEvidence(ctx context.Context, arg DMARCDailyEvidenceParams) ([]DMARCDailyEvidenceRow, error) {
+	rows, err := q.db.Query(ctx, dMARCDailyEvidence, arg.RangeFrom, arg.DomainID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DMARCDailyEvidenceRow
+	for rows.Next() {
+		var i DMARCDailyEvidenceRow
+		if err := rows.Scan(
+			&i.Day,
+			&i.SourceIp,
+			&i.Ours,
+			&i.Ptr,
+			&i.PtrConfirmed,
+			&i.Passed,
+			&i.AfluemSigned,
+			&i.ReceiverForwarded,
+			&i.Messages,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const dMARCSourceEvidence = `-- name: DMARCSourceEvidence :many
+SELECT d.id AS domain_id, d.name AS domain, host(x.source_ip)::text AS source_ip,
+    EXISTS (SELECT 1 FROM ips WHERE ips.public_address = host(x.source_ip)) AS ours,
+    n.ptr, COALESCE(n.confirmed, false)::boolean AS ptr_confirmed,
+    (x.dkim = 'pass' OR x.spf = 'pass')::boolean AS passed,
+    x.afluem_signed, x.receiver_forwarded, x.aligned_signature, x.google_default_key,
+    sum(x.count)::bigint AS messages,
+    COALESCE(sum(x.count) FILTER (WHERE x.dkim = 'pass'), 0)::bigint AS dkim_passed,
+    COALESCE(sum(x.count) FILTER (WHERE x.spf = 'pass'), 0)::bigint AS spf_passed,
+    COALESCE(sum(x.count) FILTER (WHERE x.disposition = 'quarantine'), 0)::bigint AS quarantined,
+    COALESCE(sum(x.count) FILTER (WHERE x.disposition = 'reject'), 0)::bigint AS rejected,
+    array_agg(DISTINCT r.org_name)::text[] AS reporters,
+    max(r.end_at)::timestamptz AS last_seen
+FROM dmarc_records x
+JOIN dmarc_reports r ON r.id = x.report_id
+JOIN domains d ON d.id = r.domain_id
+LEFT JOIN dmarc_source_names n ON n.source_ip = x.source_ip
+WHERE r.end_at > $1::timestamptz
+    AND ($2::uuid IS NULL OR r.domain_id = $2::uuid)
+GROUP BY d.id, d.name, x.source_ip, n.ptr, n.confirmed, (x.dkim = 'pass' OR x.spf = 'pass'),
+    x.afluem_signed, x.receiver_forwarded, x.aligned_signature, x.google_default_key
+`
+
+type DMARCSourceEvidenceParams struct {
+	RangeFrom pgtype.Timestamptz
+	DomainID  pgtype.UUID
+}
+
+type DMARCSourceEvidenceRow struct {
+	DomainID          pgtype.UUID
+	Domain            string
+	SourceIp          string
+	Ours              bool
+	Ptr               *string
+	PtrConfirmed      bool
+	Passed            bool
+	AfluemSigned      bool
+	ReceiverForwarded bool
+	AlignedSignature  bool
+	GoogleDefaultKey  bool
+	Messages          int64
+	DkimPassed        int64
+	SpfPassed         int64
+	Quarantined       int64
+	Rejected          int64
+	Reporters         []string
+	LastSeen          pgtype.Timestamptz
+}
+
+func (q *Queries) DMARCSourceEvidence(ctx context.Context, arg DMARCSourceEvidenceParams) ([]DMARCSourceEvidenceRow, error) {
+	rows, err := q.db.Query(ctx, dMARCSourceEvidence, arg.RangeFrom, arg.DomainID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DMARCSourceEvidenceRow
+	for rows.Next() {
+		var i DMARCSourceEvidenceRow
+		if err := rows.Scan(
+			&i.DomainID,
+			&i.Domain,
+			&i.SourceIp,
+			&i.Ours,
+			&i.Ptr,
+			&i.PtrConfirmed,
+			&i.Passed,
+			&i.AfluemSigned,
+			&i.ReceiverForwarded,
+			&i.AlignedSignature,
+			&i.GoogleDefaultKey,
+			&i.Messages,
+			&i.DkimPassed,
+			&i.SpfPassed,
+			&i.Quarantined,
+			&i.Rejected,
+			&i.Reporters,
+			&i.LastSeen,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const dMARCSourceIPsDue = `-- name: DMARCSourceIPsDue :many
 SELECT DISTINCT x.source_ip
 FROM dmarc_records x
@@ -45,81 +196,6 @@ func (q *Queries) DMARCSourceIPsDue(ctx context.Context, arg DMARCSourceIPsDuePa
 	return items, nil
 }
 
-const dMARCSources = `-- name: DMARCSources :many
-SELECT d.id AS domain_id, d.name AS domain, host(x.source_ip)::text AS source_ip,
-    EXISTS (SELECT 1 FROM ips WHERE ips.public_address = host(x.source_ip)) AS ours,
-    sum(x.count)::bigint AS messages,
-    COALESCE(sum(x.count) FILTER (WHERE x.dkim = 'pass' OR x.spf = 'pass'), 0)::bigint AS passed,
-    COALESCE(sum(x.count) FILTER (WHERE x.dkim = 'pass'), 0)::bigint AS dkim_passed,
-    COALESCE(sum(x.count) FILTER (WHERE x.spf = 'pass'), 0)::bigint AS spf_passed,
-    COALESCE(sum(x.count) FILTER (WHERE x.disposition = 'quarantine'), 0)::bigint AS quarantined,
-    COALESCE(sum(x.count) FILTER (WHERE x.disposition = 'reject'), 0)::bigint AS rejected,
-    count(DISTINCT r.org_name)::bigint AS reporters,
-    max(r.end_at)::timestamptz AS last_seen
-FROM dmarc_records x
-JOIN dmarc_reports r ON r.id = x.report_id
-JOIN domains d ON d.id = r.domain_id
-WHERE r.end_at > $1::timestamptz
-    AND ($2::uuid IS NULL OR r.domain_id = $2::uuid)
-GROUP BY d.id, d.name, x.source_ip
-ORDER BY sum(x.count) DESC, d.name, x.source_ip
-LIMIT $3
-`
-
-type DMARCSourcesParams struct {
-	RangeFrom pgtype.Timestamptz
-	DomainID  pgtype.UUID
-	Max       int32
-}
-
-type DMARCSourcesRow struct {
-	DomainID    pgtype.UUID
-	Domain      string
-	SourceIp    string
-	Ours        bool
-	Messages    int64
-	Passed      int64
-	DkimPassed  int64
-	SpfPassed   int64
-	Quarantined int64
-	Rejected    int64
-	Reporters   int64
-	LastSeen    pgtype.Timestamptz
-}
-
-func (q *Queries) DMARCSources(ctx context.Context, arg DMARCSourcesParams) ([]DMARCSourcesRow, error) {
-	rows, err := q.db.Query(ctx, dMARCSources, arg.RangeFrom, arg.DomainID, arg.Max)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []DMARCSourcesRow
-	for rows.Next() {
-		var i DMARCSourcesRow
-		if err := rows.Scan(
-			&i.DomainID,
-			&i.Domain,
-			&i.SourceIp,
-			&i.Ours,
-			&i.Messages,
-			&i.Passed,
-			&i.DkimPassed,
-			&i.SpfPassed,
-			&i.Quarantined,
-			&i.Rejected,
-			&i.Reporters,
-			&i.LastSeen,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const getDMARCSourceName = `-- name: GetDMARCSourceName :one
 SELECT source_ip, ptr, confirmed, looked_up_at, last_error FROM dmarc_source_names WHERE source_ip = $1
 `
@@ -139,8 +215,8 @@ func (q *Queries) GetDMARCSourceName(ctx context.Context, sourceIp netip.Addr) (
 
 const insertDMARCRecord = `-- name: InsertDMARCRecord :exec
 INSERT INTO dmarc_records (report_id, source_ip, count, disposition, dkim, spf, header_from, envelope_from, dkim_domain, spf_domain, dkim_result, spf_result,
-    dkim_signatures, override_reasons, afluem_signed, receiver_forwarded)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+    dkim_signatures, override_reasons, afluem_signed, receiver_forwarded, aligned_signature, google_default_key)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
 `
 
 type InsertDMARCRecordParams struct {
@@ -160,6 +236,8 @@ type InsertDMARCRecordParams struct {
 	OverrideReasons   []byte
 	AfluemSigned      bool
 	ReceiverForwarded bool
+	AlignedSignature  bool
+	GoogleDefaultKey  bool
 }
 
 func (q *Queries) InsertDMARCRecord(ctx context.Context, arg InsertDMARCRecordParams) error {
@@ -180,6 +258,8 @@ func (q *Queries) InsertDMARCRecord(ctx context.Context, arg InsertDMARCRecordPa
 		arg.OverrideReasons,
 		arg.AfluemSigned,
 		arg.ReceiverForwarded,
+		arg.AlignedSignature,
+		arg.GoogleDefaultKey,
 	)
 	return err
 }

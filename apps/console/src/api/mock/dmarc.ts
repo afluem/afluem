@@ -1,10 +1,16 @@
 import { ApiError } from "../errors.ts";
 import type {
+  DmarcClass,
+  DmarcClassCounts,
+  DmarcFix,
   DmarcReport,
   DmarcReportList,
+  DmarcSender,
+  DmarcSeries,
   DmarcSource,
   DmarcSourceList,
   DmarcWindow,
+  GetDmarcSeriesQuery,
   ListDmarcReportsQuery,
   ListDmarcSourcesQuery,
 } from "../types.ts";
@@ -21,9 +27,16 @@ interface Sender {
   daily: number;
   dkim: number;
   spf: number;
+  /** The reverse DNS name and whether it resolves back to the address. */
+  ptr?: string;
+  confirmed?: boolean;
+  sender?: DmarcSender;
+  /** The class of the mail that fails DMARC, as the server's evidence puts it. */
+  failing: Exclude<DmarcClass, "compliant">;
+  fix?: DmarcFix;
 }
 
-/** Who sends as the mock's domains: the instance's addresses, a provider the owner set up, and spoofers. example.org publishes no DMARC record, so no report names it. */
+/** Who sends as the mock's domains: the instance's addresses, a provider the owner set up, one set up wrong, a forwarder, and spoofers. example.org publishes no DMARC record, so no report names it. */
 const SENDERS: Sender[] = [
   {
     domainId: "dom_01",
@@ -33,6 +46,10 @@ const SENDERS: Sender[] = [
     daily: 2600,
     dkim: 0.999,
     spf: 0.998,
+    ptr: "mta-1.mail.example.com",
+    confirmed: true,
+    failing: "noncompliant",
+    fix: "instance",
   },
   {
     domainId: "dom_01",
@@ -42,6 +59,10 @@ const SENDERS: Sender[] = [
     daily: 1300,
     dkim: 1,
     spf: 1,
+    ptr: "mta-2.mail.example.com",
+    confirmed: true,
+    failing: "noncompliant",
+    fix: "instance",
   },
   {
     domainId: "dom_01",
@@ -49,8 +70,40 @@ const SENDERS: Sender[] = [
     ip: "209.85.220.41",
     ours: false,
     daily: 170,
-    dkim: 1,
-    spf: 1,
+    dkim: 0,
+    spf: 0.93,
+    ptr: "mail-sor-f41.google.com",
+    confirmed: true,
+    sender: { id: "google", name: "Google" },
+    failing: "noncompliant",
+    fix: "workspace_dkim",
+  },
+  {
+    domainId: "dom_01",
+    domain: "example.com",
+    ip: "192.0.2.60",
+    ours: false,
+    daily: 90,
+    dkim: 0.62,
+    spf: 0,
+    ptr: "o1.ptr4021.sendgrid.net",
+    confirmed: true,
+    sender: { id: "sendgrid", name: "SendGrid" },
+    failing: "noncompliant",
+    fix: "sender",
+  },
+  {
+    domainId: "dom_01",
+    domain: "example.com",
+    ip: "209.85.220.69",
+    ours: false,
+    daily: 24,
+    dkim: 0,
+    spf: 0,
+    ptr: "mail-sor-f69.google.com",
+    confirmed: true,
+    sender: { id: "google", name: "Google" },
+    failing: "forwarded",
   },
   {
     domainId: "dom_01",
@@ -60,6 +113,7 @@ const SENDERS: Sender[] = [
     daily: 5,
     dkim: 0,
     spf: 0,
+    failing: "threat",
   },
   {
     domainId: "dom_03",
@@ -69,6 +123,10 @@ const SENDERS: Sender[] = [
     daily: 600,
     dkim: 1,
     spf: 0.62,
+    ptr: "mta-3.mail.example.com",
+    confirmed: true,
+    failing: "noncompliant",
+    fix: "instance",
   },
   {
     domainId: "dom_03",
@@ -78,6 +136,9 @@ const SENDERS: Sender[] = [
     daily: 2,
     dkim: 0,
     spf: 0,
+    ptr: "host150.unknown.example",
+    confirmed: false,
+    failing: "threat",
   },
 ];
 
@@ -132,12 +193,28 @@ function filter(query: { window?: DmarcWindow; domain?: string; limit?: number }
   return { window, from, kept, limit: query.limit ?? 100 };
 }
 
+const CLASSES: DmarcClass[] = ["compliant", "forwarded", "noncompliant", "threat"];
+
+function zero(): DmarcClassCounts {
+  return { compliant: 0, forwarded: 0, noncompliant: 0, threat: 0 };
+}
+
+/** Adds a row's messages to counts: what passed is compliant, the rest takes the sender's failing class. */
+function addRow(c: DmarcClassCounts, r: Row) {
+  c.compliant += r.passed;
+  c[r.sender.failing] += r.messages - r.passed;
+}
+
 export function listDmarcSources(
   query: ListDmarcSourcesQuery,
   now: number,
   fresh: boolean,
 ): DmarcSourceList {
   const { window, from, kept, limit } = filter(query, now);
+  if (query.class !== undefined && !CLASSES.includes(query.class)) {
+    throw new ApiError(400, "class must be one of compliant, forwarded, noncompliant, threat");
+  }
+  const totals = zero();
   const by = new Map<string, DmarcSource & { orgs: Set<string>; seen: number }>();
   for (const r of fresh ? [] : kept) {
     const k = `${r.sender.domainId}|${r.sender.ip}`;
@@ -146,6 +223,10 @@ export function listDmarcSources(
       domain: r.sender.domain,
       source_ip: r.sender.ip,
       ours: r.sender.ours,
+      ...(r.sender.ptr === undefined ? {} : { ptr: r.sender.ptr }),
+      ptr_confirmed: r.sender.confirmed ?? false,
+      ...(r.sender.sender === undefined ? {} : { sender: r.sender.sender }),
+      classes: zero(),
       messages: 0,
       passed: 0,
       dkim_passed: 0,
@@ -157,6 +238,9 @@ export function listDmarcSources(
       orgs: new Set<string>(),
       seen: 0,
     };
+    addRow(s.classes, r);
+    addRow(totals, r);
+    if (r.sender.fix !== undefined && r.messages > r.passed) s.fix = r.sender.fix;
     s.messages += r.messages;
     s.passed += r.passed;
     s.dkim_passed += r.dkim;
@@ -166,11 +250,37 @@ export function listDmarcSources(
     s.seen = Math.max(s.seen, r.end);
     by.set(k, s);
   }
+  const rank = (s: DmarcSource) =>
+    query.class === undefined ? s.messages : s.classes[query.class];
   const data = [...by.values()]
-    .sort((a, b) => b.messages - a.messages || a.domain.localeCompare(b.domain))
+    .filter((s) => rank(s) > 0)
+    .sort(
+      (a, b) =>
+        rank(b) - rank(a) ||
+        b.messages - a.messages ||
+        a.domain.localeCompare(b.domain) ||
+        a.source_ip.localeCompare(b.source_ip),
+    )
     .slice(0, limit)
     .map(({ orgs, seen, ...s }) => ({ ...s, reporters: orgs.size, last_seen: iso(seen) }));
-  return { window, from: iso(from), data };
+  return { window, from: iso(from), totals, data };
+}
+
+export function getDmarcSeries(
+  query: GetDmarcSeriesQuery,
+  now: number,
+  fresh: boolean,
+): DmarcSeries {
+  const { window, from, kept } = filter(query, now);
+  const days = new Map<string, DmarcClassCounts>();
+  for (let day = Math.floor(from / DAY) * DAY; day <= now; day += DAY) {
+    days.set(iso(day).slice(0, 10), zero());
+  }
+  for (const r of fresh ? [] : kept) {
+    const counts = days.get(iso(r.end - 1).slice(0, 10));
+    if (counts !== undefined) addRow(counts, r);
+  }
+  return { window, from: iso(from), data: [...days].map(([day, c]) => ({ day, ...c })) };
 }
 
 export function listDmarcReports(

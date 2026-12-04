@@ -427,7 +427,15 @@ Gmail, Outlook and Yahoo send one report a day per domain, and the port
   many the receivers quarantined or rejected, and whether the IP is one
   of the instance's sending addresses. A source that is not the
   instance's is another service sending as the domain, or someone
-  spoofing it. `GET /v1/dmarc/reports` lists the reports. The console
+  spoofing it. Each source also has its reverse DNS, its known sender
+  (only from a confirmed name), its messages in the four classes above
+  and, for non-compliant mail, the fix (`instance`, `workspace_dkim`,
+  `microsoft_auth` or `sender`); `class=` keeps the sources with mail in
+  one class, and `totals` counts every source. `GET /v1/dmarc/series`
+  counts the messages by class for every UTC day of the window, by the
+  day a report's period ends in. `GET /v1/dmarc/reports` lists the
+  reports. MCP has `list_dmarc_sources`, `get_dmarc_series` and
+  `list_dmarc_reports`. The console
   shows both under Infrastructure > DMARC, and a domain's page links to
   its sources.
 

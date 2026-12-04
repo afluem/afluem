@@ -38,8 +38,6 @@ func TestClassifyCallsMailForwardedOnlyOnEvidence(t *testing.T) {
 	}
 	google, forwarding := sender("mail-sor-f41.google.com"), sender("1.r1.unverified-forwarding.1e100.net")
 	microsoft, sendgrid := sender("mail-am6eur05on2050.outbound.protection.outlook.com"), sender("o1.ptr4021.sendgrid.net")
-	gappssmtp := []dmarc.Signature{{Domain: "example-com.20230601.gappssmtp.com", Selector: "20230601", Result: "pass"}}
-	ownFailing := []dmarc.Signature{{Domain: "example.com", Selector: "s1", Result: "fail"}}
 	for name, c := range map[string]struct {
 		e    dmarc.Evidence
 		want dmarc.Class
@@ -53,23 +51,20 @@ func TestClassifyCallsMailForwardedOnlyOnEvidence(t *testing.T) {
 		"signed by the instance, delivered by Microsoft":    {dmarc.Evidence{Sender: microsoft, AfluemSigned: true}, dmarc.Forwarded, ""},
 		"a forged instance signature from no known sender":  {dmarc.Evidence{AfluemSigned: true}, dmarc.Threat, ""},
 		"an instance signature from a sender that does not forward": {
-			dmarc.Evidence{Sender: sendgrid, AfluemSigned: true, HeaderFrom: "example.com"}, dmarc.NonCompliant, dmarc.FixSender,
+			dmarc.Evidence{Sender: sendgrid, AfluemSigned: true, AlignedSignature: true}, dmarc.NonCompliant, dmarc.FixSender,
 		},
 		"Workspace signing with Google's default key": {
-			dmarc.Evidence{Sender: google, HeaderFrom: "example.com", Signatures: gappssmtp}, dmarc.NonCompliant, dmarc.FixWorkspaceDKIM,
+			dmarc.Evidence{Sender: google, GoogleDefaultKey: true}, dmarc.NonCompliant, dmarc.FixWorkspaceDKIM,
 		},
 		"Google with the domain's own key failing": {
-			dmarc.Evidence{Sender: google, HeaderFrom: "example.com", Signatures: append(ownFailing, gappssmtp...)}, dmarc.NonCompliant, dmarc.FixSender,
+			dmarc.Evidence{Sender: google, AlignedSignature: true, GoogleDefaultKey: true}, dmarc.NonCompliant, dmarc.FixSender,
 		},
 		"Microsoft 365 without the domain's signature": {
-			dmarc.Evidence{Sender: microsoft, HeaderFrom: "example.com", Signatures: []dmarc.Signature{{Domain: "contoso.onmicrosoft.com", Selector: "selector1-contoso-com", Result: "pass"}}},
-			dmarc.NonCompliant, dmarc.FixMicrosoftAuth,
+			dmarc.Evidence{Sender: microsoft}, dmarc.NonCompliant, dmarc.FixMicrosoftAuth,
 		},
-		"Microsoft 365 with a subdomain's signature failing": {
-			dmarc.Evidence{Sender: microsoft, HeaderFrom: "example.com", Signatures: []dmarc.Signature{{Domain: "news.example.com", Result: "fail"}}},
-			dmarc.NonCompliant, dmarc.FixSender,
-		},
-		"no evidence from no known sender": {dmarc.Evidence{HeaderFrom: "example.com", Signatures: ownFailing}, dmarc.Threat, ""},
+		"Microsoft 365 with the domain's signature failing": {dmarc.Evidence{Sender: microsoft, AlignedSignature: true}, dmarc.NonCompliant, dmarc.FixSender},
+		"Google without its default key":                    {dmarc.Evidence{Sender: google}, dmarc.NonCompliant, dmarc.FixSender},
+		"no evidence from no known sender":                  {dmarc.Evidence{AlignedSignature: true}, dmarc.Threat, ""},
 	} {
 		if got := dmarc.Classify(c.e); got != c.want {
 			t.Errorf("%s: %q, want %q", name, got, c.want)
@@ -99,6 +94,30 @@ func TestReceiverForwardedReadsTheOverrideReasons(t *testing.T) {
 	} {
 		if got := (dmarc.Record{Reasons: c.reasons}).ReceiverForwarded(); got != c.want {
 			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+	}
+}
+
+func TestRecordTellsTheSignaturesApart(t *testing.T) {
+	for name, c := range map[string]struct {
+		from               string
+		signatures         []dmarc.Signature
+		aligned, googleKey bool
+	}{
+		"none":                         {"example.com", nil, false, false},
+		"the domain, failing":          {"example.com", []dmarc.Signature{{Domain: "example.com", Result: "fail"}}, true, false},
+		"a parent domain":              {"news.example.com", []dmarc.Signature{{Domain: "example.com", Result: "pass"}}, true, false},
+		"a subdomain":                  {"example.com", []dmarc.Signature{{Domain: "mail.example.com", Result: "fail"}}, true, false},
+		"a lookalike":                  {"example.com", []dmarc.Signature{{Domain: "badexample.com", Result: "pass"}}, false, false},
+		"Microsoft's tenant":           {"example.com", []dmarc.Signature{{Domain: "contoso.onmicrosoft.com", Result: "pass"}}, false, false},
+		"Google's default key":         {"example.com", []dmarc.Signature{{Domain: "example-com.20230601.gappssmtp.com", Result: "pass"}}, false, true},
+		"Google's default key failing": {"example.com", []dmarc.Signature{{Domain: "example-com.20230601.gappssmtp.com", Result: "fail"}}, false, false},
+		"a domain named like the key":  {"example.com", []dmarc.Signature{{Domain: "gappssmtp.com.example", Result: "pass"}}, false, false},
+		"no From domain":               {"", []dmarc.Signature{{Domain: "example.com", Result: "pass"}}, false, false},
+	} {
+		r := dmarc.Record{HeaderFrom: c.from, Signatures: c.signatures}
+		if r.AlignedSignature() != c.aligned || r.GoogleDefaultKey() != c.googleKey {
+			t.Errorf("%s: aligned %v, Google's key %v", name, r.AlignedSignature(), r.GoogleDefaultKey())
 		}
 	}
 }
