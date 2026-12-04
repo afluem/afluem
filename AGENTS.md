@@ -268,7 +268,18 @@ tools without shell activation; call tools directly only inside
   32 parts); `Store` keeps them in `dmarc_reports` and `dmarc_records`
   under the domain of the published policy, or the first header From
   domain the instance has, skipping other domains and copies (unique on
-  domain, org and report id). `dmarctest` builds reports for tests.
+  domain, org and report id), with the raw SPF and DKIM results
+  (`spf_result`, `dkim_result`) next to the aligned ones. `Namer` (a
+  worker, every minute, 100 addresses, refresh 7 days, retry 1 hour)
+  stores each source IP's PTR in `dmarc_source_names`, `confirmed` only
+  when the name resolves back to the address; a failed lookup keeps the
+  previous name. `Identify` matches a PTR by label-boundary suffix
+  against `Catalog` (Afluem's own list; no ASN or other external data);
+  `Classify` puts failing mail in `noncompliant` (the instance or a known
+  sender), `forwarded` (a mailbox provider, `Forwarder`, whose raw SPF
+  did not pass) or `threat` (no known sender), and passing mail in
+  `compliant`. `dmarctest` builds reports for tests (`AuthSPF`,
+  `SPFDomain`, `DKIMDomain` set the raw results).
   `/v1/dmarc/sources` and `/v1/dmarc/reports` (`internal/httpapi/dmarc.go`)
   read them by the report's end over 7d or 30d; MCP has
   `list_dmarc_sources` and `list_dmarc_reports`. `/v1/tlsrpt/reports`

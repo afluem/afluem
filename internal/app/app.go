@@ -22,6 +22,7 @@ import (
 	"github.com/afluem/afluem/internal/config"
 	"github.com/afluem/afluem/internal/connection"
 	"github.com/afluem/afluem/internal/database"
+	"github.com/afluem/afluem/internal/dmarc"
 	"github.com/afluem/afluem/internal/domains"
 	"github.com/afluem/afluem/internal/health"
 	"github.com/afluem/afluem/internal/httpapi"
@@ -142,6 +143,11 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		workers = append(workers, reconciler.Run)
 		domainChecker := &domains.Checker{Pool: pool, Resolver: net.DefaultResolver, Hostname: cfg.Hostname, Log: log, Interval: 15 * time.Minute, Now: time.Now}
 		workers = append(workers, domainChecker.Run)
+		namer := &dmarc.Namer{
+			Pool: pool, Resolver: net.DefaultResolver, Log: log, Interval: time.Minute, Refresh: 7 * 24 * time.Hour,
+			Retry: time.Hour, Timeout: 5 * time.Second, Batch: 100, Now: time.Now,
+		}
+		workers = append(workers, namer.Run)
 		compactor := &rollups.Compactor{Pool: pool, Log: log, Interval: 10 * time.Minute, Retention: cfg.ReportsRetention, Now: time.Now}
 		workers = append(workers, compactor.Run)
 		workers = append(workers, deliverer.Run)

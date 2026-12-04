@@ -139,6 +139,8 @@ type DmarcRecord struct {
 	EnvelopeFrom string
 	DkimDomain   string
 	SpfDomain    string
+	DkimResult   string
+	SpfResult    string
 }
 
 type DmarcReport struct {
@@ -151,6 +153,14 @@ type DmarcReport struct {
 	EndAt      pgtype.Timestamptz
 	Policy     string
 	ReceivedAt pgtype.Timestamptz
+}
+
+type DmarcSourceName struct {
+	SourceIp   netip.Addr
+	Ptr        *string
+	Confirmed  bool
+	LookedUpAt pgtype.Timestamptz
+	LastError  *string
 }
 
 type Domain struct {

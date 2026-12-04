@@ -62,6 +62,10 @@ type Record struct {
 	// DKIMDomain and SPFDomain are the domains the receiver authenticated,
 	// aligned or not; "" when it reports none.
 	DKIMDomain, SPFDomain string
+	// DKIMResult and SPFResult are the receiver's results for those domains,
+	// before alignment: pass, fail, softfail, neutral, none, temperror or
+	// permerror; "" when it reports none.
+	DKIMResult, SPFResult string
 }
 
 // Passed reports whether the messages passed DMARC: DKIM or SPF passed
@@ -271,14 +275,14 @@ func parseXML(b []byte) (Report, error) {
 		}
 		for i, a := range x.Auth.DKIM {
 			if i == 0 || word(a.Result) == "pass" {
-				rec.DKIMDomain = word(a.Domain)
+				rec.DKIMDomain, rec.DKIMResult = word(a.Domain), word(a.Result)
 			}
 			if word(a.Result) == "pass" {
 				break
 			}
 		}
 		if len(x.Auth.SPF) > 0 {
-			rec.SPFDomain = word(x.Auth.SPF[0].Domain)
+			rec.SPFDomain, rec.SPFResult = word(x.Auth.SPF[0].Domain), word(x.Auth.SPF[0].Result)
 		}
 		r.Records = append(r.Records, rec)
 	}

@@ -5,8 +5,26 @@ ON CONFLICT (domain_id, org_name, report_id) DO NOTHING
 RETURNING id;
 
 -- name: InsertDMARCRecord :exec
-INSERT INTO dmarc_records (report_id, source_ip, count, disposition, dkim, spf, header_from, envelope_from, dkim_domain, spf_domain)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
+INSERT INTO dmarc_records (report_id, source_ip, count, disposition, dkim, spf, header_from, envelope_from, dkim_domain, spf_domain, dkim_result, spf_result)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12);
+
+-- name: DMARCSourceIPsDue :many
+SELECT DISTINCT x.source_ip
+FROM dmarc_records x
+LEFT JOIN dmarc_source_names n ON n.source_ip = x.source_ip
+WHERE n.source_ip IS NULL OR n.looked_up_at < sqlc.arg(stale_before)::timestamptz
+LIMIT sqlc.arg(max);
+
+-- name: UpsertDMARCSourceName :exec
+INSERT INTO dmarc_source_names (source_ip, ptr, confirmed, looked_up_at, last_error)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (source_ip) DO UPDATE
+SET ptr = CASE WHEN EXCLUDED.last_error IS NULL THEN EXCLUDED.ptr ELSE dmarc_source_names.ptr END,
+    confirmed = CASE WHEN EXCLUDED.last_error IS NULL THEN EXCLUDED.confirmed ELSE dmarc_source_names.confirmed END,
+    looked_up_at = EXCLUDED.looked_up_at, last_error = EXCLUDED.last_error;
+
+-- name: GetDMARCSourceName :one
+SELECT source_ip, ptr, confirmed, looked_up_at, last_error FROM dmarc_source_names WHERE source_ip = $1;
 
 -- name: DMARCSources :many
 SELECT d.id AS domain_id, d.name AS domain, host(x.source_ip)::text AS source_ip,

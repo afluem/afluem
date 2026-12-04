@@ -44,7 +44,7 @@ func Store(ctx context.Context, pool *pgxpool.Pool, reports []Report, now time.T
 				err := q.InsertDMARCRecord(ctx, store.InsertDMARCRecordParams{
 					ReportID: id, SourceIp: x.SourceIP, Count: int32(min(x.Count, 1<<31-1)), //nolint:gosec // G115: capped to int32 just before
 					Disposition: x.Disposition, Dkim: x.DKIM, Spf: x.SPF, HeaderFrom: x.HeaderFrom, EnvelopeFrom: x.EnvelopeFrom,
-					DkimDomain: x.DKIMDomain, SpfDomain: x.SPFDomain,
+					DkimDomain: x.DKIMDomain, SpfDomain: x.SPFDomain, DkimResult: x.DKIMResult, SpfResult: x.SPFResult,
 				})
 				if err != nil {
 					return fmt.Errorf("dmarc: store a record: %w", err)

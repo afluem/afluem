@@ -12,9 +12,12 @@ import (
 	"time"
 )
 
-// Row is one record of a report.
+// Row is one record of a report. AuthSPF and SPFDomain are the SPF result
+// and domain before alignment, SPF and bounce.<HeaderFrom> when empty;
+// DKIMDomain is the signing domain, HeaderFrom when empty.
 type Row struct {
 	IP, HeaderFrom, Disposition, DKIM, SPF string
+	AuthSPF, SPFDomain, DKIMDomain         string
 	Count                                  int
 }
 
@@ -29,13 +32,23 @@ func XML(org, id, domain string, end time.Time, rows ...Row) string {
   <policy_published><domain>%s</domain><p>none</p></policy_published>
 `, org, org, id, end.Add(-24*time.Hour).Unix(), end.Unix(), domain)
 	for _, r := range rows {
+		auth, spfDomain, dkimDomain := r.AuthSPF, r.SPFDomain, r.DKIMDomain
+		if auth == "" {
+			auth = r.SPF
+		}
+		if spfDomain == "" {
+			spfDomain = "bounce." + r.HeaderFrom
+		}
+		if dkimDomain == "" {
+			dkimDomain = r.HeaderFrom
+		}
 		fmt.Fprintf(&b, `  <record>
     <row><source_ip>%s</source_ip><count>%d</count>
       <policy_evaluated><disposition>%s</disposition><dkim>%s</dkim><spf>%s</spf></policy_evaluated></row>
-    <identifiers><header_from>%s</header_from><envelope_from>bounce.%s</envelope_from></identifiers>
-    <auth_results><dkim><domain>other.example</domain><result>fail</result></dkim><dkim><domain>%s</domain><result>%s</result></dkim><spf><domain>bounce.%s</domain><result>%s</result></spf></auth_results>
+    <identifiers><header_from>%s</header_from><envelope_from>%s</envelope_from></identifiers>
+    <auth_results><dkim><domain>other.example</domain><result>fail</result></dkim><dkim><domain>%s</domain><result>%s</result></dkim><spf><domain>%s</domain><result>%s</result></spf></auth_results>
   </record>
-`, r.IP, r.Count, r.Disposition, r.DKIM, r.SPF, r.HeaderFrom, r.HeaderFrom, r.HeaderFrom, r.DKIM, r.HeaderFrom, r.SPF)
+`, r.IP, r.Count, r.Disposition, r.DKIM, r.SPF, r.HeaderFrom, spfDomain, dkimDomain, r.DKIM, spfDomain, auth)
 	}
 	b.WriteString("</feedback>\n")
 	return b.String()

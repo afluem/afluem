@@ -12,6 +12,39 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const dMARCSourceIPsDue = `-- name: DMARCSourceIPsDue :many
+SELECT DISTINCT x.source_ip
+FROM dmarc_records x
+LEFT JOIN dmarc_source_names n ON n.source_ip = x.source_ip
+WHERE n.source_ip IS NULL OR n.looked_up_at < $1::timestamptz
+LIMIT $2
+`
+
+type DMARCSourceIPsDueParams struct {
+	StaleBefore pgtype.Timestamptz
+	Max         int32
+}
+
+func (q *Queries) DMARCSourceIPsDue(ctx context.Context, arg DMARCSourceIPsDueParams) ([]netip.Addr, error) {
+	rows, err := q.db.Query(ctx, dMARCSourceIPsDue, arg.StaleBefore, arg.Max)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []netip.Addr
+	for rows.Next() {
+		var source_ip netip.Addr
+		if err := rows.Scan(&source_ip); err != nil {
+			return nil, err
+		}
+		items = append(items, source_ip)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const dMARCSources = `-- name: DMARCSources :many
 SELECT d.id AS domain_id, d.name AS domain, host(x.source_ip)::text AS source_ip,
     EXISTS (SELECT 1 FROM ips WHERE ips.public_address = host(x.source_ip)) AS ours,
@@ -87,9 +120,26 @@ func (q *Queries) DMARCSources(ctx context.Context, arg DMARCSourcesParams) ([]D
 	return items, nil
 }
 
+const getDMARCSourceName = `-- name: GetDMARCSourceName :one
+SELECT source_ip, ptr, confirmed, looked_up_at, last_error FROM dmarc_source_names WHERE source_ip = $1
+`
+
+func (q *Queries) GetDMARCSourceName(ctx context.Context, sourceIp netip.Addr) (DmarcSourceName, error) {
+	row := q.db.QueryRow(ctx, getDMARCSourceName, sourceIp)
+	var i DmarcSourceName
+	err := row.Scan(
+		&i.SourceIp,
+		&i.Ptr,
+		&i.Confirmed,
+		&i.LookedUpAt,
+		&i.LastError,
+	)
+	return i, err
+}
+
 const insertDMARCRecord = `-- name: InsertDMARCRecord :exec
-INSERT INTO dmarc_records (report_id, source_ip, count, disposition, dkim, spf, header_from, envelope_from, dkim_domain, spf_domain)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+INSERT INTO dmarc_records (report_id, source_ip, count, disposition, dkim, spf, header_from, envelope_from, dkim_domain, spf_domain, dkim_result, spf_result)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 `
 
 type InsertDMARCRecordParams struct {
@@ -103,6 +153,8 @@ type InsertDMARCRecordParams struct {
 	EnvelopeFrom string
 	DkimDomain   string
 	SpfDomain    string
+	DkimResult   string
+	SpfResult    string
 }
 
 func (q *Queries) InsertDMARCRecord(ctx context.Context, arg InsertDMARCRecordParams) error {
@@ -117,6 +169,8 @@ func (q *Queries) InsertDMARCRecord(ctx context.Context, arg InsertDMARCRecordPa
 		arg.EnvelopeFrom,
 		arg.DkimDomain,
 		arg.SpfDomain,
+		arg.DkimResult,
+		arg.SpfResult,
 	)
 	return err
 }
@@ -221,4 +275,32 @@ func (q *Queries) ListDMARCReports(ctx context.Context, arg ListDMARCReportsPara
 		return nil, err
 	}
 	return items, nil
+}
+
+const upsertDMARCSourceName = `-- name: UpsertDMARCSourceName :exec
+INSERT INTO dmarc_source_names (source_ip, ptr, confirmed, looked_up_at, last_error)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (source_ip) DO UPDATE
+SET ptr = CASE WHEN EXCLUDED.last_error IS NULL THEN EXCLUDED.ptr ELSE dmarc_source_names.ptr END,
+    confirmed = CASE WHEN EXCLUDED.last_error IS NULL THEN EXCLUDED.confirmed ELSE dmarc_source_names.confirmed END,
+    looked_up_at = EXCLUDED.looked_up_at, last_error = EXCLUDED.last_error
+`
+
+type UpsertDMARCSourceNameParams struct {
+	SourceIp   netip.Addr
+	Ptr        *string
+	Confirmed  bool
+	LookedUpAt pgtype.Timestamptz
+	LastError  *string
+}
+
+func (q *Queries) UpsertDMARCSourceName(ctx context.Context, arg UpsertDMARCSourceNameParams) error {
+	_, err := q.db.Exec(ctx, upsertDMARCSourceName,
+		arg.SourceIp,
+		arg.Ptr,
+		arg.Confirmed,
+		arg.LookedUpAt,
+		arg.LastError,
+	)
+	return err
 }
