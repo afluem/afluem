@@ -121,6 +121,14 @@
             ]
           },
           {
+            "group": "Reports",
+            "openapi": "api-reference/openapi.yaml",
+            "pages": [
+              "GET /v1/reports/catalog",
+              "POST /v1/reports/query"
+            ]
+          },
+          {
             "group": "IPs",
             "openapi": "api-reference/openapi.yaml",
             "pages": [

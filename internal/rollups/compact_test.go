@@ -14,6 +14,7 @@ func TestCompactionMovesOldBucketsIntoHoursAndDropsExpiredRows(t *testing.T) {
 	pool := connectiontest.Database(t)
 	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
 	c := &rollups.Compactor{Pool: pool, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Retention: 30 * 24 * time.Hour, Now: func() time.Time { return now }}
+	start := now
 	old := now.Add(-20 * 24 * time.Hour)
 	recent := now.Add(-24 * time.Hour)
 	exec := func(sql string, args ...any) {
@@ -57,9 +58,9 @@ func TestCompactionMovesOldBucketsIntoHoursAndDropsExpiredRows(t *testing.T) {
 		}
 		return out
 	}
-	want := map[time.Time][4]int64{old: {12, 12, 12, 12}, old.Add(time.Hour): {1, 1, 1, 1}}
-	if got := hourly(); len(got) != len(want) || got[old] != want[old] || got[old.Add(time.Hour)] != want[old.Add(time.Hour)] {
-		t.Fatalf("hourly rows %v, want %v (the 40-day row past retention dropped)", got, want)
+	want := map[time.Time][4]int64{old: {12, 12, 12, 12}, old.Add(time.Hour): {1, 1, 1, 1}, recent: {7, 7, 7, 7}}
+	if got := hourly(); len(got) != len(want) || got[old] != want[old] || got[old.Add(time.Hour)] != want[old.Add(time.Hour)] || got[recent] != want[recent] {
+		t.Fatalf("hourly rows %v, want %v (the 40-day row past retention dropped, the recent hour copied)", got, want)
 	}
 	count := func(sql string) int64 {
 		t.Helper()
@@ -88,5 +89,23 @@ func TestCompactionMovesOldBucketsIntoHoursAndDropsExpiredRows(t *testing.T) {
 	}
 	if got := hourly()[old]; got != [4]int64{14, 14, 14, 14} {
 		t.Errorf("a late write to a moved hour: %v, want it added", got)
+	}
+
+	exec(delivery, recent.Add(5*time.Minute), 3, 2)
+	if _, err := c.Once(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := hourly()[recent]; got != [4]int64{9, 9, 9, 9} {
+		t.Errorf("a write to a copied hour within Refresh: %v, want the copy refreshed to 9", got)
+	}
+	now = start.Add(15 * 24 * time.Hour)
+	if _, err := c.Once(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := hourly()[recent]; got != [4]int64{9, 9, 9, 9} {
+		t.Errorf("a copied hour once moved: %v, want 9, not the copy and the rows added", got)
+	}
+	if n := count(`SELECT count(*) FROM delivery_rollups_hourly WHERE NOT final AND hour < now() - interval '1 day'`); n != 0 {
+		t.Errorf("%d moved hours not marked final", n)
 	}
 }

@@ -99,8 +99,10 @@ both rows disconnected and calls nothing in AWS.
    address again. The same transaction adds the event to the counters of
    its 5-minute bucket, mailbox provider and sending domain, which the
    delivery metrics read, and its reply, when it has one, to the reply
-   counters the Overview's replies read. After 15 days a worker sums the
-   5-minute counters into hourly ones, kept for
+   counters the Overview's replies read. Every 10 minutes a worker copies
+   the closed hours of the last 2 days of delivery counters into hourly
+   ones, which custom reports (`/v1/reports/query`) read; after 15 days it
+   moves the 5-minute counters into the hourly ones, kept for
    `AFLUEM_REPORTS_RETENTION` (396 days, about 13 months, by default).
    The SES suppression list stays as it is.
 5. The source deletes the message from the queue only after every event

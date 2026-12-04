@@ -1654,6 +1654,147 @@ func (e ReplyCategory) Valid() bool {
 	}
 }
 
+// Defines values for ReportFieldUnit.
+const (
+	ReportFieldUnitCount   ReportFieldUnit = "count"
+	ReportFieldUnitRatio   ReportFieldUnit = "ratio"
+	ReportFieldUnitSeconds ReportFieldUnit = "seconds"
+)
+
+// Valid indicates whether the value is a known member of the ReportFieldUnit enum.
+func (e ReportFieldUnit) Valid() bool {
+	switch e {
+	case ReportFieldUnitCount:
+		return true
+	case ReportFieldUnitRatio:
+		return true
+	case ReportFieldUnitSeconds:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReportQueryCompare.
+const (
+	ReportQueryCompareNone           ReportQueryCompare = "none"
+	ReportQueryComparePreviousPeriod ReportQueryCompare = "previous_period"
+)
+
+// Valid indicates whether the value is a known member of the ReportQueryCompare enum.
+func (e ReportQueryCompare) Valid() bool {
+	switch e {
+	case ReportQueryCompareNone:
+		return true
+	case ReportQueryComparePreviousPeriod:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReportQueryGranularity.
+const (
+	ReportQueryGranularityDay   ReportQueryGranularity = "day"
+	ReportQueryGranularityHour  ReportQueryGranularity = "hour"
+	ReportQueryGranularityMonth ReportQueryGranularity = "month"
+	ReportQueryGranularityN5m   ReportQueryGranularity = "5m"
+	ReportQueryGranularityWeek  ReportQueryGranularity = "week"
+)
+
+// Valid indicates whether the value is a known member of the ReportQueryGranularity enum.
+func (e ReportQueryGranularity) Valid() bool {
+	switch e {
+	case ReportQueryGranularityDay:
+		return true
+	case ReportQueryGranularityHour:
+		return true
+	case ReportQueryGranularityMonth:
+		return true
+	case ReportQueryGranularityN5m:
+		return true
+	case ReportQueryGranularityWeek:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReportQueryWindow.
+const (
+	ReportQueryWindowN1h   ReportQueryWindow = "1h"
+	ReportQueryWindowN24h  ReportQueryWindow = "24h"
+	ReportQueryWindowN30d  ReportQueryWindow = "30d"
+	ReportQueryWindowN365d ReportQueryWindow = "365d"
+	ReportQueryWindowN7d   ReportQueryWindow = "7d"
+	ReportQueryWindowN90d  ReportQueryWindow = "90d"
+)
+
+// Valid indicates whether the value is a known member of the ReportQueryWindow enum.
+func (e ReportQueryWindow) Valid() bool {
+	switch e {
+	case ReportQueryWindowN1h:
+		return true
+	case ReportQueryWindowN24h:
+		return true
+	case ReportQueryWindowN30d:
+		return true
+	case ReportQueryWindowN365d:
+		return true
+	case ReportQueryWindowN7d:
+		return true
+	case ReportQueryWindowN90d:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReportResultGranularity.
+const (
+	ReportResultGranularityDay   ReportResultGranularity = "day"
+	ReportResultGranularityHour  ReportResultGranularity = "hour"
+	ReportResultGranularityMonth ReportResultGranularity = "month"
+	ReportResultGranularityN5m   ReportResultGranularity = "5m"
+	ReportResultGranularityWeek  ReportResultGranularity = "week"
+)
+
+// Valid indicates whether the value is a known member of the ReportResultGranularity enum.
+func (e ReportResultGranularity) Valid() bool {
+	switch e {
+	case ReportResultGranularityDay:
+		return true
+	case ReportResultGranularityHour:
+		return true
+	case ReportResultGranularityMonth:
+		return true
+	case ReportResultGranularityN5m:
+		return true
+	case ReportResultGranularityWeek:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReportSortOrder.
+const (
+	ReportSortOrderAsc  ReportSortOrder = "asc"
+	ReportSortOrderDesc ReportSortOrder = "desc"
+)
+
+// Valid indicates whether the value is a known member of the ReportSortOrder enum.
+func (e ReportSortOrder) Valid() bool {
+	switch e {
+	case ReportSortOrderAsc:
+		return true
+	case ReportSortOrderDesc:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SourceType.
 const (
 	SourceTypeAccount        SourceType = "account"
@@ -4948,6 +5089,135 @@ type ReplyStatsList struct {
 	Window StatsWindow `json:"window"`
 }
 
+// ReportCatalog defines model for ReportCatalog.
+type ReportCatalog struct {
+	Data []ReportDataset `json:"data"`
+}
+
+// ReportDataset defines model for ReportDataset.
+type ReportDataset struct {
+	Description string        `json:"description"`
+	Dimensions  []ReportField `json:"dimensions"`
+	Metrics     []ReportField `json:"metrics"`
+
+	// Name Examples: deliveries
+	Name string `json:"name"`
+}
+
+// ReportDimensionValue defines model for ReportDimensionValue.
+type ReportDimensionValue struct {
+	// Key The value to filter by; empty for mail without a source or pool.
+	Key string `json:"key"`
+
+	// Label The name to show, such as the API key's or the pool's name.
+	Label string `json:"label"`
+}
+
+// ReportField defines model for ReportField.
+type ReportField struct {
+	Description string `json:"description"`
+	Name        string `json:"name"`
+
+	// Unit Set on metrics. ratio is a share from 0 to 1.
+	Unit *ReportFieldUnit `json:"unit,omitempty"`
+}
+
+// ReportFieldUnit Set on metrics. ratio is a share from 0 to 1.
+type ReportFieldUnit string
+
+// ReportQuery defines model for ReportQuery.
+type ReportQuery struct {
+	Compare *ReportQueryCompare `json:"compare,omitempty"`
+
+	// Dataset A dataset of the catalog.
+	//
+	// Examples: deliveries
+	Dataset string `json:"dataset"`
+
+	// Dimensions Up to two dimensions of the dataset, besides time.
+	//
+	// Examples: ["provider","sending_domain"]
+	Dimensions *[]string  `json:"dimensions,omitempty"`
+	End        *time.Time `json:"end,omitempty"`
+
+	// Filters Per dimension, the values to keep: provider ids, sending domains, source ids, IP pool names; at most 100 each.
+	//
+	// Examples: {"ip_pool":["default"],"provider":["gmail"]}
+	Filters *map[string][]string `json:"filters,omitempty"`
+
+	// Granularity The time slots; without it, each row sums the range.
+	Granularity *ReportQueryGranularity `json:"granularity,omitempty"`
+
+	// Limit The most dimension values kept; the rest are summed into other.
+	Limit *int `json:"limit,omitempty"`
+
+	// Metrics Examples: ["sent","returned_rate","tls_rate"]
+	Metrics []string    `json:"metrics"`
+	Sort    *ReportSort `json:"sort,omitempty"`
+	Start   *time.Time  `json:"start,omitempty"`
+
+	// Window A range that ends now; start and end are used without it.
+	Window *ReportQueryWindow `json:"window,omitempty"`
+}
+
+// ReportQueryCompare defines model for ReportQuery.Compare.
+type ReportQueryCompare string
+
+// ReportQueryGranularity The time slots; without it, each row sums the range.
+type ReportQueryGranularity string
+
+// ReportQueryWindow A range that ends now; start and end are used without it.
+type ReportQueryWindow string
+
+// ReportResult defines model for ReportResult.
+type ReportResult struct {
+	End         time.Time                `json:"end"`
+	Granularity *ReportResultGranularity `json:"granularity,omitempty"`
+
+	// PreviousTotals One property per requested metric; null when the metric has no value in the row.
+	PreviousTotals *ReportValues `json:"previous_totals,omitempty"`
+	Rows           []ReportRow   `json:"rows"`
+
+	// Start The start of the range, aligned to its slots.
+	Start time.Time `json:"start"`
+
+	// Totals One property per requested metric; null when the metric has no value in the row.
+	Totals ReportValues `json:"totals"`
+}
+
+// ReportResultGranularity defines model for ReportResult.Granularity.
+type ReportResultGranularity string
+
+// ReportRow defines model for ReportRow.
+type ReportRow struct {
+	Dimensions map[string]ReportDimensionValue `json:"dimensions"`
+
+	// Other True for the row that sums the dimension values past limit; its dimensions are empty.
+	Other bool `json:"other"`
+
+	// Previous One property per requested metric; null when the metric has no value in the row.
+	Previous *ReportValues `json:"previous,omitempty"`
+
+	// Time The start of the slot, with a granularity.
+	Time *time.Time `json:"time,omitempty"`
+
+	// Values One property per requested metric; null when the metric has no value in the row.
+	Values ReportValues `json:"values"`
+}
+
+// ReportSort defines model for ReportSort.
+type ReportSort struct {
+	// Metric The metric that ranks dimension values; the first metric by default.
+	Metric string           `json:"metric"`
+	Order  *ReportSortOrder `json:"order,omitempty"`
+}
+
+// ReportSortOrder defines model for ReportSort.Order.
+type ReportSortOrder string
+
+// ReportValues One property per requested metric; null when the metric has no value in the row.
+type ReportValues map[string]*float64
+
 // SendingLimits defines model for SendingLimits.
 type SendingLimits struct {
 	Instance struct {
@@ -6029,6 +6299,9 @@ type PutProviderEventStreamJSONRequestBody = ProviderEventStreamRequest
 // VerifyProviderAccessJSONRequestBody defines body for VerifyProviderAccess for application/json ContentType.
 type VerifyProviderAccessJSONRequestBody = ProviderAccessRequest
 
+// QueryReportJSONRequestBody defines body for QueryReport for application/json ContentType.
+type QueryReportJSONRequestBody = ReportQuery
+
 // PutBrandJSONRequestBody defines body for PutBrand for application/json ContentType.
 type PutBrandJSONRequestBody = Brand
 
@@ -6271,6 +6544,12 @@ type ServerInterface interface {
 	// RetryQueue Try every message waiting for a provider now
 	// (POST /v1/queues/{provider}/retry)
 	RetryQueue(w http.ResponseWriter, r *http.Request, provider string)
+	// GetReportCatalog List what a report can read
+	// (GET /v1/reports/catalog)
+	GetReportCatalog(w http.ResponseWriter, r *http.Request)
+	// QueryReport Run a custom report
+	// (POST /v1/reports/query)
+	QueryReport(w http.ResponseWriter, r *http.Request)
 	// GetBrand Show the brand of the workspace
 	// (GET /v1/settings/brand)
 	GetBrand(w http.ResponseWriter, r *http.Request)
@@ -8752,6 +9031,34 @@ func (siw *ServerInterfaceWrapper) RetryQueue(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// GetReportCatalog operation middleware
+func (siw *ServerInterfaceWrapper) GetReportCatalog(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetReportCatalog(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// QueryReport operation middleware
+func (siw *ServerInterfaceWrapper) QueryReport(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.QueryReport(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetBrand operation middleware
 func (siw *ServerInterfaceWrapper) GetBrand(w http.ResponseWriter, r *http.Request) {
 
@@ -10007,6 +10314,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/ip-pools/{id}/adopt", wrapper.AdoptIp)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/ips/discovered", wrapper.ListDiscoveredIps)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/stats/metrics", wrapper.GetStatsMetrics)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/reports/catalog", wrapper.GetReportCatalog)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/reports/query", wrapper.QueryReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/stats/queue", wrapper.GetStatsQueue)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/newsletters", wrapper.ListNewsletters)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/newsletters", wrapper.CreateNewsletter)
@@ -12947,6 +13256,83 @@ func (response RetryQueuedefaultApplicationProblemPlusJSONResponse) VisitRetryQu
 	return err
 }
 
+type GetReportCatalogRequestObject struct {
+}
+
+type GetReportCatalogResponseObject interface {
+	VisitGetReportCatalogResponse(w http.ResponseWriter) error
+}
+
+type GetReportCatalog200JSONResponse ReportCatalog
+
+func (response GetReportCatalog200JSONResponse) VisitGetReportCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetReportCatalogdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetReportCatalogdefaultApplicationProblemPlusJSONResponse) VisitGetReportCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type QueryReportRequestObject struct {
+	Body *QueryReportJSONRequestBody
+}
+
+type QueryReportResponseObject interface {
+	VisitQueryReportResponse(w http.ResponseWriter) error
+}
+
+type QueryReport200JSONResponse ReportResult
+
+func (response QueryReport200JSONResponse) VisitQueryReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type QueryReportdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response QueryReportdefaultApplicationProblemPlusJSONResponse) VisitQueryReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetBrandRequestObject struct {
 }
 
@@ -14249,6 +14635,12 @@ type StrictServerInterface interface {
 	// RetryQueue Try every message waiting for a provider now
 	// (POST /v1/queues/{provider}/retry)
 	RetryQueue(ctx context.Context, request RetryQueueRequestObject) (RetryQueueResponseObject, error)
+	// GetReportCatalog List what a report can read
+	// (GET /v1/reports/catalog)
+	GetReportCatalog(ctx context.Context, request GetReportCatalogRequestObject) (GetReportCatalogResponseObject, error)
+	// QueryReport Run a custom report
+	// (POST /v1/reports/query)
+	QueryReport(ctx context.Context, request QueryReportRequestObject) (QueryReportResponseObject, error)
 	// GetBrand Show the brand of the workspace
 	// (GET /v1/settings/brand)
 	GetBrand(ctx context.Context, request GetBrandRequestObject) (GetBrandResponseObject, error)
@@ -16436,6 +16828,61 @@ func (sh *strictHandler) RetryQueue(w http.ResponseWriter, r *http.Request, prov
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RetryQueueResponseObject); ok {
 		if err := validResponse.VisitRetryQueueResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetReportCatalog operation middleware
+func (sh *strictHandler) GetReportCatalog(w http.ResponseWriter, r *http.Request) {
+	var request GetReportCatalogRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetReportCatalog(ctx, request.(GetReportCatalogRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetReportCatalog")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetReportCatalogResponseObject); ok {
+		if err := validResponse.VisitGetReportCatalogResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// QueryReport operation middleware
+func (sh *strictHandler) QueryReport(w http.ResponseWriter, r *http.Request) {
+	var request QueryReportRequestObject
+
+	var body QueryReportJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.QueryReport(ctx, request.(QueryReportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "QueryReport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(QueryReportResponseObject); ok {
+		if err := validResponse.VisitQueryReportResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

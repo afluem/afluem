@@ -1079,6 +1079,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/reports/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List what a report can read
+         * @description The datasets a custom report reads, each with its dimensions and its metrics, every field with a description and, for a metric, its unit. New datasets, dimensions and metrics may appear.
+         */
+        get: operations["getReportCatalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/reports/query": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a custom report
+         * @description Computes a dataset's metrics over a range, split by up to two dimensions and by time, from the counters of each event at the time it happened. Ranges reach back AFLUEM_REPORTS_RETENTION (396 days by default); 5m slots cover at most 24 hours within the last 15 days, hour slots at most 31 days. Dimension values are ranked by the sort metric over the range; those past limit are summed into one row per slot marked other. A report that takes longer than 5 seconds, or has more than 10,000 rows, answers 422 with what to narrow.
+         */
+        post: operations["queryReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/stats/queue": {
         parameters: {
             query?: never;
@@ -2151,6 +2191,134 @@ export interface components {
             previous?: components["schemas"]["MetricValues"];
             /** @description The first metric over the range, oldest first, with trend_points. */
             trend?: (number | null)[];
+        };
+        ReportCatalog: {
+            data: components["schemas"]["ReportDataset"][];
+        };
+        ReportDataset: {
+            /** @example deliveries */
+            name: string;
+            description: string;
+            dimensions: components["schemas"]["ReportField"][];
+            metrics: components["schemas"]["ReportField"][];
+        };
+        ReportField: {
+            name: string;
+            description: string;
+            /**
+             * @description Set on metrics. ratio is a share from 0 to 1.
+             * @enum {string}
+             */
+            unit?: "count" | "ratio" | "seconds";
+        };
+        ReportQuery: {
+            /**
+             * @description A dataset of the catalog.
+             * @example deliveries
+             */
+            dataset: string;
+            /**
+             * @example [
+             *       "sent",
+             *       "returned_rate",
+             *       "tls_rate"
+             *     ]
+             */
+            metrics: string[];
+            /**
+             * @description Up to two dimensions of the dataset, besides time.
+             * @example [
+             *       "provider",
+             *       "sending_domain"
+             *     ]
+             */
+            dimensions?: string[];
+            /**
+             * @description The time slots; without it, each row sums the range.
+             * @enum {string}
+             */
+            granularity?: "5m" | "hour" | "day" | "week" | "month";
+            /**
+             * @description A range that ends now; start and end are used without it.
+             * @enum {string}
+             */
+            window?: "1h" | "24h" | "7d" | "30d" | "90d" | "365d";
+            /** Format: date-time */
+            start?: string;
+            /** Format: date-time */
+            end?: string;
+            /**
+             * @description Per dimension, the values to keep: provider ids, sending domains, source ids, IP pool names; at most 100 each.
+             * @example {
+             *       "ip_pool": [
+             *         "default"
+             *       ],
+             *       "provider": [
+             *         "gmail"
+             *       ]
+             *     }
+             */
+            filters?: {
+                [key: string]: string[];
+            };
+            /**
+             * @default none
+             * @enum {string}
+             */
+            compare: "none" | "previous_period";
+            sort?: components["schemas"]["ReportSort"];
+            /**
+             * @description The most dimension values kept; the rest are summed into other.
+             * @default 100
+             */
+            limit: number;
+        };
+        ReportSort: {
+            /** @description The metric that ranks dimension values; the first metric by default. */
+            metric: string;
+            /**
+             * @default desc
+             * @enum {string}
+             */
+            order: "asc" | "desc";
+        };
+        /** @description One property per requested metric; null when the metric has no value in the row. */
+        ReportValues: {
+            [key: string]: number | null;
+        };
+        ReportDimensionValue: {
+            /** @description The value to filter by; empty for mail without a source or pool. */
+            key: string;
+            /** @description The name to show, such as the API key's or the pool's name. */
+            label: string;
+        };
+        ReportRow: {
+            /**
+             * Format: date-time
+             * @description The start of the slot, with a granularity.
+             */
+            time?: string;
+            dimensions: {
+                [key: string]: components["schemas"]["ReportDimensionValue"];
+            };
+            /** @description True for the row that sums the dimension values past limit; its dimensions are empty. */
+            other: boolean;
+            values: components["schemas"]["ReportValues"];
+            previous?: components["schemas"]["ReportValues"];
+        };
+        ReportResult: {
+            /**
+             * Format: date-time
+             * @description The start of the range, aligned to its slots.
+             */
+            start: string;
+            /** Format: date-time */
+            end: string;
+            /** @enum {string} */
+            granularity?: "5m" | "hour" | "day" | "week" | "month";
+            totals: components["schemas"]["ReportValues"];
+            previous_totals?: components["schemas"]["ReportValues"];
+            rows: components["schemas"]["ReportRow"][];
         };
         MetricsReport: {
             /** Format: date-time */
@@ -5823,6 +5991,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MetricsReport"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getReportCatalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The catalog. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportCatalog"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    queryReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportQuery"];
+            };
+        };
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportResult"];
                 };
             };
             default: components["responses"]["Problem"];

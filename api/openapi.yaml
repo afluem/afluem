@@ -1630,6 +1630,54 @@ paths:
                 $ref: "#/components/schemas/MetricsReport"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/reports/catalog:
+    get:
+      operationId: getReportCatalog
+      summary: List what a report can read
+      description: >-
+        The datasets a custom report reads, each with its dimensions and
+        its metrics, every field with a description and, for a metric, its
+        unit. New datasets, dimensions and metrics may appear.
+      tags: [Reports]
+      responses:
+        "200":
+          description: The catalog.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportCatalog"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/reports/query:
+    post:
+      operationId: queryReport
+      summary: Run a custom report
+      description: >-
+        Computes a dataset's metrics over a range, split by up to two
+        dimensions and by time, from the counters of each event at the
+        time it happened. Ranges reach back AFLUEM_REPORTS_RETENTION (396
+        days by default); 5m slots cover at most 24 hours within the last
+        15 days, hour slots at most 31 days. Dimension values are ranked by
+        the sort metric over the range; those past limit are summed into
+        one row per slot marked other. A report that takes longer than 5
+        seconds, or has more than 10,000 rows, answers 422 with what to
+        narrow.
+      tags: [Reports]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportQuery"
+      responses:
+        "200":
+          description: The report.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportResult"
+        default:
+          $ref: "#/components/responses/Problem"
   /v1/stats/queue:
     get:
       operationId: getStatsQueue
@@ -3555,6 +3603,169 @@ components:
           description: The first metric over the range, oldest first, with trend_points.
           items:
             type: [number, "null"]
+    ReportCatalog:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReportDataset"
+    ReportDataset:
+      type: object
+      required: [name, description, dimensions, metrics]
+      properties:
+        name:
+          type: string
+          examples: [deliveries]
+        description:
+          type: string
+        dimensions:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReportField"
+        metrics:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReportField"
+    ReportField:
+      type: object
+      required: [name, description]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        unit:
+          type: string
+          description: Set on metrics. ratio is a share from 0 to 1.
+          enum: [count, ratio, seconds]
+    ReportQuery:
+      type: object
+      required: [dataset, metrics]
+      properties:
+        dataset:
+          type: string
+          description: A dataset of the catalog.
+          examples: [deliveries]
+        metrics:
+          type: array
+          minItems: 1
+          maxItems: 32
+          items:
+            type: string
+          examples: [["sent", "returned_rate", "tls_rate"]]
+        dimensions:
+          type: array
+          description: Up to two dimensions of the dataset, besides time.
+          maxItems: 2
+          items:
+            type: string
+          examples: [["provider", "sending_domain"]]
+        granularity:
+          type: string
+          description: The time slots; without it, each row sums the range.
+          enum: ["5m", "hour", "day", "week", "month"]
+        window:
+          type: string
+          description: A range that ends now; start and end are used without it.
+          enum: ["1h", "24h", "7d", "30d", "90d", "365d"]
+        start:
+          type: string
+          format: date-time
+        end:
+          type: string
+          format: date-time
+        filters:
+          type: object
+          description: >-
+            Per dimension, the values to keep: provider ids, sending
+            domains, source ids, IP pool names; at most 100 each.
+          additionalProperties:
+            type: array
+            items:
+              type: string
+          examples: [{"ip_pool": ["default"], "provider": ["gmail"]}]
+        compare:
+          type: string
+          enum: [none, previous_period]
+          default: none
+        sort:
+          $ref: "#/components/schemas/ReportSort"
+        limit:
+          type: integer
+          description: The most dimension values kept; the rest are summed into other.
+          minimum: 1
+          maximum: 1000
+          default: 100
+    ReportSort:
+      type: object
+      required: [metric]
+      properties:
+        metric:
+          type: string
+          description: The metric that ranks dimension values; the first metric by default.
+        order:
+          type: string
+          enum: [asc, desc]
+          default: desc
+    ReportValues:
+      type: object
+      description: One property per requested metric; null when the metric has no value in the row.
+      additionalProperties:
+        type: [number, "null"]
+        format: double
+    ReportDimensionValue:
+      type: object
+      required: [key, label]
+      properties:
+        key:
+          type: string
+          description: The value to filter by; empty for mail without a source or pool.
+        label:
+          type: string
+          description: The name to show, such as the API key's or the pool's name.
+    ReportRow:
+      type: object
+      required: [dimensions, other, values]
+      properties:
+        time:
+          type: string
+          format: date-time
+          description: The start of the slot, with a granularity.
+        dimensions:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/ReportDimensionValue"
+        other:
+          type: boolean
+          description: True for the row that sums the dimension values past limit; its dimensions are empty.
+        values:
+          $ref: "#/components/schemas/ReportValues"
+        previous:
+          $ref: "#/components/schemas/ReportValues"
+    ReportResult:
+      type: object
+      required: [start, end, totals, rows]
+      properties:
+        start:
+          type: string
+          format: date-time
+          description: The start of the range, aligned to its slots.
+        end:
+          type: string
+          format: date-time
+        granularity:
+          type: string
+          enum: ["5m", "hour", "day", "week", "month"]
+        totals:
+          $ref: "#/components/schemas/ReportValues"
+        previous_totals:
+          $ref: "#/components/schemas/ReportValues"
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReportRow"
     MetricsReport:
       type: object
       required: [start, end, resolution_seconds, complete_until, totals, rows]

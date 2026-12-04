@@ -38,6 +38,9 @@ type Deps struct {
 	// GiveUpAfter is how long the instance retries a message it sends
 	// before it fails; zero means 72 hours.
 	GiveUpAfter time.Duration
+	// ReportsRetention is how far back custom reports read; zero is
+	// AFLUEM_REPORTS_RETENTION's default.
+	ReportsRetention time.Duration
 	// RetryBase and RetryMax are the first and the longest wait between
 	// two tries of a message.
 	RetryBase, RetryMax time.Duration

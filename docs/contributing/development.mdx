@@ -24,6 +24,7 @@ and forwards `/v1` to the API on :8080.
 | `just check` | gofmt, go vet, golangci-lint, Go tests with -race, Biome, tsc, Vitest |
 | `just check-ci` | `check` plus generated-code drift, the API breaking-change gate, govulncheck, the chart and the docs |
 | `just load` | Queues, then delivers 20000 messages to a local MX against a Postgres container, and prints the rate and the most frequent database waits of each phase |
+| `just report-load` | Fills a Postgres container with 30 days of delivery counters, compacts them once, and prints the p50 and p95 of four custom reports |
 
 `just load` takes `AFLUEM_LOAD_MESSAGES` (20000), `AFLUEM_LOAD_CALLERS`
 (16), `AFLUEM_LOAD_WORKERS` (4), `AFLUEM_LOAD_DOMAINS` (50),
@@ -37,6 +38,13 @@ from the environment. It also prints the most sessions the MX had open
 at once and the rows and keys of `delivery_rollups`. Its rates come from one
 machine with the test Postgres container and no network latency to the
 MX; compare runs on the same machine, not with production.
+
+`just report-load` takes `AFLUEM_REPORT_LOAD_KEYS` (600, the active
+provider, sending domain, source and pool keys), `AFLUEM_REPORT_LOAD_SHARDS`
+(4, the shard rows of each key in each 5-minute bucket) and
+`AFLUEM_REPORT_LOAD_RUNS` (10) from the environment. Run it before and
+after a change to `db/queries/reports.sql`, the rollup tables or their
+compaction.
 
 The API contract is `api/openapi.yaml`. Change it first, run `just gen`,
 then implement the method the generated interface now asks for.

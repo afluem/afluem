@@ -125,6 +125,7 @@ type DeliveryRollupsHourly struct {
 	Attempts2         int64
 	Attempts35        int64
 	Attempts6Plus     int64
+	Final             bool
 }
 
 type DmarcRecord struct {
@@ -504,6 +505,11 @@ type ReplyRollupsHourly struct {
 	Attempts      int64
 	DeferredFirst int64
 	LastSeenAt    pgtype.Timestamptz
+}
+
+type RollupState struct {
+	Singleton           bool
+	DeliveryHourlyUntil pgtype.Timestamptz
 }
 
 type Send struct {

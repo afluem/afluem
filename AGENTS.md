@@ -37,6 +37,13 @@ tools without shell activation; call tools directly only inside
   frequent `pg_stat_activity` waits of each phase.
   Run it before and after a change to the queue, its queries or
   indexes.
+- `just report-load`: the custom reports load test
+  (`internal/reports/load_test.go`, skipped by `check`). It fills 30 days
+  of delivery counters for `AFLUEM_REPORT_LOAD_KEYS` keys with
+  `AFLUEM_REPORT_LOAD_SHARDS` shard rows per 5-minute bucket, compacts
+  once, and logs the p50 and p95 of four reports over
+  `AFLUEM_REPORT_LOAD_RUNS` runs. Run it before and after a change to
+  `db/queries/reports.sql`, the rollup tables or `Compactor`.
 - `just build`, `just image`, `just docs`.
 
 ## Layout
@@ -116,7 +123,25 @@ tools without shell activation; call tools directly only inside
   the upsert, so a row is counted once and a late write to a moved hour
   is added by the next pass), older source rows are deleted, and hourly
   and `ip_rollups` rows older than `AFLUEM_REPORTS_RETENTION` (396 days)
-  are deleted.
+  are deleted. Each pass also copies the closed hours of the last
+  `Refresh` (48h) of delivery rows into hourly rows with `final = false`
+  (`CopyDeliveryRollups`, replacing the earlier copy) and sets
+  `rollup_state.delivery_hourly_until` in the same transaction; the move
+  of an hour replaces its copy and sets `final`. Readers of hourly rows
+  take `final OR hour < delivery_hourly_until` and the 5-minute rows
+  from that hour on, never both for one hour.
+- `internal/reports`: custom reports. `Catalog` lists the datasets
+  (`deliveries`: dimensions `provider`, `sending_domain`, `source`,
+  `ip_pool`; the metrics of `internal/stats`) and `Runner.Run` validates a
+  `Definition` (at most 2 dimensions, 32 metrics, `MaxPoints` cells),
+  aligns its range to the granularity, reads `DeliveryReport` (hourly
+  rows plus the 5-minute rows after `delivery_hourly_until`) or, for 5m
+  slots, `DeliveryReportFiveMinutes`, grouped only by the requested
+  dimensions, in one read-only repeatable-read transaction under
+  `Timeout`, then ranks dimension values by the sort metric, keeps
+  `Limit` and sums the rest into an `other` row per slot. `Invalid`
+  answers 400 and `TooLarge` 422 in `internal/httpapi/reports.go`
+  (`getReportCatalog`, `queryReport`).
 - `internal/ips`: the instance's sending addresses on Amazon EC2. `Cloud`
   (`EC2`: the SDK with the instance's role, the interface and region from
   IMDSv2; faked by `ipstest`); `Allocate`, which Add IP calls: the row

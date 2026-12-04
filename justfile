@@ -78,6 +78,10 @@ web-check:
 load:
     AFLUEM_LOAD=1 go test ./internal/mta -run '^TestLoad$' -count=1 -v -timeout 30m | grep -E 'load:|^(---|ok|FAIL)'
 
+[doc("Time custom reports on 30 days of counters for AFLUEM_REPORT_LOAD_KEYS (600) keys; needs Docker")]
+report-load:
+    AFLUEM_REPORT_LOAD=1 go test ./internal/reports -run '^TestReportLoad$' -count=1 -v -timeout 30m | grep -E 'report load:|^(---|ok|FAIL)'
+
 [doc("check, plus generated code, tidy go.mod, the API breaking-change gate, the image, the chart and the docs, as CI runs them")]
 check-ci: check gen-check api-breaking chart-check docs-check
     go mod tidy -diff

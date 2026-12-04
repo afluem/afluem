@@ -104,7 +104,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 			Addr: cfg.HTTPAddr,
 			Handler: otelhttp.NewHandler(publicHandler(cfg, httpapi.Deps{
 				Pool: pool, AWS: awsClients, Principal: principal, Log: log, Hostname: cfg.Hostname, StartedAt: started, IPs: cloud, Secrets: box, WebhookAllowPrivate: cfg.WebhookAllowPrivate,
-				GiveUpAfter: cfg.SendGiveUpAfter, RetryBase: cfg.SendRetryBase, RetryMax: cfg.SendRetryMax,
+				GiveUpAfter: cfg.SendGiveUpAfter, ReportsRetention: cfg.ReportsRetention, RetryBase: cfg.SendRetryBase, RetryMax: cfg.SendRetryMax,
 				Enqueuer: enqueuer, Deliverer: deliverer, Warmup: ips.Warmup(cfg.WarmupSchedule), PublicURL: cfg.PublicURL,
 				OAuth: oauthProviders(cfg),
 			}), "afluem",
