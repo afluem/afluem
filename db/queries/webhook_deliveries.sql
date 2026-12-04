@@ -19,10 +19,10 @@ ON CONFLICT (webhook_id, event_id) DO NOTHING;
 
 -- name: ReapWebhookDeliveries :execrows
 UPDATE webhook_deliveries SET state = 'queued'
-WHERE state = 'sending' AND next_attempt_at < sqlc.arg(now)::timestamptz;
+WHERE state = 'sending' AND next_attempt_at < now();
 
 -- name: ClaimWebhookDeliveries :many
-UPDATE webhook_deliveries d SET state = 'sending', next_attempt_at = sqlc.arg(lease_until)::timestamptz
+UPDATE webhook_deliveries d SET state = 'sending', next_attempt_at = now() + make_interval(secs => sqlc.arg(lease_seconds)::float8)
 WHERE d.id IN (
     SELECT x.id FROM webhook_deliveries x JOIN webhooks w ON w.id = x.webhook_id
     WHERE x.state = 'queued' AND x.next_attempt_at <= sqlc.arg(now)::timestamptz AND w.disabled_at IS NULL

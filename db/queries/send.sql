@@ -56,7 +56,7 @@ WITH due AS (
     LIMIT sqlc.arg(max)
     FOR UPDATE SKIP LOCKED
 )
-UPDATE outbox SET state = 'sending', attempts = outbox.attempts + 1, claimed_at = sqlc.arg(now)
+UPDATE outbox SET state = 'sending', attempts = outbox.attempts + 1, claimed_at = now()
 FROM due WHERE outbox.id = due.id
 RETURNING outbox.*;
 
@@ -104,7 +104,7 @@ WHERE id = $1 AND state = 'sending';
 
 -- name: ReapSending :execrows
 UPDATE outbox SET state = 'retry', claimed_at = NULL, next_attempt_at = sqlc.arg(now)
-WHERE state = 'sending' AND claimed_at < sqlc.arg(before);
+WHERE state = 'sending' AND claimed_at < now() - make_interval(secs => sqlc.arg(lease_seconds)::float8);
 
 -- name: UpsertSentMessage :exec
 INSERT INTO messages (connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at, outbox_id,

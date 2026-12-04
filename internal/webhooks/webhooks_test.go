@@ -312,7 +312,7 @@ func TestStalledAndExpiredDeliveries(t *testing.T) {
 	h := newHarness(t)
 	h.webhook("message.*")
 	h.event(delivery.TypeDelivered)
-	if _, err := h.pool.Exec(t.Context(), `UPDATE webhook_deliveries SET state = 'sending', next_attempt_at = $1`, h.now.Add(-time.Second)); err != nil {
+	if _, err := h.pool.Exec(t.Context(), `UPDATE webhook_deliveries SET state = 'sending', next_attempt_at = now() - interval '1 second'`); err != nil {
 		t.Fatal(err)
 	}
 	if h.once() != 1 || h.deliveries()[0].State != "delivered" {
@@ -361,5 +361,18 @@ func TestSafeClientReachesPrivateAddressesOnlyWhenAllowed(t *testing.T) {
 	}
 	if err := get(true); errors.Is(err, webhooks.ErrBlockedAddress) {
 		t.Fatalf("with the opt-in: %v", err)
+	}
+}
+
+func TestALeaseRunsOnTheDatabaseClock(t *testing.T) {
+	h := newHarness(t)
+	h.webhook("message.*")
+	h.event(delivery.TypeDelivered)
+	if _, err := h.pool.Exec(t.Context(), `UPDATE webhook_deliveries SET state = 'sending', next_attempt_at = now() + interval '1 minute'`); err != nil {
+		t.Fatal(err)
+	}
+	h.now = h.now.Add(10 * time.Minute)
+	if n := h.once(); n != 0 || h.deliveries()[0].State != "sending" {
+		t.Fatalf("a node 10 minutes ahead sent %d under a live lease, state %s", n, h.deliveries()[0].State)
 	}
 }

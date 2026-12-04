@@ -389,6 +389,9 @@ func TestAStaleClaimsDeferralChangesNothing(t *testing.T) {
 		t.Fatal("Claim set no Item.Claim")
 	}
 	now = now.Add(2 * time.Minute)
+	if _, err := pool.Exec(t.Context(), `UPDATE mta_queue SET next_attempt_at = now() - interval '1 second' WHERE state = 'sending'`); err != nil {
+		t.Fatal(err)
+	}
 	items, err := q.Claim(t.Context(), 10)
 	if err != nil || len(items) != 1 || items[0].Claim == old.Claim {
 		t.Fatalf("Claim after the lease = %+v, %v; want the row again under a new token", items, err)
@@ -441,5 +444,21 @@ func TestABacklogAtItsCapDoesNotHideOtherDestinations(t *testing.T) {
 	items, err := q.Claim(t.Context(), 1)
 	if err != nil || len(items) != 1 || items[0].Message.To[0] != "x@example.net" {
 		t.Errorf("Claim(1) with example.org at its cap = %+v, %v; want x@example.net behind the 20 rows of example.org", items, err)
+	}
+}
+
+func TestALeaseRunsOnTheDatabaseClock(t *testing.T) {
+	now := time.Now()
+	pool, _, _ := queued(t, &now, "ana@example.org")
+	var left time.Duration
+	if err := pool.QueryRow(t.Context(), `SELECT (extract(epoch FROM next_attempt_at - now()) * 1e9)::bigint FROM mta_queue WHERE state = 'sending'`).Scan(&left); err != nil {
+		t.Fatal(err)
+	}
+	if left <= 55*time.Second || left > time.Minute {
+		t.Fatalf("the lease ends %v after the database's now(), want about a minute", left)
+	}
+	ahead := newQueue(pool, func() time.Time { return time.Now().Add(10 * time.Minute) })
+	if items, err := ahead.Claim(t.Context(), 10); err != nil || len(items) != 0 {
+		t.Fatalf("a node 10 minutes ahead claimed %d rows, %v under a live lease", len(items), err)
 	}
 }

@@ -134,7 +134,7 @@ func (d *Deliverer) DeliverNow(ctx context.Context, id string) (bool, error) {
 	if err := key.Scan(id); err != nil {
 		return false, fmt.Errorf("mta: queue id: %w", err)
 	}
-	row, err := store.New(d.Pool).ClaimMTAQueueRow(ctx, store.ClaimMTAQueueRowParams{ID: key, LeaseUntil: ts(d.Now().Add(d.Lease))})
+	row, err := store.New(d.Pool).ClaimMTAQueueRow(ctx, store.ClaimMTAQueueRowParams{ID: key, LeaseSeconds: d.Lease.Seconds()})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}

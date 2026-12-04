@@ -82,13 +82,13 @@ WITH busy AS (
     ORDER BY ranked.next_attempt_at
     LIMIT $7
 )
-UPDATE mta_queue SET state = 'sending', attempts = attempts + 1, next_attempt_at = $1::timestamptz, claim = gen_random_uuid()::text
+UPDATE mta_queue SET state = 'sending', attempts = attempts + 1, next_attempt_at = now() + make_interval(secs => $1::float8), claim = gen_random_uuid()::text
 WHERE id IN (SELECT id FROM allowed)
 RETURNING id, recipient, recipient_domain, mail_from, sending_domain, pool_id, raw, state, attempts, next_attempt_at, last_error, created_at, mailbox, claim
 `
 
 type ClaimMTAQueueParams struct {
-	LeaseUntil       pgtype.Timestamptz
+	LeaseSeconds     float64
 	Now              pgtype.Timestamptz
 	Connections      []int32
 	Mailboxes        []string
@@ -99,7 +99,7 @@ type ClaimMTAQueueParams struct {
 
 func (q *Queries) ClaimMTAQueue(ctx context.Context, arg ClaimMTAQueueParams) ([]MtaQueue, error) {
 	rows, err := q.db.Query(ctx, claimMTAQueue,
-		arg.LeaseUntil,
+		arg.LeaseSeconds,
 		arg.Now,
 		arg.Connections,
 		arg.Mailboxes,
@@ -141,18 +141,18 @@ func (q *Queries) ClaimMTAQueue(ctx context.Context, arg ClaimMTAQueueParams) ([
 }
 
 const claimMTAQueueRow = `-- name: ClaimMTAQueueRow :one
-UPDATE mta_queue SET state = 'sending', attempts = attempts + 1, next_attempt_at = $2::timestamptz, claim = gen_random_uuid()::text
+UPDATE mta_queue SET state = 'sending', attempts = attempts + 1, next_attempt_at = now() + make_interval(secs => $2::float8), claim = gen_random_uuid()::text
 WHERE id = $1 AND state = 'queued'
 RETURNING id, recipient, recipient_domain, mail_from, sending_domain, pool_id, raw, state, attempts, next_attempt_at, last_error, created_at, mailbox, claim
 `
 
 type ClaimMTAQueueRowParams struct {
-	ID         pgtype.UUID
-	LeaseUntil pgtype.Timestamptz
+	ID           pgtype.UUID
+	LeaseSeconds float64
 }
 
 func (q *Queries) ClaimMTAQueueRow(ctx context.Context, arg ClaimMTAQueueRowParams) (MtaQueue, error) {
-	row := q.db.QueryRow(ctx, claimMTAQueueRow, arg.ID, arg.LeaseUntil)
+	row := q.db.QueryRow(ctx, claimMTAQueueRow, arg.ID, arg.LeaseSeconds)
 	var i MtaQueue
 	err := row.Scan(
 		&i.ID,
@@ -728,11 +728,11 @@ func (q *Queries) PauseMailbox(ctx context.Context, arg PauseMailboxParams) (Mta
 
 const reapMTAQueue = `-- name: ReapMTAQueue :execrows
 UPDATE mta_queue SET state = 'queued'
-WHERE state = 'sending' AND next_attempt_at < $1::timestamptz
+WHERE state = 'sending' AND next_attempt_at < now()
 `
 
-func (q *Queries) ReapMTAQueue(ctx context.Context, now pgtype.Timestamptz) (int64, error) {
-	result, err := q.db.Exec(ctx, reapMTAQueue, now)
+func (q *Queries) ReapMTAQueue(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, reapMTAQueue)
 	if err != nil {
 		return 0, err
 	}

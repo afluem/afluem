@@ -30,7 +30,8 @@ type Queue struct {
 	Pool *pgxpool.Pool
 	Log  *slog.Logger
 	// Lease is how long a claimed row may stay in sending before a later
-	// Claim takes it back, such as after a crash.
+	// Claim takes it back, such as after a crash. It runs on the
+	// database's clock, which every node shares, not on Now.
 	Lease time.Duration
 	// Rate is the most messages a second the instance delivers, over
 	// every worker, with a burst of one second; zero sets no limit.
@@ -85,7 +86,7 @@ func (q *Queue) connections(mailbox string) int32 {
 func (q *Queue) Claim(ctx context.Context, max int) ([]carrier.Item, error) {
 	now := q.Now()
 	db := store.New(q.Pool)
-	if _, err := db.ReapMTAQueue(ctx, ts(now)); err != nil {
+	if _, err := db.ReapMTAQueue(ctx); err != nil {
 		return nil, fmt.Errorf("mta: reap: %w", err)
 	}
 	want := int32(max) //nolint:gosec // G115: max is a small batch size
@@ -100,7 +101,7 @@ func (q *Queue) Claim(ctx context.Context, max int) ([]carrier.Item, error) {
 	}
 	mailboxes, conns := q.limits()
 	rows, err := db.ClaimMTAQueue(ctx, store.ClaimMTAQueueParams{
-		Now: ts(now), LeaseUntil: ts(now.Add(q.Lease)), Max: want, Scan: want * claimScan,
+		Now: ts(now), LeaseSeconds: q.Lease.Seconds(), Max: want, Scan: want * claimScan,
 		Mailboxes: mailboxes, Connections: conns, OtherConnections: q.connections(delivery.OtherMailbox.ID),
 	})
 	if q.Rate > 0 && int(want) > len(rows) {

@@ -19,7 +19,7 @@ SELECT * FROM ip_pools WHERE name = 'default';
 
 -- name: ReapMTAQueue :execrows
 UPDATE mta_queue SET state = 'queued'
-WHERE state = 'sending' AND next_attempt_at < sqlc.arg(now)::timestamptz;
+WHERE state = 'sending' AND next_attempt_at < now();
 
 -- name: ClaimMTAQueue :many
 WITH busy AS (
@@ -77,7 +77,7 @@ WITH busy AS (
     ORDER BY ranked.next_attempt_at
     LIMIT sqlc.arg(max)
 )
-UPDATE mta_queue SET state = 'sending', attempts = attempts + 1, next_attempt_at = sqlc.arg(lease_until)::timestamptz, claim = gen_random_uuid()::text
+UPDATE mta_queue SET state = 'sending', attempts = attempts + 1, next_attempt_at = now() + make_interval(secs => sqlc.arg(lease_seconds)::float8), claim = gen_random_uuid()::text
 WHERE id IN (SELECT id FROM allowed)
 RETURNING *;
 
@@ -119,7 +119,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12);
 SELECT * FROM mta_sessions WHERE message_id = $1 ORDER BY started_at, id;
 
 -- name: ClaimMTAQueueRow :one
-UPDATE mta_queue SET state = 'sending', attempts = attempts + 1, next_attempt_at = sqlc.arg(lease_until)::timestamptz, claim = gen_random_uuid()::text
+UPDATE mta_queue SET state = 'sending', attempts = attempts + 1, next_attempt_at = now() + make_interval(secs => sqlc.arg(lease_seconds)::float8), claim = gen_random_uuid()::text
 WHERE id = $1 AND state = 'queued'
 RETURNING *;
 

@@ -6,7 +6,7 @@ DO UPDATE SET sessions = tlsrpt_results.sessions + 1;
 
 -- name: ClaimTLSReports :many
 INSERT INTO tlsrpt_reports (day, domain, status, claimed_at)
-SELECT r.day, r.domain, 'sending', sqlc.arg(now)::timestamptz
+SELECT r.day, r.domain, 'sending', now()
 FROM (SELECT DISTINCT day, domain FROM tlsrpt_results WHERE day < sqlc.arg(today)::date) r
 WHERE NOT EXISTS (SELECT 1 FROM tlsrpt_reports p WHERE p.day = r.day AND p.domain = r.domain)
 ORDER BY r.day, r.domain
@@ -15,11 +15,11 @@ ON CONFLICT DO NOTHING
 RETURNING day, domain, attempts;
 
 -- name: ReclaimTLSReports :many
-UPDATE tlsrpt_reports SET status = 'sending', claimed_at = sqlc.arg(now)::timestamptz, attempts = attempts + 1, next_attempt_at = NULL
+UPDATE tlsrpt_reports SET status = 'sending', claimed_at = now(), attempts = attempts + 1, next_attempt_at = NULL
 WHERE (day, domain) IN (
     SELECT p.day, p.domain FROM tlsrpt_reports p
     WHERE (p.status = 'retry' AND p.next_attempt_at <= sqlc.arg(now)::timestamptz)
-        OR (p.status = 'sending' AND p.claimed_at < sqlc.arg(stale_before)::timestamptz)
+        OR (p.status = 'sending' AND p.claimed_at < now() - make_interval(secs => sqlc.arg(lease_seconds)::float8))
     ORDER BY p.day, p.domain
     LIMIT sqlc.arg(batch)::integer
     FOR UPDATE SKIP LOCKED

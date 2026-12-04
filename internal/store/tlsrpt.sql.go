@@ -43,17 +43,16 @@ func (q *Queries) AddTLSResult(ctx context.Context, arg AddTLSResultParams) erro
 
 const claimTLSReports = `-- name: ClaimTLSReports :many
 INSERT INTO tlsrpt_reports (day, domain, status, claimed_at)
-SELECT r.day, r.domain, 'sending', $1::timestamptz
-FROM (SELECT DISTINCT day, domain FROM tlsrpt_results WHERE day < $2::date) r
+SELECT r.day, r.domain, 'sending', now()
+FROM (SELECT DISTINCT day, domain FROM tlsrpt_results WHERE day < $1::date) r
 WHERE NOT EXISTS (SELECT 1 FROM tlsrpt_reports p WHERE p.day = r.day AND p.domain = r.domain)
 ORDER BY r.day, r.domain
-LIMIT $3::integer
+LIMIT $2::integer
 ON CONFLICT DO NOTHING
 RETURNING day, domain, attempts
 `
 
 type ClaimTLSReportsParams struct {
-	Now   pgtype.Timestamptz
 	Today pgtype.Date
 	Batch int32
 }
@@ -65,7 +64,7 @@ type ClaimTLSReportsRow struct {
 }
 
 func (q *Queries) ClaimTLSReports(ctx context.Context, arg ClaimTLSReportsParams) ([]ClaimTLSReportsRow, error) {
-	rows, err := q.db.Query(ctx, claimTLSReports, arg.Now, arg.Today, arg.Batch)
+	rows, err := q.db.Query(ctx, claimTLSReports, arg.Today, arg.Batch)
 	if err != nil {
 		return nil, err
 	}
@@ -331,11 +330,11 @@ func (q *Queries) PruneTLSReports(ctx context.Context, before pgtype.Date) error
 }
 
 const reclaimTLSReports = `-- name: ReclaimTLSReports :many
-UPDATE tlsrpt_reports SET status = 'sending', claimed_at = $1::timestamptz, attempts = attempts + 1, next_attempt_at = NULL
+UPDATE tlsrpt_reports SET status = 'sending', claimed_at = now(), attempts = attempts + 1, next_attempt_at = NULL
 WHERE (day, domain) IN (
     SELECT p.day, p.domain FROM tlsrpt_reports p
     WHERE (p.status = 'retry' AND p.next_attempt_at <= $1::timestamptz)
-        OR (p.status = 'sending' AND p.claimed_at < $2::timestamptz)
+        OR (p.status = 'sending' AND p.claimed_at < now() - make_interval(secs => $2::float8))
     ORDER BY p.day, p.domain
     LIMIT $3::integer
     FOR UPDATE SKIP LOCKED
@@ -344,9 +343,9 @@ RETURNING day, domain, attempts
 `
 
 type ReclaimTLSReportsParams struct {
-	Now         pgtype.Timestamptz
-	StaleBefore pgtype.Timestamptz
-	Batch       int32
+	Now          pgtype.Timestamptz
+	LeaseSeconds float64
+	Batch        int32
 }
 
 type ReclaimTLSReportsRow struct {
@@ -356,7 +355,7 @@ type ReclaimTLSReportsRow struct {
 }
 
 func (q *Queries) ReclaimTLSReports(ctx context.Context, arg ReclaimTLSReportsParams) ([]ReclaimTLSReportsRow, error) {
-	rows, err := q.db.Query(ctx, reclaimTLSReports, arg.Now, arg.StaleBefore, arg.Batch)
+	rows, err := q.db.Query(ctx, reclaimTLSReports, arg.Now, arg.LeaseSeconds, arg.Batch)
 	if err != nil {
 		return nil, err
 	}

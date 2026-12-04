@@ -164,7 +164,7 @@ func (s *Sender) Once(ctx context.Context) (int, error) {
 	q := store.New(s.Pool)
 	now := s.Now()
 	at := pgtype.Timestamptz{Time: now, Valid: true}
-	if _, err := q.ReapWebhookDeliveries(ctx, at); err != nil {
+	if _, err := q.ReapWebhookDeliveries(ctx); err != nil {
 		return 0, fmt.Errorf("webhooks: reap: %w", err)
 	}
 	if _, err := q.ExpireWebhookDeliveries(ctx, at); err != nil {
@@ -174,7 +174,7 @@ func (s *Sender) Once(ctx context.Context) (int, error) {
 		return 0, fmt.Errorf("webhooks: clean up: %w", err)
 	}
 	due, err := q.ClaimWebhookDeliveries(ctx, store.ClaimWebhookDeliveriesParams{
-		Now: at, LeaseUntil: pgtype.Timestamptz{Time: now.Add(s.Lease), Valid: true}, Max: int32(s.Batch), //nolint:gosec // G115: Batch is a small configured size
+		Now: at, LeaseSeconds: s.Lease.Seconds(), Max: int32(s.Batch), //nolint:gosec // G115: Batch is a small configured size
 	})
 	if err != nil {
 		return 0, fmt.Errorf("webhooks: claim: %w", err)

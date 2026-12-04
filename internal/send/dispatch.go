@@ -374,7 +374,7 @@ func (d *Dispatcher) Backoff(attempts int) time.Duration {
 // by a worker that crashed, to retry, and returns how many it returned.
 func (d *Dispatcher) Reap(ctx context.Context) (int64, error) {
 	now := d.Now()
-	n, err := store.New(d.pool).ReapSending(ctx, store.ReapSendingParams{Now: ts(now), Before: ts(now.Add(-d.cfg.SendingTimeout))})
+	n, err := store.New(d.pool).ReapSending(ctx, store.ReapSendingParams{Now: ts(now), LeaseSeconds: d.cfg.SendingTimeout.Seconds()})
 	if err != nil {
 		return 0, fmt.Errorf("send: reap: %w", err)
 	}

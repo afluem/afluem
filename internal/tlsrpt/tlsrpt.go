@@ -274,12 +274,12 @@ func (r *Reporter) Once(ctx context.Context) (int, error) {
 	q := store.New(r.Pool)
 	at := pgtype.Timestamptz{Time: now, Valid: true}
 	fresh, err := q.ClaimTLSReports(ctx, store.ClaimTLSReportsParams{
-		Now: at, Today: pgtype.Date{Time: now.Truncate(24 * time.Hour), Valid: true}, Batch: r.Batch,
+		Today: pgtype.Date{Time: now.Truncate(24 * time.Hour), Valid: true}, Batch: r.Batch,
 	})
 	if err != nil {
 		return 0, fmt.Errorf("tlsrpt: claim: %w", err)
 	}
-	again, err := q.ReclaimTLSReports(ctx, store.ReclaimTLSReportsParams{Now: at, StaleBefore: pgtype.Timestamptz{Time: now.Add(-Lease), Valid: true}, Batch: r.Batch})
+	again, err := q.ReclaimTLSReports(ctx, store.ReclaimTLSReportsParams{Now: at, LeaseSeconds: Lease.Seconds(), Batch: r.Batch})
 	if err != nil {
 		return 0, fmt.Errorf("tlsrpt: reclaim: %w", err)
 	}

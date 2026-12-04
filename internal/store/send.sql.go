@@ -14,26 +14,26 @@ import (
 const claimOutbox = `-- name: ClaimOutbox :many
 WITH due AS (
     SELECT o.id FROM outbox o
-    WHERE o.connection_id = $2
+    WHERE o.connection_id = $1
       AND o.state IN ('queued', 'retry')
-      AND o.next_attempt_at <= $1
+      AND o.next_attempt_at <= $2
     ORDER BY o.next_attempt_at
     LIMIT $3
     FOR UPDATE SKIP LOCKED
 )
-UPDATE outbox SET state = 'sending', attempts = outbox.attempts + 1, claimed_at = $1
+UPDATE outbox SET state = 'sending', attempts = outbox.attempts + 1, claimed_at = now()
 FROM due WHERE outbox.id = due.id
 RETURNING outbox.id, outbox.connection_id, outbox.send_id, outbox.recipient, outbox.merge, outbox.unsubscribe_url, outbox.headers, outbox.state, outbox.attempts, outbox.next_attempt_at, outbox.claimed_at, outbox.last_reply_code, outbox.last_reply_enhanced, outbox.last_reply_text, outbox.last_error, outbox.provider_message_id, outbox.created_at, outbox.finished_at
 `
 
 type ClaimOutboxParams struct {
-	Now          pgtype.Timestamptz
 	ConnectionID pgtype.UUID
+	Now          pgtype.Timestamptz
 	Max          int32
 }
 
 func (q *Queries) ClaimOutbox(ctx context.Context, arg ClaimOutboxParams) ([]Outbox, error) {
-	rows, err := q.db.Query(ctx, claimOutbox, arg.Now, arg.ConnectionID, arg.Max)
+	rows, err := q.db.Query(ctx, claimOutbox, arg.ConnectionID, arg.Now, arg.Max)
 	if err != nil {
 		return nil, err
 	}
@@ -479,16 +479,16 @@ func (q *Queries) PauseSendConnection(ctx context.Context, arg PauseSendConnecti
 
 const reapSending = `-- name: ReapSending :execrows
 UPDATE outbox SET state = 'retry', claimed_at = NULL, next_attempt_at = $1
-WHERE state = 'sending' AND claimed_at < $2
+WHERE state = 'sending' AND claimed_at < now() - make_interval(secs => $2::float8)
 `
 
 type ReapSendingParams struct {
-	Now    pgtype.Timestamptz
-	Before pgtype.Timestamptz
+	Now          pgtype.Timestamptz
+	LeaseSeconds float64
 }
 
 func (q *Queries) ReapSending(ctx context.Context, arg ReapSendingParams) (int64, error) {
-	result, err := q.db.Exec(ctx, reapSending, arg.Now, arg.Before)
+	result, err := q.db.Exec(ctx, reapSending, arg.Now, arg.LeaseSeconds)
 	if err != nil {
 		return 0, err
 	}

@@ -422,11 +422,14 @@ func TestReporterTriesAgain(t *testing.T) {
 		t.Errorf("after the last try: %s", got)
 	}
 
-	if _, err := pool.Exec(t.Context(), `UPDATE tlsrpt_reports SET status = 'sending', claimed_at = $1 WHERE domain = 'flaky.example'`, now.Add(-14*time.Minute)); err != nil {
+	if _, err := pool.Exec(t.Context(), `UPDATE tlsrpt_reports SET status = 'sending', claimed_at = now() - interval '14 minutes' WHERE domain = 'flaky.example'`); err != nil {
 		t.Fatal(err)
 	}
 	once(0)
 	now = now.Add(2 * time.Minute)
+	if _, err := pool.Exec(t.Context(), `UPDATE tlsrpt_reports SET claimed_at = claimed_at - interval '2 minutes' WHERE domain = 'flaky.example'`); err != nil {
+		t.Fatal(err)
+	}
 	mu.Lock()
 	up = true
 	mu.Unlock()

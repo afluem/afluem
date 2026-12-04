@@ -12,7 +12,7 @@ import (
 )
 
 const claimWebhookDeliveries = `-- name: ClaimWebhookDeliveries :many
-UPDATE webhook_deliveries d SET state = 'sending', next_attempt_at = $1::timestamptz
+UPDATE webhook_deliveries d SET state = 'sending', next_attempt_at = now() + make_interval(secs => $1::float8)
 WHERE d.id IN (
     SELECT x.id FROM webhook_deliveries x JOIN webhooks w ON w.id = x.webhook_id
     WHERE x.state = 'queued' AND x.next_attempt_at <= $2::timestamptz AND w.disabled_at IS NULL
@@ -24,13 +24,13 @@ RETURNING d.id, d.webhook_id, d.event_id, d.event_type, d.message_id, d.payload,
 `
 
 type ClaimWebhookDeliveriesParams struct {
-	LeaseUntil pgtype.Timestamptz
-	Now        pgtype.Timestamptz
-	Max        int32
+	LeaseSeconds float64
+	Now          pgtype.Timestamptz
+	Max          int32
 }
 
 func (q *Queries) ClaimWebhookDeliveries(ctx context.Context, arg ClaimWebhookDeliveriesParams) ([]WebhookDelivery, error) {
-	rows, err := q.db.Query(ctx, claimWebhookDeliveries, arg.LeaseUntil, arg.Now, arg.Max)
+	rows, err := q.db.Query(ctx, claimWebhookDeliveries, arg.LeaseSeconds, arg.Now, arg.Max)
 	if err != nil {
 		return nil, err
 	}
@@ -427,11 +427,11 @@ func (q *Queries) LockWebhookDelivery(ctx context.Context, id pgtype.UUID) (Webh
 
 const reapWebhookDeliveries = `-- name: ReapWebhookDeliveries :execrows
 UPDATE webhook_deliveries SET state = 'queued'
-WHERE state = 'sending' AND next_attempt_at < $1::timestamptz
+WHERE state = 'sending' AND next_attempt_at < now()
 `
 
-func (q *Queries) ReapWebhookDeliveries(ctx context.Context, now pgtype.Timestamptz) (int64, error) {
-	result, err := q.db.Exec(ctx, reapWebhookDeliveries, now)
+func (q *Queries) ReapWebhookDeliveries(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, reapWebhookDeliveries)
 	if err != nil {
 		return 0, err
 	}

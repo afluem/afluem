@@ -406,6 +406,7 @@ func TestReapReturnsStuckRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	d, _ := newTestDispatcher(t, pool, testConfig(), &fakeTransport{})
+	d.Now = func() time.Time { return time.Now().Add(time.Hour) }
 	n, err := d.Reap(t.Context())
 	if err != nil || n != 1 {
 		t.Fatalf("reaped %d, %v", n, err)

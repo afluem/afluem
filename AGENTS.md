@@ -18,7 +18,7 @@ tools without shell activation; call tools directly only inside
 - `just check`: gofmt, go vet, golangci-lint, `go test -race` (needs
   Docker for the database test), Biome, tsc, Vitest. Run it before and
   after a change; a change is done when it passes. The code passes its
-  own time to queries while fixtures and column defaults use the
+  own time to queries (claim leases excepted, see Rules) while fixtures and column defaults use the
   database's `now()`, so `connectiontest.Database` fails a test when the
   container's clock is more than `database.MaxClockSkew` (2s) off the host's:
   Docker Desktop's VM clock drifts after the host sleeps, and a restart
@@ -500,6 +500,11 @@ tools without shell activation; call tools directly only inside
   `type(scope)!:` commit; the gate compares with `origin/main`, so the
   line is removed once `origin/main` holds the change.
   Errors are RFC 9457 problem details.
+- A claim lease (`mta_queue`, `webhook_deliveries`, `outbox`,
+  `tlsrpt_reports`) is set and checked with the database's `now()`, never
+  with the code's time, so nodes whose clocks differ never take a row
+  another node still holds; the queries take the lease's length
+  (`lease_seconds`). Due times and other timestamps keep the code's time.
 - Migrations are forward-only goose SQL files, never edited after release.
   A new file takes the next number. Each one must keep the previous
   release working, because old pods keep serving while the new version
