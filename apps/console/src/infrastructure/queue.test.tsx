@@ -7,9 +7,10 @@ fixClock();
 
 test("a provider's queue lists what waits, each message linked within that list", async () => {
   wrap(<QueuePage provider="microsoft_365" />);
-  expect(await screen.findByRole("heading", { level: 1, name: "Microsoft 365" })).toBeTruthy();
-  const table = await screen.findByRole("table", { name: "Messages waiting for Microsoft 365" });
-  const link = (await within(table).findAllByRole("link"))[0];
+  expect(await screen.findByRole("heading", { level: 1, name: /^Microsoft 365/ })).toBeTruthy();
+  const list = await screen.findByRole("list", { name: "Messages waiting for Microsoft 365" });
+  const link = (await within(list).findAllByRole("link"))[0];
+  expect(link?.textContent).toMatch(/(\d+ attempts?, last \d{3}|Not attempted yet)/);
   expect(link?.getAttribute("href")).toMatch(
     /^\/infrastructure\/messages\/msg_\w+\?window=7d&status=deferred&provider=microsoft_365$/,
   );
@@ -25,9 +26,11 @@ test("a provider the instance does not send to says so", async () => {
 test("Pause holds the provider and disables Retry now until Resume", async () => {
   wrap(<QueuePage provider="microsoft_365" />);
   const pause = await screen.findByRole("button", { name: "Pause" });
-  await screen.findByRole("table", { name: "Messages waiting for Microsoft 365" });
+  await screen.findByRole("list", { name: "Messages waiting for Microsoft 365" });
   fireEvent.click(pause);
-  expect(await screen.findByText(/^Paused since /)).toBeTruthy();
+  expect(
+    await screen.findByText(/^Microsoft 365 is paused since \d\d:\d\d:\d\d UTC\.$/),
+  ).toBeTruthy();
   expect((screen.getByRole("button", { name: "Retry now" }) as HTMLButtonElement).disabled).toBe(
     true,
   );

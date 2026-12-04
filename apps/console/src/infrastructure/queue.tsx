@@ -1,40 +1,33 @@
 import {
   AgeMatrix,
+  Alert,
   Attention,
   Button,
-  Card,
   type Column,
   DataTable,
   EmptyState,
+  LinkList,
   LiveState,
   Metric,
   Metrics,
   PageHeader,
-  Status,
+  Section,
   useToast,
 } from "@afluem/react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  ArrowRight,
-  CircleCheck,
-  Clock,
-  CloudOff,
-  Hourglass,
-  Inbox,
-  Layers,
-  Pause,
-  Play,
-  RefreshCw,
-} from "lucide-react";
-import { api, type Message, type ReplyStats } from "../api/index.ts";
+import { ArrowRight, CircleCheck, CloudOff, Inbox, Pause, Play, RefreshCw } from "lucide-react";
+import { useRef } from "react";
+import { api, type ReplyStats } from "../api/index.ts";
 import { findingsQuery, messagesQuery, queueQuery, queueRepliesQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
 import { failure } from "./copy.ts";
+import { useListKeys } from "./list-keys.ts";
 import { listHref, type MessagesSearch, messageHref, stamp } from "./messages-model.ts";
 import { formatCount } from "./metric-model.ts";
 import { formatAge, replyCause, replyCode } from "./overview-model.ts";
-import { dash, placeholder } from "./placeholder.tsx";
-import { QUEUES_PATH } from "./queues.tsx";
+import { placeholder } from "./placeholder.tsx";
+import { QUEUES_PATH, QueueStatus } from "./queues.tsx";
+import { nextTry, rateLine, waitingLine } from "./queues-model.ts";
 import { SourceText } from "./source.tsx";
 
 const REPLY_COLUMNS: Column<ReplyStats>[] = [
@@ -55,48 +48,6 @@ const REPLY_COLUMNS: Column<ReplyStats>[] = [
     align: "end",
     mono: true,
     cell: (r) => stamp(r.last_seen_at),
-  },
-];
-
-const MESSAGE_COLUMNS: Column<Message>[] = [
-  { id: "to", header: "To", cell: (m) => m.to },
-  {
-    id: "source",
-    header: "Source",
-    width: 180,
-    cell: (m) => <SourceText m={m} titled />,
-  },
-  {
-    id: "reply",
-    header: "Last reply",
-    width: 120,
-    mono: true,
-    cell: (m) => (m.last_reply ? replyCode(m.last_reply) : dash),
-  },
-  {
-    id: "attempts",
-    header: "Attempts",
-    width: 90,
-    align: "end",
-    mono: true,
-    cell: (m) => m.attempts,
-  },
-  {
-    id: "created",
-    header: "Queued, UTC",
-    width: 140,
-    align: "end",
-    mono: true,
-    cell: (m) => stamp(m.created_at),
-  },
-  {
-    id: "next",
-    header: "Next try, UTC",
-    width: 140,
-    align: "end",
-    mono: true,
-    cell: (m) =>
-      m.next_attempt_at ? stamp(m.next_attempt_at) : <span className="af-muted">Paused</span>,
   },
 ];
 
@@ -151,11 +102,15 @@ export function QueuePage({ provider }: { provider: string }) {
 
   useTitle(`${label} - Queues`);
 
+  const box = useRef<HTMLDivElement>(null);
+  useListKeys(box);
+  const back = { label: "Queues", href: QUEUES_PATH };
+
   if ((queue.isError && !q) || (q && !row)) {
     const notFound = Boolean(q && !row);
     return (
       <>
-        <PageHeader crumbs="Queues" title={label} />
+        <PageHeader back={back} title={label} />
         <EmptyState
           icon={<CloudOff size={16} aria-hidden />}
           title={
@@ -172,21 +127,19 @@ export function QueuePage({ provider }: { provider: string }) {
     );
   }
 
+  const waiting = page?.data ?? [];
+
   return (
     <>
       <PageHeader
-        crumbs="Queues"
+        back={back}
         title={label}
+        status={row ? <QueueStatus row={row} /> : null}
+        description={
+          q ? <LiveState state={queue.error ? "stale" : "live"} at={time(q.as_of)} /> : "\u00a0"
+        }
         actions={
           <>
-            {paused && row?.paused_at ? (
-              <Status
-                status="warn"
-                icon={<Pause size={14} aria-hidden />}
-              >{`Paused since ${time(row.paused_at)}`}</Status>
-            ) : q ? (
-              <LiveState state={queue.error ? "stale" : "live"} at={time(q.as_of)} />
-            ) : null}
             <Button render={<a href={listHref(list)} />}>
               Messages
               <ArrowRight size={16} aria-hidden />
@@ -207,6 +160,11 @@ export function QueuePage({ provider }: { provider: string }) {
           </>
         }
       />
+      {paused && row?.paused_at ? (
+        <Alert tone="warn" title={`${label} is paused since ${time(row.paused_at)} UTC.`}>
+          {`No attempt is made while it is paused; ${formatCount(row.total)} ${row.total === 1 ? "message waits" : "messages wait"} and their lifetimes keep running. Resume to send them.`}
+        </Alert>
+      ) : null}
       {notes.length > 0 ? (
         <Attention
           items={notes.map((f) => ({
@@ -219,54 +177,31 @@ export function QueuePage({ provider }: { provider: string }) {
       ) : null}
       <Metrics aria-busy={queue.isPending}>
         <Metric
-          icon={<Layers size={16} aria-hidden />}
           label="In queue"
           value={formatCount(q?.total)}
-          detail={
-            row ? (
-              `${row.rate_per_minute.toFixed(1)}/min${row.limit_per_minute ? `, limit ${row.limit_per_minute}` : ""}`
-            ) : (
-              <>&nbsp;</>
-            )
-          }
+          detail={row ? rateLine(row) : "\u00a0"}
         />
         <Metric
-          icon={<Clock size={16} aria-hidden />}
           label="Oldest"
           value={q && q.oldest_seconds > 0 ? formatAge(q.oldest_seconds) : "-"}
-          detail={<>&nbsp;</>}
+          detail={"\u00a0"}
         />
         <Metric
-          icon={<RefreshCw size={16} aria-hidden />}
           label="Retrying"
           value={formatCount(q?.retrying)}
-          detail={q ? `${formatCount(q.never_attempted)} not attempted yet` : <>&nbsp;</>}
+          detail={q ? `${formatCount(q.never_attempted)} not attempted yet` : "\u00a0"}
         />
         <Metric
-          icon={<Hourglass size={16} aria-hidden />}
           label="Expire within 24h"
           value={formatCount(q?.expiring_24h)}
           detail="then returned as 5.4.7"
         />
       </Metrics>
-      <Card title="Age" aside={<p>Now</p>}>
-        {q && q.total === 0 ? (
-          <EmptyState icon={<CircleCheck size={16} aria-hidden />} title="Nothing is waiting." />
-        ) : (
-          <AgeMatrix
-            label={`Messages in queue for ${label} by age`}
-            rowHeader="Provider"
-            columns={(q?.age_buckets ?? []).map((b) => b.label)}
-            rows={
-              row ? [{ id: row.provider.id, label: row.provider.label, values: row.counts }] : []
-            }
-            total
-          />
-        )}
-      </Card>
-      <Card title="Replies" aside={<p>4xx, last 24 hours</p>}>
+      <Section
+        title="Why it waits"
+        description={`The 4xx replies from ${label} in the last 24 hours, the most frequent first.`}
+      >
         <DataTable
-          bare
           label={`4xx replies from ${label}`}
           columns={REPLY_COLUMNS}
           rows={replies.data?.data ?? []}
@@ -281,34 +216,58 @@ export function QueuePage({ provider }: { provider: string }) {
             ) : undefined
           }
         />
-      </Card>
-      <Card
+      </Section>
+      {q && q.total > 0 && row ? (
+        <Section title="Age" description={`How long the messages for ${label} have waited.`}>
+          <AgeMatrix
+            label={`Messages in queue for ${label} by age`}
+            rowHeader="Provider"
+            columns={q.age_buckets.map((b) => b.label)}
+            rows={[{ id: row.provider.id, label: row.provider.label, values: row.counts }]}
+            total
+          />
+        </Section>
+      ) : null}
+      <Section
         title="Waiting"
-        aside={
-          page ? (
-            <p>{`${formatCount(page.data.length)} of ${formatCount(page.total)}`}</p>
-          ) : undefined
-        }
+        description="The newest first. Each opens the message with every attempt and its SMTP session."
       >
-        <DataTable
-          bare
-          label={`Messages waiting for ${label}`}
-          columns={MESSAGE_COLUMNS}
-          rows={page?.data ?? []}
-          rowKey={(m) => m.id}
-          rowHref={(m) => messageHref(m.id, list)}
-          rowNavigation
-          {...(page ? {} : placeholder(MESSAGE_COLUMNS, 10))}
-          empty={
-            page ? (
-              <EmptyState
-                icon={<CircleCheck size={16} aria-hidden />}
-                title="Nothing is waiting."
-              />
-            ) : undefined
-          }
-        />
-      </Card>
+        {page && waiting.length === 0 ? (
+          <EmptyState icon={<CircleCheck size={16} aria-hidden />} title="Nothing is waiting." />
+        ) : (
+          <div ref={box}>
+            <LinkList
+              label={`Messages waiting for ${label}`}
+              aria-busy={!page}
+              rows={waiting.map((m) => ({
+                id: m.id,
+                href: messageHref(m.id, list),
+                title: m.to,
+                detail: (
+                  <>
+                    <SourceText m={m} />
+                    {`, ${waitingLine(m)}`}
+                  </>
+                ),
+                end: <span className="af-mono text-ink-muted">{nextTry(m)}</span>,
+              }))}
+              footer={
+                page && page.total > 0 ? (
+                  <span className="flex w-full items-center justify-between gap-4">
+                    <span className="af-mono text-ink-muted">{`${formatCount(waiting.length)} of ${formatCount(page.total)}`}</span>
+                    {page.total > waiting.length ? (
+                      <Button size="sm" render={<a href={listHref(list)} />}>
+                        {`All ${formatCount(page.total)} in Messages`}
+                        <ArrowRight size={16} aria-hidden />
+                      </Button>
+                    ) : null}
+                  </span>
+                ) : undefined
+              }
+            />
+          </div>
+        )}
+      </Section>
     </>
   );
 }

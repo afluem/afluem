@@ -2,19 +2,18 @@ import {
   AgeMatrix,
   Attention,
   Button,
-  Card,
-  type Column,
-  DataTable,
   EmptyState,
+  LinkList,
   LiveState,
   Metric,
   Metrics,
   PageHeader,
+  Section,
   ShareBar,
-  useLink,
+  Status,
 } from "@afluem/react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, CircleCheck, Clock, CloudOff, Hourglass, Layers, Send } from "lucide-react";
+import { ArrowRight, CircleCheck, Clock, CloudOff, Pause } from "lucide-react";
 import type { QueueProviderRow } from "../api/index.ts";
 import { findingsQuery, queueQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
@@ -22,67 +21,57 @@ import { failure } from "./copy.ts";
 import { MESSAGES_PATH } from "./messages-model.ts";
 import { formatCount } from "./metric-model.ts";
 import { formatAge } from "./overview-model.ts";
-import { placeholder } from "./placeholder.tsx";
+import { providerLine, queueState, queueSummary, rateLine } from "./queues-model.ts";
 
 export const QUEUES_PATH = "/infrastructure/queues";
 
 export const queuePath = (provider: string) => `${QUEUES_PATH}/${provider}`;
 
-const LIMIT_COLUMNS: Column<QueueProviderRow>[] = [
-  {
-    id: "provider",
-    header: "Provider",
-    width: 180,
-    cell: (r) =>
-      r.paused_at ? (
-        <>
-          {r.provider.label} <span className="af-muted">paused</span>
-        </>
-      ) : (
-        r.provider.label
-      ),
-  },
-  {
-    id: "share",
-    header: "Rate",
-    cell: (r) => {
-      const share = r.rate_per_minute / (r.limit_per_minute ?? 1);
-      return (
-        <ShareBar value={share} tone={share > 0.85 ? "warn" : "neutral"}>
-          {`${Math.round(share * 100)}%`}
-        </ShareBar>
-      );
-    },
-  },
-  {
-    id: "rate",
-    header: "Per minute",
-    width: 110,
-    align: "end",
-    mono: true,
-    cell: (r) => r.rate_per_minute.toFixed(1),
-  },
-  {
-    id: "limit",
-    header: "Limit",
-    width: 90,
-    align: "end",
-    mono: true,
-    cell: (r) => r.limit_per_minute,
-  },
-];
-
 const time = (iso: string) => iso.slice(11, 19);
 
-/** What waits in the queue now: how much, how old, where, and how fast it may go out. */
+/** The state of a provider's queue as a status. */
+export function QueueStatus({ row }: { row: QueueProviderRow }) {
+  const s = queueState(row);
+  return (
+    <Status
+      status={s.kind}
+      icon={
+        row.paused_at ? (
+          <Pause size={14} aria-hidden />
+        ) : row.total > 0 ? (
+          <Clock size={14} aria-hidden />
+        ) : undefined
+      }
+    >
+      {s.word}
+    </Status>
+  );
+}
+
+function Rate({ row }: { row: QueueProviderRow }) {
+  const share = row.limit_per_minute ? row.rate_per_minute / row.limit_per_minute : 0;
+  return (
+    <span className="hidden w-[220px] sm:block">
+      {row.limit_per_minute ? (
+        <ShareBar value={share} tone={share > 0.85 ? "warn" : "neutral"}>
+          {rateLine(row)}
+        </ShareBar>
+      ) : (
+        <span className="af-mono text-ink-muted">{rateLine(row)}</span>
+      )}
+    </span>
+  );
+}
+
+/** What waits in the queue now: how much, how old, for which provider, and how fast it may go out. */
 export function Queues() {
   const queue = useQuery(queueQuery({}));
   const findings = useQuery(findingsQuery());
   const q = queue.data;
-  const link = useLink();
   const providerFindings = (findings.data?.data ?? []).filter((f) => f.subject.type === "provider");
-  const waiting = (q?.providers ?? []).filter((row) => row.total > 0);
-  const limited = (q?.providers ?? []).filter((row) => row.limit_per_minute !== undefined);
+  const providers = q?.providers ?? [];
+  const waiting = providers.filter((row) => row.total > 0);
+  const buckets = q?.age_buckets ?? [];
 
   useTitle("Queues");
 
@@ -90,11 +79,12 @@ export function Queues() {
     <PageHeader
       crumbs="Infrastructure"
       title="Queues"
+      description={q ? queueSummary(q.total, waiting.length) : "\u00a0"}
       actions={
         <>
           {q ? <LiveState state={queue.error ? "stale" : "live"} at={time(q.as_of)} /> : null}
           <Button render={<a href={`${MESSAGES_PATH}?window=7d&status=deferred`} />}>
-            Messages
+            Deferred messages
             <ArrowRight size={16} aria-hidden />
           </Button>
         </>
@@ -130,61 +120,70 @@ export function Queues() {
       ) : null}
       <Metrics aria-busy={queue.isPending}>
         <Metric
-          icon={<Layers size={16} aria-hidden />}
           label="In queue"
           value={formatCount(q?.total)}
-          detail={q ? `${waiting.length} providers` : <>&nbsp;</>}
+          detail={q ? `${formatCount(waiting.length)} providers` : "\u00a0"}
         />
         <Metric
-          icon={<Clock size={16} aria-hidden />}
           label="Oldest"
           value={q && q.oldest_seconds > 0 ? formatAge(q.oldest_seconds) : "-"}
-          detail={<>&nbsp;</>}
+          detail={"\u00a0"}
         />
         <Metric
-          icon={<Send size={16} aria-hidden />}
-          label="Not attempted yet"
-          value={formatCount(q?.never_attempted)}
-          detail={q ? `${formatCount(q.retrying)} retrying` : <>&nbsp;</>}
+          label="Retrying"
+          value={formatCount(q?.retrying)}
+          detail={q ? `${formatCount(q.never_attempted)} not attempted yet` : "\u00a0"}
         />
         <Metric
-          icon={<Hourglass size={16} aria-hidden />}
           label="Expire within 24h"
           value={formatCount(q?.expiring_24h)}
           detail="then returned as 5.4.7"
         />
       </Metrics>
-      <Card title="Age by provider" aside={<p>Now</p>}>
-        {q && q.total === 0 ? (
-          <EmptyState icon={<CircleCheck size={16} aria-hidden />} title="Nothing is waiting." />
+      <Section
+        title="Providers"
+        description="What waits for each receiving provider, and what it takes a minute against its limit over the last 10 minutes."
+      >
+        {q && providers.length === 0 ? (
+          <EmptyState
+            icon={<CircleCheck size={16} aria-hidden />}
+            title="Nothing is waiting."
+            description="New mail goes out as it arrives."
+          />
         ) : (
+          <LinkList
+            label="Providers"
+            aria-busy={!q}
+            rows={providers.map((row) => ({
+              id: row.provider.id,
+              href: queuePath(row.provider.id),
+              title: row.provider.label,
+              detail: providerLine(row, buckets),
+              end: (
+                <span className="inline-flex items-center gap-6">
+                  <QueueStatus row={row} />
+                  <Rate row={row} />
+                </span>
+              ),
+            }))}
+          />
+        )}
+      </Section>
+      {q && q.total > 0 ? (
+        <Section title="Age" description="How long the messages for each provider have waited.">
           <AgeMatrix
             label="Messages in queue by provider and age"
             rowHeader="Provider"
-            columns={(q?.age_buckets ?? []).map((b) => b.label)}
+            columns={buckets.map((b) => b.label)}
             rows={waiting.map((row) => ({
               id: row.provider.id,
-              label: link({
-                href: queuePath(row.provider.id),
-                children: row.paused_at ? `${row.provider.label}, paused` : row.provider.label,
-              }),
+              label: row.paused_at ? `${row.provider.label}, paused` : row.provider.label,
               values: row.counts,
             }))}
             total
           />
-        )}
-      </Card>
-      <Card title="Rate against provider limit" aside={<p>Last 10 minutes</p>}>
-        <DataTable
-          bare
-          label="Sending rate against provider limit"
-          columns={LIMIT_COLUMNS}
-          rows={limited}
-          rowKey={(r) => r.provider.id}
-          rowHref={(r) => queuePath(r.provider.id)}
-          {...(q ? {} : placeholder(LIMIT_COLUMNS, 4))}
-        />
-      </Card>
+        </Section>
+      ) : null}
     </>
   );
 }

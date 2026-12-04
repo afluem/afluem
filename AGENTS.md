@@ -812,11 +812,15 @@ change keep the scroll (`splitHref` and `resetScroll: false` in
   newsletter and journey filters match no message until sends record
   them.
 - Queues (`queues.tsx`, from `/v1/stats/queue`), whose count the sidebar
-  shows: a provider in its age matrix or rate table opens its queue
-  (`queue.tsx`, `/infrastructure/queues/<provider>`): its findings,
-  counts, ages, the 4xx replies of the last 24 hours and the deferred
-  messages with their next try, each opening the message within that
-  list. Retry now (`/v1/queues/{provider}/retry`) moves the next try of
+  shows: the counts, a `LinkList` of providers, each with what waits and
+  the floor of its oldest age bucket (`providerLine` in
+  `queues-model.ts`), its state (Paused, Waiting, Clear) and its rate
+  against its limit, then the age matrix. A provider opens its queue
+  (`queue.tsx`, `/infrastructure/queues/<provider>`): an alert while it is
+  paused, its findings, counts, the 4xx replies of the last 24 hours,
+  ages, and a `LinkList` of the deferred messages with their tries, last
+  reply and next try, each opening the message within that list (J and K
+  move through them). Retry now (`/v1/queues/{provider}/retry`) moves the next try of
   each to now; Pause and Resume (`/pause`, `/resume`) hold and release the
   provider. A paused provider has no next try, refuses Retry now and shows
   as paused in Queues. The three actions are served: they act on the
