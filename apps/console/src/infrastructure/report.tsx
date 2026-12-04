@@ -5,6 +5,7 @@ import {
   Checkbox,
   type Column,
   DataTable,
+  Delta,
   Dialog,
   EmptyState,
   Field,
@@ -12,6 +13,7 @@ import {
   Input,
   Legend,
   Metric,
+  MetricHero,
   Metrics,
   PageHeader,
   Panel,
@@ -24,7 +26,16 @@ import {
   useToast,
 } from "@afluem/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CloudOff, Copy, Download, Plus, Save, Settings2, Trash2 } from "lucide-react";
+import {
+  ChartNoAxesColumn,
+  CloudOff,
+  Copy,
+  Download,
+  Plus,
+  Save,
+  Settings2,
+  Trash2,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   ApiError,
@@ -51,6 +62,7 @@ import {
   type Granularity,
   granularitiesOf,
   headerOf,
+  heroValue,
   KIND_LABEL,
   kindOf,
   MAX_DIMENSIONS,
@@ -65,6 +77,7 @@ import {
   sameDefinition,
   setDimension,
   toggleMetric,
+  totalChange,
   totalText,
 } from "./reports-model.ts";
 
@@ -386,7 +399,7 @@ export function ReportPage({ id, onSaved, onRemoved }: ReportPageProps) {
     const notFound = saved.error instanceof ApiError && saved.error.status === 404;
     return (
       <>
-        <PageHeader crumbs="Reports" title={id} mono />
+        <PageHeader back={{ label: "Reports", href: REPORTS_PATH }} title={id} mono />
         <EmptyState
           icon={<CloudOff size={16} aria-hidden />}
           title={notFound ? "This report is not on this instance." : "The report did not load."}
@@ -406,6 +419,9 @@ export function ReportPage({ id, onSaved, onRemoved }: ReportPageProps) {
     ? chartMetric
     : (definition.metrics[0] ?? "");
   const result = run.data;
+  const heroChange = result
+    ? totalChange(ds, result.totals, result.previous_totals, charted)
+    : null;
   const columns = result ? reportColumns(definition, ds, result) : [];
   const tableColumns: Column<ReportRow & { index: number }>[] = columns.map((c) => ({
     id: c.id,
@@ -465,7 +481,7 @@ export function ReportPage({ id, onSaved, onRemoved }: ReportPageProps) {
   return (
     <>
       <PageHeader
-        crumbs="Reports"
+        back={{ label: "Reports", href: REPORTS_PATH }}
         title={report?.name ?? (isNew ? "New report" : "-")}
         count={report ? KIND_LABEL[kindOf(report)] : undefined}
         actions={actions}
@@ -500,38 +516,53 @@ export function ReportPage({ id, onSaved, onRemoved }: ReportPageProps) {
               {run.error.message}
             </Alert>
           ) : null}
-          <Metrics aria-busy={!result || run.isPlaceholderData}>
-            {definition.metrics.slice(0, 4).map((m) => (
-              <Metric
-                key={m}
-                label={columns.find((c) => c.id === `m:${m}`)?.header ?? m}
-                value={result ? totalText(ds, result.totals, m) : "-"}
-                detail={
-                  result?.previous_totals
-                    ? `before: ${totalText(ds, result.previous_totals, m)}`
-                    : undefined
-                }
-              />
-            ))}
+          <Metrics
+            aria-busy={!result || run.isPlaceholderData}
+            columns={Math.min(Math.max(definition.metrics.length, 1), 5)}
+          >
+            {definition.metrics.map((m) => {
+              const d = result ? totalChange(ds, result.totals, result.previous_totals, m) : null;
+              return (
+                <Metric
+                  key={m}
+                  label={headerOf(m)}
+                  value={result ? heroValue(ds, result.totals, m).value : "-"}
+                  unit={result ? heroValue(ds, result.totals, m).unit : undefined}
+                  detail={d ? <Delta value={d.value} unit={d.unit} /> : "\u00a0"}
+                  onSelect={() => setChartMetric(m)}
+                  selected={m === charted}
+                />
+              );
+            })}
           </Metrics>
-          {result && definition.metrics.length > 1 && reportChart(definition, result, charted) ? (
-            <Toolbar>
-              <Field label="Chart">
-                <Select
-                  value={charted}
-                  onChange={(event) => setChartMetric(event.currentTarget.value)}
-                >
-                  {definition.metrics.map((m) => (
-                    <option key={m} value={m}>
-                      {headerOf(m)}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-            </Toolbar>
-          ) : null}
           {result ? (
-            <ReportChartView definition={definition} ds={ds} result={result} metric={charted} />
+            <MetricHero
+              label={headerOf(charted)}
+              value={heroValue(ds, result.totals, charted).value}
+              unit={heroValue(ds, result.totals, charted).unit}
+              change={
+                heroChange ? (
+                  <>
+                    <Delta value={heroChange.value} unit={heroChange.unit} />
+                    {`from ${totalText(ds, result.previous_totals, charted)}`}
+                  </>
+                ) : undefined
+              }
+              aria-busy={run.isPlaceholderData}
+            >
+              {reportChart(definition, result, charted) && result.rows.length > 0 ? (
+                <ReportChartView definition={definition} ds={ds} result={result} metric={charted} />
+              ) : (
+                <EmptyState
+                  icon={<ChartNoAxesColumn size={16} aria-hidden />}
+                  title={
+                    result.rows.length === 0
+                      ? "Nothing counted in this range."
+                      : "Split by a dimension or a time slot to chart it."
+                  }
+                />
+              )}
+            </MetricHero>
           ) : null}
           <DataTable
             label="Report rows"

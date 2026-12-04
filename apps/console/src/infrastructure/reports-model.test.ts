@@ -1,17 +1,20 @@
 import { expect, test } from "vitest";
-import type { ReportQuery, ReportResult, ReportRow } from "../api/index.ts";
+import type { ReportQuery, ReportResult, ReportRow, SavedReport } from "../api/index.ts";
 import { CATALOG } from "../api/mock/reports.ts";
 import {
   addFilter,
   cellText,
   changeDataset,
   granularitiesOf,
+  heroValue,
   removeFilter,
   reportChart,
   reportColumns,
+  reportLine,
   sameDefinition,
   setDimension,
   toggleMetric,
+  totalChange,
 } from "./reports-model.ts";
 
 const dataset = (name: string) => {
@@ -213,4 +216,56 @@ test("one line has the period before; without time, bars by value; with neither,
     ],
   });
   expect(reportChart(def, flat, "sent")).toBeNull();
+});
+
+test("the hero splits a rate from its unit and counts a count", () => {
+  const ds = dataset("deliveries");
+  expect(heroValue(ds, { delivered_rate: 0.9951 }, "delivered_rate")).toEqual({
+    value: "99.5",
+    unit: "%",
+  });
+  expect(heroValue(ds, { sent: 97670 }, "sent")).toEqual({ value: "97,670" });
+  expect(heroValue(ds, {}, "sent")).toEqual({ value: "-" });
+});
+
+test("a rate changes in points and a count in percent", () => {
+  const ds = dataset("deliveries");
+  expect(
+    totalChange(ds, { delivered_rate: 0.995 }, { delivered_rate: 0.994 }, "delivered_rate")?.unit,
+  ).toBe("pt");
+  expect(totalChange(ds, { sent: 110 }, { sent: 100 }, "sent")).toEqual({ value: 10, unit: "%" });
+  expect(totalChange(ds, { sent: 110 }, undefined, "sent")).toBeNull();
+});
+
+test("a report line says what it shows and who changed it", () => {
+  const r = {
+    id: "rep_01",
+    name: "Gmail week",
+    description: "Gmail by day.",
+    definition: { dataset: "deliveries", metrics: ["sent"] },
+    shared: true,
+    builtin: false,
+    editable: true,
+    author: "Ana Souza",
+    updated_at: "2026-12-01T10:00:00Z",
+  } as SavedReport;
+  expect(reportLine(r)).toBe("Gmail by day. Ana Souza, changed 2026-12-01");
+  expect(reportLine({ ...r, author: undefined, updated_at: undefined })).toBe("Gmail by day");
+});
+
+test("bars carry only the current period, so the period before is not stacked on them", () => {
+  const flat: ReportResult = {
+    start: "",
+    end: "",
+    totals: {},
+    previous_totals: {},
+    rows: [{ ...row("", "gmail", 5), previous: { sent: 4 } }],
+  };
+  const chart = reportChart(
+    { dataset: "deliveries", metrics: ["sent"], dimensions: ["provider"] },
+    flat,
+    "sent",
+  );
+  expect(chart).toMatchObject({ kind: "bar", bars: [{ values: [5] }] });
+  expect(chart?.series.map((s) => [s.id, s.tone])).toEqual([["now", "neutral"]]);
 });

@@ -9,15 +9,15 @@ fixClock(resetSavedReports);
 
 test("lists the built-in reports first, each linked to its page", async () => {
   wrap(<Reports />);
-  const table = screen.getByRole("table", { name: "Reports" });
-  const first = (await within(table).findByText("Deliveries by provider")).closest("tr");
-  expect(first?.textContent).toContain("Built-in");
-  expect(first?.querySelector("a")?.getAttribute("href")).toBe(
+  const builtin = await screen.findByRole("list", { name: "Built in" });
+  const first = (await within(builtin).findByText("Deliveries by provider")).closest("a");
+  expect(first?.getAttribute("href")).toBe(
     "/infrastructure/reports/builtin-deliveries-by-provider",
   );
-  const own = within(table).getByText("Gmail week").closest("tr");
-  expect(own?.textContent).toContain("Shared");
-  expect(own?.textContent).toContain("Ana Souza");
+  const shared = screen.getByRole("list", { name: "Shared with the instance" });
+  const own = within(shared).getByText("Gmail week").closest("a");
+  expect(own?.textContent).toContain("Ana Souza, changed ");
+  expect(screen.getByText("The reports you save for yourself appear here.")).toBeTruthy();
 });
 
 test("a built-in report runs its definition and saves only as a copy", async () => {
@@ -101,9 +101,7 @@ test("a filter added narrows the rows, and the chart follows the metric picked",
   expect(within(table).getByText("Gmail")).toBeTruthy();
   expect(document.body.textContent).toContain("gmail or outlook");
 
-  fireEvent.change(screen.getByRole("combobox", { name: "Chart" }), {
-    target: { value: "delivered_rate" },
-  });
+  fireEvent.click(screen.getByRole("button", { name: /^Delivered rate/ }));
   expect(await screen.findByRole("figure", { name: "Delivered rate by provider" })).toBeTruthy();
   fireEvent.change(screen.getByRole("combobox", { name: "Granularity" }), {
     target: { value: "day" },

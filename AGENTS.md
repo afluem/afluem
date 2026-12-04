@@ -880,15 +880,20 @@ change keep the scroll (`splitHref` and `resetScroll: false` in
   `bounce.example.com`, one day with expired-certificate failures.
 - Reports (`reports.tsx`, `report.tsx`, `reports-model.ts`, from
   `/v1/reports`, the catalog and `/v1/reports/query`, read from the
-  server; key `b`): the list of built-in, shared and own reports, and
+  server; key `b`): the list, a `LinkList` per group (Built in, Shared
+  with the instance, Yours; `REPORT_GROUPS`) with each report's
+  description, author and last change (`reportLine`), and
   `/infrastructure/reports/<id>` (`new` for a new one), which runs the
-  definition on each change and shows its totals, a chart and its rows.
-  The chart (`reportChart`) draws one metric, picked under Chart when the
-  report has several: over time with a granularity, one line per value
+  definition on each change and shows it as Metrics does: each metric's
+  total and change against the period before as a `Metric` that picks
+  the chart (`heroValue`, `totalChange`), the picked metric in
+  `MetricHero` with its chart, then the rows. The chart (`reportChart`)
+  draws that metric: over time with a granularity, one line per value
   of the first dimension (the largest four, `other` left out) or the
   total, with the period before as a ghost line when there is one line;
-  bars by value of the first dimension without a granularity; none with
-  neither. The
+  neutral bars by value of the first dimension without a granularity,
+  the period before only in the change, never stacked on the bars;
+  none with neither. The
   Definition panel picks the dataset (keeping the metrics, dimensions and
   filters the new one has, `changeDataset`), metrics, up to two
   dimensions, the granularity a dataset counts by (`granularitiesOf`

@@ -8,7 +8,7 @@ import type {
   ReportValues,
   SavedReport,
 } from "../api/index.ts";
-import { formatCount, formatPercent, formatSeconds } from "./metric-model.ts";
+import { change, formatCount, formatPercent, formatSeconds } from "./metric-model.ts";
 
 export const REPORTS_PATH = "/infrastructure/reports";
 export const NEW_REPORT = "new";
@@ -329,13 +329,10 @@ export function reportChart(def: ReportQuery, result: ReportResult, metric: stri
   if (!dim) return null;
   const bars = result.rows.map((r) => ({
     label: seriesLabel(r, dim),
-    values: [r.values[metric] ?? 0, ...(compare ? [r.previous?.[metric] ?? 0] : [])],
+    values: [r.values[metric] ?? 0],
   }));
   const series: ReportSeries[] = [
-    { id: "now", label: headerOf(metric), tone: "airmail", values: [] },
-    ...(compare
-      ? [{ id: "previous", label: "Before", tone: "neutral" as const, values: [], previous: true }]
-      : []),
+    { id: "now", label: headerOf(metric), tone: "neutral", values: [] },
   ];
   return { kind: "bar", metric, bars, series };
 }
@@ -345,3 +342,63 @@ export const bucketText = (time: string, granularity: Granularity | undefined) =
   granularity === "5m" || granularity === "hour"
     ? time.slice(5, 16).replace("T", " ")
     : time.slice(0, 10);
+
+/** A total split for `MetricHero`: the number as read, and its unit set apart. */
+export function heroValue(
+  ds: ReportDataset | undefined,
+  values: ReportValues | undefined,
+  metric: string,
+): { value: string; unit?: string } {
+  const v = values?.[metric];
+  if (v === null || v === undefined) return { value: "-" };
+  const unit = fieldOf(ds?.metrics ?? [], metric)?.unit;
+  if (unit === "ratio") return { value: formatPercent(v), unit: "%" };
+  if (unit === "seconds") return { value: formatSeconds(v) };
+  return { value: formatCount(v) };
+}
+
+/** The change of a total against the period before: points for a rate, a percentage otherwise. */
+export function totalChange(
+  ds: ReportDataset | undefined,
+  now: ReportValues | undefined,
+  before: ReportValues | undefined,
+  metric: string,
+): { value: number; unit: "pt" | "%" } | null {
+  const unit = fieldOf(ds?.metrics ?? [], metric)?.unit === "ratio" ? "pt" : "%";
+  const value = change(now?.[metric] ?? null, before?.[metric] ?? null, unit);
+  return value === null ? null : { value, unit };
+}
+
+/** The line under a report: what it shows, and who changed it last and when. */
+export function reportLine(r: SavedReport): string {
+  const parts = [r.description.trim().replace(/\.$/, "")].filter(Boolean);
+  if (r.author && r.updated_at) parts.push(`${r.author}, changed ${r.updated_at.slice(0, 10)}`);
+  else if (r.author) parts.push(r.author);
+  return parts.join(". ");
+}
+
+export const REPORT_GROUPS: {
+  kind: ReportKind;
+  title: string;
+  description: string;
+  empty: string;
+}[] = [
+  {
+    kind: "builtin",
+    title: "Built in",
+    description: "Ready-made reports of this instance. Save a copy to change one.",
+    empty: "No built-in report.",
+  },
+  {
+    kind: "shared",
+    title: "Shared with the instance",
+    description: "Every user sees these; their authors and the admins change them.",
+    empty: "No report is shared yet.",
+  },
+  {
+    kind: "private",
+    title: "Yours",
+    description: "Reports you save without sharing.",
+    empty: "The reports you save for yourself appear here.",
+  },
+];

@@ -1,30 +1,11 @@
-import { Button, type Column, DataTable, EmptyState, PageHeader, Tag } from "@afluem/react";
+import { Button, EmptyState, LinkList, PageHeader, Section, Tag } from "@afluem/react";
 import { useQuery } from "@tanstack/react-query";
-import { CloudOff, Plus } from "lucide-react";
-import type { SavedReport } from "../api/index.ts";
+import { ChartNoAxesColumn, CloudOff, Plus } from "lucide-react";
 import { reportsQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
 import { failure } from "./copy.ts";
-import { stamp } from "./messages-model.ts";
 import { formatCount } from "./metric-model.ts";
-import { dash, placeholder } from "./placeholder.tsx";
-import { KIND_LABEL, kindOf, NEW_REPORT, reportPath } from "./reports-model.ts";
-
-const COLUMNS: Column<SavedReport>[] = [
-  { id: "name", header: "Report", width: 240, cell: (r) => r.name },
-  { id: "description", header: "Description", cell: (r) => r.description || dash },
-  { id: "dataset", header: "Dataset", width: 120, mono: true, cell: (r) => r.definition.dataset },
-  { id: "kind", header: "Visibility", width: 110, cell: (r) => <Tag>{KIND_LABEL[kindOf(r)]}</Tag> },
-  { id: "author", header: "Author", width: 140, cell: (r) => r.author ?? dash },
-  {
-    id: "updated",
-    header: "Changed, UTC",
-    width: 160,
-    align: "end",
-    mono: true,
-    cell: (r) => (r.updated_at ? stamp(r.updated_at) : dash),
-  },
-];
+import { kindOf, NEW_REPORT, REPORT_GROUPS, reportLine, reportPath } from "./reports-model.ts";
 
 /** The built-in reports, the ones shared with the instance and the user's own. */
 export function Reports() {
@@ -38,7 +19,11 @@ export function Reports() {
       <PageHeader
         crumbs="Infrastructure"
         title="Reports"
-        count={data ? formatCount(data.length) : undefined}
+        description={
+          data
+            ? `Any metric of the instance, split and charted. ${formatCount(data.length)} ${data.length === 1 ? "report" : "reports"}.`
+            : " "
+        }
         actions={
           <Button variant="primary" render={<a href={reportPath(NEW_REPORT)} />}>
             <Plus size={16} aria-hidden />
@@ -53,14 +38,31 @@ export function Reports() {
           description={failure(reports.error)}
         />
       ) : (
-        <DataTable
-          label="Reports"
-          columns={COLUMNS}
-          rows={data ?? []}
-          rowKey={(r) => r.id}
-          rowHref={(r) => reportPath(r.id)}
-          {...(data ? {} : placeholder(COLUMNS, 6))}
-        />
+        REPORT_GROUPS.map((group) => {
+          const rows = (data ?? []).filter((r) => kindOf(r) === group.kind);
+          return (
+            <Section key={group.kind} title={group.title} description={group.description}>
+              {data && rows.length === 0 ? (
+                <EmptyState
+                  icon={<ChartNoAxesColumn size={16} aria-hidden />}
+                  title={group.empty}
+                />
+              ) : (
+                <LinkList
+                  label={group.title}
+                  aria-busy={!data}
+                  rows={rows.map((r) => ({
+                    id: r.id,
+                    href: reportPath(r.id),
+                    title: r.name,
+                    detail: reportLine(r),
+                    end: <Tag>{r.definition.dataset}</Tag>,
+                  }))}
+                />
+              )}
+            </Section>
+          );
+        })
       )}
     </>
   );
