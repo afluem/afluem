@@ -272,7 +272,7 @@ export const mockApi: Api = {
   listDmarcReports: (query) => answer(() => listDmarcReports(query, seconds(), fresh())),
   listTlsReports: (query) => answer(() => listTlsReports(query, seconds(), fresh())),
   getReportCatalog: () => answer(() => CATALOG),
-  queryReport: (query) => answer(() => queryReport(query, seconds(), fresh())),
+  queryReport: (query) => answer(() => queryReport(query, seconds(), fresh(), log())),
   listReports: () => answer(() => listReports()),
   getReport: (id) => answer(() => getReport(id)),
   createReport: (input) => answer(() => createReport(input, seconds())),

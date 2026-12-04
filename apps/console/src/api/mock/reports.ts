@@ -1,5 +1,7 @@
 import { ApiError } from "../errors.ts";
 import type {
+  MetricDimension,
+  MetricName,
   ReportCatalog,
   ReportDataset,
   ReportQuery,
@@ -11,6 +13,8 @@ import type {
   SavedReportList,
   SavedReportUpdate,
 } from "../types.ts";
+import { type Filters, type Log, select } from "./engine.ts";
+import { keyOf, measure } from "./stats.ts";
 import { iso } from "./wire.ts";
 
 /** The server's catalog, as GET /v1/reports/catalog answers it. */
@@ -562,8 +566,108 @@ function combos(dims: string[]): Record<string, Value>[] {
   return out;
 }
 
-/** Runs q on generated counters: the same definition answers the same numbers. */
-export function queryReport(q: ReportQuery, now: number, fresh: boolean): ReportResult {
+/**
+ * Runs deliveries over the messages of the log, as the metric pages count them;
+ * the log holds 14 days, so a longer window counts those.
+ */
+function deliveriesReport(
+  log: Log,
+  q: ReportQuery,
+  start: number,
+  end: number,
+  slots: number[],
+  slot: number,
+): ReportResult {
+  const metrics = q.metrics as MetricName[];
+  const dims = (q.dimensions ?? []) as MetricDimension[];
+  const span = end - start;
+  const compare = q.compare === "previous_period";
+  const filters: Filters = {};
+  for (const d of ["provider", "sending_domain", "source", "ip_pool"] as const) {
+    const keep = q.filters?.[d];
+    if (keep?.length) filters[d] = keep;
+  }
+  const limit = q.limit ?? 100;
+  const by = (q.sort?.metric ?? metrics[0] ?? "sent") as MetricName;
+  const asc = q.sort?.order === "asc";
+  const rows: ReportRow[] = [];
+  for (const at of slots) {
+    const lo = Math.max(at, start);
+    const hi = Math.min(at + slot, end);
+    const now = select(log, lo, hi, filters);
+    const before = compare ? select(log, lo - span, hi - span, filters) : [];
+    const groups = new Map<
+      string,
+      { key: Record<string, Value>; now: number[]; before: number[] }
+    >();
+    const into = (i: number, side: "now" | "before") => {
+      const key: Record<string, Value> = {};
+      for (const d of dims) {
+        const k = keyOf(log, i, d);
+        key[d] = { key: k.id, label: k.label };
+      }
+      const id = dims.map((d) => key[d]?.key).join("/");
+      const g = groups.get(id) ?? { key, now: [], before: [] };
+      g[side].push(i);
+      groups.set(id, g);
+    };
+    for (const i of now) into(i, "now");
+    for (const i of before) into(i, "before");
+    const scored = [...groups.values()]
+      .filter((g) => g.now.length > 0)
+      .map((g) => ({ g, v: measure(log, g.now, metrics) }))
+      .sort((a, b) => ((a.v[by] ?? 0) - (b.v[by] ?? 0)) * (asc ? 1 : -1));
+    const time = q.granularity ? { time: iso(at) } : {};
+    for (const { g, v } of scored.slice(0, limit)) {
+      rows.push({
+        ...time,
+        dimensions: g.key,
+        other: false,
+        values: v,
+        ...(compare ? { previous: measure(log, g.before, metrics) } : {}),
+      });
+    }
+    const rest = scored.slice(limit);
+    if (rest.length > 0) {
+      rows.push({
+        ...time,
+        dimensions: {},
+        other: true,
+        values: measure(
+          log,
+          rest.flatMap((s) => s.g.now),
+          metrics,
+        ),
+        ...(compare
+          ? {
+              previous: measure(
+                log,
+                rest.flatMap((s) => s.g.before),
+                metrics,
+              ),
+            }
+          : {}),
+      });
+    }
+  }
+  const all = select(log, start, end, filters);
+  return {
+    start: iso(start),
+    end: iso(end),
+    ...(q.granularity ? { granularity: q.granularity } : {}),
+    totals: measure(log, all, metrics),
+    ...(compare
+      ? { previous_totals: measure(log, select(log, start - span, end - span, filters), metrics) }
+      : {}),
+    rows,
+  };
+}
+
+/**
+ * Runs q: deliveries over the log, as the metric pages count them; the other
+ * datasets on generated counters, the same definition answering the same numbers.
+ */
+export function queryReport(q: ReportQuery, now: number, fresh: boolean, log?: Log): ReportResult {
   const ds = checkDefinition(q);
   const span = q.window
     ? WINDOWS[q.window]
@@ -580,6 +684,7 @@ export function queryReport(q: ReportQuery, now: number, fresh: boolean): Report
   const dims = q.dimensions ?? [];
   const limit = q.limit ?? 100;
   const scale = (slot / HOUR) * 40;
+  if (ds.name === "deliveries" && log) return deliveriesReport(log, q, start, end, slots, slot);
   const rows: ReportRow[] = [];
   const kept: ReportValues[] = [];
   for (const at of fresh ? [] : slots) {

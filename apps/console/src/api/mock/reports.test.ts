@@ -1,5 +1,6 @@
 import { beforeEach, expect, test } from "vitest";
 import { ApiError } from "../errors.ts";
+import { logAt, select } from "./engine.ts";
 import {
   createReport,
   deleteReport,
@@ -69,4 +70,30 @@ test("saved reports: built-ins first and read-only, the rest by name", () => {
   );
   deleteReport(r.id);
   expect(listReports().data).toHaveLength(6);
+});
+
+test("deliveries count the messages of the log, as the metric pages do", () => {
+  const log = logAt(new Date(NOW * 1000));
+  const q = {
+    dataset: "deliveries",
+    metrics: ["sent", "delivered"],
+    dimensions: ["provider"],
+    window: "24h" as const,
+  };
+  const r = queryReport(q, NOW, false, log);
+  const start = Date.parse(r.start) / 1000;
+  const end = Date.parse(r.end) / 1000;
+  expect(r.totals.sent).toBe(select(log, start, end).length);
+  expect(r.rows.reduce((n, row) => n + (row.values.sent ?? 0), 0)).toBe(r.totals.sent);
+  const gmail = r.rows.find((row) => row.dimensions.provider?.key === "gmail");
+  expect(gmail?.values.sent).toBe(select(log, start, end, { provider: ["gmail"] }).length);
+  const filtered = queryReport({ ...q, filters: { provider: ["gmail"] } }, NOW, false, log);
+  expect(filtered.rows.map((row) => row.dimensions.provider?.key)).toEqual(["gmail"]);
+  const daily = queryReport(
+    { ...q, dimensions: [], granularity: "day", window: "7d" },
+    NOW,
+    false,
+    log,
+  );
+  expect(daily.rows.reduce((n, row) => n + (row.values.sent ?? 0), 0)).toBe(daily.totals.sent);
 });

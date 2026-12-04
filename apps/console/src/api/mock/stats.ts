@@ -223,7 +223,7 @@ function percentile(values: number[], p: number) {
 }
 
 /** Every metric of the contract for a set of messages. */
-function measure(log: Log, indexes: number[], names: MetricName[]): MetricValues {
+export function measure(log: Log, indexes: number[], names: MetricName[]): MetricValues {
   const c = {
     sent: indexes.length,
     delivered: 0,
@@ -304,7 +304,7 @@ function measure(log: Log, indexes: number[], names: MetricName[]): MetricValues
   return Object.fromEntries(names.map((name) => [name, all[name]]));
 }
 
-function keyOf(log: Log, i: number, dimension: MetricDimension) {
+export function keyOf(log: Log, i: number, dimension: MetricDimension) {
   const source = SOURCES[log.source[i] ?? 0];
   if (dimension === "provider") {
     const p = PROVIDERS[log.provider[i] ?? 0];

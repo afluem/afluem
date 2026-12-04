@@ -827,8 +827,10 @@ size.
   sharing, Save as copy and Save report create one, Delete asks first,
   Export CSV links to `/v1/reports/<id>/export` when `apiSource` is
   `server`. The mock (`api/mock/reports.ts`) copies the server's catalog
-  and checks, keeps saved reports in memory and answers numbers hashed
-  from the definition, not from the log of `mock/engine.ts`.
+  and checks and keeps saved reports in memory; `deliveries` counts the
+  messages of the log of `mock/engine.ts` with `measure` and `keyOf` of
+  `mock/stats.ts`, as the metric pages do, and the other datasets answer
+  numbers hashed from the definition.
 - IPs and pools (`ips.tsx`, from `/v1/ip-pools`): each pool with its
   sources and warm-up, each address with its PTR, 24-hour sent count and
   deferral rate. The page and every IP operation are served: the
