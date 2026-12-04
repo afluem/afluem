@@ -161,6 +161,10 @@ tools without shell activation; call tools directly only inside
   reporter, policy domain and type. The two report datasets count by
   day only (`Dataset.slot`) and place a report at `end_at - 1s`, within
   the range by its end as `/v1/dmarc` and `/v1/tlsrpt` do). Every
+  dataset and field has a `Label` for people; a metric also has its
+  unit, the `Group` a picker lists it under and `Better` (higher, lower
+  or none), which colors its change; `Dataset.Granularities` lists the
+  slots from `Dataset.slot` on. Every
   report statement runs through `Runner.read`: read only, repeatable read, the timeout,
   `work_mem` 64MB, no JIT, and `plan_cache_mode = force_custom_plan`,
   because the generic plan pgx's prepared statements reach after 5 runs

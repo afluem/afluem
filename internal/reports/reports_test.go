@@ -62,6 +62,27 @@ func seed(t *testing.T) seeded {
 
 func near(v *float64, want float64) bool { return v != nil && math.Abs(*v-want) < 1e-9 }
 
+func TestEveryFieldHasALabelAndEveryMetricAGroup(t *testing.T) {
+	for _, d := range reports.Catalog() {
+		if d.Label == "" || len(d.Granularities()) == 0 {
+			t.Errorf("dataset %s", d.Name)
+		}
+		for _, f := range d.Dimensions {
+			if f.Label == "" || f.Unit != "" || f.Group != "" || f.Better != reports.BetterNone {
+				t.Errorf("%s dimension %+v", d.Name, f)
+			}
+		}
+		for _, f := range d.Metrics {
+			if f.Label == "" || f.Unit == "" || f.Group == "" {
+				t.Errorf("%s metric %+v", d.Name, f)
+			}
+		}
+	}
+	if g := reports.Catalog()[2].Granularities(); g[0] != reports.GranularityHour || len(g) != 4 {
+		t.Errorf("ips granularities %v", g)
+	}
+}
+
 func TestAReportReadsTheFiveMinuteAndHourlyCountersAsOne(t *testing.T) {
 	s := seed(t)
 	res, err := s.runner.Run(t.Context(), reports.Definition{Dataset: reports.Deliveries, Metrics: []string{"sent", "tls_rate"}, Dimensions: []string{"provider"}, Window: "30d"})

@@ -42,83 +42,87 @@ const (
 const reportTime = "A report counts at the last second it covers, so a daily report counts on its day."
 
 var dmarcDataset = Dataset{
-	Name: DMARC,
+	Name:  DMARC,
+	Label: "DMARC reports",
 	Description: "DMARC aggregate reports that receiving servers sent about mail from the instance's domains, " +
 		"by the source address that sent it and what DKIM, SPF and the policy decided. " + reportTime,
 	Dimensions: []Field{
-		{Name: DimensionDomain, Description: "Domain of the published DMARC policy."},
-		{Name: DimensionReporter, Description: "Organization that sent the report, such as google.com."},
-		{Name: DimensionSourceIP, Description: "Address the reported mail came from; the instance's or another sender's."},
-		{Name: DimensionDisposition, Description: "What the receiver did under the policy: none, quarantine or reject."},
-		{Name: DimensionDKIM, Description: "DKIM result after alignment: pass or fail."},
-		{Name: DimensionSPF, Description: "SPF result after alignment: pass or fail."},
+		dimension(DimensionDomain, "Sending domain", "Domain of the published DMARC policy."),
+		dimension(DimensionReporter, "Reporter", "Organization that sent the report, such as google.com."),
+		dimension(DimensionSourceIP, "Source address", "Address the reported mail came from; the instance's or another sender's."),
+		dimension(DimensionDisposition, "Disposition", "What the receiver did under the policy: none, quarantine or reject."),
+		dimension(DimensionDKIM, "DKIM", "DKIM result after alignment: pass or fail."),
+		dimension(DimensionSPF, "SPF", "SPF result after alignment: pass or fail."),
 	},
 	Metrics: []Field{
-		{"messages", "Messages the reports counted.", UnitCount},
-		{"passed", "Messages that passed DMARC: aligned DKIM or SPF passed.", UnitCount},
-		{"passed_rate", "Messages that passed divided by messages.", UnitRatio},
-		{"dkim_passed", "Messages whose aligned DKIM passed.", UnitCount},
-		{"spf_passed", "Messages whose aligned SPF passed.", UnitCount},
-		{"quarantined", "Messages the receiver quarantined.", UnitCount},
-		{"rejected", "Messages the receiver rejected.", UnitCount},
+		metric("messages", "Messages", GroupVolume, UnitCount, BetterNone, "Messages the reports counted."),
+		metric("passed", "Passed", GroupVolume, UnitCount, BetterNone, "Messages that passed DMARC: aligned DKIM or SPF passed."),
+		metric("passed_rate", "Pass rate", GroupRates, UnitRatio, BetterHigher, "Messages that passed divided by messages."),
+		metric("dkim_passed", "DKIM passed", GroupVolume, UnitCount, BetterNone, "Messages whose aligned DKIM passed."),
+		metric("spf_passed", "SPF passed", GroupVolume, UnitCount, BetterNone, "Messages whose aligned SPF passed."),
+		metric("quarantined", "Quarantined", GroupVolume, UnitCount, BetterLower, "Messages the receiver quarantined."),
+		metric("rejected", "Rejected", GroupVolume, UnitCount, BetterLower, "Messages the receiver rejected."),
 	},
 	slot:  24 * time.Hour,
 	every: "day",
 }
 
 var tlsDataset = Dataset{
-	Name: TLSReports,
+	Name:  TLSReports,
+	Label: "TLS reports",
 	Description: "SMTP TLS reports (RFC 8460) that sending servers sent about their connections to the instance's MX, " +
 		"by policy. " + reportTime,
 	Dimensions: []Field{
-		{Name: DimensionReporter, Description: "Organization that sent the report."},
-		{Name: DimensionPolicyDomain, Description: "Domain whose policy the sessions were checked against."},
-		{Name: DimensionPolicyType, Description: "Policy type: sts, tlsa or no-policy-found."},
+		dimension(DimensionReporter, "Reporter", "Organization that sent the report."),
+		dimension(DimensionPolicyDomain, "Policy domain", "Domain whose policy the sessions were checked against."),
+		dimension(DimensionPolicyType, "Policy type", "Policy type: sts, tlsa or no-policy-found."),
 	},
 	Metrics: []Field{
-		{"sessions", "TLS sessions the reports counted.", UnitCount},
-		{"successful", "Sessions that negotiated TLS under the policy.", UnitCount},
-		{"failed", "Sessions that failed.", UnitCount},
-		{"failed_rate", "Failed sessions divided by sessions.", UnitRatio},
+		metric("sessions", "Sessions", GroupVolume, UnitCount, BetterNone, "TLS sessions the reports counted."),
+		metric("successful", "Successful", GroupVolume, UnitCount, BetterNone, "Sessions that negotiated TLS under the policy."),
+		metric("failed", "Failed", GroupVolume, UnitCount, BetterLower, "Sessions that failed."),
+		metric("failed_rate", "Failure rate", GroupRates, UnitRatio, BetterLower, "Failed sessions divided by sessions."),
 	},
 	slot:  24 * time.Hour,
 	every: "day",
 }
 
 var replyDataset = Dataset{
-	Name: Replies,
+	Name:  Replies,
+	Label: "Replies",
 	Description: "Replies receiving servers gave to delivery attempts, one per attempt, counted at the time each came, " +
 		"by code, enhanced code and the category Afluem sorted it into.",
 	Dimensions: []Field{
-		{Name: DimensionProvider, Description: "Mailbox provider of the recipient, such as gmail; other for every domain not known."},
-		{Name: DimensionDomain, Description: "Domain the message was sent from."},
-		{Name: DimensionCode, Description: "SMTP reply code, such as 421; a filter also takes a class, such as 4xx."},
-		{Name: DimensionEnhanced, Description: "Enhanced status code, such as 4.7.0; empty when the server sent none."},
-		{Name: DimensionCategory, Description: "Category of the reply, such as rate_limited or recipient; empty for a success."},
+		dimension(DimensionProvider, "Provider", "Mailbox provider of the recipient, such as gmail; other for every domain not known."),
+		dimension(DimensionDomain, "Sending domain", "Domain the message was sent from."),
+		dimension(DimensionCode, "Code", "SMTP reply code, such as 421; a filter also takes a class, such as 4xx."),
+		dimension(DimensionEnhanced, "Enhanced code", "Enhanced status code, such as 4.7.0; empty when the server sent none."),
+		dimension(DimensionCategory, "Category", "Category of the reply, such as rate_limited or recipient; empty for a success."),
 	},
 	Metrics: []Field{
-		{"attempts", "Attempts answered with the reply.", UnitCount},
-		{"deferred_first", "Returns whose message was deferred earlier with the same category.", UnitCount},
+		metric("attempts", "Attempts", GroupVolume, UnitCount, BetterNone, "Attempts answered with the reply."),
+		metric("deferred_first", "Returned after a deferral", GroupVolume, UnitCount, BetterLower, "Returns whose message was deferred earlier with the same category."),
 	},
 }
 
 var ipDataset = Dataset{
-	Name: IPs,
+	Name:  IPs,
+	Label: "IP addresses",
 	Description: "What each delivery attempt from a sending address ended in, by hour, mailbox provider and address. " +
 		"An address counts in the pool it is in now.",
 	Dimensions: []Field{
-		{Name: DimensionIP, Description: "Public sending address."},
-		{Name: DimensionProvider, Description: "Mailbox provider of the recipient, such as gmail; other for every domain not known."},
-		{Name: DimensionPool, Description: "IP pool the address is in now."},
+		dimension(DimensionIP, "IP address", "Public sending address."),
+		dimension(DimensionProvider, "Provider", "Mailbox provider of the recipient, such as gmail; other for every domain not known."),
+		dimension(DimensionPool, "IP pool", "IP pool the address is in now."),
 	},
 	Metrics: []Field{
-		{"attempts", "Delivery attempts from the address.", UnitCount},
-		{"delivered", "Attempts that delivered.", UnitCount},
-		{"deferred", "Attempts deferred.", UnitCount},
-		{"returned", "Attempts that returned the message.", UnitCount},
-		{"delivered_rate", "Deliveries divided by attempts.", UnitRatio},
-		{"deferred_rate", "Deferrals divided by attempts.", UnitRatio},
-		{"returned_rate", "Returns divided by attempts.", UnitRatio},
+		metric("attempts", "Attempts", GroupVolume, UnitCount, BetterNone, "Delivery attempts from the address."),
+		metric("delivered", "Delivered", GroupVolume, UnitCount, BetterNone, "Attempts that delivered."),
+		metric("deferred", "Deferred", GroupVolume, UnitCount, BetterLower, "Attempts deferred."),
+		metric("returned", "Returned", GroupVolume, UnitCount, BetterLower, "Attempts that returned the message."),
+		metric("delivered_rate", "Delivered rate", GroupRates, UnitRatio, BetterHigher, "Deliveries divided by attempts."),
+		metric("deferred_rate", "Deferred rate", GroupRates, UnitRatio, BetterLower, "Deferrals divided by attempts."),
+		metric("returned_rate", "Returned rate", GroupRates, UnitRatio, BetterLower, "Returns divided by attempts."),
 	},
 	slot:  time.Hour,
 	every: "hour",

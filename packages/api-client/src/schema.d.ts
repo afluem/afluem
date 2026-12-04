@@ -1088,7 +1088,7 @@ export interface paths {
         };
         /**
          * List what a report can read
-         * @description The datasets a custom report reads, each with its dimensions and its metrics, every field with a description and, for a metric, its unit. New datasets, dimensions and metrics may appear.
+         * @description The datasets a custom report reads, each with its time slots, its dimensions and its metrics, every field with a label and a description and, for a metric, its unit, group and the direction it improves in. New datasets, dimensions and metrics may appear.
          */
         get: operations["getReportCatalog"];
         put?: never;
@@ -2287,18 +2287,40 @@ export interface components {
         ReportDataset: {
             /** @example deliveries */
             name: string;
+            /**
+             * @description The name to show a person.
+             * @example Deliveries
+             */
+            label: string;
             description: string;
+            /** @description The time slots the dataset takes, finest first. */
+            granularities: ("5m" | "hour" | "day" | "week" | "month")[];
             dimensions: components["schemas"]["ReportField"][];
             metrics: components["schemas"]["ReportField"][];
         };
         ReportField: {
             name: string;
+            /**
+             * @description The name to show a person, in sentence case.
+             * @example Delivered rate
+             */
+            label: string;
             description: string;
             /**
              * @description Set on metrics. ratio is a share from 0 to 1.
              * @enum {string}
              */
             unit?: "count" | "ratio" | "seconds";
+            /**
+             * @description Set on metrics: the group a picker lists the metric under, such as Volume or Rates. New groups may appear.
+             * @example Rates
+             */
+            group?: string;
+            /**
+             * @description Set on metrics that improve in one direction: higher when a rise is good, lower when a fall is. Absent when neither is, as for sent.
+             * @enum {string}
+             */
+            better?: "higher" | "lower";
         };
         ReportQuery: {
             /**

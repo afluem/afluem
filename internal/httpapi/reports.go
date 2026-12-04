@@ -19,19 +19,30 @@ func (s Server) reportsRetention() time.Duration {
 // GetReportCatalog lists the datasets of custom reports.
 func (s Server) GetReportCatalog(_ context.Context, _ GetReportCatalogRequestObject) (GetReportCatalogResponseObject, error) {
 	out := GetReportCatalog200JSONResponse{Data: []ReportDataset{}}
-	fields := func(in []reports.Field, units bool) []ReportField {
+	fields := func(in []reports.Field) []ReportField {
 		res := make([]ReportField, len(in))
 		for i, f := range in {
-			res[i] = ReportField{Name: f.Name, Description: f.Description}
-			if units {
+			res[i] = ReportField{Name: f.Name, Label: f.Label, Description: f.Description}
+			if f.Unit != "" {
 				u := ReportFieldUnit(f.Unit)
 				res[i].Unit = &u
+			}
+			if f.Group != "" {
+				res[i].Group = &f.Group
+			}
+			if f.Better != reports.BetterNone {
+				b := ReportFieldBetter(f.Better)
+				res[i].Better = &b
 			}
 		}
 		return res
 	}
 	for _, d := range reports.Catalog() {
-		out.Data = append(out.Data, ReportDataset{Name: d.Name, Description: d.Description, Dimensions: fields(d.Dimensions, false), Metrics: fields(d.Metrics, true)})
+		grans := []ReportDatasetGranularities{}
+		for _, g := range d.Granularities() {
+			grans = append(grans, ReportDatasetGranularities(g))
+		}
+		out.Data = append(out.Data, ReportDataset{Name: d.Name, Label: d.Label, Description: d.Description, Granularities: grans, Dimensions: fields(d.Dimensions), Metrics: fields(d.Metrics)})
 	}
 	return out, nil
 }

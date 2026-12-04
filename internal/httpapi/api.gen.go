@@ -1654,6 +1654,51 @@ func (e ReplyCategory) Valid() bool {
 	}
 }
 
+// Defines values for ReportDatasetGranularities.
+const (
+	ReportDatasetGranularitiesDay   ReportDatasetGranularities = "day"
+	ReportDatasetGranularitiesHour  ReportDatasetGranularities = "hour"
+	ReportDatasetGranularitiesMonth ReportDatasetGranularities = "month"
+	ReportDatasetGranularitiesN5m   ReportDatasetGranularities = "5m"
+	ReportDatasetGranularitiesWeek  ReportDatasetGranularities = "week"
+)
+
+// Valid indicates whether the value is a known member of the ReportDatasetGranularities enum.
+func (e ReportDatasetGranularities) Valid() bool {
+	switch e {
+	case ReportDatasetGranularitiesDay:
+		return true
+	case ReportDatasetGranularitiesHour:
+		return true
+	case ReportDatasetGranularitiesMonth:
+		return true
+	case ReportDatasetGranularitiesN5m:
+		return true
+	case ReportDatasetGranularitiesWeek:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReportFieldBetter.
+const (
+	ReportFieldBetterHigher ReportFieldBetter = "higher"
+	ReportFieldBetterLower  ReportFieldBetter = "lower"
+)
+
+// Valid indicates whether the value is a known member of the ReportFieldBetter enum.
+func (e ReportFieldBetter) Valid() bool {
+	switch e {
+	case ReportFieldBetterHigher:
+		return true
+	case ReportFieldBetterLower:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReportFieldUnit.
 const (
 	ReportFieldUnitCount   ReportFieldUnit = "count"
@@ -5113,11 +5158,22 @@ type ReportCatalog struct {
 type ReportDataset struct {
 	Description string        `json:"description"`
 	Dimensions  []ReportField `json:"dimensions"`
-	Metrics     []ReportField `json:"metrics"`
+
+	// Granularities The time slots the dataset takes, finest first.
+	Granularities []ReportDatasetGranularities `json:"granularities"`
+
+	// Label The name to show a person.
+	//
+	// Examples: Deliveries
+	Label   string        `json:"label"`
+	Metrics []ReportField `json:"metrics"`
 
 	// Name Examples: deliveries
 	Name string `json:"name"`
 }
+
+// ReportDatasetGranularities defines model for ReportDataset.Granularities.
+type ReportDatasetGranularities string
 
 // ReportDimensionValue defines model for ReportDimensionValue.
 type ReportDimensionValue struct {
@@ -5130,12 +5186,27 @@ type ReportDimensionValue struct {
 
 // ReportField defines model for ReportField.
 type ReportField struct {
-	Description string `json:"description"`
-	Name        string `json:"name"`
+	// Better Set on metrics that improve in one direction: higher when a rise is good, lower when a fall is. Absent when neither is, as for sent.
+	Better      *ReportFieldBetter `json:"better,omitempty"`
+	Description string             `json:"description"`
+
+	// Group Set on metrics: the group a picker lists the metric under, such as Volume or Rates. New groups may appear.
+	//
+	// Examples: Rates
+	Group *string `json:"group,omitempty"`
+
+	// Label The name to show a person, in sentence case.
+	//
+	// Examples: Delivered rate
+	Label string `json:"label"`
+	Name  string `json:"name"`
 
 	// Unit Set on metrics. ratio is a share from 0 to 1.
 	Unit *ReportFieldUnit `json:"unit,omitempty"`
 }
+
+// ReportFieldBetter Set on metrics that improve in one direction: higher when a rise is good, lower when a fall is. Absent when neither is, as for sent.
+type ReportFieldBetter string
 
 // ReportFieldUnit Set on metrics. ratio is a share from 0 to 1.
 type ReportFieldUnit string

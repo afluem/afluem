@@ -1635,9 +1635,10 @@ paths:
       operationId: getReportCatalog
       summary: List what a report can read
       description: >-
-        The datasets a custom report reads, each with its dimensions and
-        its metrics, every field with a description and, for a metric, its
-        unit. New datasets, dimensions and metrics may appear.
+        The datasets a custom report reads, each with its time slots, its
+        dimensions and its metrics, every field with a label and a
+        description and, for a metric, its unit, group and the direction it
+        improves in. New datasets, dimensions and metrics may appear.
       tags: [Reports]
       responses:
         "200":
@@ -3787,13 +3788,23 @@ components:
             $ref: "#/components/schemas/ReportDataset"
     ReportDataset:
       type: object
-      required: [name, description, dimensions, metrics]
+      required: [name, label, description, granularities, dimensions, metrics]
       properties:
         name:
           type: string
           examples: [deliveries]
+        label:
+          type: string
+          description: The name to show a person.
+          examples: [Deliveries]
         description:
           type: string
+        granularities:
+          type: array
+          description: The time slots the dataset takes, finest first.
+          items:
+            type: string
+            enum: ["5m", "hour", "day", "week", "month"]
         dimensions:
           type: array
           items:
@@ -3804,16 +3815,33 @@ components:
             $ref: "#/components/schemas/ReportField"
     ReportField:
       type: object
-      required: [name, description]
+      required: [name, label, description]
       properties:
         name:
           type: string
+        label:
+          type: string
+          description: The name to show a person, in sentence case.
+          examples: [Delivered rate]
         description:
           type: string
         unit:
           type: string
           description: Set on metrics. ratio is a share from 0 to 1.
           enum: [count, ratio, seconds]
+        group:
+          type: string
+          description: >-
+            Set on metrics: the group a picker lists the metric under, such
+            as Volume or Rates. New groups may appear.
+          examples: [Rates]
+        better:
+          type: string
+          description: >-
+            Set on metrics that improve in one direction: higher when a rise
+            is good, lower when a fall is. Absent when neither is, as for
+            sent.
+          enum: [higher, lower]
     ReportQuery:
       type: object
       required: [dataset, metrics]
