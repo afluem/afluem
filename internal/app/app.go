@@ -32,6 +32,7 @@ import (
 	"github.com/afluem/afluem/internal/mtasts"
 	"github.com/afluem/afluem/internal/oauth"
 	"github.com/afluem/afluem/internal/provider/ses"
+	"github.com/afluem/afluem/internal/rollups"
 	"github.com/afluem/afluem/internal/secrets"
 	"github.com/afluem/afluem/internal/send"
 	"github.com/afluem/afluem/internal/store"
@@ -141,6 +142,8 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		workers = append(workers, reconciler.Run)
 		domainChecker := &domains.Checker{Pool: pool, Resolver: net.DefaultResolver, Hostname: cfg.Hostname, Log: log, Interval: 15 * time.Minute, Now: time.Now}
 		workers = append(workers, domainChecker.Run)
+		compactor := &rollups.Compactor{Pool: pool, Log: log, Interval: 10 * time.Minute, Retention: cfg.ReportsRetention, Now: time.Now}
+		workers = append(workers, compactor.Run)
 		workers = append(workers, deliverer.Run)
 		hooks := &webhooks.Sender{Pool: pool, Secrets: box, Log: log, AllowPrivate: cfg.WebhookAllowPrivate, Interval: time.Second, Batch: 50, Concurrency: 8, Lease: 2 * time.Minute, Now: time.Now}
 		workers = append(workers, hooks.Run)

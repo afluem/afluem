@@ -41,4 +41,5 @@
 | `AFLUEM_SEND_PAUSE_MIN_SENT` | `200` | Messages a connection must have sent in the window before its rates can pause it. |
 | `AFLUEM_SEND_PAUSE_BOUNCE_RATE` | `0.05` | Bounce rate, as a fraction, above which a connection stops sending until a person resumes it. Amazon SES reviews an account at 0.05. |
 | `AFLUEM_SEND_PAUSE_COMPLAINT_RATE` | `0.001` | Complaint rate, as a fraction, above which a connection stops sending until a person resumes it. Amazon SES reviews an account at 0.001. |
+| `AFLUEM_REPORTS_RETENTION` | `9504h` | How long the hourly delivery, reply and IP counters behind reports stay, 396 days (13 months) by default; the 5-minute counters stay 15 days, then become hourly. |
 | `AFLUEM_WARMUP_SCHEDULE` | `50,100,500,1000,5000,10000,20000,40000,70000,100000,150000,250000,400000,600000,1000000,2000000,4000000` | Comma-separated most messages a new sending address may send on each UTC day of its warm-up, from the day it starts; after the last day it sends without a limit. The default is the generic schedule of Twilio SendGrid. |

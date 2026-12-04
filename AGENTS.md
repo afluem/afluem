@@ -108,7 +108,15 @@ tools without shell activation; call tools directly only inside
   `AddDeferredFirst` is an upsert on the writer's shard, not an `UPDATE`
   of the key. `just load` prints the lock waits that showed the hot rows.
   `delivery.MailboxOf` and `delivery.SendingDomain` are the one rule for
-  both keys.
+  both keys. `Compactor` (`compact.go`, every 10 minutes in the worker
+  mode) keeps the 5-minute rows `Recent` (15 days, the 7-day window and
+  the 7 before it): older delivery and reply rows move into
+  `delivery_rollups_hourly` and `reply_rollups_hourly` a day of buckets
+  per statement (`MoveDeliveryRollups`: `DELETE ... RETURNING` feeding
+  the upsert, so a row is counted once and a late write to a moved hour
+  is added by the next pass), older source rows are deleted, and hourly
+  and `ip_rollups` rows older than `AFLUEM_REPORTS_RETENTION` (396 days)
+  are deleted.
 - `internal/ips`: the instance's sending addresses on Amazon EC2. `Cloud`
   (`EC2`: the SDK with the instance's role, the interface and region from
   IMDSv2; faked by `ipstest`); `Allocate`, which Add IP calls: the row

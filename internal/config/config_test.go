@@ -224,3 +224,16 @@ func TestSubmissionMode(t *testing.T) {
 		t.Errorf("api without a hostname: %v", err)
 	}
 }
+
+func TestReportsRetentionCoversTheFiveMinuteCounters(t *testing.T) {
+	cfg, err := Load(env(map[string]string{"AFLUEM_DATABASE_URL": "postgres://u:p@db/afluem"}))
+	if err != nil || cfg.ReportsRetention != 396*24*time.Hour {
+		t.Fatalf("default retention %v, %v; want 396 days", cfg.ReportsRetention, err)
+	}
+	if _, err := Load(env(map[string]string{"AFLUEM_DATABASE_URL": "postgres://u:p@db/afluem", "AFLUEM_REPORTS_RETENTION": "359h"})); err == nil || !strings.Contains(err.Error(), "AFLUEM_REPORTS_RETENTION") {
+		t.Errorf("a retention shorter than the 5-minute counters: %v", err)
+	}
+	if _, err := Load(env(map[string]string{"AFLUEM_DATABASE_URL": "postgres://u:p@db/afluem", "AFLUEM_REPORTS_RETENTION": "2160h"})); err != nil {
+		t.Errorf("90 days: %v", err)
+	}
+}

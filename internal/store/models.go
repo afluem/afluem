@@ -92,6 +92,41 @@ type DeliveryRollup struct {
 	Attempts6Plus     int64
 }
 
+type DeliveryRollupsHourly struct {
+	Hour              pgtype.Timestamptz
+	Mailbox           string
+	SendingDomain     string
+	SourceType        string
+	SourceID          string
+	IpPool            string
+	Sent              int64
+	Delivered         int64
+	Deferred          int64
+	Returned          int64
+	Complained        int64
+	ReturnedRecipient int64
+	ReturnedPolicy    int64
+	ReturnedExpired   int64
+	SuppressionsAdded int64
+	Lat0              int64
+	Lat1              int64
+	Lat2              int64
+	Lat3              int64
+	Lat4              int64
+	Lat5              int64
+	Lat6              int64
+	Lat7              int64
+	Lat8              int64
+	Lat9              int64
+	Lat10             int64
+	Lat11             int64
+	DeliveredTls      int64
+	Attempts1         int64
+	Attempts2         int64
+	Attempts35        int64
+	Attempts6Plus     int64
+}
+
 type DmarcRecord struct {
 	ReportID     pgtype.UUID
 	SourceIp     netip.Addr
@@ -457,6 +492,18 @@ type ReplyRollup struct {
 	DeferredFirst int64
 	LastSeenAt    pgtype.Timestamptz
 	Shard         int16
+}
+
+type ReplyRollupsHourly struct {
+	Hour          pgtype.Timestamptz
+	Mailbox       string
+	SendingDomain string
+	Code          int32
+	Enhanced      string
+	Category      string
+	Attempts      int64
+	DeferredFirst int64
+	LastSeenAt    pgtype.Timestamptz
 }
 
 type Send struct {

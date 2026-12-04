@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/afluem/afluem/internal/rollups"
 	"github.com/afluem/afluem/internal/secrets"
 )
 
@@ -64,6 +65,7 @@ type Config struct {
 	SendPauseMinSent       int           `env:"AFLUEM_SEND_PAUSE_MIN_SENT" default:"200" doc:"Messages a connection must have sent in the window before its rates can pause it."`
 	SendPauseBounceRate    float64       `env:"AFLUEM_SEND_PAUSE_BOUNCE_RATE" default:"0.05" doc:"Bounce rate, as a fraction, above which a connection stops sending until a person resumes it. Amazon SES reviews an account at 0.05."`
 	SendPauseComplaintRate float64       `env:"AFLUEM_SEND_PAUSE_COMPLAINT_RATE" default:"0.001" doc:"Complaint rate, as a fraction, above which a connection stops sending until a person resumes it. Amazon SES reviews an account at 0.001."`
+	ReportsRetention       time.Duration `env:"AFLUEM_REPORTS_RETENTION" default:"9504h" doc:"How long the hourly delivery, reply and IP counters behind reports stay, 396 days (13 months) by default; the 5-minute counters stay 15 days, then become hourly."`
 	WarmupSchedule         []int         `env:"AFLUEM_WARMUP_SCHEDULE" default:"50,100,500,1000,5000,10000,20000,40000,70000,100000,150000,250000,400000,600000,1000000,2000000,4000000" doc:"Comma-separated most messages a new sending address may send on each UTC day of its warm-up, from the day it starts; after the last day it sends without a limit. The default is the generic schedule of Twilio SendGrid."`
 }
 
@@ -230,6 +232,9 @@ func (c Config) validate() []error {
 	}
 	if c.SendPollInterval == 0 || c.SendRetryBase == 0 || c.SendSendingTimeout == 0 || c.SendPauseWindow == 0 {
 		errs = append(errs, errors.New("AFLUEM_SEND_POLL_INTERVAL, AFLUEM_SEND_RETRY_BASE, AFLUEM_SEND_SENDING_TIMEOUT and AFLUEM_SEND_PAUSE_WINDOW must be above 0"))
+	}
+	if c.ReportsRetention < rollups.Recent {
+		errs = append(errs, errors.New("AFLUEM_REPORTS_RETENTION must be at least 360h, the 15 days of 5-minute counters"))
 	}
 	if c.SendMXRate < 0 {
 		errs = append(errs, errors.New("AFLUEM_SEND_MX_RATE must be 0 or more"))
