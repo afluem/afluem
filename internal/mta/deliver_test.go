@@ -885,3 +885,64 @@ func TestTLSResultsAreCounted(t *testing.T) {
 		})
 	}
 }
+
+type rollupRow struct {
+	sourceType, sourceID, pool      string
+	sent, delivered, tls, attempts1 int64
+}
+
+func deliveryRollups(t *testing.T, pool *pgxpool.Pool) []rollupRow {
+	t.Helper()
+	rows, err := pool.Query(t.Context(), `SELECT source_type, source_id, ip_pool, sum(sent)::bigint, sum(delivered)::bigint, sum(delivered_tls)::bigint, sum(attempts_1)::bigint
+		FROM delivery_rollups GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []rollupRow
+	for rows.Next() {
+		var r rollupRow
+		if err := rows.Scan(&r.sourceType, &r.sourceID, &r.pool, &r.sent, &r.delivered, &r.tls, &r.attempts1); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+func TestRollupsSplitBySourceAndPoolAndCountTLSAndAttempts(t *testing.T) {
+	deliverOne := func(t *testing.T, withTLS bool, origin mta.Origin) ([]rollupRow, string) {
+		t.Helper()
+		now := time.Now()
+		server := newMX(t, nil)
+		if withTLS {
+			server.tls = selfSigned(t)
+		}
+		pool, e, d := setup(t, server, localMX, &now)
+		var defaultPool string
+		if err := pool.QueryRow(t.Context(), `SELECT id::text FROM ip_pools WHERE name = 'default'`).Scan(&defaultPool); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.Enqueue(t.Context(), mta.Message{Raw: signedFrom(), To: []string{"ana@example.org"}, Origin: origin}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := d.Once(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		return deliveryRollups(t, pool), defaultPool
+	}
+	t.Run("over TLS from a source", func(t *testing.T) {
+		got, pool := deliverOne(t, true, mta.Origin{Type: "api_key", ID: "key_1"})
+		want := []rollupRow{{sourceType: "api_key", sourceID: "key_1", pool: pool, sent: 1, delivered: 1, tls: 1, attempts1: 1}}
+		if !slices.Equal(got, want) {
+			t.Errorf("rollups %+v\nwant    %+v", got, want)
+		}
+	})
+	t.Run("in clear text without a source", func(t *testing.T) {
+		got, pool := deliverOne(t, false, mta.Origin{})
+		want := []rollupRow{{pool: pool, sent: 1, delivered: 1, tls: 0, attempts1: 1}}
+		if !slices.Equal(got, want) {
+			t.Errorf("rollups %+v\nwant    %+v", got, want)
+		}
+	})
+}

@@ -268,6 +268,7 @@ function measure(log: Log, indexes: number[], names: MetricName[]): MetricValues
     }
   }
   const rate = (n: number, d: number) => (d === 0 ? null : n / d);
+  const known = c.attempts.reduce((n, a) => n + a, 0);
   const all: Record<MetricName, number | null> = {
     sent: c.sent,
     delivered: c.delivered,
@@ -277,9 +278,9 @@ function measure(log: Log, indexes: number[], names: MetricName[]): MetricValues
     deferred_rate: rate(c.deferred, c.sent),
     returned_rate: rate(c.returned, c.sent),
     delivered_first_attempt: c.firstAttempt,
-    first_attempt_rate: rate(c.firstAttempt, c.sent),
+    first_attempt_rate: rate(c.firstAttempt, known),
     delivered_tls: c.tls,
-    tls_rate: rate(c.tls, c.delivered),
+    tls_rate: rate(c.tls, known),
     latency_p50: names.includes("latency_p50") ? percentile(latencies, 0.5) : null,
     latency_p95: names.includes("latency_p95") ? percentile(latencies, 0.95) : null,
     deferral_attempts: c.deferrals,

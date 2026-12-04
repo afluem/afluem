@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/afluem/afluem/internal/mta"
@@ -75,7 +76,10 @@ func loadSetting(t *testing.T, name string, fallback int) int {
 // AFLUEM_LOAD_CALLERS API-like callers queue AFLUEM_LOAD_MESSAGES
 // single-recipient messages to AFLUEM_LOAD_DOMAINS recipient domains,
 // then AFLUEM_LOAD_WORKERS deliverers drain the queue to a local MX that
-// waits AFLUEM_LOAD_MX_DELAY_MS before it greets each session. It runs
+// waits AFLUEM_LOAD_MX_DELAY_MS before it greets each session. Messages
+// take turns among AFLUEM_LOAD_SOURCES API keys and AFLUEM_LOAD_POOLS IP
+// pools, each pool with one active address, so the rollups hold one row
+// per source and pool as in production. It runs
 // only with AFLUEM_LOAD=1 (just load).
 func TestLoad(t *testing.T) {
 	if os.Getenv("AFLUEM_LOAD") != "1" {
@@ -88,6 +92,8 @@ func TestLoad(t *testing.T) {
 	batch := loadSetting(t, "AFLUEM_LOAD_BATCH", 100)
 	delay := time.Duration(loadSetting(t, "AFLUEM_LOAD_MX_DELAY_MS", 0)) * time.Millisecond
 	perDomain := loadSetting(t, "AFLUEM_LOAD_PER_DOMAIN", 5)
+	sourceCount := loadSetting(t, "AFLUEM_LOAD_SOURCES", 20)
+	poolCount := loadSetting(t, "AFLUEM_LOAD_POOLS", 3)
 
 	resolver := dns{mx: map[string][]*net.MX{}, addr: map[string][]net.IPAddr{}}
 	for i := range domainCount {
@@ -105,7 +111,21 @@ func TestLoad(t *testing.T) {
 	defer stop()
 
 	body := signedFrom()
-	origin := mta.Origin{Type: "api_key", ID: "8e0c1a52-4f1e-4c55-9a3e-1f3a7b2d9c10"}
+	origins := make([]mta.Origin, sourceCount)
+	for i := range origins {
+		origins[i] = mta.Origin{Type: "api_key", ID: fmt.Sprintf("8e0c1a52-4f1e-4c55-9a3e-%012d", i)}
+	}
+	pools := []pgtype.UUID{{}}
+	for i := 1; i < poolCount; i++ {
+		var id pgtype.UUID
+		if err := pool.QueryRow(t.Context(), `WITH p AS (INSERT INTO ip_pools (name) VALUES ($1) RETURNING id)
+			INSERT INTO ips (pool_id, network_interface_id, public_address, private_address, allocation_id, association_id, allocated_at, reverse_dns_at, hostname, state)
+			SELECT id, 'eni-1', $2, '127.0.0.1', $3, $3, now(), now(), $4, 'active' FROM p RETURNING pool_id`,
+			fmt.Sprintf("load-%d", i), fmt.Sprintf("203.0.113.%d", 10+i), fmt.Sprintf("eipalloc-load-%d", i), fmt.Sprintf("o%d.mail.example.com", i+1)).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		pools = append(pools, id)
+	}
 	sampling, stopSampling := context.WithCancel(ctx)
 	enqueueWaits := waits(sampling, pool)
 	var next atomic.Int64
@@ -120,7 +140,8 @@ func TestLoad(t *testing.T) {
 					return
 				}
 				began := time.Now()
-				if _, err := e.Enqueue(ctx, mta.Message{Raw: body, Origin: origin, To: []string{fmt.Sprintf("u%d@d%d.example", i, i%domainCount)}}); err != nil {
+				m := mta.Message{Raw: body, Origin: origins[i%sourceCount], PoolID: pools[i%poolCount], To: []string{fmt.Sprintf("u%d@d%d.example", i, i%domainCount)}}
+				if _, err := e.Enqueue(ctx, m); err != nil {
 					t.Errorf("enqueue %d: %v", i, err)
 					return
 				}
@@ -189,6 +210,11 @@ func TestLoad(t *testing.T) {
 	t.Logf("load: %d messages, %d recipient domains, %d callers, %d workers, batch %d, %d sessions per domain, MX delay %s, pool max %d connections",
 		messages, domainCount, callers, workers, batch, perDomain, delay, pool.Config().MaxConns)
 	t.Logf("load: peak %d sessions open at once", peak)
+	var rollupRows, rollupKeys int64
+	if err := pool.QueryRow(t.Context(), `SELECT count(*), count(DISTINCT (bucket, mailbox, sending_domain, source_type, source_id, ip_pool)) FROM delivery_rollups`).Scan(&rollupRows, &rollupKeys); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("load: %d sources, %d pools; delivery_rollups %d rows, %d keys", sourceCount, poolCount, rollupRows, rollupKeys)
 	t.Logf("load: queued in %s (%.0f/s; enqueue p50 %s, p99 %s)", queued.Round(time.Millisecond), float64(messages)/queued.Seconds(),
 		enqueueTimes[messages/2].Round(time.Microsecond), enqueueTimes[messages*99/100].Round(time.Microsecond))
 	t.Logf("load: delivered in %s (%.0f/s, %.1fM/day)", drained.Round(time.Millisecond), rate, rate*86400/1e6)

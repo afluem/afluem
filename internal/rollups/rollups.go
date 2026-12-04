@@ -43,6 +43,9 @@ type Key struct {
 	Bucket        time.Time
 	Mailbox       string
 	SendingDomain string
+	// Origin is the message's source and pool; empty for mail Afluem did
+	// not queue, and for reply rows, which do not split by it.
+	Origin delivery.Origin
 }
 
 // KeyOf returns the row an event at t to recipient, from the sending
@@ -61,6 +64,11 @@ type Counts struct {
 	ReturnedRecipient, ReturnedPolicy, ReturnedExpired int64
 	SuppressionsAdded                                  int64
 	Latency                                            [Bins]int64
+	// DeliveredTLS counts deliveries whose session used TLS, and
+	// Attempts deliveries by their attempt (1, 2, 3 to 5, 6 or more),
+	// for deliveries whose attempt is known.
+	DeliveredTLS int64
+	Attempts     [4]int64
 }
 
 // Add adds o to c.
@@ -77,6 +85,23 @@ func (c *Counts) Add(o Counts) {
 	for i := range c.Latency {
 		c.Latency[i] += o.Latency[i]
 	}
+	c.DeliveredTLS += o.DeliveredTLS
+	for i := range c.Attempts {
+		c.Attempts[i] += o.Attempts[i]
+	}
+}
+
+// AttemptBin returns the Attempts bin of the n-th attempt, n >= 1.
+func AttemptBin(n int) int {
+	switch {
+	case n <= 1:
+		return 0
+	case n == 2:
+		return 1
+	case n <= 5:
+		return 2
+	}
+	return 3
 }
 
 // LatencyBin returns the bin of a latency.
@@ -91,7 +116,8 @@ func LatencyBin(d time.Duration) int {
 
 // FromEvent returns what e adds at the time it happened: an accepted
 // event is a sent message, a delivered one a delivery with its latency
-// from sentAt (none when sentAt is zero or after the event), a deferred
+// from sentAt (none when sentAt is zero or after the event) and, when
+// its attempt is known, its attempt and whether it used TLS, a deferred
 // one a deferral, a bounced or rejected one a returned message with its
 // cause, a complained one a complaint. Other events add nothing.
 func FromEvent(e delivery.Event, sentAt time.Time) Counts {
@@ -103,6 +129,12 @@ func FromEvent(e delivery.Event, sentAt time.Time) Counts {
 		c.Delivered = 1
 		if !sentAt.IsZero() && !e.At.Before(sentAt) {
 			c.Latency[LatencyBin(e.At.Sub(sentAt))] = 1
+		}
+		if e.Attempt > 0 {
+			c.Attempts[AttemptBin(e.Attempt)] = 1
+			if e.TLS {
+				c.DeliveredTLS = 1
+			}
 		}
 	case delivery.TypeDeferred:
 		c.Deferred = 1
@@ -134,6 +166,8 @@ func Add(ctx context.Context, q *store.Queries, k Key, c Counts) error {
 	l := c.Latency
 	err := q.AddRollup(ctx, store.AddRollupParams{
 		Bucket: pgtype.Timestamptz{Time: k.Bucket, Valid: true}, Mailbox: k.Mailbox, SendingDomain: k.SendingDomain,
+		SourceType: k.Origin.SourceType, SourceID: k.Origin.SourceID, IpPool: k.Origin.Pool,
+		DeliveredTls: c.DeliveredTLS, Attempts1: c.Attempts[0], Attempts2: c.Attempts[1], Attempts35: c.Attempts[2], Attempts6Plus: c.Attempts[3],
 		Sent: c.Sent, Delivered: c.Delivered, Deferred: c.Deferred, Returned: c.Returned, Complained: c.Complained,
 		ReturnedRecipient: c.ReturnedRecipient, ReturnedPolicy: c.ReturnedPolicy, ReturnedExpired: c.ReturnedExpired,
 		SuppressionsAdded: c.SuppressionsAdded,
@@ -172,6 +206,8 @@ func Row(r store.ListRollupsRow) (Key, Counts) {
 		ReturnedRecipient: r.ReturnedRecipient, ReturnedPolicy: r.ReturnedPolicy, ReturnedExpired: r.ReturnedExpired,
 		SuppressionsAdded: r.SuppressionsAdded,
 		Latency:           [Bins]int64{r.Lat0, r.Lat1, r.Lat2, r.Lat3, r.Lat4, r.Lat5, r.Lat6, r.Lat7, r.Lat8, r.Lat9, r.Lat10, r.Lat11},
+		DeliveredTLS:      r.DeliveredTls,
+		Attempts:          [4]int64{r.Attempts1, r.Attempts2, r.Attempts35, r.Attempts6Plus},
 	}
 	return k, c
 }

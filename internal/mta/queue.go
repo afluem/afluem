@@ -297,6 +297,12 @@ func (q *Queue) Record(ctx context.Context, item carrier.Item, out carrier.Outco
 	return nil
 }
 
+// usedTLS reports whether the last session of out, the one that
+// delivered, used TLS.
+func usedTLS(out carrier.Outcome) bool {
+	return len(out.Sessions) > 0 && out.Sessions[len(out.Sessions)-1].TLS != nil
+}
+
 // stale reports whether out is a deferral from a claim the row no longer
 // has, such as one that outlived its lease: it changes nothing, while a
 // delivery or a bounce still ends the row.
@@ -318,7 +324,7 @@ func (q *Queue) store(ctx context.Context, tx pgx.Tx, row store.MtaQueue, out ca
 		Key: string(a.typ) + ":" + id + ":" + strconv.Itoa(int(row.Attempts)), Source: Source, ConnectionID: conn.String(), At: now,
 		ProviderMessageID: id, MessageID: id, Recipient: row.Recipient, Type: a.typ,
 		Reply: a.reply, Classification: a.classification, Identity: row.SendingDomain,
-		Mail: delivery.Mail{From: row.MailFrom},
+		Mail: delivery.Mail{From: row.MailFrom}, Attempt: int(row.Attempts), TLS: usedTLS(out),
 	})
 	if err != nil {
 		return err

@@ -82,6 +82,14 @@ type DeliveryRollup struct {
 	Lat10             int64
 	Lat11             int64
 	Shard             int16
+	SourceType        string
+	SourceID          string
+	IpPool            string
+	DeliveredTls      int64
+	Attempts1         int64
+	Attempts2         int64
+	Attempts35        int64
+	Attempts6Plus     int64
 }
 
 type DmarcRecord struct {

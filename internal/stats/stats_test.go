@@ -51,3 +51,21 @@ func TestValues(t *testing.T) {
 		t.Errorf("a delivery without latency gives bin counts: %v", *noTiming["latency_under_1s"])
 	}
 }
+
+func TestTLSAndAttemptsDivideByTheDeliveriesWhoseAttemptIsKnown(t *testing.T) {
+	g := Group{Counts: rollups.Counts{Sent: 12, Delivered: 10, DeliveredTLS: 6, Attempts: [4]int64{5, 2, 1, 0}}}
+	v := Values(g, []string{"delivered_tls", "tls_rate", "delivered_first_attempt", "first_attempt_rate", "attempts_1", "attempts_2", "attempts_3_5", "attempts_6_plus"})
+	want := map[string]float64{"delivered_tls": 6, "tls_rate": 0.75, "delivered_first_attempt": 5, "first_attempt_rate": 0.625,
+		"attempts_1": 5, "attempts_2": 2, "attempts_3_5": 1, "attempts_6_plus": 0}
+	for k, w := range want {
+		if v[k] == nil || math.Abs(*v[k]-w) > 1e-9 {
+			t.Errorf("%s = %v, want %v", k, v[k], w)
+		}
+	}
+	unknown := Values(Group{Counts: rollups.Counts{Sent: 3, Delivered: 3}}, []string{"tls_rate", "first_attempt_rate", "delivered_tls"})
+	for k, x := range unknown {
+		if x != nil {
+			t.Errorf("%s = %v for deliveries whose attempt is unknown, want null", k, *x)
+		}
+	}
+}

@@ -12,9 +12,14 @@ import (
 )
 
 const addRollup = `-- name: AddRollup :exec
-INSERT INTO delivery_rollups AS r (bucket, mailbox, sending_domain, shard, sent, delivered, deferred, returned, complained, returned_recipient, returned_policy, returned_expired, suppressions_added, lat_0, lat_1, lat_2, lat_3, lat_4, lat_5, lat_6, lat_7, lat_8, lat_9, lat_10, lat_11)
-VALUES ($1, $2, $3, pg_backend_pid() % 16, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)
-ON CONFLICT (bucket, mailbox, sending_domain, shard) DO UPDATE SET
+INSERT INTO delivery_rollups AS r (bucket, mailbox, sending_domain, source_type, source_id, ip_pool, shard, sent, delivered, deferred, returned, complained, returned_recipient, returned_policy, returned_expired, suppressions_added, lat_0, lat_1, lat_2, lat_3, lat_4, lat_5, lat_6, lat_7, lat_8, lat_9, lat_10, lat_11, delivered_tls, attempts_1, attempts_2, attempts_3_5, attempts_6_plus)
+VALUES ($1::timestamptz, $2, $3, $4, $5, $6, pg_backend_pid() % 16, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32)
+ON CONFLICT (bucket, mailbox, sending_domain, source_type, source_id, ip_pool, shard) DO UPDATE SET
+    delivered_tls = r.delivered_tls + EXCLUDED.delivered_tls,
+    attempts_1 = r.attempts_1 + EXCLUDED.attempts_1,
+    attempts_2 = r.attempts_2 + EXCLUDED.attempts_2,
+    attempts_3_5 = r.attempts_3_5 + EXCLUDED.attempts_3_5,
+    attempts_6_plus = r.attempts_6_plus + EXCLUDED.attempts_6_plus,
     sent = r.sent + EXCLUDED.sent,
     delivered = r.delivered + EXCLUDED.delivered,
     deferred = r.deferred + EXCLUDED.deferred,
@@ -42,6 +47,9 @@ type AddRollupParams struct {
 	Bucket            pgtype.Timestamptz
 	Mailbox           string
 	SendingDomain     string
+	SourceType        string
+	SourceID          string
+	IpPool            string
 	Sent              int64
 	Delivered         int64
 	Deferred          int64
@@ -63,6 +71,11 @@ type AddRollupParams struct {
 	Lat9              int64
 	Lat10             int64
 	Lat11             int64
+	DeliveredTls      int64
+	Attempts1         int64
+	Attempts2         int64
+	Attempts35        int64
+	Attempts6Plus     int64
 }
 
 func (q *Queries) AddRollup(ctx context.Context, arg AddRollupParams) error {
@@ -70,6 +83,9 @@ func (q *Queries) AddRollup(ctx context.Context, arg AddRollupParams) error {
 		arg.Bucket,
 		arg.Mailbox,
 		arg.SendingDomain,
+		arg.SourceType,
+		arg.SourceID,
+		arg.IpPool,
 		arg.Sent,
 		arg.Delivered,
 		arg.Deferred,
@@ -91,6 +107,11 @@ func (q *Queries) AddRollup(ctx context.Context, arg AddRollupParams) error {
 		arg.Lat9,
 		arg.Lat10,
 		arg.Lat11,
+		arg.DeliveredTls,
+		arg.Attempts1,
+		arg.Attempts2,
+		arg.Attempts35,
+		arg.Attempts6Plus,
 	)
 	return err
 }
@@ -103,7 +124,9 @@ SELECT bucket, mailbox, sending_domain,
     sum(returned_expired)::bigint AS returned_expired, sum(suppressions_added)::bigint AS suppressions_added,
     sum(lat_0)::bigint AS lat_0, sum(lat_1)::bigint AS lat_1, sum(lat_2)::bigint AS lat_2, sum(lat_3)::bigint AS lat_3,
     sum(lat_4)::bigint AS lat_4, sum(lat_5)::bigint AS lat_5, sum(lat_6)::bigint AS lat_6, sum(lat_7)::bigint AS lat_7,
-    sum(lat_8)::bigint AS lat_8, sum(lat_9)::bigint AS lat_9, sum(lat_10)::bigint AS lat_10, sum(lat_11)::bigint AS lat_11
+    sum(lat_8)::bigint AS lat_8, sum(lat_9)::bigint AS lat_9, sum(lat_10)::bigint AS lat_10, sum(lat_11)::bigint AS lat_11,
+    sum(delivered_tls)::bigint AS delivered_tls, sum(attempts_1)::bigint AS attempts_1, sum(attempts_2)::bigint AS attempts_2,
+    sum(attempts_3_5)::bigint AS attempts_3_5, sum(attempts_6_plus)::bigint AS attempts_6_plus
 FROM delivery_rollups
 WHERE bucket >= $1::timestamptz AND bucket < $2::timestamptz
 GROUP BY bucket, mailbox, sending_domain
@@ -140,6 +163,11 @@ type ListRollupsRow struct {
 	Lat9              int64
 	Lat10             int64
 	Lat11             int64
+	DeliveredTls      int64
+	Attempts1         int64
+	Attempts2         int64
+	Attempts35        int64
+	Attempts6Plus     int64
 }
 
 func (q *Queries) ListRollups(ctx context.Context, arg ListRollupsParams) ([]ListRollupsRow, error) {
@@ -176,6 +204,11 @@ func (q *Queries) ListRollups(ctx context.Context, arg ListRollupsParams) ([]Lis
 			&i.Lat9,
 			&i.Lat10,
 			&i.Lat11,
+			&i.DeliveredTls,
+			&i.Attempts1,
+			&i.Attempts2,
+			&i.Attempts35,
+			&i.Attempts6Plus,
 		); err != nil {
 			return nil, err
 		}
@@ -243,7 +276,9 @@ SELECT date_bin(make_interval(secs => $1::float8), bucket, $2::timestamptz)::tim
     sum(returned_expired)::bigint AS returned_expired, sum(suppressions_added)::bigint AS suppressions_added,
     sum(lat_0)::bigint AS lat_0, sum(lat_1)::bigint AS lat_1, sum(lat_2)::bigint AS lat_2, sum(lat_3)::bigint AS lat_3,
     sum(lat_4)::bigint AS lat_4, sum(lat_5)::bigint AS lat_5, sum(lat_6)::bigint AS lat_6, sum(lat_7)::bigint AS lat_7,
-    sum(lat_8)::bigint AS lat_8, sum(lat_9)::bigint AS lat_9, sum(lat_10)::bigint AS lat_10, sum(lat_11)::bigint AS lat_11
+    sum(lat_8)::bigint AS lat_8, sum(lat_9)::bigint AS lat_9, sum(lat_10)::bigint AS lat_10, sum(lat_11)::bigint AS lat_11,
+    sum(delivered_tls)::bigint AS delivered_tls, sum(attempts_1)::bigint AS attempts_1, sum(attempts_2)::bigint AS attempts_2,
+    sum(attempts_3_5)::bigint AS attempts_3_5, sum(attempts_6_plus)::bigint AS attempts_6_plus
 FROM delivery_rollups
 WHERE bucket >= $2::timestamptz AND bucket < $3::timestamptz
     AND (cardinality($4::text[]) = 0 OR mailbox = ANY($4::text[]))
@@ -285,6 +320,11 @@ type RollupGroupsRow struct {
 	Lat9              int64
 	Lat10             int64
 	Lat11             int64
+	DeliveredTls      int64
+	Attempts1         int64
+	Attempts2         int64
+	Attempts35        int64
+	Attempts6Plus     int64
 }
 
 func (q *Queries) RollupGroups(ctx context.Context, arg RollupGroupsParams) ([]RollupGroupsRow, error) {
@@ -327,6 +367,11 @@ func (q *Queries) RollupGroups(ctx context.Context, arg RollupGroupsParams) ([]R
 			&i.Lat9,
 			&i.Lat10,
 			&i.Lat11,
+			&i.DeliveredTls,
+			&i.Attempts1,
+			&i.Attempts2,
+			&i.Attempts35,
+			&i.Attempts6Plus,
 		); err != nil {
 			return nil, err
 		}

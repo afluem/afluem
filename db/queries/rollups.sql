@@ -1,7 +1,12 @@
 -- name: AddRollup :exec
-INSERT INTO delivery_rollups AS r (bucket, mailbox, sending_domain, shard, sent, delivered, deferred, returned, complained, returned_recipient, returned_policy, returned_expired, suppressions_added, lat_0, lat_1, lat_2, lat_3, lat_4, lat_5, lat_6, lat_7, lat_8, lat_9, lat_10, lat_11)
-VALUES ($1, $2, $3, pg_backend_pid() % 16, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)
-ON CONFLICT (bucket, mailbox, sending_domain, shard) DO UPDATE SET
+INSERT INTO delivery_rollups AS r (bucket, mailbox, sending_domain, source_type, source_id, ip_pool, shard, sent, delivered, deferred, returned, complained, returned_recipient, returned_policy, returned_expired, suppressions_added, lat_0, lat_1, lat_2, lat_3, lat_4, lat_5, lat_6, lat_7, lat_8, lat_9, lat_10, lat_11, delivered_tls, attempts_1, attempts_2, attempts_3_5, attempts_6_plus)
+VALUES (sqlc.arg(bucket)::timestamptz, sqlc.arg(mailbox), sqlc.arg(sending_domain), sqlc.arg(source_type), sqlc.arg(source_id), sqlc.arg(ip_pool), pg_backend_pid() % 16, sqlc.arg(sent), sqlc.arg(delivered), sqlc.arg(deferred), sqlc.arg(returned), sqlc.arg(complained), sqlc.arg(returned_recipient), sqlc.arg(returned_policy), sqlc.arg(returned_expired), sqlc.arg(suppressions_added), sqlc.arg(lat_0), sqlc.arg(lat_1), sqlc.arg(lat_2), sqlc.arg(lat_3), sqlc.arg(lat_4), sqlc.arg(lat_5), sqlc.arg(lat_6), sqlc.arg(lat_7), sqlc.arg(lat_8), sqlc.arg(lat_9), sqlc.arg(lat_10), sqlc.arg(lat_11), sqlc.arg(delivered_tls), sqlc.arg(attempts_1), sqlc.arg(attempts_2), sqlc.arg(attempts_3_5), sqlc.arg(attempts_6_plus))
+ON CONFLICT (bucket, mailbox, sending_domain, source_type, source_id, ip_pool, shard) DO UPDATE SET
+    delivered_tls = r.delivered_tls + EXCLUDED.delivered_tls,
+    attempts_1 = r.attempts_1 + EXCLUDED.attempts_1,
+    attempts_2 = r.attempts_2 + EXCLUDED.attempts_2,
+    attempts_3_5 = r.attempts_3_5 + EXCLUDED.attempts_3_5,
+    attempts_6_plus = r.attempts_6_plus + EXCLUDED.attempts_6_plus,
     sent = r.sent + EXCLUDED.sent,
     delivered = r.delivered + EXCLUDED.delivered,
     deferred = r.deferred + EXCLUDED.deferred,
@@ -32,7 +37,9 @@ SELECT bucket, mailbox, sending_domain,
     sum(returned_expired)::bigint AS returned_expired, sum(suppressions_added)::bigint AS suppressions_added,
     sum(lat_0)::bigint AS lat_0, sum(lat_1)::bigint AS lat_1, sum(lat_2)::bigint AS lat_2, sum(lat_3)::bigint AS lat_3,
     sum(lat_4)::bigint AS lat_4, sum(lat_5)::bigint AS lat_5, sum(lat_6)::bigint AS lat_6, sum(lat_7)::bigint AS lat_7,
-    sum(lat_8)::bigint AS lat_8, sum(lat_9)::bigint AS lat_9, sum(lat_10)::bigint AS lat_10, sum(lat_11)::bigint AS lat_11
+    sum(lat_8)::bigint AS lat_8, sum(lat_9)::bigint AS lat_9, sum(lat_10)::bigint AS lat_10, sum(lat_11)::bigint AS lat_11,
+    sum(delivered_tls)::bigint AS delivered_tls, sum(attempts_1)::bigint AS attempts_1, sum(attempts_2)::bigint AS attempts_2,
+    sum(attempts_3_5)::bigint AS attempts_3_5, sum(attempts_6_plus)::bigint AS attempts_6_plus
 FROM delivery_rollups
 WHERE bucket >= sqlc.arg(range_from)::timestamptz AND bucket < sqlc.arg(range_to)::timestamptz
 GROUP BY bucket, mailbox, sending_domain
@@ -47,7 +54,9 @@ SELECT date_bin(make_interval(secs => sqlc.arg(slot_seconds)::float8), bucket, s
     sum(returned_expired)::bigint AS returned_expired, sum(suppressions_added)::bigint AS suppressions_added,
     sum(lat_0)::bigint AS lat_0, sum(lat_1)::bigint AS lat_1, sum(lat_2)::bigint AS lat_2, sum(lat_3)::bigint AS lat_3,
     sum(lat_4)::bigint AS lat_4, sum(lat_5)::bigint AS lat_5, sum(lat_6)::bigint AS lat_6, sum(lat_7)::bigint AS lat_7,
-    sum(lat_8)::bigint AS lat_8, sum(lat_9)::bigint AS lat_9, sum(lat_10)::bigint AS lat_10, sum(lat_11)::bigint AS lat_11
+    sum(lat_8)::bigint AS lat_8, sum(lat_9)::bigint AS lat_9, sum(lat_10)::bigint AS lat_10, sum(lat_11)::bigint AS lat_11,
+    sum(delivered_tls)::bigint AS delivered_tls, sum(attempts_1)::bigint AS attempts_1, sum(attempts_2)::bigint AS attempts_2,
+    sum(attempts_3_5)::bigint AS attempts_3_5, sum(attempts_6_plus)::bigint AS attempts_6_plus
 FROM delivery_rollups
 WHERE bucket >= sqlc.arg(range_from)::timestamptz AND bucket < sqlc.arg(range_to)::timestamptz
     AND (cardinality(sqlc.arg(mailboxes)::text[]) = 0 OR mailbox = ANY(sqlc.arg(mailboxes)::text[]))

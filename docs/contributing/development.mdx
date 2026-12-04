@@ -28,11 +28,13 @@ and forwards `/v1` to the API on :8080.
 `just load` takes `AFLUEM_LOAD_MESSAGES` (20000), `AFLUEM_LOAD_CALLERS`
 (16), `AFLUEM_LOAD_WORKERS` (4), `AFLUEM_LOAD_DOMAINS` (50),
 `AFLUEM_LOAD_BATCH` (100), `AFLUEM_LOAD_PER_DOMAIN` (5, the sessions one
-worker opens at once to one recipient domain) and
+worker opens at once to one recipient domain), `AFLUEM_LOAD_SOURCES` (20,
+the API keys messages take turns among), `AFLUEM_LOAD_POOLS` (3, the IP
+pools, each with one address) and
 `AFLUEM_LOAD_MX_DELAY_MS` (0, how long the MX waits before it greets
 each session, to stand in for the network and TLS time of a real MX)
 from the environment. It also prints the most sessions the MX had open
-at once. Its rates come from one
+at once and the rows and keys of `delivery_rollups`. Its rates come from one
 machine with the test Postgres container and no network latency to the
 MX; compare runs on the same machine, not with production.
 

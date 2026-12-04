@@ -3474,9 +3474,13 @@ components:
         A rate divides by sent in the same range, so it can exceed 1 when
         its events concern mail sent before the range. peak_per_minute is
         the busiest 5-minute bucket's sent divided by 5, and is null in
-        the rows of a dimension. A metric the instance does not record is
-        null: TLS, attempts, first-attempt delivery and sources, and
-        latency without a delivery event. New names may appear.
+        the rows of a dimension. delivered_tls, tls_rate,
+        delivered_first_attempt, first_attempt_rate and attempts_* count
+        the deliveries whose attempt is known, those of the instance's own
+        MTA, and their rates divide by those; they are null when the range
+        holds only deliveries reported by a provider. A metric the instance
+        does not record is null: sources, and latency without a delivery
+        event. New names may appear.
       enum:
         - sent
         - delivered

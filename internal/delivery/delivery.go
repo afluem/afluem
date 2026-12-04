@@ -99,6 +99,20 @@ type Event struct {
 	// Mail is what the event says about the message itself, the same in
 	// every event of one message.
 	Mail Mail
+	// Origin is who handed the message in and the pool it is sent from,
+	// when Afluem queued it; empty otherwise.
+	Origin Origin
+	// Attempt is the delivery attempt of a delivered event, 1 for the
+	// first, or 0 when the provider does not say.
+	Attempt int
+	// TLS is set on a delivered event whose session used TLS.
+	TLS bool
+}
+
+// Origin is the source of a message, an API key or SMTP credential, and
+// the IP pool it is sent from; each field is empty when not known.
+type Origin struct {
+	SourceType, SourceID, Pool string
 }
 
 // Mail is what a provider event says about the message it concerns. Each

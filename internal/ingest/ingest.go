@@ -184,7 +184,9 @@ func StoreIn(ctx context.Context, tx pgx.Tx, e delivery.Event) (bool, error) {
 		}
 	}
 	key := rollups.KeyOf(e.At, e.Recipient, e.Identity, e.Mail.From)
-	if err := rollups.Add(ctx, q, key, counts); err != nil {
+	withOrigin := key
+	withOrigin.Origin = originOf(e, m)
+	if err := rollups.Add(ctx, q, withOrigin, counts); err != nil {
 		return false, fmt.Errorf("ingest: %w", err)
 	}
 	if m.SourceType != nil && m.SourceID != nil {
@@ -215,6 +217,23 @@ func StoreIn(ctx context.Context, tx pgx.Tx, e delivery.Event) (bool, error) {
 		return false, fmt.Errorf("ingest: %w", err)
 	}
 	return true, nil
+}
+
+// originOf returns the source and pool of e's message: the event's own
+// when it carries them, as the accepted event of a queued message does,
+// else those stored on the message m.
+func originOf(e delivery.Event, m store.Message) delivery.Origin {
+	if e.Origin != (delivery.Origin{}) {
+		return e.Origin
+	}
+	var o delivery.Origin
+	if m.SourceType != nil && m.SourceID != nil {
+		o.SourceType, o.SourceID = *m.SourceType, *m.SourceID
+	}
+	if m.IpPoolID.Valid {
+		o.Pool = m.IpPoolID.String()
+	}
+	return o
 }
 
 // fillMail stores what e says about its message in the columns of the

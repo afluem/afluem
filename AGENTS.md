@@ -30,8 +30,10 @@ tools without shell activation; call tools directly only inside
   skipped by `check`). It queues `AFLUEM_LOAD_MESSAGES` messages through
   `Enqueuer` with `AFLUEM_LOAD_CALLERS` callers, then drains them with
   `AFLUEM_LOAD_WORKERS` deliverers to a local MX (`AFLUEM_LOAD_MX_DELAY_MS`
-  holds each session, `AFLUEM_LOAD_PER_DOMAIN` sets `PerDomain`), with an API key
-  origin as the API sends, and logs both rates and the five most
+  holds each session, `AFLUEM_LOAD_PER_DOMAIN` sets `PerDomain`), with
+  messages taking turns among `AFLUEM_LOAD_SOURCES` API keys and
+  `AFLUEM_LOAD_POOLS` pools of one address each, and logs both rates,
+  the `delivery_rollups` rows and keys, and the five most
   frequent `pg_stat_activity` waits of each phase.
   Run it before and after a change to the queue, its queries or
   indexes.
@@ -81,9 +83,13 @@ tools without shell activation; call tools directly only inside
   `StoreIn` does the same inside a caller's transaction (the MTA queues a
   row and its accepted event together).
 - `internal/rollups`: `delivery_rollups`, the delivery counters of each
-  5-minute bucket, mailbox provider and sending domain, counted by event
-  time (an accepted event is sent, a delivered one a delivery with its
-  latency bin, deferred, returned with its cause, complained); ingest adds
+  5-minute bucket, mailbox provider, sending domain, source
+  (`source_type`, `source_id`) and IP pool (`ip_pool`, empty for mail
+  Afluem did not queue), counted by event time (an accepted event is
+  sent, a delivered one a delivery with its latency bin and, from the own
+  MTA, its attempt bin and TLS, deferred, returned with its cause,
+  complained). The origin comes from `delivery.Event.Origin` on the
+  accepted event and from the message's columns after it; ingest adds
   them in the event's transaction after the event's dedup, and the
   dispatcher adds sent for the SMTP relay, which sends no events back.
   `reply_rollups` counts each reply with a code per bucket, key, code,

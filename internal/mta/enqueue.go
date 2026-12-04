@@ -208,6 +208,7 @@ func (e *Enqueuer) Enqueue(ctx context.Context, m Message) ([]Queued, error) {
 				ProviderMessageID: id.String(), MessageID: id.String(), Recipient: rcpt, Type: delivery.TypeAccepted,
 				Identity: domain.Name,
 				Mail:     delivery.Mail{From: envelope, Subject: subject, HeaderMessageID: parsed.Header.Get("Message-ID"), SentAt: now, Headers: headers},
+				Origin:   delivery.Origin{SourceType: m.Origin.Type, SourceID: m.Origin.ID, Pool: poolID.String()},
 			}); err != nil {
 				return err
 			}

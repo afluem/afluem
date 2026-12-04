@@ -64,3 +64,24 @@ func TestKeyOf(t *testing.T) {
 		t.Errorf("%+v", k)
 	}
 }
+
+func TestADeliveryCountsItsAttemptAndTLS(t *testing.T) {
+	for n, bin := range map[int]int{1: 0, 2: 1, 3: 2, 5: 2, 6: 3, 40: 3} {
+		if got := AttemptBin(n); got != bin {
+			t.Errorf("AttemptBin(%d) = %d, want %d", n, got, bin)
+		}
+	}
+	at := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
+	c := FromEvent(delivery.Event{Type: delivery.TypeDelivered, At: at, Attempt: 2, TLS: true}, at)
+	if c.Attempts != [4]int64{0, 1, 0, 0} || c.DeliveredTLS != 1 {
+		t.Errorf("second attempt over TLS: %+v", c)
+	}
+	c = FromEvent(delivery.Event{Type: delivery.TypeDelivered, At: at, TLS: true}, at)
+	if c.Attempts != [4]int64{} || c.DeliveredTLS != 0 {
+		t.Errorf("a delivery whose attempt is unknown counts TLS or attempts: %+v", c)
+	}
+	c = FromEvent(delivery.Event{Type: delivery.TypeDeferred, At: at, Attempt: 1, TLS: true}, at)
+	if c.Attempts != [4]int64{} || c.DeliveredTLS != 0 {
+		t.Errorf("a deferral counts TLS or attempts: %+v", c)
+	}
+}
