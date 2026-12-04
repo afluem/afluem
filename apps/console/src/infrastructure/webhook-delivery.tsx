@@ -113,7 +113,7 @@ export function WebhookDeliveryPage({ id, deliveryId }: WebhookDeliveryPageProps
     const notFound = delivery.error instanceof ApiError && delivery.error.status === 404;
     return (
       <>
-        <PageHeader crumbs="Webhooks" title={deliveryId} mono />
+        <PageHeader back={{ label: "Endpoint", href: webhookPath(id) }} title={deliveryId} mono />
         <EmptyState
           icon={<CloudOff size={16} aria-hidden />}
           title={
@@ -134,7 +134,7 @@ export function WebhookDeliveryPage({ id, deliveryId }: WebhookDeliveryPageProps
   return (
     <>
       <PageHeader
-        crumbs="Webhooks"
+        back={{ label: d ? hostOf(d.endpoint) : "Endpoint", href: webhookPath(id) }}
         title={d?.event_type ?? "-"}
         mono
         actions={

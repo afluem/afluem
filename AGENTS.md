@@ -919,9 +919,14 @@ change keep the scroll (`splitHref` and `resetScroll: false` in
   operations; a record that a bounce or complaint caused names its
   message (`message_id`, the `messages` row).
 - Webhooks (`webhooks.tsx`, `webhook.tsx`, `webhook-delivery.tsx`, from
-  `/v1/webhooks`): an endpoint shows its deliveries of the last 24 hours,
-  filterable by status, and its settings; a delivery shows each try, the
-  request as sent and the response as received. Disable and Enable
+  `/v1/webhooks`): the list (`LinkList`) shows each endpoint's URL, its
+  events and how it delivered in 24 hours or when and why it was disabled.
+  An endpoint opens with why it is disabled, when it is, its deliveries,
+  successes and last delivery of 24 hours, its deliveries (one line each:
+  when, the answer and how long it took, the try), filtered by status in
+  a segmented control, and its settings, with the signature header as the
+  server sends it (`SIGNATURE_HEADER`, `webhook-signature`); a delivery
+  shows each try, the request as sent and the response as received. Disable and Enable
   (`/v1/webhooks/{id}/disable`, `/enable`) turn an endpoint off and on,
   with Undo; events while it is off are not sent and its pending tries
   stop. Redeliver now (`.../deliveries/{delivery_id}/redeliver`) adds one

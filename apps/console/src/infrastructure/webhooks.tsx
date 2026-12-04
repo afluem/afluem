@@ -2,12 +2,11 @@ import {
   Alert,
   Button,
   Checkbox,
-  type Column,
-  DataTable,
   Dialog,
   EmptyState,
   Field,
   Input,
+  LinkList,
   PageHeader,
   SecretDialog,
   Status,
@@ -15,60 +14,11 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CloudOff, Plus } from "lucide-react";
 import { useRef, useState } from "react";
-import { api, type Webhook, type WebhookCreate, type WebhookCreated } from "../api/index.ts";
+import { api, type WebhookCreate, type WebhookCreated } from "../api/index.ts";
 import { webhooksQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
 import { failure } from "./copy.ts";
-import { stamp } from "./messages-model.ts";
-import { formatCount, formatPercent } from "./metric-model.ts";
-import { dash, placeholder } from "./placeholder.tsx";
-import { webhookPath } from "./webhooks-model.ts";
-
-const COLUMNS: Column<Webhook>[] = [
-  {
-    id: "url",
-    header: "Endpoint",
-    mono: true,
-    cell: (w) => w.url,
-  },
-  {
-    id: "status",
-    header: "Status",
-    width: 120,
-    cell: (w) =>
-      w.status === "enabled" ? (
-        <Status status="ok">Enabled</Status>
-      ) : (
-        <Status status="fail">Disabled</Status>
-      ),
-  },
-  { id: "events", header: "Events", width: 260, mono: true, cell: (w) => w.events.join(", ") },
-  {
-    id: "deliveries",
-    header: "Deliveries, 24h",
-    width: 130,
-    align: "end",
-    mono: true,
-    cell: (w) => formatCount(w.deliveries_24h),
-  },
-  {
-    id: "success",
-    header: "Success, 24h",
-    width: 120,
-    align: "end",
-    mono: true,
-    cell: (w) =>
-      w.success_rate_24h === undefined ? dash : `${formatPercent(w.success_rate_24h)}%`,
-  },
-  {
-    id: "last",
-    header: "Last delivery, UTC",
-    width: 160,
-    align: "end",
-    mono: true,
-    cell: (w) => (w.last_delivery_at ? stamp(w.last_delivery_at) : dash),
-  },
-];
+import { SIGNATURE_HEADER, webhookLine, webhookPath, webhooksSummary } from "./webhooks-model.ts";
 
 type EventChoice = WebhookCreate["events"][number];
 
@@ -173,7 +123,7 @@ function CreateWebhook() {
         title="Webhook endpoint added"
         secret={shown?.secret ?? ""}
       >
-        Verify each request with this signing secret: the webhook-signature header carries an
+        Verify each request with this signing secret: the {SIGNATURE_HEADER} header carries an
         HMAC-SHA256 of the webhook-id, the webhook-timestamp and the body. The instance keeps the
         secret sealed and does not show it again.
       </SecretDialog>
@@ -181,7 +131,7 @@ function CreateWebhook() {
   );
 }
 
-/** The endpoints that receive the instance's events, and how their deliveries went. */
+/** The endpoints that receive the instance's events; each opens to its deliveries. */
 export function Webhooks() {
   const hooks = useQuery(webhooksQuery());
   const data = hooks.data?.data;
@@ -193,7 +143,9 @@ export function Webhooks() {
       <PageHeader
         crumbs="Infrastructure"
         title="Webhooks"
-        count={data ? formatCount(data.length) : undefined}
+        description={
+          data && data.length > 0 ? webhooksSummary(data.map((w) => w.status)) : "\u00a0"
+        }
         actions={<CreateWebhook />}
       />
       {hooks.isError && !data ? (
@@ -202,24 +154,29 @@ export function Webhooks() {
           title="Webhooks did not load."
           description={failure(hooks.error)}
         />
+      ) : data && data.length === 0 ? (
+        <EmptyState
+          icon={<CloudOff size={16} aria-hidden />}
+          title="No webhook is set up."
+          description="Add an endpoint to receive delivery, deferral and bounce events."
+        />
       ) : (
-        <DataTable
+        <LinkList
           label="Webhooks"
-          columns={COLUMNS}
-          rows={data ?? []}
-          rowKey={(w) => w.id}
-          rowHref={(w) => webhookPath(w.id)}
-          rowNavigation
-          {...(data ? {} : placeholder(COLUMNS, 2))}
-          empty={
-            data ? (
-              <EmptyState
-                icon={<CloudOff size={16} aria-hidden />}
-                title="No webhook is set up."
-                description="Add an endpoint to receive delivery, deferral and bounce events."
-              />
-            ) : undefined
-          }
+          aria-busy={!data}
+          rows={(data ?? []).map((w) => ({
+            id: w.id,
+            href: webhookPath(w.id),
+            title: w.url,
+            mono: true,
+            detail: webhookLine(w),
+            end:
+              w.status === "enabled" ? (
+                <Status status="ok">Enabled</Status>
+              ) : (
+                <Status status="fail">Disabled</Status>
+              ),
+          }))}
         />
       )}
     </>

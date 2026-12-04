@@ -1,88 +1,40 @@
 import {
+  Alert,
   Button,
-  type Column,
-  DataTable,
   Dialog,
   EmptyState,
-  FilterChip,
   KeyValue,
+  LinkList,
   LoadMore,
-  Menu,
+  Metric,
+  Metrics,
   PageHeader,
-  Panel,
-  PanelSection,
+  Section,
+  Segmented,
   Status,
-  Toolbar,
   useToast,
 } from "@afluem/react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CloudOff, Pause, Play, RefreshCw, Trash2, Webhook as WebhookIcon } from "lucide-react";
-import { ApiError, api, type WebhookDelivery } from "../api/index.ts";
+import { ApiError, api, type WebhookDeliveryStatus } from "../api/index.ts";
 import { useWantedPages, webhookDeliveriesQuery, webhookQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
 import { failure } from "./copy.ts";
 import { stamp } from "./messages-model.ts";
 import { formatCount, formatPercent } from "./metric-model.ts";
-import { dash, placeholder } from "./placeholder.tsx";
 import {
   changeDeliveriesSearch,
   DELIVERY_STATUS,
   DELIVERY_STATUSES,
   type DeliveriesSearch,
+  deliveryLine,
   deliveryPath,
-  duration,
+  eventsLine,
   hostOf,
   retryWindow,
+  SIGNATURE_HEADER,
   WEBHOOKS_PATH,
 } from "./webhooks-model.ts";
-
-const COLUMNS: Column<WebhookDelivery>[] = [
-  {
-    id: "event",
-    header: "Event",
-    width: 200,
-    mono: true,
-    cell: (d) => d.event_type,
-  },
-  {
-    id: "status",
-    header: "Status",
-    width: 120,
-    cell: (d) => (
-      <Status
-        status={DELIVERY_STATUS[d.status].kind}
-        icon={d.status === "retrying" ? <RefreshCw size={14} aria-hidden /> : undefined}
-      >
-        {DELIVERY_STATUS[d.status].word}
-      </Status>
-    ),
-  },
-  { id: "code", header: "Code", width: 70, mono: true, cell: (d) => d.response_code ?? dash },
-  {
-    id: "attempt",
-    header: "Attempt",
-    width: 80,
-    align: "end",
-    mono: true,
-    cell: (d) => d.attempts,
-  },
-  {
-    id: "duration",
-    header: "Duration",
-    width: 110,
-    align: "end",
-    mono: true,
-    cell: (d) => duration(d.duration_ms),
-  },
-  {
-    id: "time",
-    header: "Time, UTC",
-    width: 140,
-    align: "end",
-    mono: true,
-    cell: (d) => stamp(d.created_at),
-  },
-];
 
 export interface WebhookPageProps {
   id: string;
@@ -171,7 +123,7 @@ export function WebhookPage({ id, search, onSearchChange, onRemoved }: WebhookPa
     const notFound = hook.error instanceof ApiError && hook.error.status === 404;
     return (
       <>
-        <PageHeader crumbs="Webhooks" title={id} mono />
+        <PageHeader back={{ label: "Webhooks", href: WEBHOOKS_PATH }} title={id} mono />
         <EmptyState
           icon={<CloudOff size={16} aria-hidden />}
           title={notFound ? "This webhook is not on this instance." : "The webhook did not load."}
@@ -186,17 +138,39 @@ export function WebhookPage({ id, search, onSearchChange, onRemoved }: WebhookPa
     );
   }
 
+  const statusOf = (status: WebhookDeliveryStatus) => (
+    <Status
+      status={DELIVERY_STATUS[status].kind}
+      icon={status === "retrying" ? <RefreshCw size={14} aria-hidden /> : undefined}
+    >
+      {DELIVERY_STATUS[status].word}
+    </Status>
+  );
+  const filter: string = search.status?.length === 1 ? (search.status[0] ?? "all") : "all";
+  const stamped = (iso?: string) => (iso ? `${stamp(iso)} UTC` : "-");
+
   return (
     <>
       <PageHeader
-        crumbs="Webhooks"
-        title={w?.url ?? "-"}
+        back={{ label: "Webhooks", href: WEBHOOKS_PATH }}
+        title={w?.url ?? id}
         mono
+        status={
+          w ? (
+            w.status === "enabled" ? (
+              <Status status="ok">Enabled</Status>
+            ) : (
+              <Status status="fail">Disabled</Status>
+            )
+          ) : null
+        }
+        description={w ? `Added ${stamped(w.created_at)}` : "\u00a0"}
         actions={
           w ? (
             <>
               <DeleteWebhook id={id} url={w.url} onRemoved={onRemoved} />
               <Button
+                variant={w.status === "enabled" ? undefined : "primary"}
                 onClick={() => toggle.mutate(w.status === "enabled")}
                 loading={toggle.isPending}
               >
@@ -211,128 +185,96 @@ export function WebhookPage({ id, search, onSearchChange, onRemoved }: WebhookPa
           ) : undefined
         }
       />
-      <div className="af-split">
-        <div className="af-stack">
-          <Toolbar
-            end={
-              search.status ? (
-                <FilterChip
-                  label="Status"
-                  value={search.status.map((s) => DELIVERY_STATUS[s].word).join(" or ")}
-                  onRemove={() => go({ status: undefined })}
-                />
-              ) : (
-                <Menu.Root>
-                  <Menu.Trigger render={<FilterChip label="Status" />} />
-                  <Menu.Popup align="end">
-                    {DELIVERY_STATUSES.map((s) => (
-                      <Menu.Item key={s} onClick={() => go({ status: [s] })}>
-                        {DELIVERY_STATUS[s].word}
-                      </Menu.Item>
-                    ))}
-                  </Menu.Popup>
-                </Menu.Root>
-              )
+      {w?.status === "disabled" ? (
+        <Alert
+          tone={w.disabled_reason === "operator" ? "info" : "fail"}
+          title={
+            w.disabled_reason === "operator"
+              ? `${hostOf(w.url)} was disabled by hand at ${stamped(w.disabled_at)}.`
+              : `Deliveries to ${hostOf(w.url)} stopped at ${stamped(w.disabled_at)} after ${w.retry.tries} failed tries.`
+          }
+        >
+          {w.disabled_reason === "operator"
+            ? "It receives no events until it is enabled."
+            : "Fix the endpoint so it answers 2xx, then enable it."}
+        </Alert>
+      ) : null}
+      <Metrics aria-busy={!w}>
+        <Metric label="Deliveries, 24h" value={w ? formatCount(w.deliveries_24h) : "-"} />
+        <Metric
+          label="Succeeded, 24h"
+          value={formatPercent(w?.success_rate_24h ?? null)}
+          unit={w?.success_rate_24h === undefined ? undefined : "%"}
+        />
+        <Metric
+          label="Last delivery"
+          value={w?.last_delivery_at ? stamp(w.last_delivery_at).slice(0, 11) : "-"}
+          unit={w?.last_delivery_at ? "UTC" : undefined}
+        />
+      </Metrics>
+      <Section
+        title="Deliveries"
+        description="Each event sent to this endpoint in the last 24 hours, the newest first."
+        aside={
+          <Segmented
+            label="Delivery status"
+            value={filter}
+            onValueChange={(value) =>
+              go({ status: value === "all" ? undefined : [value as WebhookDeliveryStatus] })
             }
-          >
-            <h2>Deliveries</h2>
-          </Toolbar>
-          <DataTable
+            options={[
+              { value: "all", label: "All" },
+              ...DELIVERY_STATUSES.map((st) => ({ value: st, label: DELIVERY_STATUS[st].word })),
+            ]}
+          />
+        }
+      >
+        {data && rows.length === 0 ? (
+          <EmptyState
+            icon={<WebhookIcon size={16} aria-hidden />}
+            title={
+              search.status ? "No delivery has this status." : "No delivery in the last 24 hours."
+            }
+          />
+        ) : (
+          <LinkList
             label="Deliveries"
-            columns={COLUMNS}
-            rows={rows}
-            rowKey={(d) => d.id}
-            rowHref={(d) => deliveryPath(id, d.id)}
-            rowNavigation
-            pending={isPlaceholderData}
-            {...(data ? {} : placeholder(COLUMNS, 10))}
-            empty={
-              data ? (
-                <EmptyState
-                  icon={<WebhookIcon size={16} aria-hidden />}
-                  title={
-                    search.status
-                      ? "No delivery has this status."
-                      : "No delivery in the last 24 hours."
-                  }
-                />
-              ) : undefined
-            }
+            aria-busy={!data || isPlaceholderData}
+            rows={rows.map((d) => ({
+              id: d.id,
+              href: deliveryPath(id, d.id),
+              title: d.event_type,
+              mono: true,
+              detail: deliveryLine(d, w?.retry.tries ?? d.attempts),
+              end: statusOf(d.status),
+            }))}
             footer={
               data && total > 0 ? (
                 <LoadMore {...more} onLoadMore={() => go({ page: wanted + 1 })} />
               ) : undefined
             }
           />
-        </div>
-        <Panel label="Webhook settings">
-          <PanelSection title="Endpoint">
-            <KeyValue
-              wide
-              items={[
-                {
-                  label: "Status",
-                  value: !w ? (
-                    "-"
-                  ) : w.status === "enabled" ? (
-                    <Status status="ok">Enabled</Status>
-                  ) : (
-                    <Status status="fail">Disabled</Status>
-                  ),
-                },
-                ...(w?.disabled_at
-                  ? [
-                      { label: "Disabled", value: stamp(w.disabled_at), mono: true },
-                      {
-                        label: "Reason",
-                        value:
-                          w.disabled_reason === "operator"
-                            ? "Disabled by hand"
-                            : `${w.retry.tries} failed tries`,
-                      },
-                    ]
-                  : []),
-                { label: "Events", value: w?.events.join(", ") ?? "-", mono: true },
-                {
-                  label: "Success, 24h",
-                  value:
-                    w?.success_rate_24h === undefined
-                      ? "-"
-                      : `${formatPercent(w.success_rate_24h)}%`,
-                  mono: true,
-                },
-                {
-                  label: "Deliveries, 24h",
-                  value: w ? formatCount(w.deliveries_24h) : "-",
-                  mono: true,
-                },
-              ]}
-            />
-          </PanelSection>
-          <PanelSection title="Signing">
-            <KeyValue
-              wide
-              items={[
-                { label: "Secret", value: w?.secret_hint ?? "-", mono: true },
-                { label: "Header", value: "Afluem-Signature", mono: true },
-              ]}
-            />
-          </PanelSection>
-          <PanelSection title="Retries">
-            <KeyValue
-              wide
-              items={[
-                {
-                  label: "Schedule",
-                  value: w ? retryWindow(w.retry.tries, w.retry.window_seconds) : "-",
-                  mono: true,
-                },
-                { label: "Then", value: "Disabled" },
-              ]}
-            />
-          </PanelSection>
-        </Panel>
-      </div>
+        )}
+      </Section>
+      <Section
+        title="Settings"
+        description="What this endpoint receives and how each request is signed."
+      >
+        <KeyValue
+          wide
+          items={[
+            { label: "Events", value: w ? eventsLine(w.events) : "-" },
+            { label: "Secret", value: w?.secret_hint ?? "-", mono: true },
+            { label: "Signature", value: SIGNATURE_HEADER, mono: true },
+            {
+              label: "Retries",
+              value: w
+                ? `${retryWindow(w.retry.tries, w.retry.window_seconds)}, then the endpoint is disabled`
+                : "-",
+            },
+          ]}
+        />
+      </Section>
     </>
   );
 }

@@ -35,7 +35,10 @@ test("a retrying delivery shows each try, the next one and the request it sent",
   expect(d.attempt_log).toHaveLength(d.attempts);
   expect(d.max_attempts).toBe(5);
   expect(Date.parse(d.next_attempt_at ?? "")).toBeGreaterThan(NOW.getTime());
-  expect(d.request.headers.find((h) => h.name === "Afluem-Delivery")?.value).toBe(d.id);
+  expect(d.request.headers.find((h) => h.name === "webhook-id")?.value).toBe(d.id);
+  expect(d.request.headers.find((h) => h.name === "webhook-signature")?.value).toMatch(
+    /^v1,[A-Za-z0-9+/]{43}=$/,
+  );
   expect(JSON.parse(d.request.body ?? "{}")).toMatchObject({ id: d.event_id, type: d.event_type });
   expect(d.response?.start_line).toBe("HTTP/1.1 503 Service Unavailable");
 });

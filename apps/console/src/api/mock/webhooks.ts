@@ -352,9 +352,11 @@ export function getWebhookDelivery(log: Log, id: string, wanted: string): Webhoo
     2,
   );
   const t = Math.floor(Date.parse(last?.started_at ?? isoMs(e.at)) / 1000);
-  const sig = Array.from({ length: 32 }, (_, k) =>
-    Math.floor(noise(t + k * 7919) * 16).toString(16),
-  ).join("");
+  const sig = btoa(
+    String.fromCharCode(
+      ...Array.from({ length: 32 }, (_, k) => Math.floor(noise(t + k * 7919) * 256)),
+    ),
+  );
   const code = last?.response_code;
   return {
     ...d,
@@ -367,12 +369,11 @@ export function getWebhookDelivery(log: Log, id: string, wanted: string): Webhoo
     request: {
       start_line: `POST ${url.pathname} HTTP/1.1`,
       headers: [
-        { name: "Host", value: url.host },
-        { name: "Content-Type", value: "application/json" },
-        { name: "User-Agent", value: "Afluem-Webhooks/0.4.0" },
-        { name: "Afluem-Event", value: e.type },
-        { name: "Afluem-Delivery", value: d.id },
-        { name: "Afluem-Signature", value: `t=${t},v1=${sig}` },
+        { name: "content-type", value: "application/json" },
+        { name: "user-agent", value: "afluem-webhooks/1" },
+        { name: "webhook-id", value: d.id },
+        { name: "webhook-timestamp", value: String(t) },
+        { name: "webhook-signature", value: `v1,${sig}` },
       ],
       body,
     },

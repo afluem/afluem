@@ -11,12 +11,11 @@ fixClock(resetWebhooks);
 
 test("lists each endpoint, linked to its page", async () => {
   wrap(<Webhooks />);
-  const table = screen.getByRole("table", { name: "Webhooks" });
-  const row = (await within(table).findByText("https://crm.example.net/hooks/afluem")).closest(
-    "tr",
-  );
-  expect(row?.textContent).toContain("Disabled");
-  expect(row?.querySelector("a")?.getAttribute("href")).toBe("/infrastructure/webhooks/wh_02");
+  const list = screen.getByRole("list", { name: "Webhooks" });
+  const row = (await within(list).findByText("https://crm.example.net/hooks/afluem")).closest("a");
+  expect(row?.textContent).toMatch(/disabled \d\d:\d\d UTC after 5 failed triesDisabled$/);
+  expect(row?.getAttribute("href")).toBe("/infrastructure/webhooks/wh_02");
+  expect(screen.getByText("2 endpoints receive this instance's events, 1 disabled")).toBeTruthy();
 });
 
 test("an endpoint shows its deliveries and settings, filtered by status", async () => {
@@ -28,11 +27,15 @@ test("an endpoint shows its deliveries and settings, filtered by status", async 
       onRemoved={() => {}}
     />,
   );
-  const table = screen.getByRole("table", { name: "Deliveries" });
-  await within(table).findAllByText("Retrying");
-  expect(within(table).queryByText("Delivered")).toBeNull();
-  expect(screen.getByText("5 tries over 24h")).toBeTruthy();
+  const list = await screen.findByRole("list", { name: "Deliveries" });
+  await within(list).findAllByText("Retrying");
+  expect(within(list).queryByText("Delivered")).toBeNull();
+  expect(
+    within(list).getAllByText(/ UTC, 503 in [\d,]+ ms, attempt \d of 5$/).length,
+  ).toBeGreaterThan(0);
+  expect(screen.getByText("5 tries over 24h, then the endpoint is disabled")).toBeTruthy();
   expect(screen.getByText("whsec_...3kQe")).toBeTruthy();
+  expect(screen.getByText("webhook-signature")).toBeTruthy();
 });
 
 test("a delivery shows its attempts, the request and the response", async () => {
@@ -64,15 +67,15 @@ test("Redeliver now on a retrying delivery records a manual attempt", async () =
 test("Disable marks the endpoint as disabled by hand", async () => {
   wrap(<WebhookPage id="wh_01" search={{}} onSearchChange={() => {}} onRemoved={() => {}} />);
   fireEvent.click(await screen.findByRole("button", { name: "Disable" }));
-  expect(await screen.findByText("Disabled by hand")).toBeTruthy();
+  expect(await screen.findByText(/was disabled by hand at/)).toBeTruthy();
   fireEvent.click(await screen.findByRole("button", { name: "Enable" }));
   expect(await screen.findByRole("button", { name: "Disable" })).toBeTruthy();
 });
 
 test("Add endpoint shows the signing secret once and lists the new endpoint", async () => {
   wrap(<Webhooks />);
-  const table = screen.getByRole("table", { name: "Webhooks" });
-  await within(table).findByText("https://crm.example.net/hooks/afluem");
+  const list = screen.getByRole("list", { name: "Webhooks" });
+  await within(list).findByText("https://crm.example.net/hooks/afluem");
   fireEvent.click(screen.getByRole("button", { name: "Add endpoint" }));
   const dialog = await screen.findByRole("dialog");
   const url = within(dialog).getByRole("textbox", { name: "URL" });
