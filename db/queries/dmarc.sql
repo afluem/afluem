@@ -5,8 +5,9 @@ ON CONFLICT (domain_id, org_name, report_id) DO NOTHING
 RETURNING id;
 
 -- name: InsertDMARCRecord :exec
-INSERT INTO dmarc_records (report_id, source_ip, count, disposition, dkim, spf, header_from, envelope_from, dkim_domain, spf_domain, dkim_result, spf_result)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12);
+INSERT INTO dmarc_records (report_id, source_ip, count, disposition, dkim, spf, header_from, envelope_from, dkim_domain, spf_domain, dkim_result, spf_result,
+    dkim_signatures, override_reasons, afluem_signed, receiver_forwarded)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16);
 
 -- name: DMARCSourceIPsDue :many
 SELECT DISTINCT x.source_ip

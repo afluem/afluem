@@ -1,6 +1,9 @@
 package dmarc
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // Sender is a service that sends mail as its customers' domains or passes
 // mail on for its users, named by the reverse DNS of its outbound servers.
@@ -10,22 +13,30 @@ type Sender struct {
 	// Suffixes are the domains its outbound servers' reverse DNS names end
 	// in, matched on a DNS label boundary.
 	Suffixes []string
-	// Forwarder marks a mailbox provider: besides sending for its
-	// customers, it passes mail on for its users, so mail from it that
-	// fails SPF was most likely forwarded.
-	Forwarder bool
+	// Mailbox marks a mailbox provider, whose users can forward the mail
+	// they receive. Its address alone does not tell a forward from mail it
+	// sent for a customer: Google and Microsoft use the same servers and
+	// reverse DNS names for both.
+	Mailbox bool
+	// ForwardingOnly marks servers that only forward: Google routes
+	// unverified forwarding through addresses that resolve to names ending
+	// in unverified-forwarding.1e100.net and leaves them out of its SPF
+	// record ("IP address ranges for outbound mail servers", Google
+	// Workspace Admin Help).
+	ForwardingOnly bool
 }
 
 // Catalog is the senders Afluem recognizes. A source whose confirmed
 // reverse DNS matches none of them is unknown.
 var Catalog = []Sender{
-	{ID: "google", Name: "Google", Suffixes: []string{"google.com"}, Forwarder: true},
-	{ID: "microsoft", Name: "Microsoft 365", Suffixes: []string{"outbound.protection.outlook.com"}, Forwarder: true},
-	{ID: "yahoo", Name: "Yahoo", Suffixes: []string{"yahoo.com"}, Forwarder: true},
-	{ID: "apple", Name: "Apple iCloud", Suffixes: []string{"me.com", "icloud.com"}, Forwarder: true},
-	{ID: "fastmail", Name: "Fastmail", Suffixes: []string{"messagingengine.com"}, Forwarder: true},
-	{ID: "proton", Name: "Proton", Suffixes: []string{"protonmail.ch"}, Forwarder: true},
-	{ID: "zoho", Name: "Zoho Mail", Suffixes: []string{"zoho.com"}, Forwarder: true},
+	{ID: "google", Name: "Google", Suffixes: []string{"google.com"}, Mailbox: true},
+	{ID: "google-forwarding", Name: "Google forwarding", Suffixes: []string{"unverified-forwarding.1e100.net"}, Mailbox: true, ForwardingOnly: true},
+	{ID: "microsoft", Name: "Microsoft 365", Suffixes: []string{"outbound.protection.outlook.com"}, Mailbox: true},
+	{ID: "yahoo", Name: "Yahoo", Suffixes: []string{"yahoo.com"}, Mailbox: true},
+	{ID: "apple", Name: "Apple iCloud", Suffixes: []string{"me.com", "icloud.com"}, Mailbox: true},
+	{ID: "fastmail", Name: "Fastmail", Suffixes: []string{"messagingengine.com"}, Mailbox: true},
+	{ID: "proton", Name: "Proton", Suffixes: []string{"protonmail.ch"}, Mailbox: true},
+	{ID: "zoho", Name: "Zoho Mail", Suffixes: []string{"zoho.com"}, Mailbox: true},
 	{ID: "amazonses", Name: "Amazon SES", Suffixes: []string{"amazonses.com"}},
 	{ID: "sendgrid", Name: "SendGrid", Suffixes: []string{"sendgrid.net"}},
 	{ID: "mailchimp", Name: "Mailchimp", Suffixes: []string{"mcsv.net", "mcdlv.net", "mandrillapp.com"}},
@@ -47,13 +58,15 @@ func Identify(ptr string) (Sender, bool) {
 	length := 0
 	for _, s := range Catalog {
 		for _, suffix := range s.Suffixes {
-			if (name == suffix || strings.HasSuffix(name, "."+suffix)) && len(suffix) > length {
+			if under(name, suffix) && len(suffix) > length {
 				best, length = s, len(suffix)
 			}
 		}
 	}
 	return best, length > 0
 }
+
+func under(name, domain string) bool { return name == domain || strings.HasSuffix(name, "."+domain) }
 
 // Class is what a share of a source's mail is to the domain owner.
 type Class string
@@ -62,13 +75,14 @@ type Class string
 const (
 	// Compliant mail passed DMARC: DKIM or SPF passed and aligned.
 	Compliant Class = "compliant"
-	// Forwarded mail failed DMARC after a mailbox provider passed it on.
+	// Forwarded mail failed DMARC with evidence that it was passed on by a
+	// forwarder or a mailing list.
 	Forwarded Class = "forwarded"
-	// NonCompliant mail failed DMARC from the instance or a known sender:
-	// a setting the domain owner can fix.
+	// NonCompliant mail failed DMARC from the instance or a known sender,
+	// without evidence of forwarding: a setting the domain owner can fix.
 	NonCompliant Class = "noncompliant"
-	// Threat mail failed DMARC from a source no one recognizes: likely
-	// someone else using the domain.
+	// Threat mail failed DMARC from a source no one recognizes, without
+	// evidence of forwarding: likely someone else using the domain.
 	Threat Class = "threat"
 )
 
@@ -81,26 +95,84 @@ type Evidence struct {
 	// Sender is the catalog entry of the source's confirmed reverse DNS,
 	// nil when it has none or matches none.
 	Sender *Sender
-	// SPFResult is the receiver's SPF result before alignment.
-	SPFResult string
+	// ReceiverForwarded is whether the receiver says the mail was
+	// forwarded (Record.ReceiverForwarded).
+	ReceiverForwarded bool
+	// AfluemSigned is whether the mail carried a signature of the domain
+	// with the instance's selector (Record.SignedBy).
+	AfluemSigned bool
+	// HeaderFrom is the domain of the mail's From header.
+	HeaderFrom string
+	// Signatures are the DKIM results the receiver reports.
+	Signatures []Signature
 }
 
-// Classify puts a share of mail in its class. Failing mail from a mailbox
-// provider whose SPF did not pass is forwarded: the provider's address is
-// not one the original sender authorized. Failing mail from it that did
-// pass SPF was sent by the provider for a customer, under its own domain,
-// so it is non-compliant like any known sender's.
+// Classify puts a share of mail in its class. Mail that failed DMARC is
+// forwarded only on evidence: the receiver says so, the source only
+// forwards, or the instance signed the mail and a mailbox provider
+// delivered it. A failing signature alone is no evidence, since anyone can
+// write one; from a mailbox provider it means mail the instance sent was
+// changed on the way, as forwarding and mailing lists do. Without
+// evidence, failing mail from the instance or a known sender is
+// non-compliant, even from a mailbox provider, and from anyone else a
+// threat, so a sender set up wrong is never taken for a forward.
 func Classify(e Evidence) Class {
 	switch {
 	case e.Passed:
 		return Compliant
 	case e.Ours:
 		return NonCompliant
-	case e.Sender == nil:
-		return Threat
-	case e.Sender.Forwarder && e.SPFResult != "pass":
+	case e.ReceiverForwarded,
+		e.Sender != nil && e.Sender.ForwardingOnly,
+		e.Sender != nil && e.Sender.Mailbox && e.AfluemSigned:
 		return Forwarded
-	default:
+	case e.Sender != nil:
 		return NonCompliant
+	default:
+		return Threat
+	}
+}
+
+// Fix is what to change so non-compliant mail passes.
+type Fix string
+
+// The fixes Diagnose names.
+const (
+	// FixInstance: the instance's own mail failed; check the domain's DKIM
+	// and Return-Path records.
+	FixInstance Fix = "instance"
+	// FixWorkspaceDKIM: Google signed the mail only with its default key, a
+	// domain under gappssmtp.com that never aligns; turn on DKIM for the
+	// domain in Google Workspace.
+	FixWorkspaceDKIM Fix = "workspace_dkim"
+	// FixMicrosoftAuth: Microsoft 365 sent the mail with no signature of the
+	// domain; Microsoft signs custom domains only once DKIM is set up for
+	// them, and SPF needs include:spf.protection.outlook.com.
+	FixMicrosoftAuth Fix = "microsoft_auth"
+	// FixSender: a known sender sent the mail without a signature or SPF
+	// that aligns with the domain; set up DKIM for the domain there.
+	FixSender Fix = "sender"
+)
+
+// Diagnose names the fix for non-compliant mail, and "" for any other.
+func Diagnose(e Evidence) Fix {
+	if Classify(e) != NonCompliant {
+		return ""
+	}
+	if e.Ours {
+		return FixInstance
+	}
+	aligned := slices.ContainsFunc(e.Signatures, func(s Signature) bool {
+		return s.Domain != "" && (under(e.HeaderFrom, s.Domain) || under(s.Domain, e.HeaderFrom))
+	})
+	switch {
+	case e.Sender.ID == "google" && !aligned && slices.ContainsFunc(e.Signatures, func(s Signature) bool {
+		return s.Result == "pass" && strings.HasSuffix(s.Domain, ".gappssmtp.com")
+	}):
+		return FixWorkspaceDKIM
+	case e.Sender.ID == "microsoft" && !aligned:
+		return FixMicrosoftAuth
+	default:
+		return FixSender
 	}
 }

@@ -138,23 +138,28 @@ func (q *Queries) GetDMARCSourceName(ctx context.Context, sourceIp netip.Addr) (
 }
 
 const insertDMARCRecord = `-- name: InsertDMARCRecord :exec
-INSERT INTO dmarc_records (report_id, source_ip, count, disposition, dkim, spf, header_from, envelope_from, dkim_domain, spf_domain, dkim_result, spf_result)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+INSERT INTO dmarc_records (report_id, source_ip, count, disposition, dkim, spf, header_from, envelope_from, dkim_domain, spf_domain, dkim_result, spf_result,
+    dkim_signatures, override_reasons, afluem_signed, receiver_forwarded)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 `
 
 type InsertDMARCRecordParams struct {
-	ReportID     pgtype.UUID
-	SourceIp     netip.Addr
-	Count        int32
-	Disposition  string
-	Dkim         string
-	Spf          string
-	HeaderFrom   string
-	EnvelopeFrom string
-	DkimDomain   string
-	SpfDomain    string
-	DkimResult   string
-	SpfResult    string
+	ReportID          pgtype.UUID
+	SourceIp          netip.Addr
+	Count             int32
+	Disposition       string
+	Dkim              string
+	Spf               string
+	HeaderFrom        string
+	EnvelopeFrom      string
+	DkimDomain        string
+	SpfDomain         string
+	DkimResult        string
+	SpfResult         string
+	DkimSignatures    []byte
+	OverrideReasons   []byte
+	AfluemSigned      bool
+	ReceiverForwarded bool
 }
 
 func (q *Queries) InsertDMARCRecord(ctx context.Context, arg InsertDMARCRecordParams) error {
@@ -171,6 +176,10 @@ func (q *Queries) InsertDMARCRecord(ctx context.Context, arg InsertDMARCRecordPa
 		arg.SpfDomain,
 		arg.DkimResult,
 		arg.SpfResult,
+		arg.DkimSignatures,
+		arg.OverrideReasons,
+		arg.AfluemSigned,
+		arg.ReceiverForwarded,
 	)
 	return err
 }

@@ -129,18 +129,22 @@ type DeliveryRollupsHourly struct {
 }
 
 type DmarcRecord struct {
-	ReportID     pgtype.UUID
-	SourceIp     netip.Addr
-	Count        int32
-	Disposition  string
-	Dkim         string
-	Spf          string
-	HeaderFrom   string
-	EnvelopeFrom string
-	DkimDomain   string
-	SpfDomain    string
-	DkimResult   string
-	SpfResult    string
+	ReportID          pgtype.UUID
+	SourceIp          netip.Addr
+	Count             int32
+	Disposition       string
+	Dkim              string
+	Spf               string
+	HeaderFrom        string
+	EnvelopeFrom      string
+	DkimDomain        string
+	SpfDomain         string
+	DkimResult        string
+	SpfResult         string
+	DkimSignatures    []byte
+	OverrideReasons   []byte
+	AfluemSigned      bool
+	ReceiverForwarded bool
 }
 
 type DmarcReport struct {

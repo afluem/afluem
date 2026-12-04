@@ -274,12 +274,21 @@ tools without shell activation; call tools directly only inside
   stores each source IP's PTR in `dmarc_source_names`, `confirmed` only
   when the name resolves back to the address; a failed lookup keeps the
   previous name. `Identify` matches a PTR by label-boundary suffix
-  against `Catalog` (Afluem's own list; no ASN or other external data);
-  `Classify` puts failing mail in `noncompliant` (the instance or a known
-  sender), `forwarded` (a mailbox provider, `Forwarder`, whose raw SPF
-  did not pass) or `threat` (no known sender), and passing mail in
-  `compliant`. `dmarctest` builds reports for tests (`AuthSPF`,
-  `SPFDomain`, `DKIMDomain` set the raw results).
+  against `Catalog` (Afluem's own list; no ASN or other external data).
+  Records keep every DKIM signature with its selector
+  (`dkim_signatures`) and the override reasons (`override_reasons`), and
+  `Store` sets `afluem_signed` (`Record.SignedBy` the domain's selector)
+  and `receiver_forwarded` (`Record.ReceiverForwarded`: `forwarded`,
+  `trusted_forwarder`, `mailing_list`, or `local_policy` whose comment
+  starts `arc=pass`). `Classify` calls failing mail `forwarded` only on
+  that evidence, a `ForwardingOnly` source, or `afluem_signed` from a
+  `Mailbox` sender; otherwise `noncompliant` (the instance or a known
+  sender) or `threat`; passing mail is `compliant`. `Diagnose` names the
+  fix for non-compliant mail (`workspace_dkim` for a lone
+  `*.gappssmtp.com` signature from Google, `microsoft_auth`, `sender`,
+  `instance`). `dmarctest` builds reports for tests (`AuthSPF`,
+  `SPFDomain`, `AuthDKIM`, `DKIMDomain`, `Selector`, `Reason`,
+  `Comment`).
   `/v1/dmarc/sources` and `/v1/dmarc/reports` (`internal/httpapi/dmarc.go`)
   read them by the report's end over 7d or 30d; MCP has
   `list_dmarc_sources` and `list_dmarc_reports`. `/v1/tlsrpt/reports`

@@ -390,7 +390,9 @@ Gmail, Outlook and Yahoo send one report a day per domain, and the port
   domain of its records on the instance; a report about another domain
   is dropped, and a second copy of a report changes nothing. Each record
   keeps the receiver's SPF and DKIM results before alignment, next to
-  the aligned results DMARC used.
+  the aligned results DMARC used, every DKIM signature it reports with
+  its selector, and the receiver's policy overrides (`reason`) in the
+  formats of RFC 7489 and RFC 9990.
 - Every minute the worker looks up the reverse DNS (PTR) of up to 100
   source addresses that have no name or one older than 7 days, with the
   system resolver and 5 seconds per address, and keeps the name in
@@ -400,6 +402,26 @@ Gmail, Outlook and Yahoo send one report a day per domain, and the port
   Afluem's own catalog of known senders (`internal/dmarc/catalog.go`,
   for example `sendgrid.net` or `google.com`) names the source; no
   third-party database is queried.
+- Mail that failed DMARC counts as forwarded only on evidence, never
+  because of where it came from alone:
+  - the receiver says so: an override of type `forwarded` (RFC 7489),
+    `trusted_forwarder` or `mailing_list`, or `local_policy` with a
+    comment that starts `arc=pass` (RFC 8617 section 7.2.2; Gmail writes
+    it). `local_policy` with `arc=fail` is not evidence: some receivers
+    write it for every message;
+  - the source is a Google forwarding server, whose reverse DNS ends in
+    `unverified-forwarding.1e100.net`;
+  - the mail carries a signature of the domain with the instance's DKIM
+    selector and a mailbox provider (Google, Microsoft 365, Yahoo and
+    others in the catalog) delivered it. A failing signature from any
+    other source is no evidence, since anyone can write one.
+
+  Without evidence, failing mail from the instance or a known sender,
+  Google and Microsoft 365 included, is non-compliant, and from an
+  unknown source a threat. A domain that sends through Google Workspace
+  with Google's default key (`*.gappssmtp.com`, which never aligns) or
+  through Microsoft 365 without its own DKIM therefore shows as
+  non-compliant, with that fix, and not as forwarded.
 - `GET /v1/dmarc/sources` counts the messages by domain and source IP
   over 7 or 30 days: how many passed DMARC, DKIM and SPF aligned, how
   many the receivers quarantined or rejected, and whether the IP is one

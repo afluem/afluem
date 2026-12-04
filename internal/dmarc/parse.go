@@ -66,6 +66,61 @@ type Record struct {
 	// before alignment: pass, fail, softfail, neutral, none, temperror or
 	// permerror; "" when it reports none.
 	DKIMResult, SPFResult string
+	// Signatures are every DKIM result the receiver reports, in its order.
+	Signatures []Signature
+	// Reasons are why the receiver did not apply the published policy, when
+	// it says.
+	Reasons []Reason
+}
+
+// Signature is the receiver's result for one DKIM signature.
+type Signature struct {
+	Domain   string `json:"domain"`
+	Selector string `json:"selector"`
+	Result   string `json:"result"`
+}
+
+// Reason is a policy override the receiver reports: forwarded (RFC 7489
+// only), sampled_out (RFC 7489 only), trusted_forwarder, mailing_list,
+// local_policy, policy_test_mode (RFC 9990 only) or other, with its
+// free-text comment.
+type Reason struct {
+	Type    string `json:"type"`
+	Comment string `json:"comment"`
+}
+
+// SignedBy reports whether the receiver saw a DKIM signature of domain
+// with selector, passing or not. The instance alone holds the key of its
+// domain's selector, but a failing signature proves nothing by itself:
+// anyone can write one.
+func (r Record) SignedBy(domain, selector string) bool {
+	for _, s := range r.Signatures {
+		if s.Domain == domain && s.Selector == strings.ToLower(selector) && selector != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// ReceiverForwarded reports whether the receiver says the messages were
+// forwarded: an override of type forwarded, trusted_forwarder or
+// mailing_list (RFC 7489 Appendix C, RFC 9990 section 3.1.6), or
+// local_policy with a comment that starts arc=pass, an Authenticated
+// Received Chain that passed (RFC 8617 section 7.2.2). local_policy with
+// arc=fail or any other comment is not: some receivers add it to every
+// message.
+func (r Record) ReceiverForwarded() bool {
+	for _, x := range r.Reasons {
+		switch x.Type {
+		case "forwarded", "trusted_forwarder", "mailing_list":
+			return true
+		case "local_policy":
+			if f := strings.Fields(strings.ToLower(x.Comment)); len(f) > 0 && f[0] == "arc=pass" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Passed reports whether the messages passed DMARC: DKIM or SPF passed
@@ -94,6 +149,10 @@ type feedback struct {
 				Disposition string `xml:"disposition"`
 				DKIM        string `xml:"dkim"`
 				SPF         string `xml:"spf"`
+				Reason      []struct {
+					Type    string `xml:"type"`
+					Comment string `xml:"comment"`
+				} `xml:"reason"`
 			} `xml:"policy_evaluated"`
 		} `xml:"row"`
 		Identifiers struct {
@@ -102,8 +161,9 @@ type feedback struct {
 		} `xml:"identifiers"`
 		Auth struct {
 			DKIM []struct {
-				Domain string `xml:"domain"`
-				Result string `xml:"result"`
+				Domain   string `xml:"domain"`
+				Selector string `xml:"selector"`
+				Result   string `xml:"result"`
 			} `xml:"dkim"`
 			SPF []struct {
 				Domain string `xml:"domain"`
@@ -272,6 +332,12 @@ func parseXML(b []byte) (Report, error) {
 			SPF:          word(x.Row.Evaluated.SPF),
 			HeaderFrom:   strings.ToLower(strings.TrimSpace(x.Identifiers.HeaderFrom)),
 			EnvelopeFrom: strings.ToLower(strings.TrimSpace(x.Identifiers.EnvelopeFrom)),
+		}
+		for _, a := range x.Auth.DKIM {
+			rec.Signatures = append(rec.Signatures, Signature{Domain: word(a.Domain), Selector: word(a.Selector), Result: word(a.Result)})
+		}
+		for _, o := range x.Row.Evaluated.Reason {
+			rec.Reasons = append(rec.Reasons, Reason{Type: word(o.Type), Comment: strings.TrimSpace(o.Comment)})
 		}
 		for i, a := range x.Auth.DKIM {
 			if i == 0 || word(a.Result) == "pass" {
