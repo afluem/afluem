@@ -47,7 +47,7 @@ import { CONNECT_PROVIDER_PATH, providerPath } from "../settings/providers-model
 import { useTitle } from "../title.ts";
 import { BUCKET_LABEL, failure, namedByPeople, SOURCE_TYPE_LABEL, WINDOW_LABEL } from "./copy.ts";
 import { domainPath } from "./domains-model.ts";
-import { ipPath } from "./ips.tsx";
+import { ipPath } from "./ips-model.ts";
 import { MESSAGES_PATH } from "./messages-model.ts";
 import { formatCount, metricPath } from "./metric-model.ts";
 import {

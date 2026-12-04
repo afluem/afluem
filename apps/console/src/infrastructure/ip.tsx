@@ -2,46 +2,39 @@ import {
   Alert,
   Attention,
   Button,
-  Card,
   type Column,
   DataTable,
   Dialog,
+  DisclosureList,
   EmptyState,
   KeyValue,
   Metric,
   Metrics,
   PageHeader,
   Progress,
+  Section,
   Status,
   Timeline,
   type TimelineItem,
   useToast,
 } from "@afluem/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, CircleCheck, CircleX, Clock, CloudOff, RefreshCw, Send } from "lucide-react";
+import { ArrowRight, Clock, CloudOff, RefreshCw, Send } from "lucide-react";
 import { useState } from "react";
 import { ApiError, api, type IpDetail } from "../api/index.ts";
 import { findingsQuery, ipQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
 import { failure } from "./copy.ts";
 import { MoveIp, PauseIp, ResumeIp } from "./ip-actions.tsx";
-import { IPS_PATH, ipState } from "./ips.tsx";
+import { IpStatus } from "./ips.tsx";
+import { IPS_PATH, STEP, warmupEnds } from "./ips-model.ts";
 import { listHref, stamp } from "./messages-model.ts";
 import { formatCount, formatPercent } from "./metric-model.ts";
 import { placeholder } from "./placeholder.tsx";
 
 type ProviderRow = IpDetail["providers"][number];
 type WarmupDay = NonNullable<IpDetail["warmup_days"]>[number];
-type Blocklist = IpDetail["blocklists"][number];
 type Step = NonNullable<IpDetail["provisioning"]>[number];
-
-const STEP: Record<Step["step"], string> = {
-  allocate: "Allocate address",
-  reverse_dns: "Set reverse DNS",
-  spf: "Add to SPF",
-  blocklists: "Check blocklists",
-  warmup: "Start warm-up",
-};
 
 const stepDetail = (s: Step, d: IpDetail) => {
   if (s.state === "running") return s.detail;
@@ -122,22 +115,14 @@ const DAY_COLUMNS: Column<WarmupDay>[] = [
   },
 ];
 
-const BLOCKLIST_COLUMNS: Column<Blocklist>[] = [
+const BLOCKLIST_COLUMNS: Column<IpDetail["blocklists"][number]>[] = [
   { id: "zone", header: "Zone", mono: true, cell: (b) => b.zone },
   {
     id: "listed",
     header: "Status",
-    width: 120,
+    width: 140,
     cell: (b) =>
       b.listed ? <Status status="fail">Listed</Status> : <Status status="ok">Not listed</Status>,
-  },
-  {
-    id: "checked",
-    header: "Checked, UTC",
-    width: 150,
-    align: "end",
-    mono: true,
-    cell: (b) => stamp(b.checked_at),
   },
 ];
 
@@ -195,7 +180,34 @@ function ReplaceIp({ d, onReplaced }: { d: IpDetail; onReplaced?: (address: stri
   );
 }
 
-/** One sending address: its DNS, warm-up, what each provider did with its mail, and the blocklists. */
+/** The state of the reverse DNS: whether the PTR of the address returns its HELO name. */
+function ptrStatus(d: IpDetail) {
+  if (d.ptr_state === "matches") return <Status status="ok">Matches</Status>;
+  if (d.state === "provisioning")
+    return (
+      <Status status="info" icon={<Clock size={14} aria-hidden />}>
+        Waiting
+      </Status>
+    );
+  return <Status status="warn">{d.ptr_state === "missing" ? "Missing" : "Mismatch"}</Status>;
+}
+
+function blocklistStatus(d: IpDetail) {
+  const listed = d.blocklists.filter((b) => b.listed).length;
+  if (d.blocklists.length === 0)
+    return (
+      <Status status="unknown" icon={<Clock size={14} aria-hidden />}>
+        Not checked
+      </Status>
+    );
+  return listed > 0 ? (
+    <Status status="fail">{`Listed on ${listed}`}</Status>
+  ) : (
+    <Status status="ok">Not listed</Status>
+  );
+}
+
+/** One sending address: its warm-up, its reputation and DNS, and what each provider did with its mail. */
 export function IpPage({
   address,
   onReplaced,
@@ -212,7 +224,11 @@ export function IpPage({
   const rows = d?.providers ?? [];
   const all = rows.reduce((n, r) => n + total(r), 0);
   const sum = (k: "delivered" | "deferred" | "returned") => rows.reduce((n, r) => n + r[k], 0);
-  const state = d ? ipState(d) : undefined;
+  const back = { label: "IPs and pools", href: IPS_PATH };
+  const ends = d ? warmupEnds(d) : undefined;
+  const today = d?.warmup_days?.at(-1);
+  const rate = (n: number) => (d && all ? formatPercent(n / all) : "-");
+  const unit = d && all ? "%" : undefined;
 
   useTitle(`${address}`);
 
@@ -220,7 +236,7 @@ export function IpPage({
     const notFound = ip.error instanceof ApiError && ip.error.status === 404;
     return (
       <>
-        <PageHeader crumbs="IPs and pools" title={address} mono />
+        <PageHeader back={back} title={address} mono />
         <EmptyState
           icon={<CloudOff size={16} aria-hidden />}
           title={notFound ? "This IP is not on this instance." : "The IP did not load."}
@@ -235,17 +251,30 @@ export function IpPage({
     );
   }
 
+  const provisioning = d?.state === "provisioning";
+  const checked = d?.blocklists[0]?.checked_at;
+
   return (
     <>
       <PageHeader
-        crumbs="IPs and pools"
+        back={back}
         title={address}
         mono
+        status={d ? <IpStatus ip={d} /> : null}
+        description={
+          d
+            ? `In pool ${d.pool.name}, ${
+                d.managed_by === "external"
+                  ? "adopted, released only by its owner"
+                  : "allocated by Afluem"
+              }`
+            : "\u00a0"
+        }
         actions={
           <>
             {d && replaceable(d) ? <ReplaceIp d={d} onReplaced={onReplaced} /> : null}
             {d ? <MoveIp ip={d} pool={d.pool.id} /> : null}
-            {d ? d.paused ? <ResumeIp ip={d} /> : <PauseIp ip={d} /> : null}
+            {d && !provisioning ? d.paused ? <ResumeIp ip={d} /> : <PauseIp ip={d} /> : null}
             <Button render={<a href={listHref({ window: "24h", ip: [address] })} />}>
               Messages
               <ArrowRight size={16} aria-hidden />
@@ -253,6 +282,11 @@ export function IpPage({
           </>
         }
       />
+      {d?.paused ? (
+        <Alert tone="info" title={`${address} sends nothing until it is resumed.`}>
+          {`Paused ${stamp(d.paused.at)} UTC${d.paused.reason ? `, ${d.paused.reason}` : ""}`}
+        </Alert>
+      ) : null}
       {notes.length > 0 ? (
         <Attention
           items={notes.map((f) => ({
@@ -263,123 +297,141 @@ export function IpPage({
           }))}
         />
       ) : null}
-      <Metrics aria-busy={ip.isPending}>
-        <Metric
-          icon={<Send size={16} aria-hidden />}
-          label="Sent, 24h"
-          value={formatCount(d?.sent_24h)}
-          detail={<>&nbsp;</>}
-        />
-        <Metric
-          icon={<CircleCheck size={16} aria-hidden />}
-          label="Delivered"
-          value={d && all ? formatPercent(sum("delivered") / all) : "-"}
-          unit={d && all ? "%" : undefined}
-          detail={<>&nbsp;</>}
-        />
-        <Metric
-          icon={<Clock size={16} aria-hidden />}
-          label="Deferred"
-          value={
-            d && all && d.deferred_rate_24h !== undefined ? formatPercent(d.deferred_rate_24h) : "-"
-          }
-          unit={d && all && d.deferred_rate_24h !== undefined ? "%" : undefined}
-          detail="of attempts"
-        />
-        <Metric
-          icon={<CircleX size={16} aria-hidden />}
-          label="Returned"
-          value={d && all ? formatPercent(sum("returned") / all) : "-"}
-          unit={d && all ? "%" : undefined}
-          detail={<>&nbsp;</>}
-        />
-      </Metrics>
-      {d?.provisioning ? (
-        <Card
-          className="af-paper"
+      {provisioning && d?.provisioning ? (
+        <Section
           title="Provisioning"
-          aside={<Status status="info">Provisioning</Status>}
+          description="Afluem prepares the address before it sends. Replace works until reverse DNS is requested."
         >
           <Timeline items={d.provisioning.map((step) => stepItem(step, d))} />
-        </Card>
-      ) : null}
-      <div className="af-columns">
-        <Card
-          title="Address"
-          aside={state ? <Status status={state.kind}>{state.word}</Status> : undefined}
-          padded
+        </Section>
+      ) : (
+        <Metrics aria-busy={ip.isPending}>
+          <Metric label="Sent, 24h" value={formatCount(d?.sent_24h)} />
+          <Metric label="Delivered" value={rate(sum("delivered"))} unit={unit} />
+          <Metric
+            label="Deferred, of attempts"
+            value={
+              d && all && d.deferred_rate_24h !== undefined
+                ? formatPercent(d.deferred_rate_24h)
+                : "-"
+            }
+            unit={d && all && d.deferred_rate_24h !== undefined ? "%" : undefined}
+          />
+          <Metric label="Returned" value={rate(sum("returned"))} unit={unit} />
+        </Metrics>
+      )}
+      {d?.warmup && d.warmup_days ? (
+        <Section
+          title="Warm-up"
+          description="A new address sends a little more each day, so receivers learn to trust it."
+          aside={`Day ${d.warmup.day} of ${d.warmup.days}`}
         >
+          <Progress label="Warm-up" value={d.warmup.day} max={d.warmup.days} />
           <KeyValue
             wide
             items={[
-              { label: "Pool", value: d?.pool.name ?? "-", mono: true },
-              { label: "PTR", value: d?.ptr ?? "None", mono: true },
-              { label: "HELO", value: d?.helo ?? "-", mono: true },
-              ...(d?.paused
-                ? [
-                    {
-                      label: "Paused",
-                      value: `${stamp(d.paused.at)} UTC${d.paused.reason ? `, ${d.paused.reason}` : ""}`,
-                    },
-                  ]
-                : []),
               {
-                label: "Managed by",
-                value:
-                  d?.managed_by === "external"
-                    ? "Adopted, released only by its owner"
-                    : d
-                      ? "Afluem"
-                      : "-",
+                label: "Today",
+                value: `${formatCount(today?.sent ?? d.sent_24h)} of ${formatCount(d.warmup.daily_limit)}`,
+                mono: true,
+              },
+              ...(ends ? [{ label: "Ends", value: ends, mono: true }] : []),
+            ]}
+          />
+          <DisclosureList
+            items={[
+              {
+                id: "days",
+                title: `Last ${d.warmup_days.length} ${d.warmup_days.length === 1 ? "day" : "days"}`,
+                detail: "What it sent against each day's limit",
+                children: (
+                  <DataTable
+                    bare
+                    label={`Warm-up of ${address} by day`}
+                    columns={DAY_COLUMNS}
+                    rows={d.warmup_days}
+                    rowKey={(day) => day.date}
+                  />
+                ),
               },
             ]}
           />
-        </Card>
-        <Card title="Blocklists">
+        </Section>
+      ) : null}
+      {d ? (
+        <Section
+          title="Reputation and DNS"
+          description="Receivers check these before they trust mail from the address."
+        >
+          <DisclosureList
+            items={[
+              {
+                id: "blocklists",
+                title: "Blocklists",
+                detail: checked
+                  ? `${d.blocklists.length} lists, checked ${stamp(checked).slice(6, 11)} UTC`
+                  : "Checked during provisioning",
+                end: blocklistStatus(d),
+                defaultOpen: d.blocklists.some((b) => b.listed),
+                children: (
+                  <DataTable
+                    bare
+                    label={`Blocklists for ${address}`}
+                    columns={BLOCKLIST_COLUMNS}
+                    rows={d.blocklists}
+                    rowKey={(b) => b.zone}
+                  />
+                ),
+              },
+              {
+                id: "ptr",
+                title: "Reverse DNS and HELO",
+                detail: "The PTR of the address must return its HELO name",
+                end: ptrStatus(d),
+                defaultOpen: d.ptr_state !== "matches" && !provisioning,
+                children: (
+                  <KeyValue
+                    wide
+                    items={[
+                      {
+                        label: "PTR",
+                        value: d.ptr ?? "Nothing for this address",
+                        mono: Boolean(d.ptr),
+                      },
+                      { label: "HELO", value: d.helo, mono: true },
+                      ...(d.ptr_state === "matches" || provisioning
+                        ? []
+                        : [{ label: "Set PTR to", value: d.helo, mono: true }]),
+                    ]}
+                  />
+                ),
+              },
+            ]}
+          />
+        </Section>
+      ) : null}
+      {provisioning ? null : (
+        <Section
+          title="By provider"
+          description="What each mailbox provider did with mail from this address in the last 24 hours."
+        >
           <DataTable
-            bare
-            label={`Blocklists for ${address}`}
-            columns={BLOCKLIST_COLUMNS}
-            rows={d?.blocklists ?? []}
-            rowKey={(b) => b.zone}
-            {...(d ? {} : placeholder(BLOCKLIST_COLUMNS, 3))}
+            label={`Mail from ${address} by provider`}
+            columns={PROVIDER_COLUMNS}
+            rows={rows}
+            rowKey={(r) => r.provider.id}
+            {...(d ? {} : placeholder(PROVIDER_COLUMNS, 5))}
             empty={
               d ? (
-                <EmptyState icon={<Clock size={16} aria-hidden />} title="Not checked yet." />
+                <EmptyState
+                  icon={<Send size={16} aria-hidden />}
+                  title="Nothing sent in 24 hours."
+                />
               ) : undefined
             }
           />
-        </Card>
-      </div>
-      {d?.warmup && d.warmup_days ? (
-        <Card title="Warm-up" aside={<p>{`Day ${d.warmup.day} of ${d.warmup.days}`}</p>}>
-          <div className="af-stack px-4 pt-4">
-            <Progress label="Warm-up" value={d.warmup.day} max={d.warmup.days} />
-          </div>
-          <DataTable
-            bare
-            label={`Warm-up of ${address} by day`}
-            columns={DAY_COLUMNS}
-            rows={d.warmup_days}
-            rowKey={(day) => day.date}
-          />
-        </Card>
-      ) : null}
-      <Card title="By provider" aside={<p>Last 24 hours</p>}>
-        <DataTable
-          bare
-          label={`Mail from ${address} by provider`}
-          columns={PROVIDER_COLUMNS}
-          rows={rows}
-          rowKey={(r) => r.provider.id}
-          {...(d ? {} : placeholder(PROVIDER_COLUMNS, 5))}
-          empty={
-            d ? (
-              <EmptyState icon={<Send size={16} aria-hidden />} title="Nothing sent in 24 hours." />
-            ) : undefined
-          }
-        />
-      </Card>
+        </Section>
+      )}
     </>
   );
 }

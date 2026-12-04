@@ -882,17 +882,23 @@ change keep the scroll (`splitHref` and `resetScroll: false` in
   messages of the log of `mock/engine.ts` with `measure` and `keyOf` of
   `mock/stats.ts`, as the metric pages do, and the other datasets answer
   numbers hashed from the definition.
-- IPs and pools (`ips.tsx`, from `/v1/ip-pools`): each pool with its
-  sources and warm-up, each address with its PTR, 24-hour sent count and
-  deferral rate. The page and every IP operation are served: the
+- IPs and pools (`ips.tsx`, from `/v1/ip-pools`): one `Section` per pool
+  with its sources and 24-hour sent count, and a `LinkList` of its
+  addresses, each with its PTR and either its 24-hour sent count and
+  deferral rate, its warm-up day, its pause or its provisioning step
+  (`ipLine` in `ips-model.ts`); the header counts the addresses whose PTR
+  needs a fix, and an empty pool offers Delete. The page and every IP operation are served: the
   warm-up of a `warming` address, `sent_24h` from `ip_sends`,
   `deferred_rate_24h` and an address's providers from `ip_rollups`, its
   last 7 warm-up days (`warmup_days`), and the sources that sent through
   a pool in the last 24 hours from `pool_sources` (written by the
   Enqueuer after its transaction, at most once a minute per pool and
   source, so concurrent sends do not wait on one row). An address opens `ip.tsx` (`/infrastructure/ips/<address>`,
-  from `/v1/ips/{address}`): PTR and HELO, the blocklists, the warm-up by
-  day, what each provider did with its mail, and Messages filtered by
+  from `/v1/ips/{address}`): its state beside the address, an alert while
+  it is paused, the provisioning steps or its 24-hour metrics, the warm-up
+  (progress, today against the limit, the end date and the last days),
+  Reputation and DNS (blocklists, PTR and HELO, opened when one needs a
+  fix), what each provider did with its mail, and Messages filtered by
   `ip`. Add IP (`POST /v1/ip-pools/{id}/ips`) asks only for the pool: the
   instance allocates the address, sets its PTR, adds it to the instance's
   SPF record (the operator publishes it), checks the blocklists and

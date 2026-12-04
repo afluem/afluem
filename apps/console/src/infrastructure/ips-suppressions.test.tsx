@@ -8,13 +8,13 @@ import { Suppressions } from "./suppressions.tsx";
 
 fixClock();
 
-test("IPs and pools shows the warm-up and an address without PTR", async () => {
+test("IPs and pools groups addresses by pool and names the one without PTR", async () => {
   wrap(<Ips />);
-  expect(await screen.findByText("Warming, day 9 of 17")).toBeTruthy();
-  const row = (
-    await within(screen.getByRole("table", { name: "IPs" })).findByText("203.0.113.25")
-  ).closest("tr");
+  const pool = await screen.findByRole("list", { name: "IPs in transactional" });
+  const row = within(pool).getByText("203.0.113.25").closest("a");
   expect(row?.textContent).toContain("No PTR");
+  expect(await screen.findByText(/day 9 of 17, [\d,]+ of [\d,]+ today/)).toBeTruthy();
+  expect(screen.getByText(/^\d+ IPs in \d+ pools, 1 needs a fix$/)).toBeTruthy();
 });
 
 test("Suppressions filtered by reason shows only that reason, and the menu counts each reason", async () => {
@@ -38,10 +38,8 @@ test("a search that matches nothing says so", async () => {
 
 test("an IP links from its row and shows its blocklists and providers", async () => {
   wrap(<Ips />);
-  const row = (
-    await within(screen.getByRole("table", { name: "IPs" })).findByText("203.0.113.27")
-  ).closest("tr");
-  expect(row?.querySelector("a")?.getAttribute("href")).toBe("/infrastructure/ips/203.0.113.27");
+  const row = (await screen.findByText("203.0.113.27")).closest("a");
+  expect(row?.getAttribute("href")).toBe("/infrastructure/ips/203.0.113.27");
   cleanup();
   wrap(<IpPage address="203.0.113.27" />);
   expect(await screen.findByRole("table", { name: "Warm-up of 203.0.113.27 by day" })).toBeTruthy();
@@ -86,7 +84,7 @@ test("Adopt IP lists the Elastic IPs, says why some wait, and adopts one keeping
   await waitFor(() => expect(adopted).toBe("198.51.100.20"));
   cleanup();
   wrap(<IpPage address="198.51.100.20" />);
-  expect(await screen.findByText("Adopted, released only by its owner")).toBeTruthy();
+  expect(await screen.findByText(/, adopted, released only by its owner$/)).toBeTruthy();
   expect(screen.getByText("mta7.example.org")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Replace" })).toBeNull();
 });
