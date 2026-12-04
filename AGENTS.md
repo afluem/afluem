@@ -810,12 +810,19 @@ size.
   `/v1/reports`, the catalog and `/v1/reports/query`, read from the
   server; key `b`): the list of built-in, shared and own reports, and
   `/infrastructure/reports/<id>` (`new` for a new one), which runs the
-  definition on each change and shows its totals and rows. The
+  definition on each change and shows its totals, a chart and its rows.
+  The chart (`reportChart`) draws one metric, picked under Chart when the
+  report has several: over time with a granularity, one line per value
+  of the first dimension (the largest four, `other` left out) or the
+  total, with the period before as a ghost line when there is one line;
+  bars by value of the first dimension without a granularity; none with
+  neither. The
   Definition panel picks the dataset (keeping the metrics, dimensions and
   filters the new one has, `changeDataset`), metrics, up to two
   dimensions, the granularity a dataset counts by (`granularitiesOf`
   repeats the server's finest slot per dataset), the window and the
-  previous period; a saved filter shows as a removable chip. Save changes
+  previous period; each filter is a removable chip, and Add filter takes a
+  dimension and values split at commas and spaces (`addFilter`). Save changes
   an editable report's definition, Details its name, description and
   sharing, Save as copy and Save report create one, Delete asks first,
   Export CSV links to `/v1/reports/<id>/export` when `apiSource` is

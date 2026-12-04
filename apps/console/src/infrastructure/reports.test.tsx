@@ -85,3 +85,28 @@ test("an unknown report says so", async () => {
   wrap(<ReportPage id="rep_nope" onSaved={() => {}} onRemoved={() => {}} />);
   expect(await screen.findByText("This report is not on this instance.")).toBeTruthy();
 });
+
+test("a filter added narrows the rows, and the chart follows the metric picked", async () => {
+  wrap(<ReportPage id="new" onSaved={() => {}} onRemoved={() => {}} />);
+  const table = screen.getByRole("table", { name: "Report rows" });
+  await within(table).findByText("Yahoo");
+  expect(screen.getByRole("figure", { name: "Sent by provider" })).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "Add filter" }));
+  fireEvent.change(await screen.findByRole("textbox", { name: "Values" }), {
+    target: { value: "gmail, outlook" },
+  });
+  fireEvent.click(screen.getAllByRole("button", { name: "Add filter" }).at(-1) as HTMLElement);
+  await waitFor(() => expect(within(table).queryByText("Yahoo")).toBeNull());
+  expect(within(table).getByText("Gmail")).toBeTruthy();
+  expect(document.body.textContent).toContain("gmail or outlook");
+
+  fireEvent.change(screen.getByRole("combobox", { name: "Chart" }), {
+    target: { value: "delivered_rate" },
+  });
+  expect(await screen.findByRole("figure", { name: "Delivered rate by provider" })).toBeTruthy();
+  fireEvent.change(screen.getByRole("combobox", { name: "Granularity" }), {
+    target: { value: "day" },
+  });
+  expect(await screen.findByRole("figure", { name: "Delivered rate per day" })).toBeTruthy();
+});

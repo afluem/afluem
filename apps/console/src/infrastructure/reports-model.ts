@@ -234,3 +234,114 @@ export const KIND_LABEL: Record<ReportKind, string> = {
   shared: "Shared",
   private: "Private",
 };
+
+export const MAX_FILTER_VALUES = 100;
+
+/** Adds the values typed for a dimension, split at commas and spaces, to its filter. */
+export function addFilter(def: ReportQuery, dimension: string, text: string): ReportQuery {
+  const typed = text
+    .split(/[\s,]+/)
+    .map((v) => v.trim())
+    .filter((v) => v !== "");
+  const current = def.filters?.[dimension] ?? [];
+  const values = [...new Set([...current, ...typed])].slice(0, MAX_FILTER_VALUES);
+  if (values.length === 0) return def;
+  return { ...def, filters: { ...(def.filters ?? {}), [dimension]: values } };
+}
+
+export type ChartTone = "airmail" | "ok" | "warn" | "fail" | "neutral";
+
+/** The tones of the dimension values a chart draws, largest first; the rest are left out. */
+export const SERIES_TONES: ChartTone[] = ["airmail", "ok", "warn", "fail"];
+
+export interface ReportSeries {
+  id: string;
+  label: string;
+  tone: ChartTone;
+  values: (number | null)[];
+  previous?: boolean;
+}
+
+export type ReportChart =
+  | { kind: "time"; metric: string; buckets: string[]; series: ReportSeries[] }
+  | {
+      kind: "bar";
+      metric: string;
+      bars: { label: string; values: number[] }[];
+      series: ReportSeries[];
+    }
+  | null;
+
+const seriesKey = (row: ReportRow, dim: string | undefined) =>
+  row.other ? "other" : dim ? (row.dimensions[dim]?.key ?? "") : "total";
+
+const seriesLabel = (row: ReportRow, dim: string | undefined) =>
+  row.other ? "Other" : dim ? (row.dimensions[dim]?.label ?? "none") : "Total";
+
+/**
+ * The chart of one metric: over time when the report has a granularity, one
+ * line per value of its first dimension (the largest SERIES_TONES of them,
+ * other left out); by value of the first dimension otherwise. A report with
+ * neither has its totals only.
+ */
+export function reportChart(def: ReportQuery, result: ReportResult, metric: string): ReportChart {
+  const dim = def.dimensions?.[0];
+  const compare = result.previous_totals !== undefined;
+  if (result.granularity) {
+    const buckets = [...new Set(result.rows.map((r) => r.time ?? ""))].sort();
+    const totals = new Map<string, { label: string; sum: number }>();
+    for (const r of result.rows) {
+      if (r.other && dim) continue;
+      const k = seriesKey(r, dim);
+      const t = totals.get(k) ?? { label: seriesLabel(r, dim), sum: 0 };
+      t.sum += r.values[metric] ?? 0;
+      totals.set(k, t);
+    }
+    const top = [...totals.entries()]
+      .sort((a, b) => b[1].sum - a[1].sum)
+      .slice(0, dim ? SERIES_TONES.length : 1);
+    const at = (k: string, previous: boolean) =>
+      buckets.map((b) => {
+        const rows = result.rows.filter((r) => (r.time ?? "") === b && seriesKey(r, dim) === k);
+        if (rows.length === 0) return null;
+        const values = rows.map((r) => (previous ? r.previous?.[metric] : r.values[metric]));
+        return values.every((v) => v === null || v === undefined)
+          ? null
+          : values.reduce<number>((n, v) => n + (v ?? 0), 0);
+      });
+    const series: ReportSeries[] = top.map(([k, t], i) => ({
+      id: k,
+      label: t.label,
+      tone: SERIES_TONES[i] ?? "neutral",
+      values: at(k, false),
+    }));
+    if (compare && top.length === 1 && top[0]) {
+      series.push({
+        id: "previous",
+        label: "Before",
+        tone: "neutral",
+        values: at(top[0][0], true),
+        previous: true,
+      });
+    }
+    return { kind: "time", metric, buckets, series };
+  }
+  if (!dim) return null;
+  const bars = result.rows.map((r) => ({
+    label: seriesLabel(r, dim),
+    values: [r.values[metric] ?? 0, ...(compare ? [r.previous?.[metric] ?? 0] : [])],
+  }));
+  const series: ReportSeries[] = [
+    { id: "now", label: headerOf(metric), tone: "airmail", values: [] },
+    ...(compare
+      ? [{ id: "previous", label: "Before", tone: "neutral" as const, values: [], previous: true }]
+      : []),
+  ];
+  return { kind: "bar", metric, bars, series };
+}
+
+/** The x label of a bucket: the day, or the day and time below a day. */
+export const bucketText = (time: string, granularity: Granularity | undefined) =>
+  granularity === "5m" || granularity === "hour"
+    ? time.slice(5, 16).replace("T", " ")
+    : time.slice(0, 10);

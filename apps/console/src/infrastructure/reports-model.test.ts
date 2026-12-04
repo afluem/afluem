@@ -1,11 +1,13 @@
 import { expect, test } from "vitest";
-import type { ReportQuery, ReportResult } from "../api/index.ts";
+import type { ReportQuery, ReportResult, ReportRow } from "../api/index.ts";
 import { CATALOG } from "../api/mock/reports.ts";
 import {
+  addFilter,
   cellText,
   changeDataset,
   granularitiesOf,
   removeFilter,
+  reportChart,
   reportColumns,
   sameDefinition,
   setDimension,
@@ -122,4 +124,93 @@ test("columns and cells follow the definition and each metric's unit", () => {
   const provider = cols[1];
   if (!provider) throw new Error("columns");
   expect(cellText(provider, other)).toBe("Other");
+});
+
+test("typed filter values split at commas and spaces, without repeats", () => {
+  const def: ReportQuery = {
+    dataset: "deliveries",
+    metrics: ["sent"],
+    filters: { provider: ["gmail"] },
+  };
+  expect(addFilter(def, "provider", "yahoo, gmail  outlook").filters).toEqual({
+    provider: ["gmail", "yahoo", "outlook"],
+  });
+  expect(addFilter(def, "source", " , ")).toBe(def);
+});
+
+const row = (time: string, key: string, sent: number, previous?: number): ReportRow => ({
+  time,
+  dimensions: key
+    ? { provider: { key, label: key.toUpperCase() } }
+    : ({} as ReportRow["dimensions"]),
+  other: key === "",
+  values: { sent },
+  ...(previous === undefined ? {} : { previous: { sent: previous } }),
+});
+
+test("over time, one line per value of the first dimension, largest first, other left out", () => {
+  const result: ReportResult = {
+    start: "2026-11-28T00:00:00Z",
+    end: "2026-11-30T00:00:00Z",
+    granularity: "day",
+    totals: {},
+    rows: [
+      row("2026-11-28T00:00:00Z", "gmail", 5),
+      row("2026-11-28T00:00:00Z", "yahoo", 9),
+      row("2026-11-28T00:00:00Z", "", 50),
+      row("2026-11-29T00:00:00Z", "yahoo", 8),
+    ],
+  };
+  const chart = reportChart(
+    { dataset: "deliveries", metrics: ["sent"], dimensions: ["provider"] },
+    result,
+    "sent",
+  );
+  expect(chart).toEqual({
+    kind: "time",
+    metric: "sent",
+    buckets: ["2026-11-28T00:00:00Z", "2026-11-29T00:00:00Z"],
+    series: [
+      { id: "yahoo", label: "YAHOO", tone: "airmail", values: [9, 8] },
+      { id: "gmail", label: "GMAIL", tone: "ok", values: [5, null] },
+    ],
+  });
+});
+
+test("one line has the period before; without time, bars by value; with neither, no chart", () => {
+  const time: ReportResult = {
+    start: "2026-11-28T00:00:00Z",
+    end: "2026-11-29T00:00:00Z",
+    granularity: "day",
+    totals: {},
+    previous_totals: {},
+    rows: [
+      {
+        time: "2026-11-28T00:00:00Z",
+        dimensions: {},
+        other: false,
+        values: { sent: 4 },
+        previous: { sent: 3 },
+      },
+    ],
+  };
+  const def: ReportQuery = { dataset: "deliveries", metrics: ["sent"] };
+  expect(reportChart(def, time, "sent")?.series.map((s) => [s.id, s.values])).toEqual([
+    ["total", [4]],
+    ["previous", [3]],
+  ]);
+  const flat: ReportResult = {
+    start: "",
+    end: "",
+    totals: {},
+    rows: [row("", "gmail", 5), row("", "", 2)],
+  };
+  expect(reportChart({ ...def, dimensions: ["provider"] }, flat, "sent")).toMatchObject({
+    kind: "bar",
+    bars: [
+      { label: "GMAIL", values: [5] },
+      { label: "Other", values: [2] },
+    ],
+  });
+  expect(reportChart(def, flat, "sent")).toBeNull();
 });

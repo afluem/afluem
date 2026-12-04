@@ -1,5 +1,6 @@
 import {
   Alert,
+  BarChart,
   Button,
   Checkbox,
   type Column,
@@ -9,6 +10,7 @@ import {
   Field,
   FilterChip,
   Input,
+  Legend,
   Metric,
   Metrics,
   PageHeader,
@@ -17,17 +19,20 @@ import {
   Segmented,
   Select,
   Switch,
+  TimeSeriesChart,
   Toolbar,
   useToast,
 } from "@afluem/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CloudOff, Copy, Download, Save, Settings2, Trash2 } from "lucide-react";
+import { CloudOff, Copy, Download, Plus, Save, Settings2, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   ApiError,
   api,
   apiSource,
+  type ReportDataset,
   type ReportQuery,
+  type ReportResult,
   type ReportRow,
   type SavedReport,
 } from "../api/index.ts";
@@ -35,13 +40,17 @@ import { reportCatalogQuery, reportQuery, reportRunQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
 import { failure } from "./copy.ts";
 import {
+  addFilter,
+  bucketText,
   cellText,
   changeDataset,
   DEFAULT_DEFINITION,
   datasetOf,
   exportHref,
+  formatValue,
   type Granularity,
   granularitiesOf,
+  headerOf,
   KIND_LABEL,
   kindOf,
   MAX_DIMENSIONS,
@@ -50,6 +59,7 @@ import {
   REPORTS_PATH,
   type ReportWindow,
   removeFilter,
+  reportChart,
   reportColumns,
   rowKey,
   sameDefinition,
@@ -187,6 +197,143 @@ function DeleteReport({ report, onRemoved }: { report: SavedReport; onRemoved: (
   );
 }
 
+function AddFilter({
+  ds,
+  onAdd,
+}: {
+  ds: ReportDataset | undefined;
+  onAdd: (dimension: string, values: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [dimension, setDimension] = useState("");
+  const [values, setValues] = useState("");
+  const dims = ds?.dimensions ?? [];
+  const chosen = dims.find((d) => d.name === dimension) ?? dims[0];
+  return (
+    <Dialog.Root
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) {
+          setDimension(dims[0]?.name ?? "");
+          setValues("");
+        }
+      }}
+    >
+      <Dialog.Trigger render={<Button variant="ghost" size="sm" disabled={dims.length === 0} />}>
+        <Plus size={16} aria-hidden />
+        Add filter
+      </Dialog.Trigger>
+      <Dialog.Popup>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (chosen) onAdd(chosen.name, values);
+            setOpen(false);
+          }}
+        >
+          <Dialog.Body className="af-form">
+            <Dialog.Title>Add filter</Dialog.Title>
+            <Field label="Dimension">
+              <Select
+                value={chosen?.name ?? ""}
+                onChange={(event) => setDimension(event.currentTarget.value)}
+              >
+                {dims.map((d) => (
+                  <option key={d.name} value={d.name}>
+                    {d.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Values" help={chosen?.description}>
+              <Input
+                required
+                mono
+                value={values}
+                onChange={(event) => setValues(event.currentTarget.value)}
+              />
+            </Field>
+          </Dialog.Body>
+          <Dialog.Footer>
+            <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
+            <Button variant="primary" type="submit">
+              Add filter
+            </Button>
+          </Dialog.Footer>
+        </form>
+      </Dialog.Popup>
+    </Dialog.Root>
+  );
+}
+
+function ReportChartView({
+  definition,
+  ds,
+  result,
+  metric,
+}: {
+  definition: ReportQuery;
+  ds: ReportDataset | undefined;
+  result: ReportResult;
+  metric: string;
+}) {
+  const chart = reportChart(definition, result, metric);
+  if (!chart || result.rows.length === 0) return null;
+  const unit = ds?.metrics.find((m) => m.name === metric)?.unit;
+  const format = (v: number) => formatValue(unit, v);
+  const legend = (
+    <Legend
+      series={chart.series.map((s) => ({
+        id: s.id,
+        label: s.label,
+        tone: s.tone,
+        mark: s.previous
+          ? ("dash" as const)
+          : chart.kind === "bar"
+            ? ("bar" as const)
+            : ("line" as const),
+      }))}
+    />
+  );
+  if (chart.kind === "bar") {
+    return (
+      <>
+        {legend}
+        <BarChart
+          label={`${headerOf(metric)} by ${definition.dimensions?.[0] ?? ""}`}
+          series={chart.series.map((s) => ({
+            id: s.id,
+            label: s.label,
+            tone: s.tone,
+            mark: s.previous ? ("dash" as const) : ("bar" as const),
+          }))}
+          data={chart.bars}
+          format={format}
+        />
+      </>
+    );
+  }
+  return (
+    <>
+      {legend}
+      <TimeSeriesChart
+        label={`${headerOf(metric)} per ${result.granularity ?? "slot"}`}
+        buckets={chart.buckets.map((b) => bucketText(b, result.granularity))}
+        series={chart.series.map((s) => ({
+          id: s.id,
+          label: s.label,
+          tone: s.tone,
+          values: s.values,
+          ...(s.previous ? { variant: "ghost" as const } : {}),
+        }))}
+        format={format}
+        every={Math.max(1, Math.round(chart.buckets.length / 6))}
+      />
+    </>
+  );
+}
+
 const NO_DETAILS: Details = { name: "", description: "", shared: false };
 
 /** A report: its definition, built from the catalog, and the rows it answers now. */
@@ -197,6 +344,7 @@ export function ReportPage({ id, onSaved, onRemoved }: ReportPageProps) {
   const report = saved.data;
   const [definition, setDefinition] = useState<ReportQuery>(DEFAULT_DEFINITION);
   const [dialog, setDialog] = useState<"create" | "details" | null>(null);
+  const [chartMetric, setChartMetric] = useState("");
   const queryClient = useQueryClient();
   const toast = useToast();
 
@@ -254,6 +402,9 @@ export function ReportPage({ id, onSaved, onRemoved }: ReportPageProps) {
   }
 
   const set = (next: ReportQuery) => setDefinition(next);
+  const charted = definition.metrics.includes(chartMetric)
+    ? chartMetric
+    : (definition.metrics[0] ?? "");
   const result = run.data;
   const columns = result ? reportColumns(definition, ds, result) : [];
   const tableColumns: Column<ReportRow & { index: number }>[] = columns.map((c) => ({
@@ -342,6 +493,7 @@ export function ReportPage({ id, onSaved, onRemoved }: ReportPageProps) {
                 onRemove={() => set(removeFilter(definition, d))}
               />
             ))}
+            <AddFilter ds={ds} onAdd={(d, values) => set(addFilter(definition, d, values))} />
           </Toolbar>
           {run.isError ? (
             <Alert tone="fail" title="The report did not run.">
@@ -362,6 +514,25 @@ export function ReportPage({ id, onSaved, onRemoved }: ReportPageProps) {
               />
             ))}
           </Metrics>
+          {result && definition.metrics.length > 1 && reportChart(definition, result, charted) ? (
+            <Toolbar>
+              <Field label="Chart">
+                <Select
+                  value={charted}
+                  onChange={(event) => setChartMetric(event.currentTarget.value)}
+                >
+                  {definition.metrics.map((m) => (
+                    <option key={m} value={m}>
+                      {headerOf(m)}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </Toolbar>
+          ) : null}
+          {result ? (
+            <ReportChartView definition={definition} ds={ds} result={result} metric={charted} />
+          ) : null}
           <DataTable
             label="Report rows"
             columns={tableColumns}
