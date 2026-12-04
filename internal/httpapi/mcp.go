@@ -238,7 +238,7 @@ func (s Server) tools(m *mcp.Server, log *slog.Logger) {
 		func(ctx context.Context, in ipInput) (any, error) {
 			return s.GetIp(ctx, GetIpRequestObject(in))
 		})
-	tool(m, log, "list_suppressions", "Lists suppression records: addresses the instance does not send to, and why.", readOnly,
+	tool(m, log, "list_suppressions", "Lists suppression records: addresses the instance does not send to, and why, with how many records each reason holds.", readOnly,
 		func(ctx context.Context, in suppressionsInput) (any, error) {
 			return s.ListSuppressions(ctx, ListSuppressionsRequestObject{Params: ListSuppressionsParams{Q: optional(in.Q), Limit: optional(in.Limit), Cursor: optional(in.Cursor)}})
 		})

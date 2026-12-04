@@ -4948,7 +4948,7 @@ components:
           description: When it stops applying; absent for never.
     SuppressionList:
       type: object
-      required: [data, total, has_more]
+      required: [data, total, has_more, counts]
       properties:
         data:
           type: array
@@ -4960,6 +4960,27 @@ components:
           type: boolean
         next_cursor:
           type: string
+        counts:
+          $ref: "#/components/schemas/SuppressionCounts"
+    SuppressionCounts:
+      type: object
+      description: >-
+        The active records that match q, by reason, whatever the reason
+        filter: what each choice of the filter would list.
+      required: [all, hard_bounce, soft_bounce, complaint, unsubscribe, manual]
+      properties:
+        all:
+          type: integer
+        hard_bounce:
+          type: integer
+        soft_bounce:
+          type: integer
+        complaint:
+          type: integer
+        unsubscribe:
+          type: integer
+        manual:
+          type: integer
     WebhookCreate:
       type: object
       required: [url, events]

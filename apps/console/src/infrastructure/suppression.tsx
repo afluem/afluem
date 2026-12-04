@@ -1,130 +1,75 @@
 import {
   Button,
-  Card,
-  type Column,
-  DataTable,
+  DisclosureList,
   EmptyState,
   KeyValue,
   PageHeader,
+  Section,
   Status,
   useLink,
 } from "@afluem/react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { ArrowRight, CloudOff, Inbox } from "lucide-react";
-import { ApiError, type Message, type Suppression } from "../api/index.ts";
+import { ArrowRight, CloudOff } from "lucide-react";
+import { ApiError, type Suppression, type SuppressionDetail } from "../api/index.ts";
 import { messagesQuery, suppressionQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
 import { failure, namedByPeople } from "./copy.ts";
-import {
-  listHref,
-  type MessagesSearch,
-  messageHref,
-  STATUS_KIND,
-  STATUS_WORD,
-  stamp,
-} from "./messages-model.ts";
-import { dash, placeholder } from "./placeholder.tsx";
-import { SourceText } from "./source.tsx";
+import { listHref, type MessagesSearch, messageHref, stamp } from "./messages-model.ts";
+import { formatCount } from "./metric-model.ts";
 import { RemoveSuppression } from "./suppression-actions.tsx";
 import { ReasonStatus } from "./suppressions.tsx";
-import { SUPPRESSIONS_PATH, topicLabel } from "./suppressions-model.ts";
+import { evidenceText, SUPPRESSIONS_PATH, topicLabel } from "./suppressions-model.ts";
 
-const decision = (value?: "suppressed" | "not_suppressed") =>
-  value === undefined ? (
-    "-"
-  ) : value === "suppressed" ? (
-    <Status status="fail">Suppressed</Status>
-  ) : (
-    <Status status="ok">Not suppressed</Status>
+/** Whether a message of each kind would go out now, and until when it would not. */
+function nextMessage(d: SuppressionDetail) {
+  const until = (topics: string[]) =>
+    d.records
+      .filter((r) => topics.includes(r.topic))
+      .map((r) => r.expires_at)
+      .reduce<string | null | undefined>(
+        (last, at) => (last === null || at === undefined ? null : !last || at > last ? at : last),
+        undefined,
+      );
+  const word = (value: "suppressed" | "not_suppressed", end: string | null | undefined) =>
+    value === "not_suppressed" ? (
+      <Status status="ok">Sent</Status>
+    ) : (
+      <Status status="fail">
+        {end ? `Not sent until ${stamp(end).slice(0, 11)} UTC` : "Not sent"}
+      </Status>
+    );
+  return [
+    { label: "Transactional", value: word(d.transactional, until(["*"])) },
+    { label: "Marketing", value: word(d.marketing, until(["*", "*marketing"])) },
+  ];
+}
+
+/** The state beside the address: all mail stopped, only marketing, or nothing now. */
+function overall(d: SuppressionDetail) {
+  if (d.transactional === "suppressed") return <Status status="fail">Suppressed</Status>;
+  if (d.marketing === "suppressed") return <Status status="warn">Marketing only</Status>;
+  return <Status status="ok">Not suppressed</Status>;
+}
+
+function Why({ record }: { record: Suppression }) {
+  const why = evidenceText(record.evidence);
+  return (
+    <>
+      {why.text}
+      {why.code ? <span className="af-mono ml-2">{why.code}</span> : null}
+    </>
   );
+}
 
-const MESSAGE_COLUMNS: Column<Message>[] = [
-  { id: "subject", header: "Subject", cell: (m) => m.subject },
-  {
-    id: "source",
-    header: "Source",
-    width: 180,
-    cell: (m) => <SourceText m={m} />,
-  },
-  {
-    id: "status",
-    header: "Status",
-    width: 120,
-    cell: (m) => <Status status={STATUS_KIND[m.status]}>{STATUS_WORD[m.status]}</Status>,
-  },
-  {
-    id: "created",
-    header: "Sent, UTC",
-    width: 150,
-    align: "end",
-    mono: true,
-    cell: (m) => stamp(m.created_at),
-  },
-];
-
-/** One suppressed address: each record that stops mail to it, and the mail it got. */
+/** One suppressed address: what a message to it would do now, and each record that stops mail to it. */
 export function SuppressionPage({ recipient }: { recipient: string }) {
   const detail = useQuery(suppressionQuery(recipient));
   const d = detail.data;
   const link = useLink();
   const list: MessagesSearch = { window: "7d", q: recipient };
   const messages = useInfiniteQuery(messagesQuery(list));
-  const page = messages.data?.pages[0];
-
-  const recordColumns: Column<Suppression>[] = [
-    { id: "topic", header: "Topic", width: 120, cell: (s) => topicLabel(s.topic) },
-    { id: "reason", header: "Reason", width: 150, cell: (s) => <ReasonStatus reason={s.reason} /> },
-    { id: "evidence", header: "Evidence", width: 190, mono: true, cell: (s) => s.evidence ?? dash },
-    {
-      id: "origin",
-      header: "Source",
-      cell: (s) =>
-        s.origin ? (
-          <span className={namedByPeople(s.origin.type) ? undefined : "af-mono"}>
-            {s.origin.name}
-          </span>
-        ) : (
-          dash
-        ),
-    },
-    {
-      id: "message",
-      header: "Message",
-      width: 140,
-      mono: true,
-      cell: (s) =>
-        s.message_id
-          ? link({
-              href: messageHref(s.message_id, { window: "7d" }),
-              className: "af-link",
-              children: s.message_id,
-            })
-          : dash,
-    },
-    {
-      id: "added",
-      header: "Added, UTC",
-      width: 150,
-      align: "end",
-      mono: true,
-      cell: (s) => stamp(s.created_at),
-    },
-    {
-      id: "expires",
-      header: "Expires, UTC",
-      width: 150,
-      align: "end",
-      mono: true,
-      cell: (s) => (s.expires_at ? stamp(s.expires_at) : "Never"),
-    },
-    {
-      id: "actions",
-      header: <span className="af-sr">Actions</span>,
-      width: 100,
-      align: "end",
-      cell: (s) => <RemoveSuppression record={s} />,
-    },
-  ];
+  const sent = messages.data?.pages[0]?.total;
+  const back = { label: "Suppressions", href: SUPPRESSIONS_PATH };
 
   useTitle(`${recipient} - Suppressions`);
 
@@ -132,7 +77,7 @@ export function SuppressionPage({ recipient }: { recipient: string }) {
     const notFound = detail.error instanceof ApiError && detail.error.status === 404;
     return (
       <>
-        <PageHeader crumbs="Suppressions" title={recipient} />
+        <PageHeader back={back} title={recipient} />
         <EmptyState
           icon={<CloudOff size={16} aria-hidden />}
           title={notFound ? "This address is not suppressed." : "The address did not load."}
@@ -147,11 +92,49 @@ export function SuppressionPage({ recipient }: { recipient: string }) {
     );
   }
 
+  const facts = (r: Suppression) => [
+    ...(r.message_id
+      ? [
+          {
+            label: "Message",
+            value: link({
+              href: messageHref(r.message_id, { window: "7d" }),
+              className: "af-link af-mono",
+              children: r.message_id,
+            }),
+          },
+        ]
+      : []),
+    ...(r.origin
+      ? [
+          {
+            label: "Source",
+            value: r.origin.name,
+            mono: !namedByPeople(r.origin.type),
+          },
+        ]
+      : []),
+    { label: "Added", value: `${stamp(r.created_at)} UTC`, mono: true },
+    {
+      label: "Expires",
+      value: r.expires_at ? `${stamp(r.expires_at)} UTC` : "Never",
+      mono: Boolean(r.expires_at),
+    },
+  ];
+
   return (
     <>
       <PageHeader
-        crumbs="Suppressions"
+        back={back}
         title={recipient}
+        status={d ? overall(d) : null}
+        description={
+          sent === undefined
+            ? " "
+            : sent === 0
+              ? "No message to this address in 7 days"
+              : `${formatCount(sent)} ${sent === 1 ? "message" : "messages"} to this address in 7 days`
+        }
         actions={
           <Button render={<a href={listHref(list)} />}>
             Messages
@@ -159,42 +142,36 @@ export function SuppressionPage({ recipient }: { recipient: string }) {
           </Button>
         }
       />
-      <Card title="Next message" padded>
-        <KeyValue
-          wide
-          items={[
-            { label: "Transactional", value: decision(d?.transactional) },
-            { label: "Marketing", value: decision(d?.marketing) },
-          ]}
+      <Section
+        title="Next message"
+        description="What a message sent to this address now would do."
+        aria-busy={!d}
+      >
+        <KeyValue wide items={d ? nextMessage(d) : []} />
+      </Section>
+      <Section
+        title="Why"
+        description="Each record stops some mail to this address. Removing one lets that mail through again."
+        aria-busy={!d}
+      >
+        <DisclosureList
+          items={(d?.records ?? []).map((r) => ({
+            id: r.topic,
+            title: topicLabel(r.topic),
+            detail: <Why record={r} />,
+            end: <ReasonStatus reason={r.reason} />,
+            defaultOpen: true,
+            children: (
+              <>
+                <KeyValue wide items={facts(r)} />
+                <div>
+                  <RemoveSuppression record={r} />
+                </div>
+              </>
+            ),
+          }))}
         />
-      </Card>
-      <Card title="Records" aside={d ? <p>{d.records.length}</p> : undefined}>
-        <DataTable
-          bare
-          label={`Suppression records of ${recipient}`}
-          columns={recordColumns}
-          rows={d?.records ?? []}
-          rowKey={(s) => s.topic}
-          {...(d ? {} : placeholder(recordColumns, 1))}
-        />
-      </Card>
-      <Card title="Messages" aside={page ? <p>{`Last 7 days, ${page.total}`}</p> : undefined}>
-        <DataTable
-          bare
-          label={`Messages to ${recipient}`}
-          columns={MESSAGE_COLUMNS}
-          rows={page?.data ?? []}
-          rowKey={(m) => m.id}
-          rowHref={(m) => messageHref(m.id, list)}
-          rowNavigation
-          {...(page ? {} : placeholder(MESSAGE_COLUMNS, 3))}
-          empty={
-            page ? (
-              <EmptyState icon={<Inbox size={16} aria-hidden />} title="No message in 7 days." />
-            ) : undefined
-          }
-        />
-      </Card>
+      </Section>
     </>
   );
 }

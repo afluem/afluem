@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { fixClock, wrap } from "../testing.tsx";
 import { IpPage } from "./ip.tsx";
 import { Ips } from "./ips.tsx";
@@ -17,12 +17,18 @@ test("IPs and pools shows the warm-up and an address without PTR", async () => {
   expect(row?.textContent).toContain("No PTR");
 });
 
-test("Suppressions filtered by reason shows only that reason", async () => {
-  wrap(<Suppressions search={{ reason: ["unsubscribe"] }} onSearchChange={() => {}} />);
-  const table = screen.getByRole("table", { name: "Suppressions" });
-  await within(table).findAllByText("Unsubscribed");
-  expect(within(table).queryByText("Hard bounce")).toBeNull();
-  expect(screen.getByRole("button", { name: "Remove Reason filter" })).toBeTruthy();
+test("Suppressions filtered by reason shows only that reason, and the menu counts each reason", async () => {
+  const change = vi.fn();
+  wrap(<Suppressions search={{ reason: ["unsubscribe"] }} onSearchChange={change} />);
+  const list = screen.getByRole("list", { name: "Suppressions" });
+  await within(list).findAllByText("Unsubscribed");
+  expect(within(list).queryByText("Hard bounce")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /Unsubscribed/ }));
+  const all = await screen.findByRole("menuitemradio", { name: /All reasons/ });
+  expect(all.textContent).toMatch(/All reasons[\d,]+/);
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: /Hard bounce/ }));
+  expect(change).toHaveBeenLastCalledWith({ reason: ["hard_bounce"] });
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
 });
 
 test("a search that matches nothing says so", async () => {
@@ -135,17 +141,22 @@ test("an address moves to a new pool, pauses with a reason and resumes, and the 
   expect(await screen.findByText("Deleted pool spare")).toBeTruthy();
 });
 
-test("a suppressed address links from its row and says what the next message does", async () => {
+test("a suppressed address links from its row and says what the next message does and why", async () => {
   wrap(<Suppressions search={{ reason: ["unsubscribe"] }} onSearchChange={() => {}} />);
-  const table = screen.getByRole("table", { name: "Suppressions" });
-  const row = (await within(table).findAllByText("Unsubscribed"))[0]?.closest("tr");
-  const href = row?.querySelector("a")?.getAttribute("href") ?? "";
+  const list = screen.getByRole("list", { name: "Suppressions" });
+  const row = (await within(list).findAllByText("Unsubscribed"))[0]?.closest("a");
+  const href = row?.getAttribute("href") ?? "";
   expect(href).toMatch(/^\/infrastructure\/suppressions\/.+@example\.(com|org|net)$/);
+  expect(row?.textContent).toMatch(/Marketing, added \d\d-\d\d \d\d:\d\d UTC/);
   cleanup();
   wrap(<SuppressionPage recipient={href.split("/").at(-1) ?? ""} />);
-  expect(await screen.findByText("Not suppressed")).toBeTruthy();
-  expect(screen.getByText("Suppressed")).toBeTruthy();
-  expect(await screen.findByRole("table", { name: /^Suppression records of / })).toBeTruthy();
+  expect(await screen.findByText("Marketing only")).toBeTruthy();
+  expect(screen.getByText("Sent")).toBeTruthy();
+  expect(screen.getByText("Not sent")).toBeTruthy();
+  expect(screen.getByText("The recipient used the one-click unsubscribe link.")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Suppressions" }).getAttribute("href")).toBe(
+    "/infrastructure/suppressions",
+  );
 });
 
 test("Add address adds a manual record and Remove takes it away after confirming", async () => {

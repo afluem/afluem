@@ -5637,6 +5637,16 @@ type Suppression struct {
 	Topic string `json:"topic"`
 }
 
+// SuppressionCounts The active records that match q, by reason, whatever the reason filter: what each choice of the filter would list.
+type SuppressionCounts struct {
+	All         int `json:"all"`
+	Complaint   int `json:"complaint"`
+	HardBounce  int `json:"hard_bounce"`
+	Manual      int `json:"manual"`
+	SoftBounce  int `json:"soft_bounce"`
+	Unsubscribe int `json:"unsubscribe"`
+}
+
 // SuppressionDetail defines model for SuppressionDetail.
 type SuppressionDetail struct {
 	// Marketing Whether a marketing message would be sent now; a record on "*" or "*marketing" stops it.
@@ -5656,10 +5666,12 @@ type SuppressionDetailTransactional string
 
 // SuppressionList defines model for SuppressionList.
 type SuppressionList struct {
-	Data       []Suppression `json:"data"`
-	HasMore    bool          `json:"has_more"`
-	NextCursor *string       `json:"next_cursor,omitempty"`
-	Total      int           `json:"total"`
+	// Counts The active records that match q, by reason, whatever the reason filter: what each choice of the filter would list.
+	Counts     SuppressionCounts `json:"counts"`
+	Data       []Suppression     `json:"data"`
+	HasMore    bool              `json:"has_more"`
+	NextCursor *string           `json:"next_cursor,omitempty"`
+	Total      int               `json:"total"`
 }
 
 // SuppressionReason hard_bounce: the address or its domain does not exist. soft_bounce: repeated temporary failures, such as a full mailbox; always expires. complaint: the recipient reported a message as spam. unsubscribe: the recipient asked to stop the topic. manual: an operator or a rule decided.

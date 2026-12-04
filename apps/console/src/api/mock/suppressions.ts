@@ -2,6 +2,7 @@ import { ApiError } from "../errors.ts";
 import type {
   ListSuppressionsQuery,
   Suppression,
+  SuppressionCounts,
   SuppressionDetail,
   SuppressionList,
   SuppressionRequest,
@@ -45,7 +46,7 @@ function logRecords(log: Log): Suppression[] {
       evidence: bounce
         ? `dsn:${REPLIES[log.last[i] ?? 0]?.enhanced ?? ""}`
         : event.reason === "complaint"
-          ? "fbl:yahoo"
+          ? "fbl:abuse"
           : "List-Unsubscribe-Post",
       message_id: words(log, i).id,
       ...(source ? { origin: { type: source.type, id: source.id, name: source.name } } : {}),
@@ -59,7 +60,7 @@ function logRecords(log: Log): Suppression[] {
     recipient: "old@example.net",
     topic: "*",
     reason: "manual",
-    evidence: "Tiago Ferraz",
+    evidence: "Asked by email to stop all mail",
     occurred_at: manual,
     created_at: manual,
   });
@@ -82,7 +83,9 @@ export const suppressionsVersion = () => changes;
 const keyOf = (r: { recipient: string; topic: string }) => `${r.recipient}|${r.topic}`;
 
 /** The records of the log, less those removed in this session, plus those added in it. */
+/** A log with no mail, as the empty and first-run scenarios have, holds only what was added by hand. */
 function records(log: Log): Suppression[] {
+  if (log.size === 0) return [...added.values()];
   return [
     ...logRecords(log).filter((r) => !removed.has(keyOf(r)) && !added.has(keyOf(r))),
     ...added.values(),
@@ -133,10 +136,18 @@ export function activeRecords(log: Log): Suppression[] {
 export function listSuppressions(log: Log, query: ListSuppressionsQuery): SuppressionList {
   const q = (query.q ?? "").trim().toLowerCase();
   const reasons = query.reason ?? [];
-  const matched = records(log).filter(
-    (r) => (!q || r.recipient.includes(q)) && (reasons.length === 0 || reasons.includes(r.reason)),
-  );
-  return pageOf(matched, query, (r) => r);
+  const searched = records(log).filter((r) => !q || r.recipient.includes(q));
+  const matched = searched.filter((r) => reasons.length === 0 || reasons.includes(r.reason));
+  const counts: SuppressionCounts = {
+    all: searched.length,
+    hard_bounce: 0,
+    soft_bounce: 0,
+    complaint: 0,
+    unsubscribe: 0,
+    manual: 0,
+  };
+  for (const r of searched) counts[r.reason] += 1;
+  return { ...pageOf(matched, query, (r) => r), counts };
 }
 
 /** Every record of one address, and whether each kind of message to it would go out now. */

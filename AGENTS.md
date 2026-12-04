@@ -900,12 +900,18 @@ change keep the scroll (`splitHref` and `resetScroll: false` in
   address is `provisioning`, with those steps, until the warm-up starts,
   and its page opens to follow them.
 - Suppressions (`suppressions.tsx`, from `/v1/suppressions`): the records
-  that stop mail to an address, newest first, searchable by address and
-  filterable by reason. An address opens `suppression.tsx`
-  (`/infrastructure/suppressions/<address>`, from
-  `/v1/suppressions/{recipient}`): whether a transactional and a marketing
-  message would go out now, each record with the message that made it,
-  and the mail it got. Add address (`POST /v1/suppressions`) adds a manual
+  that stop mail to an address (`LinkList`), newest first, each with its
+  topic, when it was added and its reason, searchable by address and
+  filtered by one reason in a menu that counts each (`counts`, the
+  active records that match the search whatever the reason filter). An
+  address opens `suppression.tsx` (`/infrastructure/suppressions/<address>`,
+  from `/v1/suppressions/{recipient}`): its state beside it, how many
+  messages it got in 7 days, whether a transactional and a marketing
+  message would go out now, and why: each record open with its evidence
+  in a sentence (`evidenceText`: the enhanced status code of a bounce, a
+  complaint report, the one-click unsubscribe or the note of a manual
+  record), the message that made it, its source, when it was added and
+  when it expires. Add address (`POST /v1/suppressions`) adds a manual
   record for all mail or marketing; Remove
   (`DELETE /v1/suppressions/{recipient}?topic=`) revokes the active
   records of the address on that topic, kept as evidence, after a dialog

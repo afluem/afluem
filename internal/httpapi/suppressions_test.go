@@ -44,6 +44,18 @@ func TestSuppressions(t *testing.T) {
 		if found.Total != 1 || found.Data[0].Topic != "product-updates" {
 			t.Fatalf("search %+v", found)
 		}
+		want := SuppressionCounts{All: 4, HardBounce: 1, SoftBounce: 1, Complaint: 1, Unsubscribe: 1}
+		if first.Counts != want {
+			t.Fatalf("counts %+v, want %+v", first.Counts, want)
+		}
+		if found.Counts != (SuppressionCounts{All: 1, Unsubscribe: 1}) {
+			t.Fatalf("counts follow the search, not the reason filter: %+v", found.Counts)
+		}
+		var hard SuppressionList
+		a.do(http.MethodGet, "/v1/suppressions?reason=hard_bounce", "", http.StatusOK, &hard)
+		if hard.Total != 1 || hard.Counts != want {
+			t.Fatalf("a reason filter keeps every count: %+v", hard)
+		}
 		a.do(http.MethodGet, "/v1/suppressions?reason=spam", "", http.StatusBadRequest, nil)
 		a.do(http.MethodGet, "/v1/suppressions?cursor=nope", "", http.StatusBadRequest, nil)
 	})

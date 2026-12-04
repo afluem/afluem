@@ -33,6 +33,45 @@ func (q *Queries) CountActiveSuppressionRecords(ctx context.Context, arg CountAc
 	return count, err
 }
 
+const countActiveSuppressionRecordsByReason = `-- name: CountActiveSuppressionRecordsByReason :many
+SELECT reason, count(*) AS records FROM suppression_records
+WHERE tenant = ANY($1::text[])
+    AND revoked_at IS NULL
+    AND (expires_at IS NULL OR expires_at > now())
+    AND strpos(lower(recipient), lower($2::text)) > 0
+GROUP BY reason
+`
+
+type CountActiveSuppressionRecordsByReasonParams struct {
+	Tenants []string
+	Q       string
+}
+
+type CountActiveSuppressionRecordsByReasonRow struct {
+	Reason  string
+	Records int64
+}
+
+func (q *Queries) CountActiveSuppressionRecordsByReason(ctx context.Context, arg CountActiveSuppressionRecordsByReasonParams) ([]CountActiveSuppressionRecordsByReasonRow, error) {
+	rows, err := q.db.Query(ctx, countActiveSuppressionRecordsByReason, arg.Tenants, arg.Q)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountActiveSuppressionRecordsByReasonRow
+	for rows.Next() {
+		var i CountActiveSuppressionRecordsByReasonRow
+		if err := rows.Scan(&i.Reason, &i.Records); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteSuppressionRecords = `-- name: DeleteSuppressionRecords :execrows
 DELETE FROM suppression_records WHERE tenant = $1 AND recipient = $2
 `

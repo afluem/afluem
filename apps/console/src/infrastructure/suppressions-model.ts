@@ -54,3 +54,38 @@ export function changeSuppressionsSearch(
 
 export const topicLabel = (topic: string) =>
   topic === "*" ? "All mail" : topic === "*marketing" ? "Marketing" : topic;
+
+/** Enhanced status codes (RFC 3463, RFC 7505 for the null MX) a bounce names, in words. */
+const DSN: Record<string, string> = {
+  "5.1.1": "The mailbox does not exist.",
+  "5.1.2": "The receiving domain does not exist.",
+  "5.1.3": "The address is not valid.",
+  "5.1.6": "The mailbox has moved and left no forwarding address.",
+  "5.1.10": "The receiving domain accepts no mail (null MX).",
+  "5.2.1": "The mailbox is disabled.",
+  "5.2.2": "The mailbox is full.",
+  "4.2.2": "The mailbox is full.",
+  "5.4.1": "No answer from the receiving host.",
+  "5.4.4": "The receiving host could not be found.",
+  "5.7.1": "The receiving server refused the message under its policy.",
+};
+
+/** What the evidence of a record says, in a sentence, and the code it came from when it has one. */
+export function evidenceText(evidence: string | undefined): { text: string; code?: string } {
+  if (!evidence) return { text: "No evidence was recorded." };
+  if (evidence.startsWith("dsn:")) {
+    const code = evidence.slice(4);
+    return { text: DSN[code] ?? `The receiving server answered ${code}.`, code };
+  }
+  if (evidence.startsWith("fbl:")) {
+    const type = evidence.slice(4);
+    return {
+      text: "The recipient reported a message as spam.",
+      code: type === "unknown" ? undefined : `${type} report`,
+    };
+  }
+  if (evidence === "List-Unsubscribe-Post") {
+    return { text: "The recipient used the one-click unsubscribe link.", code: evidence };
+  }
+  return { text: evidence };
+}

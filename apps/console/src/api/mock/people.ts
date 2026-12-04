@@ -1,5 +1,5 @@
 import type { ContactSource, ContactTopicLeft, Suppression, SuppressionReason } from "../types.ts";
-import { ME, REVIEWER } from "./catalog.ts";
+import { ME } from "./catalog.ts";
 import { sentNewsletters } from "./newsletters.ts";
 import { noise } from "./random.ts";
 import { suppressedOn, TOPICS } from "./topics.ts";
@@ -252,7 +252,7 @@ const WRITTEN: Person[] = [
     source: { type: "form", name: "Sign-up form" },
     created_at: "2026-07-19T18:11:00Z",
     time_zone: "Asia/Kolkata",
-    suppression: record("priya@example.com", "complaint", "2026-11-24T11:26:05Z", "fbl:yahoo"),
+    suppression: record("priya@example.com", "complaint", "2026-11-24T11:26:05Z", "fbl:abuse"),
     outcomes: { nl_09: "complained" },
   },
   {
@@ -287,7 +287,12 @@ const WRITTEN: Person[] = [
     source: { type: "form", name: "Sign-up form" },
     created_at: "2026-04-02T08:30:00Z",
     time_zone: "Europe/Berlin",
-    suppression: record("tomas@example.org", "manual", "2026-11-12T10:05:00Z", REVIEWER),
+    suppression: record(
+      "tomas@example.org",
+      "manual",
+      "2026-11-12T10:05:00Z",
+      "Asked by phone to stop all mail",
+    ),
   },
 ];
 
@@ -403,13 +408,19 @@ function generate(): Person[] {
     }
     const n = kind === "manual" ? undefined : pick(after(person.topics), r(1));
     let at = FIRST_SEND + Math.floor(r(2) * 80 * DAY);
-    let evidence = kind === "manual" ? pick([ME, REVIEWER], r(3)) : "dsn:5.1.1";
+    let evidence =
+      kind === "manual"
+        ? pick(
+            ["Asked by phone to stop all mail", "The address belongs to a former employee"],
+            r(3),
+          )
+        : "dsn:5.1.1";
     if (n) {
       const complaint = kind === "complaint";
       const delay = complaint ? 3_600_000 + r(2) * 30 * 3_600_000 : 60_000 + r(2) * 2_400_000;
       at = Date.parse(n.send_at) + Math.floor(delay);
       evidence = complaint
-        ? pick(["fbl:yahoo", "fbl:outlook"], r(3))
+        ? "fbl:abuse"
         : pick(["dsn:5.1.1", "dsn:5.1.1", "dsn:5.1.10", "dsn:5.4.1"], r(3));
       person.outcomes = { [n.id]: complaint ? "complained" : "returned" };
     }

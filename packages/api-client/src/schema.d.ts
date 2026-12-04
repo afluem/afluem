@@ -3008,6 +3008,16 @@ export interface components {
             total: number;
             has_more: boolean;
             next_cursor?: string;
+            counts: components["schemas"]["SuppressionCounts"];
+        };
+        /** @description The active records that match q, by reason, whatever the reason filter: what each choice of the filter would list. */
+        SuppressionCounts: {
+            all: number;
+            hard_bounce: number;
+            soft_bounce: number;
+            complaint: number;
+            unsubscribe: number;
+            manual: number;
         };
         WebhookCreate: {
             /** @example https://hooks.example.com/afluem */

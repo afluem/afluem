@@ -43,6 +43,14 @@ WHERE tenant = ANY(sqlc.arg(tenants)::text[])
     AND strpos(lower(recipient), lower(sqlc.arg(q)::text)) > 0
     AND (cardinality(sqlc.arg(reasons)::text[]) = 0 OR reason = ANY(sqlc.arg(reasons)::text[]));
 
+-- name: CountActiveSuppressionRecordsByReason :many
+SELECT reason, count(*) AS records FROM suppression_records
+WHERE tenant = ANY(sqlc.arg(tenants)::text[])
+    AND revoked_at IS NULL
+    AND (expires_at IS NULL OR expires_at > now())
+    AND strpos(lower(recipient), lower(sqlc.arg(q)::text)) > 0
+GROUP BY reason;
+
 -- name: SetSuppressionMessage :exec
 UPDATE suppression_records SET message_id = sqlc.arg(message_id)
 WHERE tenant = $1 AND recipient = $2 AND topic = $3 AND reason = $4;

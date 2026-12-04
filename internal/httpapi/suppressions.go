@@ -71,12 +71,44 @@ func (s Server) ListSuppressions(ctx context.Context, req ListSuppressionsReques
 	if err != nil {
 		return nil, fmt.Errorf("list suppressions: %w", err)
 	}
-	out := ListSuppressions200JSONResponse{Total: int(total), Data: []Suppression{}}
+	counts, err := suppressionCounts(ctx, q, search)
+	if err != nil {
+		return nil, err
+	}
+	out := ListSuppressions200JSONResponse{Total: int(total), Data: []Suppression{}, Counts: counts}
 	for _, r := range rows {
 		out.Data = append(out.Data, suppressionOf(suppressions.RecordOf(r), r.MessageID))
 	}
 	if end := offset + len(rows); end < int(total) {
 		out.HasMore, out.NextCursor = true, nextCursor(end)
+	}
+	return out, nil
+}
+
+// suppressionCounts counts the active records that match search by
+// reason, whatever the reason filter, so each choice of the filter shows
+// what it would list.
+func suppressionCounts(ctx context.Context, q *store.Queries, search string) (SuppressionCounts, error) {
+	rows, err := q.CountActiveSuppressionRecordsByReason(ctx, store.CountActiveSuppressionRecordsByReasonParams{Tenants: suppressions.Tenants, Q: search})
+	if err != nil {
+		return SuppressionCounts{}, fmt.Errorf("count suppressions by reason: %w", err)
+	}
+	var out SuppressionCounts
+	for _, r := range rows {
+		n := int(r.Records)
+		out.All += n
+		switch SuppressionReason(r.Reason) {
+		case SuppressionReasonHardBounce:
+			out.HardBounce = n
+		case SuppressionReasonSoftBounce:
+			out.SoftBounce = n
+		case SuppressionReasonComplaint:
+			out.Complaint = n
+		case SuppressionReasonUnsubscribe:
+			out.Unsubscribe = n
+		case SuppressionReasonManual:
+			out.Manual = n
+		}
 	}
 	return out, nil
 }

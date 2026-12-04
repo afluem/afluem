@@ -1,8 +1,7 @@
 import {
-  type Column,
-  DataTable,
+  Button,
   EmptyState,
-  FilterChip,
+  LinkList,
   ListSearch,
   LoadMore,
   Menu,
@@ -12,14 +11,13 @@ import {
   Toolbar,
 } from "@afluem/react";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { Ban, CloudOff, Search } from "lucide-react";
+import { Ban, ChevronDown, CloudOff, Search } from "lucide-react";
 import type { Suppression, SuppressionReason } from "../api/index.ts";
-import { PAGE_SIZE, suppressionsQuery, useWantedPages } from "../queries.ts";
+import { suppressionsQuery, useWantedPages } from "../queries.ts";
 import { useTitle } from "../title.ts";
-import { failure, namedByPeople } from "./copy.ts";
+import { failure } from "./copy.ts";
 import { stamp } from "./messages-model.ts";
 import { formatCount } from "./metric-model.ts";
-import { dash, placeholder } from "./placeholder.tsx";
 import { AddSuppression } from "./suppression-actions.tsx";
 import {
   changeSuppressionsSearch,
@@ -47,53 +45,22 @@ export const ReasonStatus = ({ reason }: { reason: SuppressionReason }) => (
   </Status>
 );
 
-const COLUMNS: Column<Suppression>[] = [
-  { id: "recipient", header: "Address", width: 240, cell: (s) => s.recipient },
-  { id: "reason", header: "Reason", width: 150, cell: (s) => <ReasonStatus reason={s.reason} /> },
-  { id: "topic", header: "Topic", width: 110, cell: (s) => topicLabel(s.topic) },
-  {
-    id: "evidence",
-    header: "Evidence",
-    width: 180,
-    mono: true,
-    cell: (s) => <span className="af-muted">{s.evidence ?? "-"}</span>,
-  },
-  {
-    id: "origin",
-    header: "Source",
-    cell: (s) =>
-      s.origin ? (
-        <span className={namedByPeople(s.origin.type) ? "af-muted" : "af-mono af-muted"}>
-          {s.origin.name}
-        </span>
-      ) : (
-        dash
-      ),
-  },
-  {
-    id: "added",
-    header: "Added, UTC",
-    width: 120,
-    align: "end",
-    mono: true,
-    cell: (s) => stamp(s.created_at).slice(0, 11),
-  },
-  {
-    id: "expires",
-    header: "Expires",
-    width: 100,
-    align: "end",
-    mono: true,
-    cell: (s) => (s.expires_at ? stamp(s.expires_at).slice(0, 5) : dash),
-  },
-];
-
 export interface SuppressionsProps {
   search: SuppressionsSearch;
   onSearchChange: (next: SuppressionsSearch) => void;
 }
 
-/** The addresses mail does not go to, why, and since when. */
+const addedLine = (s: Suppression) => {
+  const added = `${stamp(s.created_at).slice(0, 11)} UTC`;
+  return s.topic === "*" ? `Added ${added}` : `${topicLabel(s.topic)}, added ${added}`;
+};
+
+const recordsLine = (n: number) =>
+  n === 0
+    ? "\u00a0"
+    : `${formatCount(n)} ${n === 1 ? "record stops" : "records stop"} mail to an address`;
+
+/** The addresses mail does not go to, why, and since when; each opens to its records. */
 export function Suppressions({ search, onSearchChange }: SuppressionsProps) {
   const wanted = search.page ?? 1;
   const go = (changes: Partial<SuppressionsSearch>) =>
@@ -101,6 +68,8 @@ export function Suppressions({ search, onSearchChange }: SuppressionsProps) {
   const list = useInfiniteQuery(suppressionsQuery({ q: search.q, reason: search.reason }));
   const { data, isPlaceholderData } = list;
   const { rows, total, more } = useWantedPages(list, wanted);
+  const counts = data?.pages[0]?.counts;
+  const chosen = search.reason?.length === 1 ? search.reason[0] : undefined;
 
   useTitle("Suppressions");
 
@@ -108,7 +77,7 @@ export function Suppressions({ search, onSearchChange }: SuppressionsProps) {
     <PageHeader
       crumbs="Infrastructure"
       title="Suppressions"
-      count={data ? formatCount(total) : undefined}
+      description={counts ? recordsLine(counts.all) : "\u00a0"}
       actions={<AddSuppression />}
     />
   );
@@ -126,61 +95,78 @@ export function Suppressions({ search, onSearchChange }: SuppressionsProps) {
     );
   }
 
+  const empty = data && rows.length === 0;
   return (
     <>
       {header}
       <Toolbar>
         <ListSearch value={search.q ?? ""} onSearch={(q) => go({ q })} label="Search address" />
-        {search.reason ? (
-          <FilterChip
-            label="Reason"
-            value={search.reason.map((r) => REASON_WORD[r]).join(" or ")}
-            onRemove={() => go({ reason: undefined })}
+        <Menu.Root>
+          <Menu.Trigger render={<Button />}>
+            {chosen ? REASON_WORD[chosen] : "All reasons"}
+            <ChevronDown size={16} aria-hidden />
+          </Menu.Trigger>
+          <Menu.Popup align="start">
+            <Menu.RadioGroup
+              value={chosen ?? ""}
+              onValueChange={(value: string) =>
+                go({ reason: value ? [value as SuppressionReason] : undefined })
+              }
+            >
+              <Menu.RadioItem value="">
+                <Menu.ItemText
+                  label="All reasons"
+                  description={counts ? formatCount(counts.all) : undefined}
+                />
+              </Menu.RadioItem>
+              {REASONS.map((r) => (
+                <Menu.RadioItem key={r} value={r}>
+                  <Menu.ItemText
+                    label={REASON_WORD[r]}
+                    description={counts ? formatCount(counts[r]) : undefined}
+                  />
+                </Menu.RadioItem>
+              ))}
+            </Menu.RadioGroup>
+          </Menu.Popup>
+        </Menu.Root>
+      </Toolbar>
+      {empty ? (
+        search.q || search.reason ? (
+          <EmptyState
+            icon={<Search size={16} aria-hidden />}
+            title={
+              search.q
+                ? `No suppressed address matches "${search.q}".`
+                : "No suppressed address matches this reason."
+            }
+            action={
+              <Button size="sm" onClick={() => go({ q: undefined, reason: undefined })}>
+                Show every address
+              </Button>
+            }
           />
         ) : (
-          <Menu.Root>
-            <Menu.Trigger render={<FilterChip label="Reason" />} />
-            <Menu.Popup align="start">
-              {REASONS.map((r) => (
-                <Menu.Item key={r} onClick={() => go({ reason: [r] })}>
-                  {REASON_WORD[r]}
-                </Menu.Item>
-              ))}
-            </Menu.Popup>
-          </Menu.Root>
-        )}
-      </Toolbar>
-      <DataTable
-        label="Suppressions"
-        columns={COLUMNS}
-        rows={rows}
-        rowKey={(s) => `${s.recipient}|${s.topic}`}
-        rowHref={(s) => suppressionPath(s.recipient)}
-        rowNavigation
-        pending={isPlaceholderData}
-        {...(data ? {} : placeholder(COLUMNS, PAGE_SIZE))}
-        empty={
-          data ? (
-            search.q || search.reason ? (
-              <EmptyState
-                icon={<Search size={16} aria-hidden />}
-                title={
-                  search.q
-                    ? `No suppressed address matches "${search.q}".`
-                    : "No suppressed address matches this reason."
-                }
-              />
-            ) : (
-              <EmptyState icon={<Ban size={16} aria-hidden />} title="No address is suppressed." />
-            )
-          ) : undefined
-        }
-        footer={
-          data && total > 0 ? (
-            <LoadMore {...more} onLoadMore={() => go({ page: wanted + 1 })} />
-          ) : undefined
-        }
-      />
+          <EmptyState icon={<Ban size={16} aria-hidden />} title="No address is suppressed." />
+        )
+      ) : (
+        <LinkList
+          label="Suppressions"
+          aria-busy={!data || isPlaceholderData}
+          rows={rows.map((s) => ({
+            id: `${s.recipient}|${s.topic}`,
+            href: suppressionPath(s.recipient),
+            title: s.recipient,
+            detail: addedLine(s),
+            end: <ReasonStatus reason={s.reason} />,
+          }))}
+          footer={
+            data && total > 0 ? (
+              <LoadMore {...more} onLoadMore={() => go({ page: wanted + 1 })} />
+            ) : undefined
+          }
+        />
+      )}
     </>
   );
 }
