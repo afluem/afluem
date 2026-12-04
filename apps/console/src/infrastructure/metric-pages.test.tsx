@@ -38,8 +38,8 @@ test("a preset range and a breakdown tab go to the URL", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Range: Last 24 hours" }));
   fireEvent.click(await screen.findByRole("button", { name: "Last 7 days" }));
   expect(onSearchChange).toHaveBeenCalledWith({ window: "7d", provider: ["gmail"] });
-  const by = screen.getByRole("group", { name: "Break down by" });
-  fireEvent.click(within(by).getByRole("button", { name: "Source" }));
+  fireEvent.click(screen.getByRole("button", { name: "By provider" }));
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: "Source" }));
   expect(onSearchChange).toHaveBeenLastCalledWith({
     window: "24h",
     provider: ["gmail"],
@@ -56,15 +56,15 @@ test("a breakdown row filters the page by its value", async () => {
   );
 });
 
-test("Deferred reads the attempts and the reasons, and sends the queue to Queues", async () => {
+test("Deferred reads the attempts and the reasons, and sends a deferring provider to its queue", async () => {
   renderPage(Deferred);
   expect(await screen.findByText(/Microsoft 365 is deferring 1 in/)).toBeTruthy();
   expect(
     await screen.findByText("421 4.7.28 Server busy, try again later from [203.0.113.25]"),
   ).toBeTruthy();
   expect(screen.getByText(/still in queue/)).toBeTruthy();
-  expect(screen.getByRole("link", { name: "Queues" }).getAttribute("href")).toBe(
-    "/infrastructure/queues",
+  expect(screen.getByRole("link", { name: "Open queue" }).getAttribute("href")).toBe(
+    "/infrastructure/queues/microsoft_365",
   );
   expect(
     screen.queryByRole("region", { name: "Messages in queue by provider and age" }),

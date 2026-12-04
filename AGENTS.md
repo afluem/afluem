@@ -764,9 +764,12 @@ change keep the scroll (`splitHref` and `resetScroll: false` in
   the metrics as tabs with their sparklines. The range (a window, or whole
   UTC days picked on the calendar of `RangePicker`, within the last 7 days
   the API takes), the filters (provider, sending domain, source, IP pool),
-  the comparison and the breakdown tab live in the URL (`metric-model.ts`)
+  the comparison and the breakdown dimension (picked in the "By" menu of
+  Breakdown) live in the URL (`metric-model.ts`)
   with the names the API takes, and Messages opens with the same range and
-  filters. A breakdown row adds its value as a filter. Deferred reads the
+  filters. A breakdown row adds its value as a filter. On Deferred, a
+  finding about a receiving provider shows as an alert that opens its
+  queue, as on the Overview. Deferred reads the
   deferrals over the range; what waits now is Queues.
 - Messages (`messages.tsx`): a `LinkList` of recipients, each with its
   subject, the reply of a message not delivered, its status and time,

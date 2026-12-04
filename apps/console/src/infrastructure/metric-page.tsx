@@ -20,7 +20,16 @@ import {
   Toolbar,
 } from "@afluem/react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, CircleCheck, CircleX, Clock, CloudOff, Inbox, Send } from "lucide-react";
+import {
+  ArrowRight,
+  ChevronDown,
+  CircleCheck,
+  CircleX,
+  Clock,
+  CloudOff,
+  Inbox,
+  Send,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import type { MetricName, MetricRow, MetricsReport } from "../api/index.ts";
 import { metricsQuery } from "../queries.ts";
@@ -542,15 +551,26 @@ export function Breakdown({
     <Card
       title="Breakdown"
       aside={
-        <Segmented
-          label="Break down by"
-          value={by}
-          onValueChange={(next) => onSearchChange(changeMetricSearch(search, { by: next }))}
-          options={dimensions.map((d) => ({
-            value: d,
-            label: FILTERS.find((f) => f.key === d)?.label ?? d,
-          }))}
-        />
+        <Menu.Root>
+          <Menu.Trigger render={<Button size="sm" />}>
+            {`By ${label.toLowerCase()}`}
+            <ChevronDown size={16} aria-hidden />
+          </Menu.Trigger>
+          <Menu.Popup align="end">
+            <Menu.RadioGroup
+              value={by}
+              onValueChange={(next: string) =>
+                onSearchChange(changeMetricSearch(search, { by: next as BreakdownDimension }))
+              }
+            >
+              {dimensions.map((d) => (
+                <Menu.RadioItem key={d} value={d}>
+                  {FILTERS.find((f) => f.key === d)?.label ?? d}
+                </Menu.RadioItem>
+              ))}
+            </Menu.RadioGroup>
+          </Menu.Popup>
+        </Menu.Root>
       }
     >
       <DataTable

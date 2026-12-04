@@ -1,6 +1,6 @@
-import { Attention, Button, Card, Delta, EmptyState, MetricHero, ReplySample } from "@afluem/react";
+import { Alert, Button, Card, Delta, EmptyState, MetricHero, ReplySample } from "@afluem/react";
 import { useQuery } from "@tanstack/react-query";
-import { CircleCheck } from "lucide-react";
+import { ArrowRight, CircleCheck } from "lucide-react";
 import type { MetricName } from "../api/index.ts";
 import { findingsQuery, queueQuery, replyQuery } from "../queries.ts";
 import { REPLY_CATEGORY_LABEL } from "./copy.ts";
@@ -25,7 +25,7 @@ import {
   useMetricReport,
 } from "./metric-page.tsx";
 import { formatAge, replyCode } from "./overview-model.ts";
-import { QUEUES_PATH } from "./queues.tsx";
+import { QUEUES_PATH, queuePath } from "./queues.tsx";
 
 const METRICS: MetricName[] = [
   "sent",
@@ -66,21 +66,21 @@ export function Deferred({ search, onSearchChange }: MetricPageProps) {
       error={report.error}
       updatedAt={report.dataUpdatedAt || undefined}
     >
-      {providerFindings.length > 0 ? (
-        <Attention
-          items={providerFindings.map((f) => ({
-            id: f.id,
-            tone: f.severity,
-            title: f.title,
-            detail: f.detail,
-            action: (
-              <Button size="sm" render={<a href={QUEUES_PATH} />}>
-                Queues
-              </Button>
-            ),
-          }))}
-        />
-      ) : null}
+      {providerFindings.map((f) => (
+        <Alert
+          key={f.id}
+          tone={f.severity}
+          title={f.title}
+          action={
+            <Button size="sm" render={<a href={queuePath(f.subject.id)} />}>
+              Open queue
+              <ArrowRight size={16} aria-hidden />
+            </Button>
+          }
+        >
+          {f.detail}
+        </Alert>
+      ))}
       <MetricHero
         label="Deferred"
         value={formatPercent(value(t, "deferred_rate"))}
