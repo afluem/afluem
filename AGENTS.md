@@ -154,8 +154,14 @@ tools without shell activation; call tools directly only inside
   enhanced code and category, metrics `attempts` and `deferred_first`;
   `ips`: `ip_rollups` by hour only (`IPReport`, no 5m), by public address,
   provider and the pool the address is in now, metrics attempts,
-  outcomes and their rates over attempts). Every report statement runs
-  through `Runner.read`: read only, repeatable read, the timeout,
+  outcomes and their rates over attempts; `dmarc` (`DMARCReport` over
+  `dmarc_records`) by sending domain, reporter, source address,
+  disposition, DKIM and SPF, with the pass rule of `DMARCSources`; and
+  `tls_reports` (`TLSReport` over `tlsrpt_received_policies`) by
+  reporter, policy domain and type. The two report datasets count by
+  day only (`Dataset.slot`) and place a report at `end_at - 1s`, within
+  the range by its end as `/v1/dmarc` and `/v1/tlsrpt` do). Every
+  report statement runs through `Runner.read`: read only, repeatable read, the timeout,
   `work_mem` 64MB, no JIT, and `plan_cache_mode = force_custom_plan`,
   because the generic plan pgx's prepared statements reach after 5 runs
   cannot see that the range or the hourly mark leaves out most rows

@@ -11,6 +11,117 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const dMARCReport = `-- name: DMARCReport :many
+SELECT date_bin(make_interval(secs => $1::float8), r.end_at - interval '1 second', $2::timestamptz)::timestamptz AS slot,
+    (CASE WHEN $3::boolean THEN d.name ELSE '' END)::text AS domain,
+    (CASE WHEN $4::boolean THEN r.org_name ELSE '' END)::text AS reporter,
+    (CASE WHEN $5::boolean THEN host(x.source_ip) ELSE '' END)::text AS source_ip,
+    (CASE WHEN $6::boolean THEN x.disposition ELSE '' END)::text AS disposition,
+    (CASE WHEN $7::boolean THEN x.dkim ELSE '' END)::text AS dkim,
+    (CASE WHEN $8::boolean THEN x.spf ELSE '' END)::text AS spf,
+    sum(x.count)::bigint AS messages,
+    COALESCE(sum(x.count) FILTER (WHERE x.dkim = 'pass' OR x.spf = 'pass'), 0)::bigint AS passed,
+    COALESCE(sum(x.count) FILTER (WHERE x.dkim = 'pass'), 0)::bigint AS dkim_passed,
+    COALESCE(sum(x.count) FILTER (WHERE x.spf = 'pass'), 0)::bigint AS spf_passed,
+    COALESCE(sum(x.count) FILTER (WHERE x.disposition = 'quarantine'), 0)::bigint AS quarantined,
+    COALESCE(sum(x.count) FILTER (WHERE x.disposition = 'reject'), 0)::bigint AS rejected
+FROM dmarc_records x
+JOIN dmarc_reports r ON r.id = x.report_id
+JOIN domains d ON d.id = r.domain_id
+WHERE r.end_at > $2::timestamptz AND r.end_at <= $9::timestamptz
+    AND (cardinality($10::text[]) = 0 OR d.name = ANY($10::text[]))
+    AND (cardinality($11::text[]) = 0 OR r.org_name = ANY($11::text[]))
+    AND (cardinality($12::text[]) = 0 OR host(x.source_ip) = ANY($12::text[]))
+    AND (cardinality($13::text[]) = 0 OR x.disposition = ANY($13::text[]))
+    AND (cardinality($14::text[]) = 0 OR x.dkim = ANY($14::text[]))
+    AND (cardinality($15::text[]) = 0 OR x.spf = ANY($15::text[]))
+GROUP BY 1, 2, 3, 4, 5, 6, 7
+`
+
+type DMARCReportParams struct {
+	SlotSeconds   float64
+	RangeFrom     pgtype.Timestamptz
+	ByDomain      bool
+	ByReporter    bool
+	BySourceIp    bool
+	ByDisposition bool
+	ByDkim        bool
+	BySpf         bool
+	RangeTo       pgtype.Timestamptz
+	Domains       []string
+	Reporters     []string
+	SourceIps     []string
+	Dispositions  []string
+	DkimResults   []string
+	SpfResults    []string
+}
+
+type DMARCReportRow struct {
+	Slot        pgtype.Timestamptz
+	Domain      string
+	Reporter    string
+	SourceIp    string
+	Disposition string
+	Dkim        string
+	Spf         string
+	Messages    int64
+	Passed      int64
+	DkimPassed  int64
+	SpfPassed   int64
+	Quarantined int64
+	Rejected    int64
+}
+
+func (q *Queries) DMARCReport(ctx context.Context, arg DMARCReportParams) ([]DMARCReportRow, error) {
+	rows, err := q.db.Query(ctx, dMARCReport,
+		arg.SlotSeconds,
+		arg.RangeFrom,
+		arg.ByDomain,
+		arg.ByReporter,
+		arg.BySourceIp,
+		arg.ByDisposition,
+		arg.ByDkim,
+		arg.BySpf,
+		arg.RangeTo,
+		arg.Domains,
+		arg.Reporters,
+		arg.SourceIps,
+		arg.Dispositions,
+		arg.DkimResults,
+		arg.SpfResults,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DMARCReportRow
+	for rows.Next() {
+		var i DMARCReportRow
+		if err := rows.Scan(
+			&i.Slot,
+			&i.Domain,
+			&i.Reporter,
+			&i.SourceIp,
+			&i.Disposition,
+			&i.Dkim,
+			&i.Spf,
+			&i.Messages,
+			&i.Passed,
+			&i.DkimPassed,
+			&i.SpfPassed,
+			&i.Quarantined,
+			&i.Rejected,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deliveryReport = `-- name: DeliveryReport :many
 SELECT date_bin(make_interval(secs => $1::float8), r.t, $2::timestamptz)::timestamptz AS slot,
     (CASE WHEN $3::boolean THEN mailbox ELSE '' END)::text AS mailbox,
@@ -619,6 +730,80 @@ func (q *Queries) ReportSourceNames(ctx context.Context, ids []string) ([]Report
 	for rows.Next() {
 		var i ReportSourceNamesRow
 		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const tLSReport = `-- name: TLSReport :many
+SELECT date_bin(make_interval(secs => $1::float8), r.end_at - interval '1 second', $2::timestamptz)::timestamptz AS slot,
+    (CASE WHEN $3::boolean THEN r.org_name ELSE '' END)::text AS reporter,
+    (CASE WHEN $4::boolean THEN p.policy_domain ELSE '' END)::text AS policy_domain,
+    (CASE WHEN $5::boolean THEN p.policy_type ELSE '' END)::text AS policy_type,
+    sum(p.successful)::bigint AS successful,
+    sum(p.failed)::bigint AS failed
+FROM tlsrpt_received_policies p
+JOIN tlsrpt_received r ON r.id = p.report_id
+WHERE r.end_at > $2::timestamptz AND r.end_at <= $6::timestamptz
+    AND (cardinality($7::text[]) = 0 OR r.org_name = ANY($7::text[]))
+    AND (cardinality($8::text[]) = 0 OR p.policy_domain = ANY($8::text[]))
+    AND (cardinality($9::text[]) = 0 OR p.policy_type = ANY($9::text[]))
+GROUP BY 1, 2, 3, 4
+`
+
+type TLSReportParams struct {
+	SlotSeconds    float64
+	RangeFrom      pgtype.Timestamptz
+	ByReporter     bool
+	ByPolicyDomain bool
+	ByPolicyType   bool
+	RangeTo        pgtype.Timestamptz
+	Reporters      []string
+	PolicyDomains  []string
+	PolicyTypes    []string
+}
+
+type TLSReportRow struct {
+	Slot         pgtype.Timestamptz
+	Reporter     string
+	PolicyDomain string
+	PolicyType   string
+	Successful   int64
+	Failed       int64
+}
+
+func (q *Queries) TLSReport(ctx context.Context, arg TLSReportParams) ([]TLSReportRow, error) {
+	rows, err := q.db.Query(ctx, tLSReport,
+		arg.SlotSeconds,
+		arg.RangeFrom,
+		arg.ByReporter,
+		arg.ByPolicyDomain,
+		arg.ByPolicyType,
+		arg.RangeTo,
+		arg.Reporters,
+		arg.PolicyDomains,
+		arg.PolicyTypes,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TLSReportRow
+	for rows.Next() {
+		var i TLSReportRow
+		if err := rows.Scan(
+			&i.Slot,
+			&i.Reporter,
+			&i.PolicyDomain,
+			&i.PolicyType,
+			&i.Successful,
+			&i.Failed,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

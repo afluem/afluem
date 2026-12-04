@@ -3,6 +3,8 @@
 // static queries and grouped in Go.
 package reports
 
+import "time"
+
 // Unit is how a metric's values read.
 type Unit string
 
@@ -26,8 +28,10 @@ type Dataset struct {
 	Description string
 	Dimensions  []Field
 	Metrics     []Field
-	// hourly is a dataset counted by hour only.
-	hourly bool
+	// slot is the shortest slot the dataset counts by; zero is 5 minutes.
+	slot time.Duration
+	// every names that slot in errors.
+	every string
 }
 
 // Deliveries is the dataset of the delivery counters.
@@ -60,7 +64,7 @@ func Catalog() []Dataset {
 			{Name: DimensionPool, Description: "IP pool the message was sent from; empty for mail Afluem did not queue."},
 		},
 		Metrics: deliveryMetrics,
-	}, replyDataset, ipDataset}
+	}, replyDataset, ipDataset, dmarcDataset, tlsDataset}
 }
 
 var deliveryMetrics = []Field{

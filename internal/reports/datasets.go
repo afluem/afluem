@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -17,17 +18,72 @@ import (
 
 // Datasets besides Deliveries.
 const (
-	Replies = "replies"
-	IPs     = "ips"
+	Replies    = "replies"
+	IPs        = "ips"
+	DMARC      = "dmarc"
+	TLSReports = "tls_reports"
 )
 
 // Dimensions of the replies and ips datasets.
 const (
-	DimensionCode     = "code"
-	DimensionEnhanced = "enhanced"
-	DimensionCategory = "category"
-	DimensionIP       = "ip"
+	DimensionCode         = "code"
+	DimensionEnhanced     = "enhanced"
+	DimensionCategory     = "category"
+	DimensionIP           = "ip"
+	DimensionReporter     = "reporter"
+	DimensionSourceIP     = "source_ip"
+	DimensionDisposition  = "disposition"
+	DimensionDKIM         = "dkim"
+	DimensionSPF          = "spf"
+	DimensionPolicyDomain = "policy_domain"
+	DimensionPolicyType   = "policy_type"
 )
+
+const reportTime = "A report counts at the last second it covers, so a daily report counts on its day."
+
+var dmarcDataset = Dataset{
+	Name: DMARC,
+	Description: "DMARC aggregate reports that receiving servers sent about mail from the instance's domains, " +
+		"by the source address that sent it and what DKIM, SPF and the policy decided. " + reportTime,
+	Dimensions: []Field{
+		{Name: DimensionDomain, Description: "Domain of the published DMARC policy."},
+		{Name: DimensionReporter, Description: "Organization that sent the report, such as google.com."},
+		{Name: DimensionSourceIP, Description: "Address the reported mail came from; the instance's or another sender's."},
+		{Name: DimensionDisposition, Description: "What the receiver did under the policy: none, quarantine or reject."},
+		{Name: DimensionDKIM, Description: "DKIM result after alignment: pass or fail."},
+		{Name: DimensionSPF, Description: "SPF result after alignment: pass or fail."},
+	},
+	Metrics: []Field{
+		{"messages", "Messages the reports counted.", UnitCount},
+		{"passed", "Messages that passed DMARC: aligned DKIM or SPF passed.", UnitCount},
+		{"passed_rate", "Messages that passed divided by messages.", UnitRatio},
+		{"dkim_passed", "Messages whose aligned DKIM passed.", UnitCount},
+		{"spf_passed", "Messages whose aligned SPF passed.", UnitCount},
+		{"quarantined", "Messages the receiver quarantined.", UnitCount},
+		{"rejected", "Messages the receiver rejected.", UnitCount},
+	},
+	slot:  24 * time.Hour,
+	every: "day",
+}
+
+var tlsDataset = Dataset{
+	Name: TLSReports,
+	Description: "SMTP TLS reports (RFC 8460) that sending servers sent about their connections to the instance's MX, " +
+		"by policy. " + reportTime,
+	Dimensions: []Field{
+		{Name: DimensionReporter, Description: "Organization that sent the report."},
+		{Name: DimensionPolicyDomain, Description: "Domain whose policy the sessions were checked against."},
+		{Name: DimensionPolicyType, Description: "Policy type: sts, tlsa or no-policy-found."},
+	},
+	Metrics: []Field{
+		{"sessions", "TLS sessions the reports counted.", UnitCount},
+		{"successful", "Sessions that negotiated TLS under the policy.", UnitCount},
+		{"failed", "Sessions that failed.", UnitCount},
+		{"failed_rate", "Failed sessions divided by sessions.", UnitRatio},
+	},
+	slot:  24 * time.Hour,
+	every: "day",
+}
 
 var replyDataset = Dataset{
 	Name: Replies,
@@ -64,7 +120,8 @@ var ipDataset = Dataset{
 		{"deferred_rate", "Deferrals divided by attempts.", UnitRatio},
 		{"returned_rate", "Returns divided by attempts.", UnitRatio},
 	},
-	hourly: true,
+	slot:  time.Hour,
+	every: "hour",
 }
 
 // acc is the sums of one total, dimension value or cell.
@@ -90,8 +147,13 @@ func values(ds string, a acc, metrics []string) map[string]*float64 {
 	}
 	c := a.counts
 	attempts := c["attempts"]
-	if ds == IPs {
+	switch ds {
+	case IPs:
 		attempts = c["delivered"] + c["deferred"] + c["returned"]
+	case DMARC:
+		attempts = c["messages"]
+	case TLSReports:
+		attempts = c["successful"] + c["failed"]
 	}
 	ratio := func(n int64) *float64 {
 		if attempts == 0 {
@@ -103,10 +165,10 @@ func values(ds string, a acc, metrics []string) map[string]*float64 {
 	out := make(map[string]*float64, len(metrics))
 	for _, m := range metrics {
 		switch m {
-		case "attempts":
+		case "attempts", "sessions":
 			v := float64(attempts)
 			out[m] = &v
-		case "delivered_rate", "deferred_rate", "returned_rate":
+		case "delivered_rate", "deferred_rate", "returned_rate", "passed_rate", "failed_rate":
 			out[m] = ratio(c[strings.TrimSuffix(m, "_rate")])
 		default:
 			v := float64(c[m])
@@ -123,6 +185,10 @@ func (r *Runner) sums(ctx context.Context, ds string, q Query) ([]Sum, error) {
 		return r.replySums(ctx, q)
 	case IPs:
 		return r.ipSums(ctx, q)
+	case DMARC:
+		return r.dmarcSums(ctx, q)
+	case TLSReports:
+		return r.tlsSums(ctx, q)
 	}
 	return r.Sums(ctx, q)
 }
@@ -223,6 +289,65 @@ func (r *Runner) ipSums(ctx context.Context, q Query) ([]Sum, error) {
 			Slot:   row.Slot.Time.UTC(),
 			Key:    Key{IP: row.Ip, Provider: row.Mailbox, Pool: row.IpPool},
 			Counts: map[string]int64{"delivered": row.Delivered, "deferred": row.Deferred, "returned": row.Returned},
+		}
+	}
+	return out, nil
+}
+
+// dmarcSums reads the records of the DMARC reports that end in q.
+func (r *Runner) dmarcSums(ctx context.Context, q Query) ([]Sum, error) {
+	by := func(d string) bool { return slices.Contains(q.Dimensions, d) }
+	var rows []store.DMARCReportRow
+	err := r.read(ctx, func(tq *store.Queries) error {
+		var err error
+		rows, err = tq.DMARCReport(ctx, store.DMARCReportParams{
+			SlotSeconds: q.Slot.Seconds(), RangeFrom: ts(q.From), RangeTo: ts(q.To),
+			ByDomain: by(DimensionDomain), ByReporter: by(DimensionReporter), BySourceIp: by(DimensionSourceIP),
+			ByDisposition: by(DimensionDisposition), ByDkim: by(DimensionDKIM), BySpf: by(DimensionSPF),
+			Domains: list(q.Filters[DimensionDomain], true), Reporters: list(q.Filters[DimensionReporter], false),
+			SourceIps: list(q.Filters[DimensionSourceIP], false), Dispositions: list(q.Filters[DimensionDisposition], false),
+			DkimResults: list(q.Filters[DimensionDKIM], false), SpfResults: list(q.Filters[DimensionSPF], false),
+		})
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Sum, len(rows))
+	for i, row := range rows {
+		out[i] = Sum{
+			Slot: row.Slot.Time.UTC(),
+			Key:  Key{Domain: row.Domain, Reporter: row.Reporter, SourceIP: row.SourceIp, Disposition: row.Disposition, DKIM: row.Dkim, SPF: row.Spf},
+			Counts: map[string]int64{"messages": row.Messages, "passed": row.Passed, "dkim_passed": row.DkimPassed, "spf_passed": row.SpfPassed,
+				"quarantined": row.Quarantined, "rejected": row.Rejected},
+		}
+	}
+	return out, nil
+}
+
+// tlsSums reads the policies of the received TLS reports that end in q.
+func (r *Runner) tlsSums(ctx context.Context, q Query) ([]Sum, error) {
+	by := func(d string) bool { return slices.Contains(q.Dimensions, d) }
+	var rows []store.TLSReportRow
+	err := r.read(ctx, func(tq *store.Queries) error {
+		var err error
+		rows, err = tq.TLSReport(ctx, store.TLSReportParams{
+			SlotSeconds: q.Slot.Seconds(), RangeFrom: ts(q.From), RangeTo: ts(q.To),
+			ByReporter: by(DimensionReporter), ByPolicyDomain: by(DimensionPolicyDomain), ByPolicyType: by(DimensionPolicyType),
+			Reporters: list(q.Filters[DimensionReporter], false), PolicyDomains: list(q.Filters[DimensionPolicyDomain], true),
+			PolicyTypes: list(q.Filters[DimensionPolicyType], false),
+		})
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Sum, len(rows))
+	for i, row := range rows {
+		out[i] = Sum{
+			Slot:   row.Slot.Time.UTC(),
+			Key:    Key{Reporter: row.Reporter, PolicyDomain: row.PolicyDomain, PolicyType: row.PolicyType},
+			Counts: map[string]int64{"successful": row.Successful, "failed": row.Failed},
 		}
 	}
 	return out, nil

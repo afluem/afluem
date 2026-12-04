@@ -232,12 +232,13 @@ func (r *Runner) span(ds Dataset, def Definition, now time.Time) (span, error) {
 	case GranularityDay, GranularityWeek, GranularityMonth:
 		unit = 24 * time.Hour
 	case GranularityNone:
-		if recent && !ds.hourly {
+		if recent {
 			unit = rollups.Bucket
 		}
+		unit = max(unit, ds.slot)
 	}
-	if ds.hourly && unit < time.Hour {
-		return span{}, invalid("dataset %s counts by hour; use hour or a coarser granularity", ds.Name)
+	if unit < ds.slot {
+		return span{}, invalid("dataset %s counts by %s; use %s or a coarser granularity", ds.Name, ds.every, ds.every)
 	}
 	from = from.Truncate(unit)
 	if t := to.Truncate(unit); t.Before(to) {

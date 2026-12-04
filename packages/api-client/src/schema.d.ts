@@ -2234,7 +2234,7 @@ export interface components {
              */
             dimensions?: string[];
             /**
-             * @description The time slots; without it, each row sums the range. The ips dataset counts by hour, so 5m is refused there.
+             * @description The time slots; without it, each row sums the range. The ips dataset counts by hour, so 5m is refused there; dmarc and tls_reports count by day, so 5m and hour are refused there.
              * @enum {string}
              */
             granularity?: "5m" | "hour" | "day" | "week" | "month";
@@ -2248,7 +2248,7 @@ export interface components {
             /** Format: date-time */
             end?: string;
             /**
-             * @description Per dimension, the values to keep: provider ids, sending domains, source ids, IP pool names, reply codes, enhanced codes, categories, public addresses; at most 100 each.
+             * @description Per dimension, the values to keep: provider ids, sending domains, source ids, IP pool names, reply codes, enhanced codes, categories, public addresses, reporters, source addresses, dispositions, DKIM and SPF results, policy domains and types; at most 100 each.
              * @example {
              *       "ip_pool": [
              *         "default"

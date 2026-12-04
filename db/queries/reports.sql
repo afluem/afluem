@@ -157,3 +157,44 @@ WHERE r.hour >= sqlc.arg(range_from)::timestamptz AND r.hour < sqlc.arg(range_to
     AND (cardinality(sqlc.arg(mailboxes)::text[]) = 0 OR r.mailbox = ANY(sqlc.arg(mailboxes)::text[]))
     AND (cardinality(sqlc.arg(ip_pools)::text[]) = 0 OR p.name = ANY(sqlc.arg(ip_pools)::text[]))
 GROUP BY 1, 2, 3, 4;
+
+-- name: DMARCReport :many
+SELECT date_bin(make_interval(secs => sqlc.arg(slot_seconds)::float8), r.end_at - interval '1 second', sqlc.arg(range_from)::timestamptz)::timestamptz AS slot,
+    (CASE WHEN sqlc.arg(by_domain)::boolean THEN d.name ELSE '' END)::text AS domain,
+    (CASE WHEN sqlc.arg(by_reporter)::boolean THEN r.org_name ELSE '' END)::text AS reporter,
+    (CASE WHEN sqlc.arg(by_source_ip)::boolean THEN host(x.source_ip) ELSE '' END)::text AS source_ip,
+    (CASE WHEN sqlc.arg(by_disposition)::boolean THEN x.disposition ELSE '' END)::text AS disposition,
+    (CASE WHEN sqlc.arg(by_dkim)::boolean THEN x.dkim ELSE '' END)::text AS dkim,
+    (CASE WHEN sqlc.arg(by_spf)::boolean THEN x.spf ELSE '' END)::text AS spf,
+    sum(x.count)::bigint AS messages,
+    COALESCE(sum(x.count) FILTER (WHERE x.dkim = 'pass' OR x.spf = 'pass'), 0)::bigint AS passed,
+    COALESCE(sum(x.count) FILTER (WHERE x.dkim = 'pass'), 0)::bigint AS dkim_passed,
+    COALESCE(sum(x.count) FILTER (WHERE x.spf = 'pass'), 0)::bigint AS spf_passed,
+    COALESCE(sum(x.count) FILTER (WHERE x.disposition = 'quarantine'), 0)::bigint AS quarantined,
+    COALESCE(sum(x.count) FILTER (WHERE x.disposition = 'reject'), 0)::bigint AS rejected
+FROM dmarc_records x
+JOIN dmarc_reports r ON r.id = x.report_id
+JOIN domains d ON d.id = r.domain_id
+WHERE r.end_at > sqlc.arg(range_from)::timestamptz AND r.end_at <= sqlc.arg(range_to)::timestamptz
+    AND (cardinality(sqlc.arg(domains)::text[]) = 0 OR d.name = ANY(sqlc.arg(domains)::text[]))
+    AND (cardinality(sqlc.arg(reporters)::text[]) = 0 OR r.org_name = ANY(sqlc.arg(reporters)::text[]))
+    AND (cardinality(sqlc.arg(source_ips)::text[]) = 0 OR host(x.source_ip) = ANY(sqlc.arg(source_ips)::text[]))
+    AND (cardinality(sqlc.arg(dispositions)::text[]) = 0 OR x.disposition = ANY(sqlc.arg(dispositions)::text[]))
+    AND (cardinality(sqlc.arg(dkim_results)::text[]) = 0 OR x.dkim = ANY(sqlc.arg(dkim_results)::text[]))
+    AND (cardinality(sqlc.arg(spf_results)::text[]) = 0 OR x.spf = ANY(sqlc.arg(spf_results)::text[]))
+GROUP BY 1, 2, 3, 4, 5, 6, 7;
+
+-- name: TLSReport :many
+SELECT date_bin(make_interval(secs => sqlc.arg(slot_seconds)::float8), r.end_at - interval '1 second', sqlc.arg(range_from)::timestamptz)::timestamptz AS slot,
+    (CASE WHEN sqlc.arg(by_reporter)::boolean THEN r.org_name ELSE '' END)::text AS reporter,
+    (CASE WHEN sqlc.arg(by_policy_domain)::boolean THEN p.policy_domain ELSE '' END)::text AS policy_domain,
+    (CASE WHEN sqlc.arg(by_policy_type)::boolean THEN p.policy_type ELSE '' END)::text AS policy_type,
+    sum(p.successful)::bigint AS successful,
+    sum(p.failed)::bigint AS failed
+FROM tlsrpt_received_policies p
+JOIN tlsrpt_received r ON r.id = p.report_id
+WHERE r.end_at > sqlc.arg(range_from)::timestamptz AND r.end_at <= sqlc.arg(range_to)::timestamptz
+    AND (cardinality(sqlc.arg(reporters)::text[]) = 0 OR r.org_name = ANY(sqlc.arg(reporters)::text[]))
+    AND (cardinality(sqlc.arg(policy_domains)::text[]) = 0 OR p.policy_domain = ANY(sqlc.arg(policy_domains)::text[]))
+    AND (cardinality(sqlc.arg(policy_types)::text[]) = 0 OR p.policy_type = ANY(sqlc.arg(policy_types)::text[]))
+GROUP BY 1, 2, 3, 4;

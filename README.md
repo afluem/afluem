@@ -101,7 +101,8 @@ receiving server's last answer.
   delivery log and Redeliver in the console. Works today.
 - **Custom reports**: delivery metrics by up to two of mailbox provider,
   sending domain, API key and IP pool, replies by code, enhanced code and
-  category, and outcomes by sending address, by 5 minutes up to month,
+  category, outcomes by sending address, and received DMARC and TLS
+  reports by reporter, source and policy, by 5 minutes up to month,
   with the previous period, over `AFLUEM_REPORTS_RETENTION` (13 months by
   default), through `POST /v1/reports/query`. Works today in the API;
   saved reports, CSV, MCP tools and the console builder are next.

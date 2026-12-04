@@ -5140,12 +5140,12 @@ type ReportQuery struct {
 	Dimensions *[]string  `json:"dimensions,omitempty"`
 	End        *time.Time `json:"end,omitempty"`
 
-	// Filters Per dimension, the values to keep: provider ids, sending domains, source ids, IP pool names, reply codes, enhanced codes, categories, public addresses; at most 100 each.
+	// Filters Per dimension, the values to keep: provider ids, sending domains, source ids, IP pool names, reply codes, enhanced codes, categories, public addresses, reporters, source addresses, dispositions, DKIM and SPF results, policy domains and types; at most 100 each.
 	//
 	// Examples: {"ip_pool":["default"],"provider":["gmail"]}
 	Filters *map[string][]string `json:"filters,omitempty"`
 
-	// Granularity The time slots; without it, each row sums the range. The ips dataset counts by hour, so 5m is refused there.
+	// Granularity The time slots; without it, each row sums the range. The ips dataset counts by hour, so 5m is refused there; dmarc and tls_reports count by day, so 5m and hour are refused there.
 	Granularity *ReportQueryGranularity `json:"granularity,omitempty"`
 
 	// Limit The most dimension values kept; the rest are summed into other.
@@ -5163,7 +5163,7 @@ type ReportQuery struct {
 // ReportQueryCompare defines model for ReportQuery.Compare.
 type ReportQueryCompare string
 
-// ReportQueryGranularity The time slots; without it, each row sums the range. The ips dataset counts by hour, so 5m is refused there.
+// ReportQueryGranularity The time slots; without it, each row sums the range. The ips dataset counts by hour, so 5m is refused there; dmarc and tls_reports count by day, so 5m and hour are refused there.
 type ReportQueryGranularity string
 
 // ReportQueryWindow A range that ends now; start and end are used without it.

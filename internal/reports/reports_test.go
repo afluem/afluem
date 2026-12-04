@@ -322,3 +322,70 @@ func TestIPsCountByHourAndAddress(t *testing.T) {
 		t.Errorf("5m slots of an hourly dataset: %v, want Invalid", err)
 	}
 }
+
+func TestDMARCAndTLSReportsCountOnTheDayTheyCover(t *testing.T) {
+	s := seed(t)
+	exec := func(sql string, args ...any) string {
+		t.Helper()
+		var id string
+		if err := s.pool.QueryRow(t.Context(), sql+" RETURNING id::text", args...).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	domain := exec(`INSERT INTO domains (name, dkim_selector, dkim_public_key, dkim_private_key) VALUES ('example.com', 'afl1', 'k', '\x00')`)
+	day := now.Truncate(24*time.Hour).AddDate(0, 0, -2)
+	report := func(org string, begin time.Time) string {
+		return exec(`INSERT INTO dmarc_reports (domain_id, org_name, org_email, report_id, begin_at, end_at, policy, received_at)
+			VALUES ($1::uuid, $2, 'dmarc@' || $2, $3, $4, $5, 'p=none', $5)`, domain, org, org+begin.Format("20060102"), begin, begin.Add(24*time.Hour))
+	}
+	record := `INSERT INTO dmarc_records (report_id, source_ip, count, disposition, dkim, spf, header_from, envelope_from, dkim_domain, spf_domain)
+		VALUES ($1::uuid, $2, $3, $4, $5, $6, 'example.com', 'example.com', 'example.com', 'example.com')`
+	g1, y1, g2 := report("google.com", day), report("yahoo.com", day), report("google.com", day.AddDate(0, 0, 1))
+	for _, args := range [][]any{
+		{g1, "192.0.2.10", 90, "none", "pass", "pass"},
+		{g1, "198.51.100.7", 10, "quarantine", "fail", "fail"},
+		{y1, "192.0.2.10", 20, "none", "pass", "fail"},
+		{g2, "192.0.2.10", 50, "none", "pass", "pass"},
+	} {
+		if _, err := s.pool.Exec(t.Context(), record, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res, err := s.runner.Run(t.Context(), reports.Definition{
+		Dataset: reports.DMARC, Metrics: []string{"messages", "passed_rate", "quarantined"}, Dimensions: []string{"reporter"},
+		Granularity: reports.GranularityDay, Window: "7d",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !near(res.Totals["messages"], 170) || !near(res.Totals["passed_rate"], 160.0/170) || !near(res.Totals["quarantined"], 10) || len(res.Rows) != 3 ||
+		!res.Rows[0].Time.Equal(day) || res.Rows[0].Dimensions["reporter"].Key != "google.com" || !near(res.Rows[0].Values["messages"], 100) ||
+		!res.Rows[2].Time.Equal(day.AddDate(0, 0, 1)) {
+		t.Fatalf("totals %v rows %+v", res.Totals, res.Rows)
+	}
+	res, err = s.runner.Run(t.Context(), reports.Definition{
+		Dataset: reports.DMARC, Metrics: []string{"messages"}, Dimensions: []string{"source_ip"}, Window: "7d",
+		Filters: map[string][]string{"dkim": {"fail"}},
+	})
+	if err != nil || !near(res.Totals["messages"], 10) || len(res.Rows) != 1 || res.Rows[0].Dimensions["source_ip"].Key != "198.51.100.7" {
+		t.Fatalf("failing sources: %v %+v", err, res)
+	}
+
+	tls := exec(`INSERT INTO tlsrpt_received (org_name, contact, report_id, begin_at, end_at, received_at) VALUES ('google.com', 'tls@google.com', 'r1', $1, $2, $2)`, day, day.Add(24*time.Hour))
+	if _, err := s.pool.Exec(t.Context(), `INSERT INTO tlsrpt_received_policies (report_id, policy_type, policy_domain, successful, failed)
+		VALUES ($1::uuid, 'sts', 'mail.example.com', 95, 5), ($1::uuid, 'no-policy-found', 'bounce.example.com', 10, 0)`, tls); err != nil {
+		t.Fatal(err)
+	}
+	res, err = s.runner.Run(t.Context(), reports.Definition{
+		Dataset: reports.TLSReports, Metrics: []string{"sessions", "failed_rate"}, Dimensions: []string{"policy_type"}, Window: "7d",
+	})
+	if err != nil || !near(res.Totals["sessions"], 110) || len(res.Rows) != 2 || res.Rows[0].Dimensions["policy_type"].Key != "sts" || !near(res.Rows[0].Values["failed_rate"], 0.05) {
+		t.Fatalf("tls: %v %+v", err, res)
+	}
+	_, err = s.runner.Run(t.Context(), reports.Definition{Dataset: reports.TLSReports, Metrics: []string{"sessions"}, Granularity: reports.GranularityHour, Window: "7d"})
+	var bad reports.Invalid
+	if !errors.As(err, &bad) {
+		t.Errorf("hour slots of a daily dataset: %v, want Invalid", err)
+	}
+}
