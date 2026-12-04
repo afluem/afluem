@@ -2351,16 +2351,13 @@ export interface components {
                 [key: string]: string[];
             };
             /**
-             * @default none
+             * @description previous_period adds the period before the range; none, the default, does not.
              * @enum {string}
              */
-            compare: "none" | "previous_period";
+            compare?: "none" | "previous_period";
             sort?: components["schemas"]["ReportSort"];
-            /**
-             * @description The most dimension values kept; the rest are summed into other.
-             * @default 100
-             */
-            limit: number;
+            /** @description The most dimension values kept, 100 by default; the rest are summed into other. */
+            limit?: number;
         };
         ReportSort: {
             /** @description The metric that ranks dimension values; the first metric by default. */
@@ -2433,8 +2430,8 @@ export interface components {
             name: string;
             description?: string;
             definition: components["schemas"]["ReportQuery"];
-            /** @default false */
-            shared: boolean;
+            /** @description True to share it with every user of the instance; false by default. */
+            shared?: boolean;
         };
         SavedReportUpdate: {
             name?: string;

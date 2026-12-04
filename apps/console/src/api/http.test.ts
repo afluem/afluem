@@ -35,6 +35,16 @@ test("calls each operation at its path with its query", async () => {
   expect(last()).toBe("GET /v1/dmarc/reports?window=7d&limit=100");
   await api.listTlsReports({ window: "30d", limit: 100 });
   expect(last()).toBe("GET /v1/tlsrpt/reports?window=30d&limit=100");
+  await api.getReportCatalog();
+  expect(last()).toBe("GET /v1/reports/catalog");
+  await api.queryReport({ dataset: "deliveries", metrics: ["sent"] });
+  expect(last()).toBe("POST /v1/reports/query");
+  await api.listReports();
+  expect(last()).toBe("GET /v1/reports");
+  await api.getReport("builtin-tls-by-provider");
+  expect(last()).toBe("GET /v1/reports/builtin-tls-by-provider");
+  await api.updateReport("rep_1", { name: "Week" });
+  expect(last()).toBe("PATCH /v1/reports/rep_1");
   await api.listMessages({
     window: "24h",
     q: "lena",

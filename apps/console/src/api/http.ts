@@ -34,6 +34,20 @@ export function createHttpApi(baseUrl = window.location.origin): Api {
       unwrap(await client.GET("/v1/stats/replies", { params: { query } })),
     getStatsMetrics: async (query) =>
       unwrap(await client.GET("/v1/stats/metrics", { params: { query } })),
+    getReportCatalog: async () => unwrap(await client.GET("/v1/reports/catalog")),
+    queryReport: async (body) => unwrap(await client.POST("/v1/reports/query", { body })),
+    listReports: async () => unwrap(await client.GET("/v1/reports")),
+    getReport: async (id) =>
+      unwrap(await client.GET("/v1/reports/{id}", { params: { path: { id } } })),
+    createReport: async (body) => unwrap(await client.POST("/v1/reports", { body })),
+    updateReport: async (id, body) =>
+      unwrap(await client.PATCH("/v1/reports/{id}", { params: { path: { id } }, body })),
+    deleteReport: async (id) => {
+      const { error, response } = await client.DELETE("/v1/reports/{id}", {
+        params: { path: { id } },
+      });
+      if (error || !response.ok) unwrap({ error, response });
+    },
     getStatsQueue: async (query) =>
       unwrap(await client.GET("/v1/stats/queue", { params: { query } })),
     getMessage: async (id, query) =>

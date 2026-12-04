@@ -22,6 +22,7 @@ import {
   type ListTlsReportsQuery,
   type ListWebhookDeliveriesQuery,
   type NewsletterStatus,
+  type ReportQuery,
   type StatsMetricsQuery,
   type StatsQueueQuery,
   type StatsWindow,
@@ -395,4 +396,31 @@ export const providerEventStreamQuery = (id: string) =>
     queryKey: key("providers", "event-stream", id),
     queryFn: () => api.getProviderEventStream(id),
     refetchInterval: (q) => (q.state.data?.first_event_at ? LIVE : FIRST_EVENT),
+  });
+
+export const reportCatalogQuery = () =>
+  queryOptions({
+    queryKey: key("reports", "catalog"),
+    queryFn: () => api.getReportCatalog(),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+
+export const reportsQuery = () =>
+  queryOptions({
+    queryKey: key("reports", "saved"),
+    queryFn: () => api.listReports(),
+  });
+
+export const reportQuery = (id: string) =>
+  queryOptions({
+    queryKey: key("reports", "saved", id),
+    queryFn: () => api.getReport(id),
+  });
+
+/** The result of a definition; the previous result stays on screen while a change runs. */
+export const reportRunQuery = (definition: ReportQuery) =>
+  queryOptions({
+    queryKey: key("reports", "run", definition),
+    queryFn: () => api.queryReport(definition),
+    placeholderData: keepPreviousData,
   });

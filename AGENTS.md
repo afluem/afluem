@@ -806,6 +806,22 @@ size.
   results, and the window (`7d` default, `30d`) in the URL. The mock
   (`api/mock/tlsrpt.ts`) has two reporters about the hostname and
   `bounce.example.com`, one day with expired-certificate failures.
+- Reports (`reports.tsx`, `report.tsx`, `reports-model.ts`, from
+  `/v1/reports`, the catalog and `/v1/reports/query`, read from the
+  server; key `b`): the list of built-in, shared and own reports, and
+  `/infrastructure/reports/<id>` (`new` for a new one), which runs the
+  definition on each change and shows its totals and rows. The
+  Definition panel picks the dataset (keeping the metrics, dimensions and
+  filters the new one has, `changeDataset`), metrics, up to two
+  dimensions, the granularity a dataset counts by (`granularitiesOf`
+  repeats the server's finest slot per dataset), the window and the
+  previous period; a saved filter shows as a removable chip. Save changes
+  an editable report's definition, Details its name, description and
+  sharing, Save as copy and Save report create one, Delete asks first,
+  Export CSV links to `/v1/reports/<id>/export` when `apiSource` is
+  `server`. The mock (`api/mock/reports.ts`) copies the server's catalog
+  and checks, keeps saved reports in memory and answers numbers hashed
+  from the definition, not from the log of `mock/engine.ts`.
 - IPs and pools (`ips.tsx`, from `/v1/ip-pools`): each pool with its
   sources and warm-up, each address with its PTR, 24-hour sent count and
   deferral rate. The page and every IP operation are served: the

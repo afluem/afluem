@@ -1,0 +1,827 @@
+import { ApiError } from "../errors.ts";
+import type {
+  ReportCatalog,
+  ReportDataset,
+  ReportQuery,
+  ReportResult,
+  ReportRow,
+  ReportValues,
+  SavedReport,
+  SavedReportInput,
+  SavedReportList,
+  SavedReportUpdate,
+} from "../types.ts";
+import { iso } from "./wire.ts";
+
+/** The server's catalog, as GET /v1/reports/catalog answers it. */
+export const CATALOG: ReportCatalog = {
+  data: [
+    {
+      name: "deliveries",
+      description:
+        "Delivery events of every message, counted at the time each happened: acceptances, deliveries, deferrals, returns and complaints, with latency, attempts and TLS.",
+      dimensions: [
+        {
+          name: "provider",
+          description:
+            "Mailbox provider of the recipient, such as gmail; other for every domain not known.",
+        },
+        {
+          name: "sending_domain",
+          description: "Domain the message was sent from.",
+        },
+        {
+          name: "source",
+          description:
+            "API key or SMTP credential that handed the message in; empty for mail Afluem did not queue.",
+        },
+        {
+          name: "ip_pool",
+          description: "IP pool the message was sent from; empty for mail Afluem did not queue.",
+        },
+      ],
+      metrics: [
+        {
+          name: "sent",
+          description: "Messages accepted for delivery.",
+          unit: "count",
+        },
+        {
+          name: "delivered",
+          description: "Deliveries.",
+          unit: "count",
+        },
+        {
+          name: "deferred",
+          description: "Deferrals.",
+          unit: "count",
+        },
+        {
+          name: "returned",
+          description: "Messages returned: bounced or rejected.",
+          unit: "count",
+        },
+        {
+          name: "delivered_rate",
+          description: "Deliveries divided by sent in the same range.",
+          unit: "ratio",
+        },
+        {
+          name: "deferred_rate",
+          description: "Deferrals divided by sent in the same range.",
+          unit: "ratio",
+        },
+        {
+          name: "returned_rate",
+          description: "Returns divided by sent in the same range.",
+          unit: "ratio",
+        },
+        {
+          name: "delivered_first_attempt",
+          description: "Deliveries at the first attempt, among those whose attempt is known.",
+          unit: "count",
+        },
+        {
+          name: "first_attempt_rate",
+          description:
+            "Deliveries at the first attempt divided by the deliveries whose attempt is known.",
+          unit: "ratio",
+        },
+        {
+          name: "delivered_tls",
+          description: "Deliveries over TLS, among those whose attempt is known.",
+          unit: "count",
+        },
+        {
+          name: "tls_rate",
+          description: "Deliveries over TLS divided by the deliveries whose attempt is known.",
+          unit: "ratio",
+        },
+        {
+          name: "latency_p50",
+          description: "Median time from acceptance to delivery.",
+          unit: "seconds",
+        },
+        {
+          name: "latency_p95",
+          description: "95th percentile of the time from acceptance to delivery.",
+          unit: "seconds",
+        },
+        {
+          name: "deferral_attempts",
+          description: "Attempts answered with a 4xx reply.",
+          unit: "count",
+        },
+        {
+          name: "returned_recipient",
+          description: "Returns caused by the recipient: unknown, disabled or full.",
+          unit: "count",
+        },
+        {
+          name: "returned_policy",
+          description: "Returns caused by policy, authentication, security, rate or content.",
+          unit: "count",
+        },
+        {
+          name: "returned_expired",
+          description: "Returns after the queue lifetime ran out.",
+          unit: "count",
+        },
+        {
+          name: "suppressions_added",
+          description: "Recipients the returns and complaints added to the suppression list.",
+          unit: "count",
+        },
+        {
+          name: "attempts_1",
+          description: "Deliveries at the first attempt.",
+          unit: "count",
+        },
+        {
+          name: "attempts_2",
+          description: "Deliveries at the second attempt.",
+          unit: "count",
+        },
+        {
+          name: "attempts_3_5",
+          description: "Deliveries at the third to fifth attempt.",
+          unit: "count",
+        },
+        {
+          name: "attempts_6_plus",
+          description: "Deliveries at the sixth attempt or later.",
+          unit: "count",
+        },
+        {
+          name: "latency_under_1s",
+          description: "Deliveries within 1 second of acceptance.",
+          unit: "count",
+        },
+        {
+          name: "latency_1s_5s",
+          description: "Deliveries between 1 and 5 seconds after acceptance.",
+          unit: "count",
+        },
+        {
+          name: "latency_5s_30s",
+          description: "Deliveries between 5 and 30 seconds after acceptance.",
+          unit: "count",
+        },
+        {
+          name: "latency_30s_5m",
+          description: "Deliveries between 30 seconds and 5 minutes after acceptance.",
+          unit: "count",
+        },
+        {
+          name: "latency_over_5m",
+          description: "Deliveries more than 5 minutes after acceptance.",
+          unit: "count",
+        },
+        {
+          name: "sending_domains",
+          description: "Sending domains that sent.",
+          unit: "count",
+        },
+      ],
+    },
+    {
+      name: "replies",
+      description:
+        "Replies receiving servers gave to delivery attempts, one per attempt, counted at the time each came, by code, enhanced code and the category Afluem sorted it into.",
+      dimensions: [
+        {
+          name: "provider",
+          description:
+            "Mailbox provider of the recipient, such as gmail; other for every domain not known.",
+        },
+        {
+          name: "sending_domain",
+          description: "Domain the message was sent from.",
+        },
+        {
+          name: "code",
+          description: "SMTP reply code, such as 421; a filter also takes a class, such as 4xx.",
+        },
+        {
+          name: "enhanced",
+          description: "Enhanced status code, such as 4.7.0; empty when the server sent none.",
+        },
+        {
+          name: "category",
+          description:
+            "Category of the reply, such as rate_limited or recipient; empty for a success.",
+        },
+      ],
+      metrics: [
+        {
+          name: "attempts",
+          description: "Attempts answered with the reply.",
+          unit: "count",
+        },
+        {
+          name: "deferred_first",
+          description: "Returns whose message was deferred earlier with the same category.",
+          unit: "count",
+        },
+      ],
+    },
+    {
+      name: "ips",
+      description:
+        "What each delivery attempt from a sending address ended in, by hour, mailbox provider and address. An address counts in the pool it is in now.",
+      dimensions: [
+        {
+          name: "ip",
+          description: "Public sending address.",
+        },
+        {
+          name: "provider",
+          description:
+            "Mailbox provider of the recipient, such as gmail; other for every domain not known.",
+        },
+        {
+          name: "ip_pool",
+          description: "IP pool the address is in now.",
+        },
+      ],
+      metrics: [
+        {
+          name: "attempts",
+          description: "Delivery attempts from the address.",
+          unit: "count",
+        },
+        {
+          name: "delivered",
+          description: "Attempts that delivered.",
+          unit: "count",
+        },
+        {
+          name: "deferred",
+          description: "Attempts deferred.",
+          unit: "count",
+        },
+        {
+          name: "returned",
+          description: "Attempts that returned the message.",
+          unit: "count",
+        },
+        {
+          name: "delivered_rate",
+          description: "Deliveries divided by attempts.",
+          unit: "ratio",
+        },
+        {
+          name: "deferred_rate",
+          description: "Deferrals divided by attempts.",
+          unit: "ratio",
+        },
+        {
+          name: "returned_rate",
+          description: "Returns divided by attempts.",
+          unit: "ratio",
+        },
+      ],
+    },
+    {
+      name: "dmarc",
+      description:
+        "DMARC aggregate reports that receiving servers sent about mail from the instance's domains, by the source address that sent it and what DKIM, SPF and the policy decided. A report counts at the last second it covers, so a daily report counts on its day.",
+      dimensions: [
+        {
+          name: "sending_domain",
+          description: "Domain of the published DMARC policy.",
+        },
+        {
+          name: "reporter",
+          description: "Organization that sent the report, such as google.com.",
+        },
+        {
+          name: "source_ip",
+          description: "Address the reported mail came from; the instance's or another sender's.",
+        },
+        {
+          name: "disposition",
+          description: "What the receiver did under the policy: none, quarantine or reject.",
+        },
+        {
+          name: "dkim",
+          description: "DKIM result after alignment: pass or fail.",
+        },
+        {
+          name: "spf",
+          description: "SPF result after alignment: pass or fail.",
+        },
+      ],
+      metrics: [
+        {
+          name: "messages",
+          description: "Messages the reports counted.",
+          unit: "count",
+        },
+        {
+          name: "passed",
+          description: "Messages that passed DMARC: aligned DKIM or SPF passed.",
+          unit: "count",
+        },
+        {
+          name: "passed_rate",
+          description: "Messages that passed divided by messages.",
+          unit: "ratio",
+        },
+        {
+          name: "dkim_passed",
+          description: "Messages whose aligned DKIM passed.",
+          unit: "count",
+        },
+        {
+          name: "spf_passed",
+          description: "Messages whose aligned SPF passed.",
+          unit: "count",
+        },
+        {
+          name: "quarantined",
+          description: "Messages the receiver quarantined.",
+          unit: "count",
+        },
+        {
+          name: "rejected",
+          description: "Messages the receiver rejected.",
+          unit: "count",
+        },
+      ],
+    },
+    {
+      name: "tls_reports",
+      description:
+        "SMTP TLS reports (RFC 8460) that sending servers sent about their connections to the instance's MX, by policy. A report counts at the last second it covers, so a daily report counts on its day.",
+      dimensions: [
+        {
+          name: "reporter",
+          description: "Organization that sent the report.",
+        },
+        {
+          name: "policy_domain",
+          description: "Domain whose policy the sessions were checked against.",
+        },
+        {
+          name: "policy_type",
+          description: "Policy type: sts, tlsa or no-policy-found.",
+        },
+      ],
+      metrics: [
+        {
+          name: "sessions",
+          description: "TLS sessions the reports counted.",
+          unit: "count",
+        },
+        {
+          name: "successful",
+          description: "Sessions that negotiated TLS under the policy.",
+          unit: "count",
+        },
+        {
+          name: "failed",
+          description: "Sessions that failed.",
+          unit: "count",
+        },
+        {
+          name: "failed_rate",
+          description: "Failed sessions divided by sessions.",
+          unit: "ratio",
+        },
+      ],
+    },
+  ],
+};
+
+const HOUR = 3600;
+const DAY = 24 * HOUR;
+
+const WINDOWS: Record<NonNullable<ReportQuery["window"]>, number> = {
+  "1h": HOUR,
+  "24h": DAY,
+  "7d": 7 * DAY,
+  "30d": 30 * DAY,
+  "90d": 90 * DAY,
+  "365d": 365 * DAY,
+};
+
+const SLOTS: Record<NonNullable<ReportQuery["granularity"]>, number> = {
+  "5m": 300,
+  hour: HOUR,
+  day: DAY,
+  week: 7 * DAY,
+  month: 30 * DAY,
+};
+
+/** The coarsest slot each dataset counts by. */
+const MIN_SLOT: Record<string, number> = { ips: HOUR, dmarc: DAY, tls_reports: DAY };
+
+type Value = { key: string; label: string };
+
+const VALUES: Record<string, Value[]> = {
+  provider: [
+    { key: "gmail", label: "Gmail" },
+    { key: "outlook", label: "Outlook" },
+    { key: "yahoo", label: "Yahoo" },
+    { key: "other", label: "Other" },
+  ],
+  sending_domain: [
+    { key: "example.com", label: "example.com" },
+    { key: "news.example.com", label: "news.example.com" },
+  ],
+  source: [
+    { key: "key_billing", label: "billing" },
+    { key: "key_onboarding", label: "onboarding" },
+  ],
+  ip_pool: [
+    { key: "default", label: "default" },
+    { key: "marketing", label: "marketing" },
+  ],
+  code: [
+    { key: "421", label: "421" },
+    { key: "450", label: "450" },
+    { key: "550", label: "550" },
+  ],
+  enhanced: [
+    { key: "4.7.0", label: "4.7.0" },
+    { key: "5.1.1", label: "5.1.1" },
+  ],
+  category: [
+    { key: "rate_limited", label: "rate_limited" },
+    { key: "unknown_user", label: "unknown_user" },
+  ],
+  ip: [
+    { key: "198.51.100.24", label: "198.51.100.24" },
+    { key: "198.51.100.25", label: "198.51.100.25" },
+  ],
+  reporter: [
+    { key: "google.com", label: "google.com" },
+    { key: "microsoft.com", label: "microsoft.com" },
+  ],
+  source_ip: [
+    { key: "198.51.100.24", label: "198.51.100.24" },
+    { key: "203.0.113.9", label: "203.0.113.9" },
+  ],
+  disposition: [
+    { key: "none", label: "none" },
+    { key: "quarantine", label: "quarantine" },
+  ],
+  dkim: [
+    { key: "pass", label: "pass" },
+    { key: "fail", label: "fail" },
+  ],
+  spf: [
+    { key: "pass", label: "pass" },
+    { key: "fail", label: "fail" },
+  ],
+  policy_domain: [
+    { key: "mail.example.com", label: "mail.example.com" },
+    { key: "bounce.example.com", label: "bounce.example.com" },
+  ],
+  policy_type: [
+    { key: "sts", label: "sts" },
+    { key: "no-policy-found", label: "no-policy-found" },
+  ],
+};
+
+function hash(text: string) {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+  return (h >>> 0) / 4294967296;
+}
+
+function datasetOf(name: string): ReportDataset {
+  const ds = CATALOG.data.find((d) => d.name === name);
+  if (!ds) {
+    throw new ApiError(400, `dataset must be one of ${CATALOG.data.map((d) => d.name).join(", ")}`);
+  }
+  return ds;
+}
+
+/** The server's checks of a definition, without reading counters. */
+export function checkDefinition(q: ReportQuery) {
+  const ds = datasetOf(q.dataset);
+  if (q.metrics.length === 0) throw new ApiError(400, "metrics must name at least one metric");
+  for (const m of q.metrics) {
+    if (!ds.metrics.some((f) => f.name === m)) {
+      throw new ApiError(400, `metric ${m} is not in dataset ${ds.name}`);
+    }
+  }
+  const dims = q.dimensions ?? [];
+  if (dims.length > 2) throw new ApiError(400, "a report splits by at most two dimensions");
+  for (const d of dims) {
+    if (!ds.dimensions.some((f) => f.name === d)) {
+      throw new ApiError(400, `dimension ${d} is not in dataset ${ds.name}`);
+    }
+  }
+  const min = MIN_SLOT[ds.name] ?? 300;
+  if (q.granularity && SLOTS[q.granularity] < min) {
+    throw new ApiError(
+      400,
+      `dataset ${ds.name} counts by ${min === DAY ? "day" : "hour"}; use ${min === DAY ? "day" : "hour"} or a coarser granularity`,
+    );
+  }
+  if (!q.window && !(q.start && q.end))
+    throw new ApiError(400, "a report needs a window, or a start and an end");
+  return ds;
+}
+
+function values(ds: ReportDataset, metrics: string[], seed: string, scale: number): ReportValues {
+  const out: ReportValues = {};
+  for (const m of metrics) {
+    const unit = ds.metrics.find((f) => f.name === m)?.unit ?? "count";
+    const r = hash(`${seed}/${m}`);
+    out[m] =
+      unit === "ratio"
+        ? Math.round((0.8 + r * 0.19) * 1000) / 1000
+        : unit === "seconds"
+          ? Math.round((1 + r * 29) * 10) / 10
+          : Math.round(scale * (0.2 + r));
+  }
+  return out;
+}
+
+function sum(ds: ReportDataset, metrics: string[], rows: ReportValues[]): ReportValues {
+  const out: ReportValues = {};
+  for (const m of metrics) {
+    const unit = ds.metrics.find((f) => f.name === m)?.unit ?? "count";
+    const all = rows.map((r) => r[m] ?? 0);
+    const total = all.reduce((a, b) => a + b, 0);
+    out[m] =
+      unit === "count" ? total : all.length ? Math.round((total / all.length) * 1000) / 1000 : null;
+  }
+  return out;
+}
+
+function combos(dims: string[]): Record<string, Value>[] {
+  let out: Record<string, Value>[] = [{}];
+  for (const d of dims) {
+    out = out.flatMap((c) => (VALUES[d] ?? []).map((v) => ({ ...c, [d]: v })));
+  }
+  return out;
+}
+
+/** Runs q on generated counters: the same definition answers the same numbers. */
+export function queryReport(q: ReportQuery, now: number, fresh: boolean): ReportResult {
+  const ds = checkDefinition(q);
+  const span = q.window
+    ? WINDOWS[q.window]
+    : (Date.parse(q.end ?? "") - Date.parse(q.start ?? "")) / 1000;
+  const end = q.window ? now - (now % 300) : Date.parse(q.end ?? "") / 1000;
+  const start = end - span;
+  const slot = q.granularity ? SLOTS[q.granularity] : span;
+  const slots: number[] = [];
+  if (!q.granularity) slots.push(start);
+  for (let t = start - (start % slot); q.granularity && t < end && slots.length < 400; t += slot) {
+    slots.push(t);
+  }
+  const compare = q.compare === "previous_period";
+  const dims = q.dimensions ?? [];
+  const limit = q.limit ?? 100;
+  const scale = (slot / HOUR) * 40;
+  const rows: ReportRow[] = [];
+  const kept: ReportValues[] = [];
+  for (const at of fresh ? [] : slots) {
+    const all = combos(dims).filter((c) =>
+      dims.every((d) => {
+        const keep = q.filters?.[d];
+        return !keep || keep.length === 0 || keep.includes(c[d]?.key ?? "");
+      }),
+    );
+    const scored = all.map((c) => {
+      const seed = `${ds.name}/${dims.map((d) => c[d]?.key).join("/")}/${at}`;
+      return {
+        c,
+        v: values(ds, q.metrics, seed, scale),
+        p: values(ds, q.metrics, `${seed}/previous`, scale),
+      };
+    });
+    const by = q.sort?.metric ?? q.metrics[0] ?? "";
+    const asc = q.sort?.order === "asc";
+    scored.sort((a, b) => ((a.v[by] ?? 0) - (b.v[by] ?? 0)) * (asc ? 1 : -1));
+    const top = scored.slice(0, limit);
+    const rest = scored.slice(limit);
+    for (const s of top) {
+      kept.push(s.v);
+      rows.push({
+        ...(q.granularity ? { time: iso(at) } : {}),
+        dimensions: Object.fromEntries(dims.map((d) => [d, s.c[d] ?? { key: "", label: "none" }])),
+        other: false,
+        values: s.v,
+        ...(compare ? { previous: s.p } : {}),
+      });
+    }
+    if (rest.length > 0) {
+      const v = sum(
+        ds,
+        q.metrics,
+        rest.map((s) => s.v),
+      );
+      kept.push(v);
+      rows.push({
+        ...(q.granularity ? { time: iso(at) } : {}),
+        dimensions: {},
+        other: true,
+        values: v,
+        ...(compare
+          ? {
+              previous: sum(
+                ds,
+                q.metrics,
+                rest.map((s) => s.p),
+              ),
+            }
+          : {}),
+      });
+    }
+  }
+  const totals = fresh
+    ? Object.fromEntries(q.metrics.map((m) => [m, null]))
+    : sum(ds, q.metrics, kept);
+  return {
+    start: iso(start),
+    end: iso(end),
+    ...(q.granularity ? { granularity: q.granularity } : {}),
+    totals,
+    ...(compare
+      ? {
+          previous_totals: sum(
+            ds,
+            q.metrics,
+            rows.map((r) => r.previous ?? {}),
+          ),
+        }
+      : {}),
+    rows,
+  };
+}
+
+const BUILTIN_REPORTS: Omit<SavedReport, "shared" | "builtin" | "editable">[] = [
+  {
+    id: "builtin-deliveries-by-provider",
+    name: "Deliveries by provider",
+    description:
+      "What each mailbox provider did with the mail of the last 7 days, against the 7 before.",
+    definition: {
+      dataset: "deliveries",
+      metrics: ["sent", "delivered_rate", "deferred_rate", "returned_rate", "latency_p95"],
+      dimensions: ["provider"],
+      window: "7d",
+      compare: "previous_period",
+    },
+  },
+  {
+    id: "builtin-returned-by-cause",
+    name: "Returned by cause",
+    description: "Returns of the last 30 days by day, split by recipient, policy and expiry.",
+    definition: {
+      dataset: "deliveries",
+      metrics: [
+        "returned",
+        "returned_recipient",
+        "returned_policy",
+        "returned_expired",
+        "returned_rate",
+      ],
+      granularity: "day",
+      window: "30d",
+    },
+  },
+  {
+    id: "builtin-deferrals-by-reply-code",
+    name: "Deferrals by reply code",
+    description: "The 4xx replies of the last 7 days by code and provider.",
+    definition: {
+      dataset: "replies",
+      metrics: ["attempts"],
+      dimensions: ["code", "provider"],
+      window: "7d",
+      filters: { code: ["4xx"] },
+      limit: 20,
+    },
+  },
+  {
+    id: "builtin-tls-by-provider",
+    name: "TLS by provider",
+    description: "The share of deliveries over TLS of the last 30 days by mailbox provider.",
+    definition: {
+      dataset: "deliveries",
+      metrics: ["tls_rate", "delivered_tls"],
+      dimensions: ["provider"],
+      window: "30d",
+    },
+  },
+  {
+    id: "builtin-dmarc-pass-by-source",
+    name: "DMARC pass rate by source",
+    description:
+      "The addresses that sent mail as the instance's domains in the last 30 days, the least passing first.",
+    definition: {
+      dataset: "dmarc",
+      metrics: ["passed_rate", "messages"],
+      dimensions: ["source_ip"],
+      window: "30d",
+      sort: { metric: "passed_rate", order: "asc" },
+    },
+  },
+];
+
+const BUILTINS: SavedReport[] = BUILTIN_REPORTS.map((r) => ({
+  ...r,
+  shared: true,
+  builtin: true,
+  editable: false,
+}));
+
+let saved: SavedReport[] = [];
+let next = 1;
+
+/** Forgets the reports saved in this session of the mock. */
+export function resetSavedReports(seed = true) {
+  next = 1;
+  saved = seed
+    ? [
+        {
+          id: "rep_gmail_week",
+          name: "Gmail week",
+          description: "Gmail's deliveries by day.",
+          definition: {
+            dataset: "deliveries",
+            metrics: ["sent", "delivered_rate"],
+            granularity: "day",
+            window: "7d",
+            filters: { provider: ["gmail"] },
+          },
+          shared: true,
+          builtin: false,
+          editable: true,
+          author: "Ana Souza",
+          created_at: "2026-11-20T12:00:00Z",
+          updated_at: "2026-11-20T12:00:00Z",
+        },
+      ]
+    : [];
+}
+resetSavedReports();
+
+const byName = (a: SavedReport, b: SavedReport) =>
+  a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+
+export function listReports(): SavedReportList {
+  return { data: [...BUILTINS, ...[...saved].sort(byName)] };
+}
+
+export function getReport(id: string): SavedReport {
+  const r = [...BUILTINS, ...saved].find((x) => x.id === id);
+  if (!r) throw new ApiError(404, "no such report");
+  return r;
+}
+
+function checkSaved(name: string, description: string, definition: ReportQuery) {
+  if (name.trim() === "" || name.length > 100)
+    throw new ApiError(400, "name must hold 1 to 100 characters");
+  if (description.length > 500) throw new ApiError(400, "description holds at most 500 characters");
+  checkDefinition(definition);
+}
+
+export function createReport(input: SavedReportInput, now: number): SavedReport {
+  const description = input.description ?? "";
+  checkSaved(input.name, description, input.definition);
+  const r: SavedReport = {
+    id: `rep_${next++}`,
+    name: input.name,
+    description,
+    definition: input.definition,
+    shared: input.shared ?? false,
+    builtin: false,
+    editable: true,
+    author: "Ana Souza",
+    created_at: iso(now),
+    updated_at: iso(now),
+  };
+  saved.push(r);
+  return r;
+}
+
+export function updateReport(id: string, update: SavedReportUpdate, now: number): SavedReport {
+  const current = getReport(id);
+  if (current.builtin) throw new ApiError(409, "a built-in report does not change; save a copy");
+  const r: SavedReport = {
+    ...current,
+    ...(update.name !== undefined ? { name: update.name } : {}),
+    ...(update.description !== undefined ? { description: update.description } : {}),
+    ...(update.definition !== undefined ? { definition: update.definition } : {}),
+    ...(update.shared !== undefined ? { shared: update.shared } : {}),
+    updated_at: iso(now),
+  };
+  checkSaved(r.name, r.description, r.definition);
+  saved = saved.map((x) => (x.id === id ? r : x));
+  return r;
+}
+
+export function deleteReport(id: string) {
+  const current = getReport(id);
+  if (current.builtin) throw new ApiError(409, "a built-in report does not change; save a copy");
+  saved = saved.filter((x) => x.id !== id);
+}

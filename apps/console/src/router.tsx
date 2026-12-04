@@ -52,6 +52,9 @@ import {
 import { Overview } from "./infrastructure/overview.tsx";
 import { QueuePage } from "./infrastructure/queue.tsx";
 import { QUEUES_PATH, Queues } from "./infrastructure/queues.tsx";
+import { ReportPage } from "./infrastructure/report.tsx";
+import { Reports } from "./infrastructure/reports.tsx";
+import { REPORTS_PATH, reportPath } from "./infrastructure/reports-model.ts";
 import { Returned } from "./infrastructure/returned.tsx";
 import { Sent } from "./infrastructure/sent.tsx";
 import { SuppressionPage } from "./infrastructure/suppression.tsx";
@@ -247,6 +250,13 @@ function allViews(queued?: number, inReview?: number): ShellView[] {
           key: "l",
           icon: <PageIcon name="lock" />,
         },
+        {
+          id: "reports",
+          label: "Reports",
+          href: REPORTS_PATH,
+          key: "b",
+          icon: <PageIcon name="page" />,
+        },
         { group: "Setup" },
         {
           id: "domains",
@@ -299,6 +309,7 @@ export function pageOf(path: string) {
   if (path.startsWith(`${MESSAGES_PATH}/`)) return "messages";
   if (path.startsWith(`${DOMAINS_PATH}/`)) return "domains";
   if (path.startsWith(`${WEBHOOKS_PATH}/`)) return "webhooks";
+  if (path.startsWith(`${REPORTS_PATH}/`)) return "reports";
   if (path.startsWith(`${QUEUES_PATH}/`)) return "queues";
   if (path.startsWith(`${IPS_PATH}/`)) return "ips";
   if (path.startsWith(`${SUPPRESSIONS_PATH}/`)) return "suppressions";
@@ -660,6 +671,31 @@ const suppression = createRoute({
   component: function SuppressionRoute() {
     const { recipient } = suppression.useParams();
     return <SuppressionPage recipient={recipient} />;
+  },
+});
+
+const reports = createRoute({
+  getParentRoute: () => root,
+  path: REPORTS_PATH,
+  component: Reports,
+});
+
+const report = createRoute({
+  getParentRoute: () => root,
+  path: `${REPORTS_PATH}/$id`,
+  component: function ReportRoute() {
+    const { id } = report.useParams();
+    const raw: Record<string, unknown> = report.useSearch();
+    const navigate = report.useNavigate();
+    const scenario = scenarioOf(raw);
+    return (
+      <ReportPage
+        key={id}
+        id={id}
+        onSaved={(saved) => navigate({ to: reportPath(saved), search: { scenario } })}
+        onRemoved={() => navigate({ to: REPORTS_PATH, search: { scenario }, replace: true })}
+      />
+    );
   },
 });
 
@@ -1101,6 +1137,8 @@ export const router = createRouter({
     queue,
     ipRoute,
     suppression,
+    reports,
+    report,
     webhooks,
     webhook,
     webhookDelivery,

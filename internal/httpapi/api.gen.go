@@ -5142,6 +5142,7 @@ type ReportFieldUnit string
 
 // ReportQuery defines model for ReportQuery.
 type ReportQuery struct {
+	// Compare previous_period adds the period before the range; none, the default, does not.
 	Compare *ReportQueryCompare `json:"compare,omitempty"`
 
 	// Dataset A dataset of the catalog.
@@ -5163,7 +5164,7 @@ type ReportQuery struct {
 	// Granularity The time slots; without it, each row sums the range. The ips dataset counts by hour, so 5m is refused there; dmarc and tls_reports count by day, so 5m and hour are refused there.
 	Granularity *ReportQueryGranularity `json:"granularity,omitempty"`
 
-	// Limit The most dimension values kept; the rest are summed into other.
+	// Limit The most dimension values kept, 100 by default; the rest are summed into other.
 	Limit *int `json:"limit,omitempty"`
 
 	// Metrics Examples: ["sent","returned_rate","tls_rate"]
@@ -5175,7 +5176,7 @@ type ReportQuery struct {
 	Window *ReportQueryWindow `json:"window,omitempty"`
 }
 
-// ReportQueryCompare defines model for ReportQuery.Compare.
+// ReportQueryCompare previous_period adds the period before the range; none, the default, does not.
 type ReportQueryCompare string
 
 // ReportQueryGranularity The time slots; without it, each row sums the range. The ips dataset counts by hour, so 5m is refused there; dmarc and tls_reports count by day, so 5m and hour are refused there.
@@ -5257,7 +5258,9 @@ type SavedReportInput struct {
 	Definition  ReportQuery `json:"definition"`
 	Description *string     `json:"description,omitempty"`
 	Name        string      `json:"name"`
-	Shared      *bool       `json:"shared,omitempty"`
+
+	// Shared True to share it with every user of the instance; false by default.
+	Shared *bool `json:"shared,omitempty"`
 }
 
 // SavedReportList defines model for SavedReportList.

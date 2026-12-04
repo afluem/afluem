@@ -87,6 +87,15 @@ import {
   verifyProviderAccess,
 } from "./providers.ts";
 import { pauseQueue, resumeQueue, retryQueue } from "./queue-control.ts";
+import {
+  CATALOG,
+  createReport,
+  deleteReport,
+  getReport,
+  listReports,
+  queryReport,
+  updateReport,
+} from "./reports.ts";
 import { instanceSettings, sendingLimits, updateMtaStsSettings } from "./settings.ts";
 import { deliveryStats, metricsReport, queueSnapshot, replyStats, sourceStats } from "./stats.ts";
 import {
@@ -262,6 +271,13 @@ export const mockApi: Api = {
   listDmarcSources: (query) => answer(() => listDmarcSources(query, seconds(), fresh())),
   listDmarcReports: (query) => answer(() => listDmarcReports(query, seconds(), fresh())),
   listTlsReports: (query) => answer(() => listTlsReports(query, seconds(), fresh())),
+  getReportCatalog: () => answer(() => CATALOG),
+  queryReport: (query) => answer(() => queryReport(query, seconds(), fresh())),
+  listReports: () => answer(() => listReports()),
+  getReport: (id) => answer(() => getReport(id)),
+  createReport: (input) => answer(() => createReport(input, seconds())),
+  updateReport: (id, update) => answer(() => updateReport(id, update, seconds())),
+  deleteReport: (id) => answer(() => deleteReport(id)),
   getDomain: (id) => answer(() => getDomain(id, mockNow())),
   checkDomain: (id) => answer(() => checkDomain(id, mockNow())),
   listNewsletters: (status) => answer(() => listNewsletters(log(), status, fresh())),

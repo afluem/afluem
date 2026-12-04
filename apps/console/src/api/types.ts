@@ -81,6 +81,17 @@ import type {
   QueueSnapshot,
   QueueState,
   ReplyStatsList,
+  ReportCatalog,
+  ReportDataset,
+  ReportField,
+  ReportQuery,
+  ReportResult,
+  ReportRow,
+  ReportValues,
+  SavedReport,
+  SavedReportInput,
+  SavedReportList,
+  SavedReportUpdate,
   SendingLimits,
   SignUpCode,
   SignUpPending,
@@ -286,6 +297,17 @@ export type {
   ReplySampleText,
   ReplyStats,
   ReplyStatsList,
+  ReportCatalog,
+  ReportDataset,
+  ReportField,
+  ReportQuery,
+  ReportResult,
+  ReportRow,
+  ReportValues,
+  SavedReport,
+  SavedReportInput,
+  SavedReportList,
+  SavedReportUpdate,
   SendingLimits,
   Session,
   SignUpCode,
@@ -339,6 +361,13 @@ export interface Api {
   listSourceStats(window: StatsWindow, limit?: number): Promise<SourceStatsList>;
   listReplyStats(query: ListReplyStatsQuery): Promise<ReplyStatsList>;
   getStatsMetrics(query: StatsMetricsQuery): Promise<MetricsReport>;
+  getReportCatalog(): Promise<ReportCatalog>;
+  queryReport(query: ReportQuery): Promise<ReportResult>;
+  listReports(): Promise<SavedReportList>;
+  getReport(id: string): Promise<SavedReport>;
+  createReport(report: SavedReportInput): Promise<SavedReport>;
+  updateReport(id: string, update: SavedReportUpdate): Promise<SavedReport>;
+  deleteReport(id: string): Promise<void>;
   getStatsQueue(query: StatsQueueQuery): Promise<QueueSnapshot>;
   listFindings(): Promise<FindingList>;
   getAuthState(): Promise<AuthState>;

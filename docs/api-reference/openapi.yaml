@@ -3868,16 +3868,15 @@ components:
           examples: [{"ip_pool": ["default"], "provider": ["gmail"]}]
         compare:
           type: string
+          description: previous_period adds the period before the range; none, the default, does not.
           enum: [none, previous_period]
-          default: none
         sort:
           $ref: "#/components/schemas/ReportSort"
         limit:
           type: integer
-          description: The most dimension values kept; the rest are summed into other.
+          description: The most dimension values kept, 100 by default; the rest are summed into other.
           minimum: 1
           maximum: 1000
-          default: 100
     ReportSort:
       type: object
       required: [metric]
@@ -3998,7 +3997,7 @@ components:
           $ref: "#/components/schemas/ReportQuery"
         shared:
           type: boolean
-          default: false
+          description: True to share it with every user of the instance; false by default.
     SavedReportUpdate:
       type: object
       properties:
