@@ -596,18 +596,20 @@ FROM (
     WHERE bucket >= $2::timestamptz AND bucket < $8::timestamptz
         AND (cardinality($9::text[]) = 0 OR mailbox = ANY($9::text[]))
         AND (cardinality($10::text[]) = 0 OR sending_domain = ANY($10::text[]))
-        AND (cardinality($11::integer[]) = 0 OR code = ANY($11::integer[]))
-        AND (cardinality($12::text[]) = 0 OR enhanced = ANY($12::text[]))
-        AND (cardinality($13::text[]) = 0 OR category = ANY($13::text[]))
+        AND ((cardinality($11::integer[]) = 0 AND cardinality($12::integer[]) = 0)
+            OR code = ANY($11::integer[]) OR code / 100 = ANY($12::integer[]))
+        AND (cardinality($13::text[]) = 0 OR enhanced = ANY($13::text[]))
+        AND (cardinality($14::text[]) = 0 OR category = ANY($14::text[]))
     UNION ALL
     SELECT hour AS t, mailbox, sending_domain, code, enhanced, category, attempts, deferred_first
     FROM reply_rollups_hourly
     WHERE hour >= $2::timestamptz AND hour < $8::timestamptz
         AND (cardinality($9::text[]) = 0 OR mailbox = ANY($9::text[]))
         AND (cardinality($10::text[]) = 0 OR sending_domain = ANY($10::text[]))
-        AND (cardinality($11::integer[]) = 0 OR code = ANY($11::integer[]))
-        AND (cardinality($12::text[]) = 0 OR enhanced = ANY($12::text[]))
-        AND (cardinality($13::text[]) = 0 OR category = ANY($13::text[]))
+        AND ((cardinality($11::integer[]) = 0 AND cardinality($12::integer[]) = 0)
+            OR code = ANY($11::integer[]) OR code / 100 = ANY($12::integer[]))
+        AND (cardinality($13::text[]) = 0 OR enhanced = ANY($13::text[]))
+        AND (cardinality($14::text[]) = 0 OR category = ANY($14::text[]))
 ) r
 GROUP BY 1, 2, 3, 4, 5, 6
 `
@@ -624,6 +626,7 @@ type ReplyReportParams struct {
 	Mailboxes      []string
 	SendingDomains []string
 	Codes          []int32
+	CodeClasses    []int32
 	EnhancedCodes  []string
 	Categories     []string
 }
@@ -652,6 +655,7 @@ func (q *Queries) ReplyReport(ctx context.Context, arg ReplyReportParams) ([]Rep
 		arg.Mailboxes,
 		arg.SendingDomains,
 		arg.Codes,
+		arg.CodeClasses,
 		arg.EnhancedCodes,
 		arg.Categories,
 	)

@@ -1678,6 +1678,138 @@ paths:
                 $ref: "#/components/schemas/ReportResult"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/reports:
+    get:
+      operationId: listReports
+      summary: List saved reports
+      description: >-
+        The built-in reports first, then the reports shared with the
+        instance and the caller's own, by name.
+      tags: [Reports]
+      responses:
+        "200":
+          description: The reports.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SavedReportList"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createReport
+      summary: Save a report
+      description: >-
+        Saves a definition, checked against the catalog, private to the
+        caller or shared with every user of the instance. An instance
+        holds at most 500 saved reports.
+      tags: [Reports]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SavedReportInput"
+      responses:
+        "201":
+          description: The saved report.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SavedReport"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/reports/{id}:
+    get:
+      operationId: getReport
+      summary: Show a saved report
+      tags: [Reports]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: A saved report's id, or builtin- and the name of a built-in report.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The report.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SavedReport"
+        default:
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: updateReport
+      summary: Change a saved report
+      description: >-
+        Changes the fields sent. The author changes their reports, and an
+        admin changes any shared one; a built-in report does not change,
+        but can be saved as a copy.
+      tags: [Reports]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: A saved report's id, or builtin- and the name of a built-in report.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SavedReportUpdate"
+      responses:
+        "200":
+          description: The report as changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SavedReport"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteReport
+      summary: Delete a saved report
+      description: Who may change a report may delete it.
+      tags: [Reports]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: A saved report's id, or builtin- and the name of a built-in report.
+          schema:
+            type: string
+      responses:
+        "204":
+          description: The report is gone.
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/reports/{id}/run:
+    post:
+      operationId: runReport
+      summary: Run a saved report
+      description: >-
+        Runs the report's definition now, as queryReport does: a window
+        ends now, a fixed range stays fixed.
+      tags: [Reports]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: A saved report's id, or builtin- and the name of a built-in report.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The report.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportResult"
+        default:
+          $ref: "#/components/responses/Problem"
   /v1/stats/queue:
     get:
       operationId: getStatsQueue
@@ -3772,6 +3904,73 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ReportRow"
+    SavedReport:
+      type: object
+      required: [id, name, description, definition, shared, builtin, editable]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        definition:
+          $ref: "#/components/schemas/ReportQuery"
+        shared:
+          type: boolean
+          description: True when every user of the instance sees it; built-in reports are shared.
+        builtin:
+          type: boolean
+        editable:
+          type: boolean
+          description: Whether the caller may change and delete it.
+        author:
+          type: string
+          description: The name of the user who saved it; absent on built-in reports.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    SavedReportList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/SavedReport"
+    SavedReportInput:
+      type: object
+      required: [name, definition]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 500
+        definition:
+          $ref: "#/components/schemas/ReportQuery"
+        shared:
+          type: boolean
+          default: false
+    SavedReportUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 500
+        definition:
+          $ref: "#/components/schemas/ReportQuery"
+        shared:
+          type: boolean
     MetricsReport:
       type: object
       required: [start, end, resolution_seconds, complete_until, totals, rows]

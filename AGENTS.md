@@ -172,6 +172,15 @@ tools without shell activation; call tools directly only inside
   values by the sort metric, keeps `Limit` and sums the rest into an
   `other` row per slot. `Invalid` answers 400 and `TooLarge` 422 in
   `internal/httpapi/reports.go` (`getReportCatalog`, `queryReport`).
+  A `replies` code filter also takes a class (`4xx`). Saved reports
+  (`internal/httpapi/saved_reports.go`, table `saved_reports`): the
+  definition is the `ReportQuery` JSON, checked on save and on change
+  with `reports.Validate`; private to its author or `shared`; the author
+  changes and deletes it, an admin any shared one (403 otherwise), and
+  another user's private report answers 404; at most 500 per instance
+  (409). `builtinReports` are five read-only reports with ids
+  `builtin-<slug>` (409 on change), listed first and run like the rest
+  (`runReport`).
 - `internal/ips`: the instance's sending addresses on Amazon EC2. `Cloud`
   (`EC2`: the SDK with the instance's role, the interface and region from
   IMDSv2; faked by `ipstest`); `Allocate`, which Add IP calls: the row

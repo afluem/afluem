@@ -36,19 +36,15 @@ func (s Server) GetReportCatalog(_ context.Context, _ GetReportCatalogRequestObj
 	return out, nil
 }
 
-// QueryReport runs a custom report.
-func (s Server) QueryReport(ctx context.Context, req QueryReportRequestObject) (QueryReportResponseObject, error) {
-	b := req.Body
-	if b == nil {
-		return nil, badRequest("the body must be a report")
-	}
+// definitionOf turns the API's report query into the engine's definition.
+func definitionOf(b ReportQuery) (reports.Definition, error) {
 	for _, err := range []error{
 		checkEnum(b.Granularity, "granularity must be 5m, hour, day, week or month"),
 		checkEnum(b.Window, "window must be one of 1h, 24h, 7d, 30d, 90d, 365d"),
 		checkEnum(b.Compare, "compare must be none or previous_period"),
 	} {
 		if err != nil {
-			return nil, err
+			return reports.Definition{}, err
 		}
 	}
 	def := reports.Definition{Dataset: b.Dataset, Metrics: b.Metrics, ComparePrevious: b.Compare != nil && *b.Compare == ReportQueryComparePreviousPeriod}
@@ -72,30 +68,27 @@ func (s Server) QueryReport(ctx context.Context, req QueryReportRequestObject) (
 	}
 	if b.Sort != nil {
 		if err := checkEnum(b.Sort.Order, "sort order must be asc or desc"); err != nil {
-			return nil, err
+			return reports.Definition{}, err
 		}
 		def.SortBy = b.Sort.Metric
 		def.Ascending = b.Sort.Order != nil && *b.Sort.Order == ReportSortOrderAsc
 	}
 	if b.Limit != nil {
 		if *b.Limit < 1 {
-			return nil, badRequest("limit must be between 1 and 1000")
+			return reports.Definition{}, badRequest("limit must be between 1 and 1000")
 		}
 		def.Limit = *b.Limit
 	}
-	runner := reports.Runner{Pool: s.pool, Retention: s.reportsRetention(), Now: time.Now}
-	res, err := runner.Run(ctx, def)
-	var bad reports.Invalid
-	var large reports.TooLarge
-	switch {
-	case errors.As(err, &bad):
-		return nil, badRequest(bad.Reason)
-	case errors.As(err, &large):
-		return nil, unprocessable(large.Reason)
-	case err != nil:
-		return nil, err
+	return def, nil
+}
+
+// runDefinition runs def and answers its result.
+func (s Server) runDefinition(ctx context.Context, def reports.Definition) (ReportResult, error) {
+	res, err := s.reports().Run(ctx, def)
+	if err != nil {
+		return ReportResult{}, reportError(err)
 	}
-	out := QueryReport200JSONResponse{Start: res.Start, End: res.End, Totals: ReportValues(res.Totals), Rows: make([]ReportRow, len(res.Rows))}
+	out := ReportResult{Start: res.Start, End: res.End, Totals: ReportValues(res.Totals), Rows: make([]ReportRow, len(res.Rows))}
 	if res.Granularity != "" {
 		g := ReportResultGranularity(res.Granularity)
 		out.Granularity = &g
@@ -120,4 +113,34 @@ func (s Server) QueryReport(ctx context.Context, req QueryReportRequestObject) (
 		out.Rows[i] = row
 	}
 	return out, nil
+}
+
+// reportError answers an engine error: 400 for a definition it cannot
+// run, 422 for one that asks too much.
+func reportError(err error) error {
+	var bad reports.Invalid
+	var large reports.TooLarge
+	switch {
+	case errors.As(err, &bad):
+		return badRequest(bad.Reason)
+	case errors.As(err, &large):
+		return unprocessable(large.Reason)
+	}
+	return err
+}
+
+// QueryReport runs a custom report.
+func (s Server) QueryReport(ctx context.Context, req QueryReportRequestObject) (QueryReportResponseObject, error) {
+	if req.Body == nil {
+		return nil, badRequest("the body must be a report")
+	}
+	def, err := definitionOf(*req.Body)
+	if err != nil {
+		return nil, err
+	}
+	res, err := s.runDefinition(ctx, def)
+	if err != nil {
+		return nil, err
+	}
+	return QueryReport200JSONResponse(res), nil
 }

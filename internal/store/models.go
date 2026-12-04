@@ -512,6 +512,17 @@ type RollupState struct {
 	DeliveryHourlyUntil pgtype.Timestamptz
 }
 
+type SavedReport struct {
+	ID          pgtype.UUID
+	Name        string
+	Description string
+	Definition  []byte
+	CreatedBy   pgtype.UUID
+	Shared      bool
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+}
+
 type Send struct {
 	ID           pgtype.UUID
 	Key          string

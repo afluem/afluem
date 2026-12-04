@@ -111,7 +111,7 @@ type span struct {
 func (r *Runner) Run(ctx context.Context, def Definition) (Result, error) {
 	ds, ok := dataset(def.Dataset)
 	if !ok {
-		return Result{}, invalid("dataset must be one of %s", Deliveries)
+		return Result{}, invalid("dataset must be one of %s", names())
 	}
 	if err := validate(ds, &def); err != nil {
 		return Result{}, err
@@ -153,6 +153,24 @@ func (r *Runner) Run(ctx context.Context, def Definition) (Result, error) {
 		return Result{}, err
 	}
 	return build(ds.Name, def, sp, sums, prev, names)
+}
+
+// Validate checks def against the catalog without reading the counters,
+// as a saved report is checked.
+func Validate(def Definition) error {
+	ds, ok := dataset(def.Dataset)
+	if !ok {
+		return invalid("dataset must be one of %s", names())
+	}
+	return validate(ds, &def)
+}
+
+func names() string {
+	var out []string
+	for _, d := range Catalog() {
+		out = append(out, d.Name)
+	}
+	return strings.Join(out, ", ")
 }
 
 func validate(ds Dataset, def *Definition) error {

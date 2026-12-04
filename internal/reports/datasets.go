@@ -92,7 +92,7 @@ var replyDataset = Dataset{
 	Dimensions: []Field{
 		{Name: DimensionProvider, Description: "Mailbox provider of the recipient, such as gmail; other for every domain not known."},
 		{Name: DimensionDomain, Description: "Domain the message was sent from."},
-		{Name: DimensionCode, Description: "SMTP reply code, such as 421."},
+		{Name: DimensionCode, Description: "SMTP reply code, such as 421; a filter also takes a class, such as 4xx."},
 		{Name: DimensionEnhanced, Description: "Enhanced status code, such as 4.7.0; empty when the server sent none."},
 		{Name: DimensionCategory, Description: "Category of the reply, such as rate_limited or recipient; empty for a success."},
 	},
@@ -228,11 +228,15 @@ func list(values []string, lower bool) []string {
 // statement; the move deletes the 5-minute rows it sums, so the snapshot
 // counts each reply once.
 func (r *Runner) replySums(ctx context.Context, q Query) ([]Sum, error) {
-	codes := []int32{}
+	codes, classes := []int32{}, []int32{}
 	for _, c := range q.Filters[DimensionCode] {
+		if len(c) == 3 && c[0] >= '2' && c[0] <= '5' && strings.ToLower(c[1:]) == "xx" {
+			classes = append(classes, int32(c[0]-'0'))
+			continue
+		}
 		n, err := strconv.ParseInt(c, 10, 32)
-		if err != nil {
-			return nil, invalid("code %q is not a reply code", c)
+		if err != nil || n < 200 || n > 599 {
+			return nil, invalid("code %q is not a reply code such as 421, or a class such as 4xx", c)
 		}
 		codes = append(codes, int32(n))
 	}
@@ -245,7 +249,7 @@ func (r *Runner) replySums(ctx context.Context, q Query) ([]Sum, error) {
 			ByCode: slices.Contains(q.Dimensions, DimensionCode), ByEnhanced: slices.Contains(q.Dimensions, DimensionEnhanced),
 			ByCategory: slices.Contains(q.Dimensions, DimensionCategory),
 			Mailboxes:  list(q.Filters[DimensionProvider], false), SendingDomains: list(q.Filters[DimensionDomain], true),
-			Codes: codes, EnhancedCodes: list(q.Filters[DimensionEnhanced], false), Categories: list(q.Filters[DimensionCategory], false),
+			Codes: codes, CodeClasses: classes, EnhancedCodes: list(q.Filters[DimensionEnhanced], false), Categories: list(q.Filters[DimensionCategory], false),
 		})
 		return err
 	})

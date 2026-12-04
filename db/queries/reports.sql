@@ -126,7 +126,8 @@ FROM (
     WHERE bucket >= sqlc.arg(range_from)::timestamptz AND bucket < sqlc.arg(range_to)::timestamptz
         AND (cardinality(sqlc.arg(mailboxes)::text[]) = 0 OR mailbox = ANY(sqlc.arg(mailboxes)::text[]))
         AND (cardinality(sqlc.arg(sending_domains)::text[]) = 0 OR sending_domain = ANY(sqlc.arg(sending_domains)::text[]))
-        AND (cardinality(sqlc.arg(codes)::integer[]) = 0 OR code = ANY(sqlc.arg(codes)::integer[]))
+        AND ((cardinality(sqlc.arg(codes)::integer[]) = 0 AND cardinality(sqlc.arg(code_classes)::integer[]) = 0)
+            OR code = ANY(sqlc.arg(codes)::integer[]) OR code / 100 = ANY(sqlc.arg(code_classes)::integer[]))
         AND (cardinality(sqlc.arg(enhanced_codes)::text[]) = 0 OR enhanced = ANY(sqlc.arg(enhanced_codes)::text[]))
         AND (cardinality(sqlc.arg(categories)::text[]) = 0 OR category = ANY(sqlc.arg(categories)::text[]))
     UNION ALL
@@ -135,7 +136,8 @@ FROM (
     WHERE hour >= sqlc.arg(range_from)::timestamptz AND hour < sqlc.arg(range_to)::timestamptz
         AND (cardinality(sqlc.arg(mailboxes)::text[]) = 0 OR mailbox = ANY(sqlc.arg(mailboxes)::text[]))
         AND (cardinality(sqlc.arg(sending_domains)::text[]) = 0 OR sending_domain = ANY(sqlc.arg(sending_domains)::text[]))
-        AND (cardinality(sqlc.arg(codes)::integer[]) = 0 OR code = ANY(sqlc.arg(codes)::integer[]))
+        AND ((cardinality(sqlc.arg(codes)::integer[]) = 0 AND cardinality(sqlc.arg(code_classes)::integer[]) = 0)
+            OR code = ANY(sqlc.arg(codes)::integer[]) OR code / 100 = ANY(sqlc.arg(code_classes)::integer[]))
         AND (cardinality(sqlc.arg(enhanced_codes)::text[]) = 0 OR enhanced = ANY(sqlc.arg(enhanced_codes)::text[]))
         AND (cardinality(sqlc.arg(categories)::text[]) = 0 OR category = ANY(sqlc.arg(categories)::text[]))
 ) r

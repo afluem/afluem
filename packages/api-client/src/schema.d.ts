@@ -1119,6 +1119,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List saved reports
+         * @description The built-in reports first, then the reports shared with the instance and the caller's own, by name.
+         */
+        get: operations["listReports"];
+        put?: never;
+        /**
+         * Save a report
+         * @description Saves a definition, checked against the catalog, private to the caller or shared with every user of the instance. An instance holds at most 500 saved reports.
+         */
+        post: operations["createReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/reports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show a saved report */
+        get: operations["getReport"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a saved report
+         * @description Who may change a report may delete it.
+         */
+        delete: operations["deleteReport"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a saved report
+         * @description Changes the fields sent. The author changes their reports, and an admin changes any shared one; a built-in report does not change, but can be saved as a copy.
+         */
+        patch: operations["updateReport"];
+        trace?: never;
+    };
+    "/v1/reports/{id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a saved report
+         * @description Runs the report's definition now, as queryReport does: a window ends now, a fixed range stays fixed.
+         */
+        post: operations["runReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/stats/queue": {
         parameters: {
             query?: never;
@@ -2319,6 +2388,39 @@ export interface components {
             totals: components["schemas"]["ReportValues"];
             previous_totals?: components["schemas"]["ReportValues"];
             rows: components["schemas"]["ReportRow"][];
+        };
+        SavedReport: {
+            id: string;
+            name: string;
+            description: string;
+            definition: components["schemas"]["ReportQuery"];
+            /** @description True when every user of the instance sees it; built-in reports are shared. */
+            shared: boolean;
+            builtin: boolean;
+            /** @description Whether the caller may change and delete it. */
+            editable: boolean;
+            /** @description The name of the user who saved it; absent on built-in reports. */
+            author?: string;
+            /** Format: date-time */
+            created_at?: string;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        SavedReportList: {
+            data: components["schemas"]["SavedReport"][];
+        };
+        SavedReportInput: {
+            name: string;
+            description?: string;
+            definition: components["schemas"]["ReportQuery"];
+            /** @default false */
+            shared: boolean;
+        };
+        SavedReportUpdate: {
+            name?: string;
+            description?: string;
+            definition?: components["schemas"]["ReportQuery"];
+            shared?: boolean;
         };
         MetricsReport: {
             /** Format: date-time */
@@ -6029,6 +6131,150 @@ export interface operations {
                 "application/json": components["schemas"]["ReportQuery"];
             };
         };
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportResult"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listReports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedReportList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavedReportInput"];
+            };
+        };
+        responses: {
+            /** @description The saved report. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedReport"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A saved report's id, or builtin- and the name of a built-in report. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedReport"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A saved report's id, or builtin- and the name of a built-in report. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A saved report's id, or builtin- and the name of a built-in report. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavedReportUpdate"];
+            };
+        };
+        responses: {
+            /** @description The report as changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedReport"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    runReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A saved report's id, or builtin- and the name of a built-in report. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description The report. */
             200: {

@@ -251,7 +251,7 @@ func TestRepliesReadTheFiveMinuteAndHourlyRows(t *testing.T) {
 	}
 	res, err := s.runner.Run(t.Context(), reports.Definition{
 		Dataset: reports.Replies, Metrics: []string{"attempts", "deferred_first"}, Dimensions: []string{"code", "provider"}, Window: "30d",
-		Filters: map[string][]string{"code": {"421", "550"}},
+		Filters: map[string][]string{"code": {"4xx", "550"}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -267,7 +267,7 @@ func TestRepliesReadTheFiveMinuteAndHourlyRows(t *testing.T) {
 	if err != nil || !near(res.Totals["attempts"], 8) || len(res.Rows) != 1 {
 		t.Fatalf("5m by category: %v %+v", err, res)
 	}
-	_, err = s.runner.Run(t.Context(), reports.Definition{Dataset: reports.Replies, Metrics: []string{"attempts"}, Window: "24h", Filters: map[string][]string{"code": {"4xx"}}})
+	_, err = s.runner.Run(t.Context(), reports.Definition{Dataset: reports.Replies, Metrics: []string{"attempts"}, Window: "24h", Filters: map[string][]string{"code": {"4yz"}}})
 	var bad reports.Invalid
 	if !errors.As(err, &bad) {
 		t.Errorf("a code that is not a number: %v, want Invalid", err)

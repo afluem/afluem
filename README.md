@@ -104,8 +104,9 @@ receiving server's last answer.
   category, outcomes by sending address, and received DMARC and TLS
   reports by reporter, source and policy, by 5 minutes up to month,
   with the previous period, over `AFLUEM_REPORTS_RETENTION` (13 months by
-  default), through `POST /v1/reports/query`. Works today in the API;
-  saved reports, CSV, MCP tools and the console builder are next.
+  default), through `POST /v1/reports/query`. Saved reports, private or
+  shared with the instance, and five built-in ones work today in the
+  API; CSV, MCP tools and the console builder are next.
 
 ### Platform
 
