@@ -16,19 +16,35 @@ test("a finding about a provider connection opens the connection", async () => {
   const title = await screen.findByText(
     "Amazon SES 123456789012 eu-west-1 is in the Amazon SES sandbox",
   );
-  const row = title.closest("li") ?? title.parentElement?.parentElement ?? document.body;
-  const open = within(row as HTMLElement).getByRole("link", { name: "Open" });
-  expect(open.getAttribute("href")).toBe("/settings/providers/prv_01");
+  expect(title.closest("a")?.getAttribute("href")).toBe("/settings/providers/prv_01");
+});
+
+test("a provider finding leads the page and opens its queue", async () => {
+  renderOverview();
+  const lead = await screen.findByText(/^Microsoft 365 is deferring 1 in \d+ attempts$/);
+  expect(
+    within(screen.getByRole("list", { name: "Setup to fix" })).queryByText(lead.textContent ?? ""),
+  ).toBeNull();
+  expect(screen.getByRole("link", { name: "Open queue" }).getAttribute("href")).toBe(
+    "/infrastructure/queues/microsoft_365",
+  );
 });
 
 test("shows the counts, sources, findings and replies of the window", async () => {
   renderOverview();
   expect(screen.getByRole("heading", { level: 1, name: "Overview" })).toBeTruthy();
-  expect(await screen.findByText("prod-billing")).toBeTruthy();
-  expect(screen.getByText("Return-Path CNAME does not match")).toBeTruthy();
-  expect(screen.getByText("Accepted")).toBeTruthy();
-  const sources = screen.getByRole("table", { name: "Sources" });
-  expect(within(sources).getAllByRole("row").length).toBeGreaterThan(1);
+  expect(await screen.findByText("Return-Path CNAME does not match")).toBeTruthy();
+  expect(
+    await screen.findByText(/^The replies other than 250, last 24 hours; [\d,]+ were accepted\.$/),
+  ).toBeTruthy();
+  const replies = screen.getByRole("table", { name: "Top reply codes" });
+  expect(within(replies).queryByText("Accepted")).toBeNull();
+  expect(await within(replies).findByText("421 4.7.28")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Sources" }));
+  const sources = await screen.findByRole("list", { name: "Sources" });
+  const billing = (await within(sources).findByText("prod-billing")).closest("a");
+  expect(billing?.getAttribute("href")).toBe("/infrastructure/messages?window=24h&source=key_01");
+  expect(billing?.textContent).toMatch(/API key, [\d.]+% delivered, [\d.]+% returned/);
   expect(screen.getByRole("figure", { name: /Messages per hour, last 24 hours/ })).toBeTruthy();
 });
 
@@ -49,9 +65,11 @@ test("names what did not load and the answer of the API", async () => {
 
 test("says when the window has no mail and nothing needs attention", async () => {
   renderOverview("empty");
-  expect(await screen.findAllByText("No mail in this window.")).toHaveLength(2);
+  expect(await screen.findByText("No mail in this window.")).toBeTruthy();
   expect(screen.getByText("Nothing needs attention.")).toBeTruthy();
   expect(screen.getByText("No replies in this window.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Sources" }));
+  expect(await screen.findAllByText("No mail in this window.")).toHaveLength(2);
 });
 
 test("asks for a provider before any is connected", async () => {
@@ -60,5 +78,5 @@ test("asks for a provider before any is connected", async () => {
   expect(screen.getByRole("link", { name: "Connect a provider" }).getAttribute("href")).toBe(
     "/settings/providers/connect",
   );
-  expect(screen.queryByRole("table", { name: "Sources" })).toBeNull();
+  expect(screen.queryByRole("list", { name: "Sources" })).toBeNull();
 });

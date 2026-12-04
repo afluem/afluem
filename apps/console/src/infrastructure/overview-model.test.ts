@@ -8,6 +8,7 @@ import {
   rateChange,
   replyCause,
   replyCode,
+  sourceLine,
 } from "./overview-model.ts";
 
 const counts = (sent: number, deferred: number, returned: number) => ({
@@ -90,4 +91,16 @@ test("queue ages read in the largest units", () => {
   expect(formatAge(192)).toBe("3m");
   expect(formatAge(7500)).toBe("2h 05m");
   expect(formatAge(100_800)).toBe("1d 4h");
+});
+
+test("a source names its kind and the shares it delivered and returned", () => {
+  const src = (sent: number) => ({
+    source: { type: "smtp_credential" as const, id: "smtp_01", name: "smtp-relay-01" },
+    sent,
+    delivered: Math.round(sent * 0.987),
+    deferred: 0,
+    returned: Math.round(sent * 0.008),
+  });
+  expect(sourceLine(src(1000))).toBe("SMTP credential, 98.7% delivered, 0.8% returned");
+  expect(sourceLine(src(0))).toBe("SMTP credential");
 });

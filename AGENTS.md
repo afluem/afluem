@@ -749,11 +749,16 @@ change keep the scroll (`splitHref` and `resetScroll: false` in
 - Overview: reads `/v1/stats/metrics`, `/v1/stats/queue`,
   `/v1/stats/replies` and `/v1/findings`; while `/v1/providers` lists no
   connection it holds only "No provider connected yet." and Connect a
-  provider. Each metric opens its tab of Metrics. A finding about a
-  domain links to it, one about an IP to that address, one about a
-  webhook to that endpoint, one about a provider connection (subject
-  type `connection`) to its settings page with Open; it warns about an endpoint only while failed
-  tries keep it off.
+  provider. A finding about a receiving provider leads the page as an
+  alert that opens its queue. Each metric opens its tab of Metrics; the
+  Volume chart follows. The other findings are Setup to fix, a
+  `LinkList` whose rows open where each is fixed: a domain, an IP, a
+  webhook endpoint, a provider connection's settings page (subject type
+  `connection`); it warns about an endpoint only while failed tries keep
+  it off. Last, Replies (the codes other than 2xx, with the accepted
+  count in the line above) or Sources (a `LinkList` of each source with
+  its kind and delivered and returned shares, `sourceLine`, opening its
+  messages).
 - Metrics (`/infrastructure/metrics/sent`, `delivered`, `deferred`,
   `returned`), built on `MetricPage` and `Breakdown` in `metric-page.tsx`:
   the metrics as tabs with their sparklines. The range (a window, or whole

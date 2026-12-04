@@ -3,9 +3,10 @@ import type {
   DeliveryStats,
   OutcomeCounts,
   ReplyStats,
+  SourceStats,
   StatsWindow,
 } from "../api/index.ts";
-import { REPLY_CATEGORY_LABEL } from "./copy.ts";
+import { REPLY_CATEGORY_LABEL, SOURCE_TYPE_LABEL } from "./copy.ts";
 import { formatCount } from "./metric-model.ts";
 
 /** A share of sent as a percentage with one decimal, or undefined when nothing was sent. */
@@ -137,4 +138,11 @@ export function formatAge(seconds: number) {
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return `${hours}h ${pad(minutes % 60)}m`;
   return `${Math.floor(hours / 24)}d ${hours % 24}h`;
+}
+
+/** The line under a source: its kind and what share of its mail was delivered and returned. */
+export function sourceLine(s: SourceStats): string {
+  const kind = SOURCE_TYPE_LABEL[s.source.type];
+  if (s.sent === 0) return kind;
+  return `${kind}, ${formatRate(rate(s.delivered, s.sent))}% delivered, ${formatRate(rate(s.returned, s.sent))}% returned`;
 }

@@ -1,4 +1,5 @@
 import {
+  Alert,
   Attention,
   BarChart,
   type BarSeries,
@@ -8,29 +9,22 @@ import {
   DataTable,
   EmptyState,
   Legend,
+  LinkList,
   Metric,
   Metrics,
   PageHeader,
+  Section,
   Segmented,
   Sparkline,
+  Status,
 } from "@afluem/react";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  CircleCheck,
-  CircleX,
-  Clock,
-  CloudOff,
-  Inbox,
-  RefreshCw,
-  Send,
-  Server,
-} from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { ArrowRight, CircleCheck, CloudOff, Inbox, RefreshCw, Server } from "lucide-react";
+import { useState } from "react";
 import {
   type DeliveryStats,
   type Finding,
   type ReplyStats,
-  type SourceStats,
   STATS_WINDOWS,
   type StatsWindow,
 } from "../api/index.ts";
@@ -45,7 +39,7 @@ import {
 import { stringifySearch } from "../search.ts";
 import { CONNECT_PROVIDER_PATH, providerPath } from "../settings/providers-model.ts";
 import { useTitle } from "../title.ts";
-import { BUCKET_LABEL, failure, namedByPeople, SOURCE_TYPE_LABEL, WINDOW_LABEL } from "./copy.ts";
+import { BUCKET_LABEL, failure, namedByPeople, WINDOW_LABEL } from "./copy.ts";
 import { domainPath } from "./domains-model.ts";
 import { ipPath } from "./ips-model.ts";
 import { MESSAGES_PATH } from "./messages-model.ts";
@@ -54,15 +48,14 @@ import {
   AXIS_EVERY,
   bucketLabel,
   bucketTitle,
-  formatRate,
   type MetricModel,
   metrics,
-  rate,
   replyCause,
   replyCode,
+  sourceLine,
 } from "./overview-model.ts";
 import { placeholder } from "./placeholder.tsx";
-import { QUEUES_PATH } from "./queues.tsx";
+import { queuePath } from "./queues.tsx";
 import { SendTestButton, SendTestDialog } from "./send-test.tsx";
 import { webhookPath } from "./webhooks-model.ts";
 
@@ -71,13 +64,6 @@ const SERIES: BarSeries[] = [
   { id: "deferred", label: "Deferred", tone: "warn" },
   { id: "returned", label: "Returned", tone: "fail" },
 ];
-
-const METRIC_ICON: Record<MetricModel["id"], ReactNode> = {
-  sent: <Send size={16} aria-hidden />,
-  delivered: <CircleCheck size={16} aria-hidden />,
-  deferred: <Clock size={16} aria-hidden />,
-  returned: <CircleX size={16} aria-hidden />,
-};
 
 const SPARK_TONE = {
   sent: "neutral",
@@ -94,75 +80,23 @@ const PENDING_METRICS: MetricModel[] = [
 ];
 
 /** The page where a finding is fixed, when the console has it. */
-function findingAction(f: Finding) {
-  const href =
-    f.subject.type === "domain"
-      ? domainPath(f.subject.id)
-      : f.subject.type === "ip"
-        ? ipPath(f.subject.name)
-        : f.subject.type === "provider"
-          ? QUEUES_PATH
-          : f.subject.type === "webhook"
-            ? webhookPath(f.subject.id)
-            : f.subject.type === "connection"
-              ? providerPath(f.subject.id)
-              : undefined;
-  if (!href) return undefined;
-  return (
-    <Button size="sm" render={<a href={href} />}>
-      {f.subject.type === "provider" ? "Queues" : f.subject.type === "connection" ? "Open" : "Fix"}
-    </Button>
-  );
+function findingHref(f: Finding): string | undefined {
+  if (f.subject.type === "domain") return domainPath(f.subject.id);
+  if (f.subject.type === "ip") return ipPath(f.subject.name);
+  if (f.subject.type === "provider") return queuePath(f.subject.id);
+  if (f.subject.type === "webhook") return webhookPath(f.subject.id);
+  if (f.subject.type === "connection") return providerPath(f.subject.id);
+  return undefined;
 }
+
+const FINDING_STATUS = {
+  fail: { kind: "fail", word: "Failing" },
+  warn: { kind: "warn", word: "Warning" },
+} as const;
 
 /** The page of a metric, for the same window. */
 const metricHref = (window: StatsWindow, id: MetricModel["id"]) =>
   `${metricPath(id)}${stringifySearch({ window })}`;
-
-const percentOf = (part: number, row: SourceStats) => formatRate(rate(part, row.sent));
-
-const SOURCE_COLUMNS: Column<SourceStats>[] = [
-  {
-    id: "name",
-    header: "Source",
-    cell: (s) =>
-      namedByPeople(s.source.type) ? (
-        s.source.name
-      ) : (
-        <span className="af-mono">{s.source.name}</span>
-      ),
-  },
-  {
-    id: "type",
-    header: "Kind",
-    width: 140,
-    cell: (s) => <span className="af-muted">{SOURCE_TYPE_LABEL[s.source.type]}</span>,
-  },
-  {
-    id: "sent",
-    header: "Sent",
-    width: 90,
-    align: "end",
-    mono: true,
-    cell: (s) => formatCount(s.sent),
-  },
-  {
-    id: "delivered",
-    header: "Delivered",
-    width: 90,
-    align: "end",
-    mono: true,
-    cell: (s) => `${percentOf(s.delivered, s)}%`,
-  },
-  {
-    id: "returned",
-    header: "Returned",
-    width: 90,
-    align: "end",
-    mono: true,
-    cell: (s) => `${percentOf(s.returned, s)}%`,
-  },
-];
 
 const REPLY_COLUMNS: Column<ReplyStats>[] = [
   { id: "code", header: "Reply", width: 110, mono: true, cell: replyCode },
@@ -193,6 +127,8 @@ export interface OverviewProps {
 export function Overview({ window, onWindowChange }: OverviewProps) {
   const queryClient = useQueryClient();
   const [testing, setTesting] = useState(false);
+  const [view, setView] = useState<"replies" | "sources">("replies");
+  const [allSources, setAllSources] = useState(false);
   const [delivery, sources, replies, findings] = useQueries({
     queries: [
       deliveryStatsQuery(window),
@@ -285,16 +221,40 @@ export function Overview({ window, onWindowChange }: OverviewProps) {
   const stale = (q: { isPlaceholderData: boolean; isPending: boolean }) =>
     q.isPlaceholderData || q.isPending;
   const findingList = findings.data?.data ?? [];
+  const delivering = findingList.filter((f) => f.subject.type === "provider");
+  const setup = findingList.filter((f) => f.subject.type !== "provider");
+  const linked = setup.filter((f) => findingHref(f));
+  const unlinked = setup.filter((f) => !findingHref(f));
+  const sourceRows = sources.data?.data ?? [];
+  const replyRows = (replies.data?.data ?? []).filter((r) => r.code >= 300);
+  const accepted = (replies.data?.data ?? [])
+    .filter((r) => r.code < 300)
+    .reduce((n, r) => n + r.count, 0);
+  const shownSources = allSources ? sourceRows : sourceRows.slice(0, 5);
 
   return (
     <>
       {header}
+      {delivering.map((f) => (
+        <Alert
+          key={f.id}
+          tone={f.severity}
+          title={f.title}
+          action={
+            <Button size="sm" render={<a href={queuePath(f.subject.id)} />}>
+              Open queue
+              <ArrowRight size={16} aria-hidden />
+            </Button>
+          }
+        >
+          {f.detail}
+        </Alert>
+      ))}
       <Metrics aria-busy={stale(delivery)}>
         {(delivery.data ? metrics(delivery.data) : PENDING_METRICS).map((m) => (
           <Metric
             key={m.id}
             href={delivery.data ? metricHref(window, m.id) : undefined}
-            icon={METRIC_ICON[m.id]}
             label={m.label}
             value={m.value}
             unit={m.unit}
@@ -331,56 +291,69 @@ export function Overview({ window, onWindowChange }: OverviewProps) {
           </div>
         )}
       </Card>
-      <Card title="Sources" aside={<p>{window}</p>}>
-        <DataTable
-          bare
-          label="Sources"
-          columns={SOURCE_COLUMNS}
-          rows={sources.data?.data ?? []}
-          rowKey={(s) => `${s.source.type}:${s.source.id}`}
-          rowHref={(s) => `${MESSAGES_PATH}${stringifySearch({ window, source: s.source.id })}`}
-          {...(sources.data ? {} : placeholder(SOURCE_COLUMNS))}
-          pending={stale(sources)}
-          empty={
-            sources.data ? (
-              <EmptyState icon={<Inbox size={16} aria-hidden />} title="No mail in this window." />
-            ) : undefined
-          }
-        />
-      </Card>
-      <div className="af-columns">
-        <Card
-          title="Needs attention"
-          aside={
-            findingList.length > 0 ? (
-              <span className="af-count">{findingList.length}</span>
-            ) : undefined
-          }
-          aria-busy={findings.isPending}
-        >
-          {findings.data && findingList.length === 0 ? (
-            <EmptyState
-              icon={<CircleCheck size={16} aria-hidden />}
-              title="Nothing needs attention."
-            />
-          ) : (
-            <Attention
-              items={findingList.map((f) => ({
+      <Section
+        title="Setup to fix"
+        description="What loses bounces, events or reputation until it is fixed."
+        aria-busy={findings.isPending}
+      >
+        {findings.data && setup.length === 0 ? (
+          <EmptyState
+            icon={<CircleCheck size={16} aria-hidden />}
+            title="Nothing needs attention."
+          />
+        ) : (
+          <>
+            <LinkList
+              label="Setup to fix"
+              rows={linked.map((f) => ({
                 id: f.id,
-                tone: f.severity,
-                title: f.title,
+                href: findingHref(f) ?? "",
+                title: <span className="whitespace-normal">{f.title}</span>,
                 detail: f.detail,
-                action: findingAction(f),
+                end: (
+                  <Status status={FINDING_STATUS[f.severity].kind}>
+                    {FINDING_STATUS[f.severity].word}
+                  </Status>
+                ),
               }))}
             />
-          )}
-        </Card>
-        <Card title="Top reply codes" aside={<p>{window}</p>}>
+            {unlinked.length > 0 ? (
+              <Attention
+                items={unlinked.map((f) => ({
+                  id: f.id,
+                  tone: f.severity,
+                  title: f.title,
+                  detail: f.detail,
+                }))}
+              />
+            ) : null}
+          </>
+        )}
+      </Section>
+      <Section
+        title={view === "replies" ? "Why mail waits or returns" : "Sources"}
+        description={
+          view === "replies"
+            ? `The replies other than 250, ${WINDOW_LABEL[window].toLowerCase()}${accepted > 0 ? `; ${formatCount(accepted)} were accepted` : ""}.`
+            : `Where mail came from, ${WINDOW_LABEL[window].toLowerCase()}. Each opens its messages.`
+        }
+        aside={
+          <Segmented
+            label="Show"
+            value={view}
+            onValueChange={(next) => setView(next as "replies" | "sources")}
+            options={[
+              { value: "replies", label: "Replies" },
+              { value: "sources", label: "Sources" },
+            ]}
+          />
+        }
+      >
+        {view === "replies" ? (
           <DataTable
-            bare
             label="Top reply codes"
             columns={REPLY_COLUMNS}
-            rows={replies.data?.data ?? []}
+            rows={replyRows}
             rowKey={replyCode}
             {...(replies.data ? {} : placeholder(REPLY_COLUMNS))}
             pending={stale(replies)}
@@ -393,8 +366,32 @@ export function Overview({ window, onWindowChange }: OverviewProps) {
               ) : undefined
             }
           />
-        </Card>
-      </div>
+        ) : sources.data && sourceRows.length === 0 ? (
+          <EmptyState icon={<Inbox size={16} aria-hidden />} title="No mail in this window." />
+        ) : (
+          <LinkList
+            label="Sources"
+            aria-busy={stale(sources)}
+            rows={shownSources.map((src) => ({
+              id: `${src.source.type}:${src.source.id}`,
+              href: `${MESSAGES_PATH}${stringifySearch({ window, source: src.source.id })}`,
+              title: src.source.name,
+              mono: !namedByPeople(src.source.type),
+              detail: sourceLine(src),
+              end: (
+                <span className="af-mono text-ink-muted">{`${formatCount(src.sent)} sent`}</span>
+              ),
+            }))}
+            footer={
+              sourceRows.length > 5 ? (
+                <Button size="sm" variant="ghost" onClick={() => setAllSources(!allSources)}>
+                  {allSources ? "Show fewer" : `Show all ${sourceRows.length} sources`}
+                </Button>
+              ) : undefined
+            }
+          />
+        )}
+      </Section>
     </>
   );
 }
