@@ -100,8 +100,9 @@ receiving server's last answer.
   under Standard Webhooks and retried for 24 hours, with each endpoint's
   delivery log and Redeliver in the console. Works today.
 - **Custom reports**: delivery metrics by up to two of mailbox provider,
-  sending domain, API key and IP pool, by 5 minutes up to month, with
-  the previous period, over `AFLUEM_REPORTS_RETENTION` (13 months by
+  sending domain, API key and IP pool, replies by code, enhanced code and
+  category, and outcomes by sending address, by 5 minutes up to month,
+  with the previous period, over `AFLUEM_REPORTS_RETENTION` (13 months by
   default), through `POST /v1/reports/query`. Works today in the API;
   saved reports, CSV, MCP tools and the console builder are next.
 

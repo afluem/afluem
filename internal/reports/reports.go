@@ -12,7 +12,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/afluem/afluem/internal/rollups"
-	"github.com/afluem/afluem/internal/stats"
 	"github.com/afluem/afluem/internal/store"
 )
 
@@ -118,7 +117,7 @@ func (r *Runner) Run(ctx context.Context, def Definition) (Result, error) {
 		return Result{}, err
 	}
 	now := r.Now().UTC()
-	sp, err := r.span(def, now)
+	sp, err := r.span(ds, def, now)
 	if err != nil {
 		return Result{}, err
 	}
@@ -126,7 +125,7 @@ func (r *Runner) Run(ctx context.Context, def Definition) (Result, error) {
 		return Result{}, err
 	}
 	query := func(sp span) ([]Sum, error) {
-		return r.Sums(ctx, Query{
+		return r.sums(ctx, ds.Name, Query{
 			From: sp.from, To: sp.to, Slot: sp.slot, Dimensions: def.Dimensions, Filters: def.Filters,
 			Domains: slices.Contains(def.Metrics, "sending_domains"),
 		})
@@ -153,7 +152,7 @@ func (r *Runner) Run(ctx context.Context, def Definition) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	return build(def, sp, sums, prev, names)
+	return build(ds.Name, def, sp, sums, prev, names)
 }
 
 func validate(ds Dataset, def *Definition) error {
@@ -213,7 +212,7 @@ func validate(ds Dataset, def *Definition) error {
 
 // span aligns the range to the granularity and checks it against what
 // the counters hold.
-func (r *Runner) span(def Definition, now time.Time) (span, error) {
+func (r *Runner) span(ds Dataset, def Definition, now time.Time) (span, error) {
 	from, to := def.Start.UTC(), def.End.UTC()
 	if def.Window != "" {
 		to, from = now, now.Add(-Windows[def.Window])
@@ -233,9 +232,12 @@ func (r *Runner) span(def Definition, now time.Time) (span, error) {
 	case GranularityDay, GranularityWeek, GranularityMonth:
 		unit = 24 * time.Hour
 	case GranularityNone:
-		if recent {
+		if recent && !ds.hourly {
 			unit = rollups.Bucket
 		}
+	}
+	if ds.hourly && unit < time.Hour {
+		return span{}, invalid("dataset %s counts by hour; use hour or a coarser granularity", ds.Name)
 	}
 	from = from.Truncate(unit)
 	if t := to.Truncate(unit); t.Before(to) {
@@ -292,7 +294,7 @@ type cell struct {
 // build groups the rows by slot and dimension values, ranks the values
 // by the sort metric over the range, sums those past Limit into one other
 // row per slot, and pairs each row with the previous period's.
-func build(def Definition, sp span, rows, prev []Sum, names Names) (Result, error) {
+func build(ds string, def Definition, sp span, rows, prev []Sum, names Names) (Result, error) {
 	keyOf := func(row Sum) (string, map[string]Value) {
 		vals := map[string]Value{}
 		parts := make([]string, len(def.Dimensions))
@@ -302,24 +304,24 @@ func build(def Definition, sp span, rows, prev []Sum, names Names) (Result, erro
 		}
 		return strings.Join(parts, "\x00"), vals
 	}
-	var total stats.Group
-	byKey := map[string]*stats.Group{}
+	var total acc
+	byKey := map[string]*acc{}
 	dims := map[string]map[string]Value{}
 	for _, row := range rows {
-		total.Merge(row.Group)
+		total.add(row)
 		k, v := keyOf(row)
 		if byKey[k] == nil {
-			byKey[k] = &stats.Group{}
+			byKey[k] = &acc{}
 			dims[k] = v
 		}
-		byKey[k].Merge(row.Group)
+		byKey[k].add(row)
 	}
 	keys := make([]string, 0, len(byKey))
 	for k := range byKey {
 		keys = append(keys, k)
 	}
 	rank := func(k string) float64 {
-		v := stats.Values(*byKey[k], []string{def.SortBy})[def.SortBy]
+		v := values(ds, *byKey[k], []string{def.SortBy})[def.SortBy]
 		if v == nil {
 			return -1
 		}
@@ -339,17 +341,17 @@ func build(def Definition, sp span, rows, prev []Sum, names Names) (Result, erro
 		}
 	}
 	const other = "\x01other"
-	cells := map[cell]*stats.Group{}
-	place := func(row Sum, shift time.Duration, into map[cell]*stats.Group) {
+	cells := map[cell]*acc{}
+	place := func(row Sum, shift time.Duration, into map[cell]*acc) {
 		k, _ := keyOf(row)
 		if _, ok := kept[k]; !ok {
 			k = other
 		}
 		c := cell{slotOf(def.Granularity, row.Slot.Add(shift)), k}
 		if into[c] == nil {
-			into[c] = &stats.Group{}
+			into[c] = &acc{}
 		}
-		into[c].Merge(row.Group)
+		into[c].add(row)
 	}
 	for _, row := range rows {
 		place(row, 0, cells)
@@ -357,15 +359,15 @@ func build(def Definition, sp span, rows, prev []Sum, names Names) (Result, erro
 	if len(cells) > MaxPoints {
 		return Result{}, TooLarge{fmt.Sprintf("the report has %d rows, more than %d; use a coarser granularity, a lower limit or a filter", len(cells), MaxPoints)}
 	}
-	res := Result{Start: sp.from, End: sp.to, Granularity: def.Granularity, Totals: stats.Values(total, def.Metrics)}
-	previous := map[cell]*stats.Group{}
+	res := Result{Start: sp.from, End: sp.to, Granularity: def.Granularity, Totals: values(ds, total, def.Metrics)}
+	previous := map[cell]*acc{}
 	if def.ComparePrevious {
-		var before stats.Group
+		var before acc
 		for _, row := range prev {
-			before.Merge(row.Group)
+			before.add(row)
 			place(row, sp.to.Sub(sp.from), previous)
 		}
-		res.PreviousTotals = stats.Values(before, def.Metrics)
+		res.PreviousTotals = values(ds, before, def.Metrics)
 	}
 	order := make([]cell, 0, len(cells))
 	for c := range cells {
@@ -384,16 +386,16 @@ func build(def Definition, sp span, rows, prev []Sum, names Names) (Result, erro
 		return position(order[i].key) < position(order[j].key)
 	})
 	for _, c := range order {
-		row := Row{Time: c.slot, Values: stats.Values(*cells[c], def.Metrics), Other: c.key == other}
+		row := Row{Time: c.slot, Values: values(ds, *cells[c], def.Metrics), Other: c.key == other}
 		if c.key != other {
 			row.Dimensions = dims[c.key]
 		}
 		if def.ComparePrevious {
 			g := previous[c]
 			if g == nil {
-				g = &stats.Group{}
+				g = &acc{}
 			}
-			row.Previous = stats.Values(*g, def.Metrics)
+			row.Previous = values(ds, *g, def.Metrics)
 		}
 		res.Rows = append(res.Rows, row)
 	}

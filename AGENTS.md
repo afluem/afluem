@@ -128,8 +128,9 @@ tools without shell activation; call tools directly only inside
   delivery rows into hourly rows with `final = false`
   (`CopyDeliveryRollups`, replacing the earlier copy) and sets
   `rollup_state.delivery_hourly_until` in the same transaction; the move
-  of an hour replaces its copy and sets `final`. Readers of hourly rows
-  take `final OR hour < mark` and the 5-minute rows from the mark on,
+  of an hour replaces its copy and sets `final`. Readers of hourly
+  delivery rows take `final OR hour < mark` and the 5-minute rows from
+  the mark on,
   never both for one hour; the mark is `delivery_hourly_until`, or
   `reports.Settle` (1h) before the current hour when that is earlier, so
   an event written late into the last closed hour counts at once.
@@ -146,8 +147,20 @@ tools without shell activation; call tools directly only inside
   reads the 5-minute sent counts for `peak_per_minute`; `Names` labels
   providers, API keys by name, Send test, Sign-up code and TLS report.
   Custom reports: `Catalog` lists the datasets (`deliveries`: dimensions
-  `provider`, `sending_domain`, `source`, `ip_pool`; the metrics of
-  `internal/stats`) and `Runner.Run` validates a `Definition` (at most 2
+  `provider`, `sending_domain`, `source`, `ip_pool`, the metrics of
+  `internal/stats`; `replies` (`datasets.go`): `reply_rollups` and
+  `reply_rollups_hourly` in one statement (`ReplyReport`; the move deletes
+  what it sums, so no copy or mark), by provider, sending domain, code,
+  enhanced code and category, metrics `attempts` and `deferred_first`;
+  `ips`: `ip_rollups` by hour only (`IPReport`, no 5m), by public address,
+  provider and the pool the address is in now, metrics attempts,
+  outcomes and their rates over attempts). Every report statement runs
+  through `Runner.read`: read only, repeatable read, the timeout,
+  `work_mem` 64MB, no JIT, and `plan_cache_mode = force_custom_plan`,
+  because the generic plan pgx's prepared statements reach after 5 runs
+  cannot see that the range or the hourly mark leaves out most rows
+  (`just report-load` went from 481 to 168 ms p95). `Runner.Run`
+  validates a `Definition` (at most 2
   dimensions, 32 metrics, `MaxPoints` cells, pool names that exist),
   aligns its range to the granularity, reads `Sums`, then ranks dimension
   values by the sort metric, keeps `Limit` and sums the rest into an

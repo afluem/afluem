@@ -3664,7 +3664,9 @@ components:
           examples: [["provider", "sending_domain"]]
         granularity:
           type: string
-          description: The time slots; without it, each row sums the range.
+          description: >-
+            The time slots; without it, each row sums the range. The ips
+            dataset counts by hour, so 5m is refused there.
           enum: ["5m", "hour", "day", "week", "month"]
         window:
           type: string
@@ -3680,7 +3682,8 @@ components:
           type: object
           description: >-
             Per dimension, the values to keep: provider ids, sending
-            domains, source ids, IP pool names; at most 100 each.
+            domains, source ids, IP pool names, reply codes, enhanced
+            codes, categories, public addresses; at most 100 each.
           additionalProperties:
             type: array
             items:

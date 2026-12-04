@@ -2,6 +2,7 @@ package reports_test
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"math"
@@ -227,5 +228,97 @@ func TestAWindowNotOnTheHourReadsTheFiveMinuteRowsAfterACompaction(t *testing.T)
 	}
 	if !near(res.Totals["sent"], 73) {
 		t.Errorf("a late write into the hour before the current one: sent %v, want 73 before the next compaction", *res.Totals["sent"])
+	}
+}
+
+func TestRepliesReadTheFiveMinuteAndHourlyRows(t *testing.T) {
+	s := seed(t)
+	five := `INSERT INTO reply_rollups (bucket, mailbox, sending_domain, code, enhanced, category, shard, attempts, deferred_first, last_seen_at)
+		VALUES ($1, $2, 'example.com', $3, $4, $5, $6, $7, $8, $1)`
+	for _, args := range [][]any{
+		{now.Add(-2 * time.Hour), "gmail", 421, "4.7.28", "rate_limited", 0, 5, 0},
+		{now.Add(-2 * time.Hour), "gmail", 421, "4.7.28", "rate_limited", 1, 3, 0},
+		{now.Add(-3 * time.Hour), "outlook", 550, "5.1.1", "recipient", 0, 2, 1},
+		{now.Add(-3 * time.Hour), "outlook", 250, "2.0.0", "", 0, 40, 0},
+	} {
+		if _, err := s.pool.Exec(t.Context(), five, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.pool.Exec(t.Context(), `INSERT INTO reply_rollups_hourly (hour, mailbox, sending_domain, code, enhanced, category, attempts, deferred_first, last_seen_at)
+		VALUES ($1, 'gmail', 'example.com', 421, '4.7.28', 'rate_limited', 10, 0, $1)`, now.Add(-20*24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.runner.Run(t.Context(), reports.Definition{
+		Dataset: reports.Replies, Metrics: []string{"attempts", "deferred_first"}, Dimensions: []string{"code", "provider"}, Window: "30d",
+		Filters: map[string][]string{"code": {"421", "550"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !near(res.Totals["attempts"], 20) || !near(res.Totals["deferred_first"], 1) || len(res.Rows) != 2 ||
+		res.Rows[0].Dimensions["code"] != (reports.Value{Key: "421", Label: "421"}) || res.Rows[0].Dimensions["provider"].Label != "Gmail" || !near(res.Rows[0].Values["attempts"], 18) {
+		t.Fatalf("totals %v rows %+v", res.Totals, res.Rows)
+	}
+	res, err = s.runner.Run(t.Context(), reports.Definition{
+		Dataset: reports.Replies, Metrics: []string{"attempts"}, Dimensions: []string{"category"}, Granularity: reports.Granularity5m, Window: "24h",
+		Filters: map[string][]string{"category": {"rate_limited"}},
+	})
+	if err != nil || !near(res.Totals["attempts"], 8) || len(res.Rows) != 1 {
+		t.Fatalf("5m by category: %v %+v", err, res)
+	}
+	_, err = s.runner.Run(t.Context(), reports.Definition{Dataset: reports.Replies, Metrics: []string{"attempts"}, Window: "24h", Filters: map[string][]string{"code": {"4xx"}}})
+	var bad reports.Invalid
+	if !errors.As(err, &bad) {
+		t.Errorf("a code that is not a number: %v, want Invalid", err)
+	}
+}
+
+func TestIPsCountByHourAndAddress(t *testing.T) {
+	s := seed(t)
+	var ip1, ip2 string
+	for i, dst := range []*string{&ip1, &ip2} {
+		pool := s.defaultPool
+		if i == 1 {
+			pool = s.txn
+		}
+		if err := s.pool.QueryRow(t.Context(), `INSERT INTO ips (pool_id, network_interface_id, public_address, private_address, allocation_id, association_id, allocated_at)
+			VALUES ($1::uuid, 'eni-1', $2, '10.0.0.' || $3::text, 'eipalloc-' || $3::text, 'eipassoc-' || $3::text, now()) RETURNING id::text`,
+			pool, fmt.Sprintf("192.0.2.%d", 10+i), fmt.Sprint(i)).Scan(dst); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add := `INSERT INTO ip_rollups (ip_id, hour, mailbox, shard, delivered, deferred, returned) VALUES ($1::uuid, $2, $3, $4, $5, $6, $7)`
+	for _, args := range [][]any{
+		{ip1, now.Add(-2 * time.Hour), "gmail", 0, 8, 2, 0},
+		{ip1, now.Add(-2 * time.Hour), "gmail", 1, 2, 0, 0},
+		{ip1, now.Add(-3 * time.Hour), "yahoo", 0, 1, 0, 1},
+		{ip2, now.Add(-3 * time.Hour), "gmail", 0, 0, 4, 0},
+	} {
+		if _, err := s.pool.Exec(t.Context(), add, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res, err := s.runner.Run(t.Context(), reports.Definition{
+		Dataset: reports.IPs, Metrics: []string{"attempts", "deferred_rate"}, Dimensions: []string{"ip"}, Window: "24h", SortBy: "deferred_rate",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !near(res.Totals["attempts"], 18) || len(res.Rows) != 2 || res.Rows[0].Dimensions["ip"].Key != "192.0.2.11" || !near(res.Rows[0].Values["deferred_rate"], 1) ||
+		!near(res.Rows[1].Values["deferred_rate"], 2.0/14) || !res.Start.Equal(now.Add(-24*time.Hour)) {
+		t.Fatalf("start %s totals %v rows %+v", res.Start, res.Totals, res.Rows)
+	}
+	res, err = s.runner.Run(t.Context(), reports.Definition{
+		Dataset: reports.IPs, Metrics: []string{"delivered"}, Dimensions: []string{"ip_pool"}, Granularity: reports.GranularityHour, Window: "24h",
+		Filters: map[string][]string{"provider": {"gmail"}, "ip_pool": {"default"}},
+	})
+	if err != nil || !near(res.Totals["delivered"], 10) || len(res.Rows) != 1 || res.Rows[0].Dimensions["ip_pool"].Key != "default" {
+		t.Fatalf("by pool: %v %+v", err, res)
+	}
+	_, err = s.runner.Run(t.Context(), reports.Definition{Dataset: reports.IPs, Metrics: []string{"delivered"}, Granularity: reports.Granularity5m, Window: "1h"})
+	var bad reports.Invalid
+	if !errors.As(err, &bad) {
+		t.Errorf("5m slots of an hourly dataset: %v, want Invalid", err)
 	}
 }

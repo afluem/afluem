@@ -26,6 +26,8 @@ type Dataset struct {
 	Description string
 	Dimensions  []Field
 	Metrics     []Field
+	// hourly is a dataset counted by hour only.
+	hourly bool
 }
 
 // Deliveries is the dataset of the delivery counters.
@@ -58,7 +60,7 @@ func Catalog() []Dataset {
 			{Name: DimensionPool, Description: "IP pool the message was sent from; empty for mail Afluem did not queue."},
 		},
 		Metrics: deliveryMetrics,
-	}}
+	}, replyDataset, ipDataset}
 }
 
 var deliveryMetrics = []Field{

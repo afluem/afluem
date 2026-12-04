@@ -2,14 +2,11 @@ package reports
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/afluem/afluem/internal/delivery"
@@ -19,16 +16,19 @@ import (
 )
 
 // Key is the dimension values of a sum; a dimension the query did not
-// split by is empty. Pool is the pool's name.
+// split by is empty. Pool is the pool's name, IP the public address.
 type Key struct {
 	Provider, Domain, SourceType, SourceID, Pool string
+	Code, Enhanced, Category, IP                 string
 }
 
-// Sum is the counters of one slot and key.
+// Sum is the counters of one slot and key: Group for deliveries, Counts
+// by name for the other datasets.
 type Sum struct {
-	Slot  time.Time
-	Key   Key
-	Group stats.Group
+	Slot   time.Time
+	Key    Key
+	Group  stats.Group
+	Counts map[string]int64
 }
 
 // Query asks for the counters of [From, To) in slots of Slot from From,
@@ -91,8 +91,7 @@ func (r *Runner) timeout() time.Duration {
 // hour counts before the next compaction copies it.
 const Settle = time.Hour
 
-// Sums reads q in one read-only repeatable-read transaction under the
-// timeout. Whole hours read the hourly rows up to the hour rollup_state
+// Sums reads q in one transaction of read. Whole hours read the hourly rows up to the hour rollup_state
 // marks current, or Settle before the current hour when that is earlier,
 // and the 5-minute rows after it, so a compaction between reads cannot
 // count a row twice; anything else reads the 5-minute rows only.
@@ -111,11 +110,7 @@ func (r *Runner) Sums(ctx context.Context, q Query) ([]Sum, error) {
 	}
 	hourly := q.From.Equal(q.From.Truncate(time.Hour)) && q.To.Equal(q.To.Truncate(time.Hour)) && q.Slot%time.Hour == 0
 	var rows []store.DeliveryReportRow
-	err = pgx.BeginTxFunc(ctx, r.Pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, fmt.Sprintf("SET LOCAL statement_timeout = %d; SET LOCAL work_mem = '64MB'; SET LOCAL jit = off", r.timeout().Milliseconds())); err != nil {
-			return err
-		}
-		tq := store.New(tx)
+	err = r.read(ctx, func(tq *store.Queries) error {
 		if hourly {
 			until, err := tq.GetDeliveryHourlyUntil(ctx)
 			if err != nil {
@@ -137,12 +132,8 @@ func (r *Runner) Sums(ctx context.Context, q Query) ([]Sum, error) {
 		}
 		return err
 	})
-	var pg *pgconn.PgError
-	if errors.As(err, &pg) && pg.Code == "57014" {
-		return nil, TooLarge{"the report took too long; shorten the range, drop a dimension or add a filter"}
-	}
 	if err != nil {
-		return nil, fmt.Errorf("reports: query: %w", err)
+		return nil, err
 	}
 	poolName := map[string]string{}
 	for _, p := range pools {
@@ -248,6 +239,14 @@ func (n Names) Value(dim string, k Key) Value {
 		v = Value{Key: k.SourceID, Label: n.Source(k.SourceType, k.SourceID)}
 	case DimensionPool:
 		v = Value{Key: k.Pool, Label: k.Pool}
+	case DimensionCode:
+		v = Value{Key: k.Code, Label: k.Code}
+	case DimensionEnhanced:
+		v = Value{Key: k.Enhanced, Label: k.Enhanced}
+	case DimensionCategory:
+		v = Value{Key: k.Category, Label: k.Category}
+	case DimensionIP:
+		v = Value{Key: k.IP, Label: k.IP}
 	}
 	if v.Key == "" {
 		v.Label = "none"

@@ -32,7 +32,8 @@ func setting(t *testing.T, name string, fallback int) int {
 // domain, source and pool) with AFLUEM_REPORT_LOAD_SHARDS shard rows in
 // each 5-minute bucket of the last 15 days, and one hourly row per key
 // and hour for the 15 days before, compacted once so the closed hours of
-// the 5-minute rows are copied into hourly rows. It runs only with
+// the 5-minute rows are copied into hourly rows, and reply rows for half
+// as many keys the same way, without the copy. It runs only with
 // AFLUEM_REPORT_LOAD=1 (just report-load).
 func TestReportLoad(t *testing.T) {
 	if os.Getenv("AFLUEM_REPORT_LOAD") != "1" {
@@ -60,7 +61,23 @@ FROM generate_series($1::timestamptz - interval '30 days', $1::timestamptz - int
     generate_series(0, $2::int - 1) k`, now, keys); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(t.Context(), `ANALYZE delivery_rollups; ANALYZE delivery_rollups_hourly`); err != nil {
+	if _, err := pool.Exec(t.Context(), `
+INSERT INTO reply_rollups (bucket, mailbox, sending_domain, code, enhanced, category, shard, attempts, deferred_first, last_seen_at)
+SELECT b, (ARRAY['gmail','outlook','yahoo','icloud','proton','other'])[1 + k % 6], 'd' || (k / 6) % 10 || '.example',
+    (ARRAY[250, 421, 451, 550, 554])[1 + (k / 60) % 5], '', '', s, 3, 0, b
+FROM generate_series($1::timestamptz - interval '15 days', $1::timestamptz - interval '5 minutes', interval '5 minutes') b,
+    generate_series(0, $2::int / 2 - 1) k, generate_series(0, $3::int - 1) s`, now, keys, shards); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `
+INSERT INTO reply_rollups_hourly (hour, mailbox, sending_domain, code, enhanced, category, attempts, deferred_first, last_seen_at)
+SELECT h, (ARRAY['gmail','outlook','yahoo','icloud','proton','other'])[1 + k % 6], 'd' || (k / 6) % 10 || '.example',
+    (ARRAY[250, 421, 451, 550, 554])[1 + (k / 60) % 5], '', '', 144, 0, h
+FROM generate_series($1::timestamptz - interval '30 days', $1::timestamptz - interval '15 days 1 hour', interval '1 hour') h,
+    generate_series(0, $2::int / 2 - 1) k`, now, keys); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `ANALYZE delivery_rollups; ANALYZE delivery_rollups_hourly; ANALYZE reply_rollups; ANALYZE reply_rollups_hourly`); err != nil {
 		t.Fatal(err)
 	}
 	var five, hourly int64
@@ -93,9 +110,13 @@ FROM generate_series($1::timestamptz - interval '30 days', $1::timestamptz - int
 		{"30d, provider x sending_domain, total", reports.Definition{Window: "30d", Dimensions: []string{"provider", "sending_domain"}}},
 		{"7d, ip_pool, by hour", reports.Definition{Window: "7d", Dimensions: []string{"ip_pool"}, Granularity: reports.GranularityHour}},
 		{"24h, provider, by 5m, previous period", reports.Definition{Window: "24h", Dimensions: []string{"provider"}, Granularity: reports.Granularity5m, ComparePrevious: true}},
+		{"replies, 30d, code x provider, by day", reports.Definition{Dataset: reports.Replies, Metrics: []string{"attempts"}, Window: "30d", Dimensions: []string{"code", "provider"}, Granularity: reports.GranularityDay}},
+		{"replies, 7d, code, by hour", reports.Definition{Dataset: reports.Replies, Metrics: []string{"attempts"}, Window: "7d", Dimensions: []string{"code"}, Granularity: reports.GranularityHour}},
 	} {
 		def := c.def
-		def.Dataset, def.Metrics = reports.Deliveries, []string{"sent", "delivered_rate", "tls_rate", "latency_p95"}
+		if def.Dataset == "" {
+			def.Dataset, def.Metrics = reports.Deliveries, []string{"sent", "delivered_rate", "tls_rate", "latency_p95"}
+		}
 		times := make([]time.Duration, runs)
 		var rows int
 		for i := range runs {

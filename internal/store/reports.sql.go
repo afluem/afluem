@@ -392,6 +392,185 @@ func (q *Queries) DeliveryReportPeaks(ctx context.Context, arg DeliveryReportPea
 	return items, nil
 }
 
+const iPReport = `-- name: IPReport :many
+SELECT date_bin(make_interval(secs => $1::float8), r.hour, $2::timestamptz)::timestamptz AS slot,
+    (CASE WHEN $3::boolean THEN coalesce(i.public_address, '') ELSE '' END)::text AS ip,
+    (CASE WHEN $4::boolean THEN r.mailbox ELSE '' END)::text AS mailbox,
+    (CASE WHEN $5::boolean THEN p.name ELSE '' END)::text AS ip_pool,
+    sum(r.delivered)::bigint AS delivered,
+    sum(r.deferred)::bigint AS deferred,
+    sum(r.returned)::bigint AS returned
+FROM ip_rollups r
+JOIN ips i ON i.id = r.ip_id
+JOIN ip_pools p ON p.id = i.pool_id
+WHERE r.hour >= $2::timestamptz AND r.hour < $6::timestamptz
+    AND (cardinality($7::text[]) = 0 OR i.public_address = ANY($7::text[]))
+    AND (cardinality($8::text[]) = 0 OR r.mailbox = ANY($8::text[]))
+    AND (cardinality($9::text[]) = 0 OR p.name = ANY($9::text[]))
+GROUP BY 1, 2, 3, 4
+`
+
+type IPReportParams struct {
+	SlotSeconds float64
+	RangeFrom   pgtype.Timestamptz
+	ByIp        bool
+	ByProvider  bool
+	ByPool      bool
+	RangeTo     pgtype.Timestamptz
+	Addresses   []string
+	Mailboxes   []string
+	IpPools     []string
+}
+
+type IPReportRow struct {
+	Slot      pgtype.Timestamptz
+	Ip        string
+	Mailbox   string
+	IpPool    string
+	Delivered int64
+	Deferred  int64
+	Returned  int64
+}
+
+func (q *Queries) IPReport(ctx context.Context, arg IPReportParams) ([]IPReportRow, error) {
+	rows, err := q.db.Query(ctx, iPReport,
+		arg.SlotSeconds,
+		arg.RangeFrom,
+		arg.ByIp,
+		arg.ByProvider,
+		arg.ByPool,
+		arg.RangeTo,
+		arg.Addresses,
+		arg.Mailboxes,
+		arg.IpPools,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IPReportRow
+	for rows.Next() {
+		var i IPReportRow
+		if err := rows.Scan(
+			&i.Slot,
+			&i.Ip,
+			&i.Mailbox,
+			&i.IpPool,
+			&i.Delivered,
+			&i.Deferred,
+			&i.Returned,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const replyReport = `-- name: ReplyReport :many
+SELECT date_bin(make_interval(secs => $1::float8), r.t, $2::timestamptz)::timestamptz AS slot,
+    (CASE WHEN $3::boolean THEN mailbox ELSE '' END)::text AS mailbox,
+    (CASE WHEN $4::boolean THEN sending_domain ELSE '' END)::text AS sending_domain,
+    (CASE WHEN $5::boolean THEN code ELSE 0 END)::integer AS code,
+    (CASE WHEN $6::boolean THEN enhanced ELSE '' END)::text AS enhanced,
+    (CASE WHEN $7::boolean THEN category ELSE '' END)::text AS category,
+    sum(attempts)::bigint AS attempts,
+    sum(deferred_first)::bigint AS deferred_first
+FROM (
+    SELECT bucket AS t, mailbox, sending_domain, code, enhanced, category, attempts, deferred_first
+    FROM reply_rollups
+    WHERE bucket >= $2::timestamptz AND bucket < $8::timestamptz
+        AND (cardinality($9::text[]) = 0 OR mailbox = ANY($9::text[]))
+        AND (cardinality($10::text[]) = 0 OR sending_domain = ANY($10::text[]))
+        AND (cardinality($11::integer[]) = 0 OR code = ANY($11::integer[]))
+        AND (cardinality($12::text[]) = 0 OR enhanced = ANY($12::text[]))
+        AND (cardinality($13::text[]) = 0 OR category = ANY($13::text[]))
+    UNION ALL
+    SELECT hour AS t, mailbox, sending_domain, code, enhanced, category, attempts, deferred_first
+    FROM reply_rollups_hourly
+    WHERE hour >= $2::timestamptz AND hour < $8::timestamptz
+        AND (cardinality($9::text[]) = 0 OR mailbox = ANY($9::text[]))
+        AND (cardinality($10::text[]) = 0 OR sending_domain = ANY($10::text[]))
+        AND (cardinality($11::integer[]) = 0 OR code = ANY($11::integer[]))
+        AND (cardinality($12::text[]) = 0 OR enhanced = ANY($12::text[]))
+        AND (cardinality($13::text[]) = 0 OR category = ANY($13::text[]))
+) r
+GROUP BY 1, 2, 3, 4, 5, 6
+`
+
+type ReplyReportParams struct {
+	SlotSeconds    float64
+	RangeFrom      pgtype.Timestamptz
+	ByProvider     bool
+	ByDomain       bool
+	ByCode         bool
+	ByEnhanced     bool
+	ByCategory     bool
+	RangeTo        pgtype.Timestamptz
+	Mailboxes      []string
+	SendingDomains []string
+	Codes          []int32
+	EnhancedCodes  []string
+	Categories     []string
+}
+
+type ReplyReportRow struct {
+	Slot          pgtype.Timestamptz
+	Mailbox       string
+	SendingDomain string
+	Code          int32
+	Enhanced      string
+	Category      string
+	Attempts      int64
+	DeferredFirst int64
+}
+
+func (q *Queries) ReplyReport(ctx context.Context, arg ReplyReportParams) ([]ReplyReportRow, error) {
+	rows, err := q.db.Query(ctx, replyReport,
+		arg.SlotSeconds,
+		arg.RangeFrom,
+		arg.ByProvider,
+		arg.ByDomain,
+		arg.ByCode,
+		arg.ByEnhanced,
+		arg.ByCategory,
+		arg.RangeTo,
+		arg.Mailboxes,
+		arg.SendingDomains,
+		arg.Codes,
+		arg.EnhancedCodes,
+		arg.Categories,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReplyReportRow
+	for rows.Next() {
+		var i ReplyReportRow
+		if err := rows.Scan(
+			&i.Slot,
+			&i.Mailbox,
+			&i.SendingDomain,
+			&i.Code,
+			&i.Enhanced,
+			&i.Category,
+			&i.Attempts,
+			&i.DeferredFirst,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const reportPoolNames = `-- name: ReportPoolNames :many
 SELECT id::text AS id, name FROM ip_pools
 `
