@@ -85,13 +85,6 @@ func access(s store.ProviderSetup) ses.Access {
 	return a
 }
 
-func kindOf(provider string) ProviderKind {
-	if provider == ses.Name {
-		return ProviderKindAmazonSes
-	}
-	return ProviderKindSmtp
-}
-
 func (s Server) principalARN(ctx context.Context) string {
 	if s.principal == nil {
 		return ""
@@ -103,7 +96,7 @@ func (s Server) principalARN(ctx context.Context) string {
 func base(st store.ProviderSetup, principal string) ProviderConnection {
 	c := ProviderConnection{
 		Id:           st.ID.String(),
-		Provider:     kindOf(st.Provider),
+		Provider:     ProviderKindAmazonSes,
 		Mode:         ProviderMode(st.Mode),
 		Status:       ProviderConnectionStatusPending,
 		ExternalId:   st.ExternalID,
@@ -206,7 +199,7 @@ func (s Server) regionRows(ctx context.Context, q *store.Queries, setups []store
 		for _, region := range st.Regions {
 			row := ProviderRegion{
 				ConnectionId:      st.ID.String(),
-				Provider:          kindOf(st.Provider),
+				Provider:          ProviderKindAmazonSes,
 				AccountId:         deref(st.AccountID),
 				Region:            region,
 				Mode:              ProviderMode(st.Mode),
@@ -268,9 +261,8 @@ func (s Server) CreateProviderConnection(ctx context.Context, req CreateProvider
 		return nil, badRequest("a body is required")
 	}
 	for _, err := range []error{
-		check(b.Provider.Valid(), "provider must be amazon_ses or smtp"),
-		check(b.Mode == ProviderModeObserve, "a new connection is observe"),
-		check(b.Provider == ProviderKindAmazonSes, "smtp has no observe mode"),
+		check(b.Provider.Valid(), "provider must be amazon_ses"),
+		check(b.Mode.Valid(), "mode must be observe"),
 	} {
 		if err != nil {
 			return nil, err
@@ -292,7 +284,7 @@ func (s Server) CreateProviderConnection(ctx context.Context, req CreateProvider
 }
 
 // GetProviderConnection answers the connection with its regions, stream,
-// check history, capabilities and what sending would need.
+// check history and capabilities.
 func (s Server) GetProviderConnection(ctx context.Context, req GetProviderConnectionRequestObject) (GetProviderConnectionResponseObject, error) {
 	st, _, err := s.setup(ctx, req.Id)
 	if err != nil {
@@ -348,42 +340,6 @@ func (s Server) detail(ctx context.Context, st store.ProviderSetup) (ProviderCon
 	}
 	d.Capabilities = capabilities(st, latest)
 
-	health, err := q.ListProviderRegionHealth(ctx, []pgtype.UUID{st.ID})
-	if err != nil {
-		return d, fmt.Errorf("list region health: %w", err)
-	}
-	d.Send.State = ProviderCapabilityStateNotSetUp
-	d.Send.Identities = []struct {
-		Name   string `json:"name"`
-		Region string `json:"region"`
-	}{}
-	sandbox := false
-	for _, h := range health {
-		var ids []ses.Identity
-		if err := json.Unmarshal(h.Identities, &ids); err != nil {
-			return d, fmt.Errorf("decode identities: %w", err)
-		}
-		for _, i := range ids {
-			if i.Status != "verified" {
-				continue
-			}
-			d.Send.Identities = append(d.Send.Identities, struct {
-				Name   string `json:"name"`
-				Region string `json:"region"`
-			}{i.Name, h.Region})
-			if !h.Production {
-				sandbox = true
-			}
-		}
-	}
-	switch {
-	case latest != nil && !latest.Passed:
-		v := ProviderConnectionDetailSendBlockedByChecksFailing
-		d.Send.BlockedBy = &v
-	case sandbox:
-		v := ProviderConnectionDetailSendBlockedBySandbox
-		d.Send.BlockedBy = &v
-	}
 	return d, nil
 }
 
@@ -455,7 +411,6 @@ func capabilities(st store.ProviderSetup, latest *connection.Run) []ProviderCapa
 		{Id: ProviderCapabilityIdIdentities, State: state(connection.ActionListIdentities)},
 		{Id: ProviderCapabilityIdReputation, State: ProviderCapabilityStateNotSetUp},
 		{Id: ProviderCapabilityIdDnsAutomation, State: ProviderCapabilityStateNotSetUp},
-		{Id: ProviderCapabilityIdSend, State: ProviderCapabilityStateNotSetUp},
 		{Id: ProviderCapabilityIdDedicatedIps, State: ProviderCapabilityStateNotSetUp},
 	}
 }

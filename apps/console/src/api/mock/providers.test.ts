@@ -38,9 +38,6 @@ test("the seeded account lists one row per region, and none in first-run", () =>
 });
 
 test("a connection is observe only, and its first verify finds a permission denied", () => {
-  expect(refusal(() => createProviderConnection({ provider: "smtp", mode: "observe" }, NOW))).toBe(
-    400,
-  );
   const c = createProviderConnection({ provider: "amazon_ses", mode: "observe" }, NOW);
   expect(c).toMatchObject({ status: "pending", mode: "observe" });
   expect(c.external_id).toMatch(/^afl-ext-[0-9a-f]{24}$/);

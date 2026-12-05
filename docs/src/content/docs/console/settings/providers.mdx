@@ -23,9 +23,8 @@ high.
 
 **Connect a provider** (or `C`) opens one page, step by step:
 
-1. **Provider and mode**: the provider, and the mode. **Observe** reads
-   events and account health and changes nothing in the account; **Send
-   through Afluem** opens after Observe passes its checks.
+1. **Provider and mode**: Amazon SES in **Observe**, which reads events
+   and account health and changes nothing in the account.
 2. **Access**: the instance gives an external ID and its principal; grant
    them with the Terraform, CloudFormation or manual tab, then **Verify
    access**. A failed check blocks the next step.
@@ -38,6 +37,5 @@ See [Amazon SES](/docs/self-hosting/amazon-ses/) for what each step grants.
 ## A connection
 
 A connection shows its regions, its event stream, its permission checks
-(**Verify now** runs them again), what it can do, and Send through
-Afluem, disabled with its reason. **Disconnect** asks for the account ID
-before it removes the connection.
+(**Verify now** runs them again) and what it can do. **Disconnect** asks
+for the account ID before it removes the connection.

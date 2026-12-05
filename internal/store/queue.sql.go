@@ -22,12 +22,6 @@ WITH waiting AS (
     SELECT q.recipient_domain, q.sending_domain, q.attempts > 0, true, q.created_at
     FROM mta_queue q
     WHERE q.state IN ('queued', 'sending')
-    UNION ALL
-    SELECT lower(split_part(o.recipient, '@', 2)), lower(COALESCE(substring(s.from_address FROM '@([^>[:space:]]+)'), '')),
-        o.attempts > 0, true, o.created_at
-    FROM outbox o
-    JOIN sends s ON s.id = o.send_id
-    WHERE o.state IN ('queued', 'retry', 'sending')
 )
 SELECT domain::text AS domain, attempted::boolean AS attempted,
     width_bucket(extract(epoch FROM $1::timestamptz - created_at)::float8, $2::float8[])::integer AS age_bucket,

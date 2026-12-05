@@ -684,7 +684,6 @@ const (
 	ProviderCapabilityIdEvents        ProviderCapabilityId = "events"
 	ProviderCapabilityIdIdentities    ProviderCapabilityId = "identities"
 	ProviderCapabilityIdReputation    ProviderCapabilityId = "reputation"
-	ProviderCapabilityIdSend          ProviderCapabilityId = "send"
 )
 
 // Valid indicates whether the value is a known member of the ProviderCapabilityId enum.
@@ -701,8 +700,6 @@ func (e ProviderCapabilityId) Valid() bool {
 	case ProviderCapabilityIdIdentities:
 		return true
 	case ProviderCapabilityIdReputation:
-		return true
-	case ProviderCapabilityIdSend:
 		return true
 	default:
 		return false
@@ -772,24 +769,6 @@ func (e ProviderCheckRunTrigger) Valid() bool {
 	case ProviderCheckRunTriggerSchedule:
 		return true
 	case ProviderCheckRunTriggerVerifyNow:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ProviderConnectionDetailSendBlockedBy.
-const (
-	ProviderConnectionDetailSendBlockedByChecksFailing ProviderConnectionDetailSendBlockedBy = "checks_failing"
-	ProviderConnectionDetailSendBlockedBySandbox       ProviderConnectionDetailSendBlockedBy = "sandbox"
-)
-
-// Valid indicates whether the value is a known member of the ProviderConnectionDetailSendBlockedBy enum.
-func (e ProviderConnectionDetailSendBlockedBy) Valid() bool {
-	switch e {
-	case ProviderConnectionDetailSendBlockedByChecksFailing:
-		return true
-	case ProviderConnectionDetailSendBlockedBySandbox:
 		return true
 	default:
 		return false
@@ -955,15 +934,12 @@ func (e ProviderIdentityStatus) Valid() bool {
 // Defines values for ProviderKind.
 const (
 	ProviderKindAmazonSes ProviderKind = "amazon_ses"
-	ProviderKindSmtp      ProviderKind = "smtp"
 )
 
 // Valid indicates whether the value is a known member of the ProviderKind enum.
 func (e ProviderKind) Valid() bool {
 	switch e {
 	case ProviderKindAmazonSes:
-		return true
-	case ProviderKindSmtp:
 		return true
 	default:
 		return false
@@ -973,15 +949,12 @@ func (e ProviderKind) Valid() bool {
 // Defines values for ProviderMode.
 const (
 	ProviderModeObserve ProviderMode = "observe"
-	ProviderModeSend    ProviderMode = "send"
 )
 
 // Valid indicates whether the value is a known member of the ProviderMode enum.
 func (e ProviderMode) Valid() bool {
 	switch e {
 	case ProviderModeObserve:
-		return true
-	case ProviderModeSend:
 		return true
 	default:
 		return false
@@ -2711,7 +2684,7 @@ type MessageObserved struct {
 	// Examples: example.com
 	Identity *string `json:"identity,omitempty"`
 
-	// Provider amazon_ses observes and sends; smtp only sends, so it has no observe mode.
+	// Provider amazon_ses, read in observe mode.
 	Provider ProviderKind `json:"provider"`
 
 	// Region Examples: us-east-1
@@ -2936,7 +2909,7 @@ type ProviderConnection struct {
 	// Id Examples: prv_01
 	Id string `json:"id"`
 
-	// Mode observe reads events and account health and sends nothing; send also sends through the provider.
+	// Mode observe reads events and account health and sends nothing.
 	Mode ProviderMode `json:"mode"`
 
 	// PrincipalArn The principal that assumes the role.
@@ -2944,7 +2917,7 @@ type ProviderConnection struct {
 	// Examples: arn:aws:iam::111122223333:role/afluem
 	PrincipalArn string `json:"principal_arn"`
 
-	// Provider amazon_ses observes and sends; smtp only sends, so it has no observe mode.
+	// Provider amazon_ses, read in observe mode.
 	Provider ProviderKind `json:"provider"`
 	RoleArn  *string      `json:"role_arn,omitempty"`
 
@@ -2979,7 +2952,7 @@ type ProviderConnectionDetail struct {
 	// Id Examples: prv_01
 	Id string `json:"id"`
 
-	// Mode observe reads events and account health and sends nothing; send also sends through the provider.
+	// Mode observe reads events and account health and sends nothing.
 	Mode ProviderMode `json:"mode"`
 
 	// PrincipalArn The principal that assumes the role.
@@ -2987,39 +2960,21 @@ type ProviderConnectionDetail struct {
 	// Examples: arn:aws:iam::111122223333:role/afluem
 	PrincipalArn string `json:"principal_arn"`
 
-	// Provider amazon_ses observes and sends; smtp only sends, so it has no observe mode.
+	// Provider amazon_ses, read in observe mode.
 	Provider ProviderKind     `json:"provider"`
 	Regions  []ProviderRegion `json:"regions"`
 	RoleArn  *string          `json:"role_arn,omitempty"`
 
-	// Send What sending through Afluem would grant and what it waits for.
-	Send struct {
-		// BlockedBy Why it cannot be set up yet: checks_failing while a permission check fails, sandbox while a region it would send from is in the sandbox.
-		BlockedBy *ProviderConnectionDetailSendBlockedBy `json:"blocked_by,omitempty"`
-
-		// Identities The verified identities it would send from, with their region.
-		Identities []struct {
-			Name   string `json:"name"`
-			Region string `json:"region"`
-		} `json:"identities"`
-
-		// State on works now; not_granted needs a permission the role lacks; not_set_up needs its own setup, or is not built in this version.
-		State ProviderCapabilityState `json:"state"`
-	} `json:"send"`
-
 	// Status pending until the access passes its checks and the event stream is set.
 	Status ProviderConnectionStatus `json:"status"`
 }
-
-// ProviderConnectionDetailSendBlockedBy Why it cannot be set up yet: checks_failing while a permission check fails, sandbox while a region it would send from is in the sandbox.
-type ProviderConnectionDetailSendBlockedBy string
 
 // ProviderConnectionRequest defines model for ProviderConnectionRequest.
 type ProviderConnectionRequest struct {
 	// Mode Always observe for a new connection.
 	Mode ProviderMode `json:"mode"`
 
-	// Provider amazon_ses observes and sends; smtp only sends, so it has no observe mode.
+	// Provider amazon_ses, read in observe mode.
 	Provider ProviderKind `json:"provider"`
 }
 
@@ -3144,7 +3099,7 @@ type ProviderIdentityKind string
 // ProviderIdentityStatus defines model for ProviderIdentity.Status.
 type ProviderIdentityStatus string
 
-// ProviderKind amazon_ses observes and sends; smtp only sends, so it has no observe mode.
+// ProviderKind amazon_ses, read in observe mode.
 type ProviderKind string
 
 // ProviderLimit defines model for ProviderLimit.
@@ -3167,7 +3122,7 @@ type ProviderLimit struct {
 	SentLastMinute    int            `json:"sent_last_minute"`
 }
 
-// ProviderMode observe reads events and account health and sends nothing; send also sends through the provider.
+// ProviderMode observe reads events and account health and sends nothing.
 type ProviderMode string
 
 // ProviderRegion One region of a connected account, since the provider keeps an account per region.
@@ -3197,13 +3152,13 @@ type ProviderRegion struct {
 	// MaxSendRate Messages per second.
 	MaxSendRate float32 `json:"max_send_rate"`
 
-	// Mode observe reads events and account health and sends nothing; send also sends through the provider.
+	// Mode observe reads events and account health and sends nothing.
 	Mode ProviderMode `json:"mode"`
 
 	// Production False while the region is in the sandbox, which sends only to verified recipients.
 	Production bool `json:"production"`
 
-	// Provider amazon_ses observes and sends; smtp only sends, so it has no observe mode.
+	// Provider amazon_ses, read in observe mode.
 	Provider ProviderKind `json:"provider"`
 
 	// QueueLagSeconds How long the latest stored event took from the provider to Afluem; absent without an event stream.

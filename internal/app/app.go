@@ -36,7 +36,6 @@ import (
 	"github.com/afluem/afluem/internal/provider/ses"
 	"github.com/afluem/afluem/internal/rollups"
 	"github.com/afluem/afluem/internal/secrets"
-	"github.com/afluem/afluem/internal/send"
 	"github.com/afluem/afluem/internal/store"
 	"github.com/afluem/afluem/internal/submission"
 	"github.com/afluem/afluem/internal/telemetry"
@@ -128,11 +127,6 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 			return err
 		}
 		workers = append(workers, worker.New(pool, log, metrics).Run)
-		sendMetrics, err := send.NewMetrics(prometheus.DefaultRegisterer)
-		if err != nil {
-			return err
-		}
-		workers = append(workers, worker.NewDispatcher(pool, log, sendConfig(cfg), sendMetrics).Run)
 		checker := &connection.Checker{Pool: pool, AWS: awsClients, Principal: principal, Log: log, Interval: time.Minute}
 		workers = append(workers, checker.Run)
 		provisioner := &ips.Provisioner{
@@ -208,24 +202,6 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		})
 	}
 	return serve(ctx, cfg.ShutdownTimeout, log, servers, workers)
-}
-
-func sendConfig(cfg config.Config) send.Config {
-	return send.Config{
-		BatchSize:          cfg.SendBatchSize,
-		PollInterval:       cfg.SendPollInterval,
-		Concurrency:        cfg.SendConcurrency,
-		Rate:               cfg.SendRate,
-		DomainRate:         cfg.SendDomainRate,
-		RetryBase:          cfg.SendRetryBase,
-		RetryMax:           cfg.SendRetryMax,
-		GiveUpAfter:        cfg.SendGiveUpAfter,
-		SendingTimeout:     cfg.SendSendingTimeout,
-		PauseWindow:        cfg.SendPauseWindow,
-		PauseMinSent:       cfg.SendPauseMinSent,
-		PauseBounceRate:    cfg.SendPauseBounceRate,
-		PauseComplaintRate: cfg.SendPauseComplaintRate,
-	}
 }
 
 func publicHandler(cfg config.Config, deps httpapi.Deps) http.Handler {

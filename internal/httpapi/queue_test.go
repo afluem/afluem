@@ -30,15 +30,14 @@ func TestStatsQueue(t *testing.T) {
 	deferred("d2", "bia@gmail.com", "example.com", "deferred", 3*time.Hour)
 	deferred("d3", "cid@yahoo.com", "news.example.com", "deferred", 30*time.Minute)
 	deferred("ok", "dan@gmail.com", "example.com", "delivered", time.Minute)
-	exec(`INSERT INTO sends (id, key, connection_id, version, subject, html, text, from_address)
-		VALUES ('00000000-0000-0000-0000-0000000000a1', 'k1', '00000000-0000-0000-0000-000000000001', 1, 's', 'h', 't', 'News <news@example.com>')`)
-	outbox := func(rcpt, state string, attempts int, age time.Duration) {
-		exec(`INSERT INTO outbox (connection_id, send_id, recipient, state, attempts, next_attempt_at, created_at)
-			VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000a1', $1, $2, $3, now(), $4)`, rcpt, state, attempts, now.Add(-age))
+	queued := func(rcpt, state string, attempts int, age time.Duration) {
+		exec(`INSERT INTO mta_queue (recipient, recipient_domain, mailbox, mail_from, sending_domain, pool_id, raw, state, attempts, created_at)
+			SELECT $1, split_part($1, '@', 2), 'other', 'b+x@bounce.example.com', 'example.com', id, 'x', $2, $3, $4 FROM ip_pools WHERE name = 'default'`,
+			rcpt, state, attempts, now.Add(-age))
 	}
-	outbox("eve@corp.example", "queued", 0, time.Minute)
-	outbox("fay@corp.example", "retry", 2, 50*time.Hour)
-	outbox("gil@corp.example", "accepted", 1, time.Minute)
+	queued("eve@corp.example", "queued", 0, time.Minute)
+	queued("fay@corp.example", "queued", 2, 50*time.Hour)
+	queued("gil@corp.example", "delivered", 1, time.Minute)
 	k := rollups.Key{Bucket: now.Truncate(rollups.Bucket), Mailbox: "gmail", SendingDomain: "example.com"}
 	if err := rollups.Add(t.Context(), store.New(pool), k, rollups.Counts{Sent: 40}); err != nil {
 		t.Fatal(err)

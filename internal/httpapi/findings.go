@@ -102,21 +102,6 @@ func (s Server) ListFindings(ctx context.Context, _ ListFindingsRequestObject) (
 		}
 	}
 
-	sending, err := q.ListSendConnections(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("findings: send connections: %w", err)
-	}
-	for _, c := range sending {
-		if !c.SendPausedAt.Valid {
-			continue
-		}
-		label := cmp.Or(name[c.ID], "SMTP relay "+deref(c.SmtpHost))
-		out = append(out, connectionFinding(c.ID, "", label, FindingSeverityFail, "send_paused",
-			"Sending through "+label+" is paused",
-			cmp.Or(deref(c.SendPausedReason), "The bounce or complaint rate went above its limit.")+" Messages wait in the outbox until a person resumes the connection.",
-			c.SendPausedAt.Time))
-	}
-
 	drift, err := q.ListIPDrift(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("findings: addresses: %w", err)

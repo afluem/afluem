@@ -1,18 +1,16 @@
 -- name: ListMessagesNewest :many
-SELECT m.*, c.provider AS connection_provider, o.attempts AS outbox_attempts, k.name AS source_name, ipp.name AS ip_pool_name
+SELECT m.*, c.provider AS connection_provider, k.name AS source_name, ipp.name AS ip_pool_name
 FROM messages_matching(sqlc.arg(range_from)::timestamptz, sqlc.arg(range_to)::timestamptz, sqlc.arg(states)::text[], sqlc.arg(mailboxes)::text[], sqlc.arg(sending_domains)::text[], sqlc.arg(patterns)::text[], sqlc.arg(sources)::text[], sqlc.arg(pools)::text[]) m
 JOIN provider_connections c ON c.id = m.connection_id
-LEFT JOIN outbox o ON o.id = m.outbox_id
 LEFT JOIN api_keys k ON m.source_type = 'api_key' AND k.id::text = m.source_id
 LEFT JOIN ip_pools ipp ON ipp.id = m.ip_pool_id
 ORDER BY m.created_at DESC, m.id DESC
 LIMIT sqlc.arg(row_limit) OFFSET sqlc.arg(row_offset);
 
 -- name: ListMessagesOldest :many
-SELECT m.*, c.provider AS connection_provider, o.attempts AS outbox_attempts, k.name AS source_name, ipp.name AS ip_pool_name
+SELECT m.*, c.provider AS connection_provider, k.name AS source_name, ipp.name AS ip_pool_name
 FROM messages_matching(sqlc.arg(range_from)::timestamptz, sqlc.arg(range_to)::timestamptz, sqlc.arg(states)::text[], sqlc.arg(mailboxes)::text[], sqlc.arg(sending_domains)::text[], sqlc.arg(patterns)::text[], sqlc.arg(sources)::text[], sqlc.arg(pools)::text[]) m
 JOIN provider_connections c ON c.id = m.connection_id
-LEFT JOIN outbox o ON o.id = m.outbox_id
 LEFT JOIN api_keys k ON m.source_type = 'api_key' AND k.id::text = m.source_id
 LEFT JOIN ip_pools ipp ON ipp.id = m.ip_pool_id
 ORDER BY m.created_at, m.id
@@ -51,10 +49,9 @@ ORDER BY m.created_at DESC, m.id DESC
 LIMIT 1;
 
 -- name: GetMessageRow :one
-SELECT m.*, c.provider AS connection_provider, o.attempts AS outbox_attempts, k.name AS source_name, ipp.name AS ip_pool_name
+SELECT m.*, c.provider AS connection_provider, k.name AS source_name, ipp.name AS ip_pool_name
 FROM messages m
 JOIN provider_connections c ON c.id = m.connection_id
-LEFT JOIN outbox o ON o.id = m.outbox_id
 LEFT JOIN api_keys k ON m.source_type = 'api_key' AND k.id::text = m.source_id
 LEFT JOIN ip_pools ipp ON ipp.id = m.ip_pool_id
 WHERE m.id = $1;

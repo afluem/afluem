@@ -78,8 +78,7 @@ test("Disconnect stays disabled until the account ID matches, then removes the c
   const onNavigate = vi.fn();
   wrap(<ProviderPage id="prv_01" onNavigate={onNavigate} />);
   await screen.findByRole("heading", { level: 1, name: "Amazon SES, 123456789012" });
-  expect(screen.getByRole("button", { name: "Set up sending" })).toHaveProperty("disabled", true);
-  expect(screen.getByText("Needs production access in eu-west-1.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Set up sending" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
   const dialog = await screen.findByRole("dialog");
   const confirm = within(dialog).getByRole("button", { name: "Disconnect" });

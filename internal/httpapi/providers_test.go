@@ -392,11 +392,8 @@ func TestProviders(t *testing.T) {
 		for _, cp := range d.Capabilities {
 			caps[cp.Id] = cp.State
 		}
-		if caps["events"] != "on" || caps["account_health"] != "on" || caps["reputation"] != "not_set_up" || caps["send"] != "not_set_up" {
+		if _, ok := caps["send"]; ok || caps["events"] != "on" || caps["account_health"] != "on" || caps["reputation"] != "not_set_up" {
 			t.Errorf("capabilities %v", caps)
-		}
-		if d.Send.State != "not_set_up" || d.Send.BlockedBy != nil || len(d.Send.Identities) != 2 {
-			t.Errorf("send %+v", d.Send)
 		}
 
 		a.aws.Denied["sqs:GetQueueAttributes"] = true
@@ -405,9 +402,6 @@ func TestProviders(t *testing.T) {
 		last := checked.Checks[len(checked.Checks)-1]
 		if len(checked.Checks) != 2 || last.Trigger != ProviderCheckRunTriggerVerifyNow || len(last.Failures) != 1 || last.Failures[0].Action != "sqs:GetQueueAttributes" {
 			t.Fatalf("checks %+v", checked.Checks)
-		}
-		if checked.Send.BlockedBy == nil || *checked.Send.BlockedBy != "checks_failing" {
-			t.Errorf("send %+v", checked.Send)
 		}
 		for _, cp := range checked.Capabilities {
 			if cp.Id == "events" && cp.State != "not_granted" {

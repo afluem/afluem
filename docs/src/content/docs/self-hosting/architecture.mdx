@@ -10,7 +10,7 @@ one runs API and workers as separate processes of the same image.
 | Role | Does |
 |---|---|
 | `api` | Serves the API under `/v1`, the console and these docs under `/docs/` |
-| `worker` | Reads the events of every provider connection and stores them, runs the permission checks of each connection every 15 minutes, and sends the outbox through the connections in send mode |
+| `worker` | Reads the events of every provider connection and stores them, runs the permission checks of each connection every 15 minutes, and delivers the queue to MX hosts |
 | `submission` | Takes mail over SMTP on port 587, takes asynchronous bounces, DMARC reports and complaints on port 25, and gets the certificate of `AFLUEM_HOSTNAME` from Let's Encrypt |
 
 | Port | Serves |
@@ -123,60 +123,31 @@ counts the events stored. All three counters are labeled by provider.
 
 ## Sending
 
-Sending through Afluem is an upgrade a person turns on per connection:
-a new connection observes, and the worker sends only through connections
-in send mode. Two transports exist: Amazon SES (`SendEmail` with the raw
-message and the connection's configuration set, under the role session
-`afluem-send`) and an SMTP relay such as Postfix (submission on port 587,
-STARTTLS required, AUTH PLAIN, the password read from the file the
-connection names).
+Mail enters through `POST /v1/emails` or SMTP submission on port 587,
+both with an API key, and leaves through the instance's own MTA to each
+recipient's MX. A provider connection only observes: it never sends.
 
-1. Approve. A person approves version N of a newsletter or a journey
-   email; the approval stores the rendered HTML and plain text once, as a
-   send, and adds one outbox row per recipient in the same transaction.
-   An address gets no row while an active record holds it: on all mail,
-   on all marketing (a send with a topic) or on the send's topic. A row keeps
-   only the recipient's merge values, so a 100 KB newsletter to 100,000
-   people stores the body once. Each row is due at the scheduled time,
-   or at that clock time in the recipient's time zone (UTC without one),
-   and contacts added since the last send are spread out in steps.
-   Enqueueing the same send again adds only the recipients it lacks.
-2. Outbox. Each worker, every second, claims the due rows of each
-   connection with `FOR UPDATE SKIP LOCKED`, so any number of workers
-   share the outbox without sending a row twice. A connection's rate is a
-   token bucket stored on its row and shared by every worker: its own
-   rate, or `AFLUEM_SEND_RATE` capped at 80% of the SES max send rate
-   when known. Each worker also limits the messages per second to one
-   recipient domain (`AFLUEM_SEND_DOMAIN_RATE`).
-3. Dispatcher. The worker renders each row into an RFC 5322 message:
-   `Message-ID` `<row id@sending domain>`, a VERP envelope sender
-   `b+<row id>@<bounce domain>` when the connection sets a bounce
-   domain, `List-Unsubscribe` with one-click `List-Unsubscribe-Post`
-   (RFC 8058), `Feedback-ID`, and multipart/alternative text and HTML
-   with the merge fields filled in. The relay or SES signs with DKIM.
-4. Transport. A 2xx reply marks the row accepted with the provider's
-   message ID (the SES message ID, or the relay's queue ID from "queued
-   as") and records the message as sent by Afluem, with the envelope
-   sender, subject, Message-ID and header fields it was sent with. A 4xx reply, a
-   timeout, throttling or an unreachable relay schedules a retry with
-   exponential backoff and jitter (`AFLUEM_SEND_RETRY_BASE` up to
-   `AFLUEM_SEND_RETRY_MAX`) until the message is `AFLUEM_SEND_GIVE_UP_AFTER`
-   old; a 5xx reply or a message SES rejects fails it. Replies are
-   classified by the bounce library.
-5. Events back. SES reports the message on the connection's event
-   stream with the same message ID, so the events of Provider events
-   above update the message the dispatcher recorded.
+1. Queue. The instance finds the From domain, or its closest parent, among
+   the sending domains, signs the message with that domain's DKIM key, and
+   in one transaction writes one queue row per recipient, with the
+   envelope sender `b+<row id>@bounce.<domain>`, and its accepted event.
+2. Claim. Each worker, every `AFLUEM_SEND_POLL_INTERVAL`, claims up to
+   `AFLUEM_SEND_BATCH_SIZE` due rows with `FOR UPDATE SKIP LOCKED`, so any
+   number of workers share the queue without sending a row twice. The
+   rows of every worker together stay under `AFLUEM_SEND_MX_RATE` messages
+   per second. A paused provider, and a sending domain a provider holds,
+   are not claimed.
+3. Deliver. The worker picks an address of the message's IP pool that is
+   ready to send and under its warm-up limit for the day, and delivers to
+   the recipient's MX from it, with TLS as described below.
+4. Retry. A 4xx reply waits `AFLUEM_SEND_RETRY_BASE`, doubled for each
+   try up to `AFLUEM_SEND_RETRY_MAX`, with jitter, until the message is
+   `AFLUEM_SEND_GIVE_UP_AFTER` old and returns as an expired bounce. A
+   5xx reply returns it at once.
 
-A worker that stops in the middle leaves rows in `sending`; after
-`AFLUEM_SEND_SENDING_TIMEOUT` another worker returns them to retry, so a
-message can go out twice after a crash but is never lost. Every minute
-the worker computes each connection's bounce and complaint rates over
-`AFLUEM_SEND_PAUSE_WINDOW`; above `AFLUEM_SEND_PAUSE_BOUNCE_RATE` or
-`AFLUEM_SEND_PAUSE_COMPLAINT_RATE`, once it has sent
-`AFLUEM_SEND_PAUSE_MIN_SENT` messages, the connection stops sending until
-a person resumes it, and the log says why. `afluem_send_accepted_total`,
-`afluem_send_failed_total`, `afluem_send_retried_total` and
-`afluem_send_paused_total` count by provider.
+A worker that stops in the middle leaves rows claimed; after
+`AFLUEM_SEND_SENDING_TIMEOUT` another worker takes them back, so a
+message can go out twice after a crash but is never lost.
 
 ## TLS to the MX
 

@@ -36,8 +36,6 @@ func TestFindings(t *testing.T) {
 	exec(`INSERT INTO provider_region_health (connection_id, region, production, sending_enabled, enforcement_status, sent_last_24h, max_24h_send, max_send_rate, bounce_rate, complaint_rate, checked_at)
 		VALUES ($1, 'us-east-1', false, true, 'PROBATION', 0, 200, 14, 0.045, 0.0001, now()),
 		       ($1, 'eu-west-1', true, false, 'SHUTDOWN', 0, 50000, 14, 0.01, 0.002, now())`, setup)
-	exec(`INSERT INTO provider_connections (id, provider, account_id, region, external_id, queue_url, mode, smtp_host, send_paused_at, send_paused_reason)
-		VALUES ('00000000-0000-0000-0000-0000000000c2', 'smtp', '', '', '', '', 'send', 'relay.example.net', now() - interval '20 minutes', 'Bounce rate 7.0% over 24h.')`)
 	q := store.New(pool)
 	add := func(mailbox string, sent, deferred int64) {
 		k := rollups.Key{Bucket: now.Add(-20 * time.Minute).Truncate(rollups.Bucket), Mailbox: mailbox, SendingDomain: "example.com"}
@@ -57,7 +55,7 @@ func TestFindings(t *testing.T) {
 		codes[f.Code]++
 	}
 	want := map[string]int{"connection_access_failed": 1, "account_sending_disabled": 1, "account_enforcement": 2,
-		"account_rate_near_review": 2, "account_sandbox": 1, "send_paused": 1, "mailbox_deferring": 1, "ip_missing": 1}
+		"account_rate_near_review": 2, "account_sandbox": 1, "mailbox_deferring": 1, "ip_missing": 1}
 	for c, n := range want {
 		if codes[c] != n {
 			t.Errorf("%s: %d findings, want %d (all %v)", c, codes[c], n, codes)
@@ -87,10 +85,6 @@ func TestFindings(t *testing.T) {
 		case "ip_missing":
 			if f.Severity != FindingSeverityFail || f.Subject.Type != subjectIP || f.Subject.Name != "203.0.113.9" {
 				t.Errorf("drift finding %+v", f)
-			}
-		case "send_paused":
-			if f.Subject.Name != "SMTP relay relay.example.net" || f.Detail[:26] != "Bounce rate 7.0% over 24h." {
-				t.Errorf("paused finding %+v", f)
 			}
 		}
 	}

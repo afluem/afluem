@@ -328,8 +328,8 @@ export function createProviderConnection(
   request: ProviderConnectionRequest,
   now: number,
 ): ProviderConnection {
-  if (request.mode !== "observe") throw new ApiError(400, "a new connection is observe");
-  if (request.provider !== "amazon_ses") throw new ApiError(400, "smtp has no observe mode");
+  if (request.mode !== "observe") throw new ApiError(400, "mode must be observe");
+  if (request.provider !== "amazon_ses") throw new ApiError(400, "provider must be amazon_ses");
   const n = nextId;
   nextId += 1;
   const id = `prv_${String(n).padStart(2, "0")}`;
@@ -561,19 +561,13 @@ function checkRun(r: Run): ProviderCheckRun {
 }
 
 function detail(c: Connection, now: number): ProviderConnectionDetail {
-  const failing = c.runs.at(-1)?.denied === true;
   const regions = c.regions.map((r) => region(c, r, now));
-  const sending = IDENTITIES.filter(
-    (i) => c.regions.includes(i.region) && i.status === "verified" && i.default_configuration_set,
-  );
-  const sandbox = regions.some((r) => !r.production && sending.some((i) => i.region === r.region));
   const capabilities: ProviderCapability[] = [
     { id: "events", state: c.stream ? "on" : "not_set_up" },
     { id: "account_health", state: "on" },
     { id: "identities", state: "on" },
     { id: "reputation", state: "not_set_up" },
     { id: "dns_automation", state: "not_set_up" },
-    { id: "send", state: "not_set_up" },
     { id: "dedicated_ips", state: "not_set_up" },
   ];
   return {
@@ -582,15 +576,6 @@ function detail(c: Connection, now: number): ProviderConnectionDetail {
     ...(c.stream ? { event_stream: stream(c, c.stream, now) } : {}),
     checks: c.runs.map(checkRun),
     capabilities,
-    send: {
-      state: "not_set_up",
-      ...(failing
-        ? { blocked_by: "checks_failing" as const }
-        : sandbox
-          ? { blocked_by: "sandbox" as const }
-          : {}),
-      identities: sending.map((i) => ({ name: i.name, region: i.region })),
-    },
   };
 }
 

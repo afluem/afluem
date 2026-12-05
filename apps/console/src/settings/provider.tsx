@@ -7,8 +7,6 @@ import {
   EmptyState,
   Field,
   Input,
-  type Item,
-  ItemList,
   KeyValue,
   LiveState,
   PageHeader,
@@ -21,15 +19,7 @@ import {
   useToast,
 } from "@afluem/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  CircleCheck,
-  CloudOff,
-  KeyRound,
-  RefreshCw,
-  Send,
-  SlidersHorizontal,
-  TriangleAlert,
-} from "lucide-react";
+import { CloudOff, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import {
   ApiError,
@@ -81,77 +71,6 @@ function runItem(run: ProviderCheckRun, credentials?: string): TimelineItem {
         : `${run.passed} of ${run.total} passed`,
     time: minuteStamp(run.checked_at),
   };
-}
-
-const list = (values: string[]) =>
-  values.length < 2
-    ? (values[0] ?? "")
-    : `${values.slice(0, -1).join(", ")} and ${values[values.length - 1]}`;
-
-function sendItems(c: ProviderConnectionDetail): Item[] {
-  const names = [...new Set(c.send.identities.map((i) => `identity/${i.name}`))];
-  const regions = [...new Set(c.send.identities.map((i) => i.region))];
-  const sending = c.regions.filter((r) => regions.includes(r.region));
-  const sandbox = sending.filter((r) => !r.production);
-  const production = sending.filter((r) => r.production);
-  return [
-    {
-      id: "grant",
-      lead: <KeyRound size={16} aria-hidden />,
-      title: (
-        <>
-          Grants <span className="af-mono">ses:SendEmail</span> and{" "}
-          <span className="af-mono">ses:SendRawEmail</span>
-        </>
-      ),
-      detail: `On ${list(names)} only, ${list(regions)}.`,
-    },
-    {
-      id: "sandbox",
-      lead: sandbox.length ? (
-        <span className="af-warn">
-          <TriangleAlert size={16} aria-hidden />
-        </span>
-      ) : (
-        <CircleCheck size={16} aria-hidden />
-      ),
-      title: "Production access in each sending region",
-      detail: sandbox.length
-        ? sandbox
-            .map(
-              (r) =>
-                `${r.region} is in the sandbox: ${count(r.max_24h_send)} messages in 24 hours, to verified addresses only.`,
-            )
-            .join(" ")
-        : "Every sending region has it.",
-    },
-    {
-      id: "sources",
-      lead: <Send size={16} aria-hidden />,
-      title: `Send test and API mail go out through ${PROVIDER_LABEL[c.provider]}`,
-      detail: `Their events return on ${c.event_stream?.queue_name ?? "the event stream"}. Senders outside Afluem keep sending as they do.`,
-    },
-    ...(production.length
-      ? [
-          {
-            id: "limits",
-            lead: <SlidersHorizontal size={16} aria-hidden />,
-            title: `Sending limits stay under the ${PROVIDER_LABEL[c.provider]} max send rate`,
-            detail: `${list(production.map((r) => `${r.max_send_rate} messages per second in ${r.region}`))}.`,
-          },
-        ]
-      : []),
-  ];
-}
-
-function blockedReason(c: ProviderConnectionDetail) {
-  if (c.send.blocked_by === "checks_failing") return "Needs every permission check to pass.";
-  if (c.send.blocked_by === "sandbox") {
-    const regions = new Set(c.send.identities.map((i) => i.region));
-    const sandbox = c.regions.filter((r) => !r.production && regions.has(r.region));
-    return `Needs production access in ${list(sandbox.map((r) => r.region))}.`;
-  }
-  return undefined;
 }
 
 export function CopyValue({ label, value }: { label: string; value: string }) {
@@ -288,7 +207,6 @@ export function ProviderPage({
   }
 
   const stream = c?.event_stream;
-  const reason = c ? blockedReason(c) : undefined;
   return (
     <>
       <PageHeader
@@ -350,22 +268,6 @@ export function ProviderPage({
           <Card title="Permission checks" aside={<p>Every 15m</p>}>
             <Timeline items={(c?.checks ?? []).map((run) => runItem(run, c?.credentials))} />
           </Card>
-          {c ? (
-            <Card
-              title="Send through Afluem"
-              aside={<span className="af-muted">{CAPABILITY_WORD[c.send.state]}</span>}
-            >
-              <ItemList items={sendItems(c)} />
-              <div className="af-card-body">
-                <div className="af-row">
-                  <Button variant="primary" disabled>
-                    Set up sending
-                  </Button>
-                  {reason ? <span className="af-muted">{reason}</span> : null}
-                </div>
-              </div>
-            </Card>
-          ) : null}
         </div>
         <Panel label="Connection">
           <PanelSection title="Connection">

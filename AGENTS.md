@@ -10,7 +10,7 @@ tools without shell activation; call tools directly only inside
 `mise exec --`.
 
 - `just setup`: install dependencies.
-- `just dev`: Postgres and Mailpit in Docker, the API with reload (air) on
+- `just dev`: Postgres in Docker, the API with reload (air) on
   :8080, the console (Vite) on :5173.
 - `just gen`: regenerate everything derived from a source of truth (see
   Rules). Run it after changing `api/openapi.yaml`, `db/` or
@@ -61,8 +61,7 @@ tools without shell activation; call tools directly only inside
   EventBridge envelope (fixtures in `testdata/`), the `Source` over a
   `Queue`, and `SQSQueue`, which assumes the connection's role with its
   external ID. Observe writes only `sqs:DeleteMessage`, after the event
-  is stored; `Sender` (`sesv2` `SendEmail`, raw, with the connection's
-  configuration set) runs only for a connection in send mode. `AWS` and
+  is stored. `AWS` and
   its `Reader` (`account.go`) are the read-only clients of the checks,
   discovery and the event stream, one assumed-role session per role and
   external ID.
@@ -72,17 +71,6 @@ tools without shell activation; call tools directly only inside
   the `AWS` interface the API and the checker read through (faked by
   `connectiontest`), and the `Principal` (`AFLUEM_AWS_PRINCIPAL_ARN`, or
   `sts:GetCallerIdentity` once).
-- `internal/provider/smtp`: the send-only SMTP relay transport (587,
-  STARTTLS required, AUTH PLAIN, a small session pool, per-command
-  timeouts; replies classified with `bounce`).
-- `internal/send`: `Enqueue` (the seam the approve endpoint calls: one
-  `sends` row and one `outbox` row per recipient, addresses an active
-  record on `*`, on `*marketing` (a send with a topic) or on the send's
-  topic holds left out in SQL, idempotent), `Builder` (the RFC 5322 message, merge fields,
-  VERP, `List-Unsubscribe`, an optional DKIM `Signer`) and `Dispatcher`
-  (claims due rows with `FOR UPDATE SKIP LOCKED`, a token bucket per
-  connection on its row, retries, the reaper, pauses on bounce and
-  complaint rates).
 - `internal/ingest`: stores one event per transaction, idempotent on
   (connection, key); updates the message with `delivery.Next`, fills its
   empty mail columns (sender, subject, Message-ID, send time, headers,
@@ -98,8 +86,7 @@ tools without shell activation; call tools directly only inside
   MTA, its attempt bin and TLS, deferred, returned with its cause,
   complained). The origin comes from `delivery.Event.Origin` on the
   accepted event and from the message's columns after it; ingest adds
-  them in the event's transaction after the event's dedup, and the
-  dispatcher adds sent for the SMTP relay, which sends no events back.
+  them in the event's transaction after the event's dedup.
   `reply_rollups` counts each reply with a code per bucket, key, code,
   enhanced code and category; on a bounce, ingest checks for an earlier
   deferral of the message with the same category (`deferred_first`), and
@@ -382,7 +369,7 @@ tools without shell activation; call tools directly only inside
   line, the recipient address shown as `<recipient>` in the server's
   lines, and the next try on the last session of a deferral); then
   deletes a delivered or bounced row or reschedules a deferred one at
-  `Outcome.NotBefore` when set, else `delivery.Backoff` (the outbox's
+  `Outcome.NotBefore` when set, else `delivery.Backoff` (the
   equal-jitter doubling from `AFLUEM_SEND_RETRY_BASE` to
   `AFLUEM_SEND_RETRY_MAX`). The decision reads `carrier.Outcome.Reason`
   (`waits`): `paused-signal`, `paused-override`, `rate`, `timeout`,
@@ -510,8 +497,7 @@ tools without shell activation; call tools directly only inside
 - `internal/worker`: the `worker` mode: a supervisor that reads the active
   `provider_connections` every minute and keeps one event source running
   per connection (every 5 seconds it also stops a disconnected one and
-  starts a new one), and the `send.Dispatcher` with its transports
-  (`dispatch.go`).
+  starts a new one).
 - `internal/config`: the `Config` struct; its tags are the only definition
   of each `AFLUEM_*` variable.
 - `internal/httpapi`: the API. `api.gen.go` is generated; `httpapi.go`
@@ -541,12 +527,12 @@ tools without shell activation; call tools directly only inside
   `listReplyStats` in `replies.go` (`reply_rollups` by code, enhanced
   code, category and mailbox provider; samples grouped from the latest
   1,000 matching `delivery_events` for the rows shown), `getStatsQueue` in `queue.go` (the
-  deferred messages and the unsent outbox by recipient domain and age
+  deferred messages and the `mta_queue` rows by recipient domain and age
   bucket, mapped to mailbox providers in Go; the rate from the rollups of
-  the last 10 minutes; `Deps.GiveUpAfter` is the outbox lifetime),
+  the last 10 minutes; `Deps.GiveUpAfter` is the queue lifetime),
   `listFindings` in `findings.go` (computed on read from the connected
-  setups, their failing check runs and region health, the paused send
-  connections and the last hour of rollups; thresholds are constants
+  setups, their failing check runs and region health and the last hour
+  of rollups; thresholds are constants
   there) and the Suppressions operations in
   `suppressions.go`
   (over `internal/suppressions`; `page` and `nextCursor` read and write
@@ -629,7 +615,7 @@ tools without shell activation; call tools directly only inside
   `type(scope)!:` commit; the gate compares with `origin/main`, so the
   line is removed once `origin/main` holds the change.
   Errors are RFC 9457 problem details.
-- A claim lease (`mta_queue`, `webhook_deliveries`, `outbox`,
+- A claim lease (`mta_queue`, `webhook_deliveries`,
   `tlsrpt_reports`) is set and checked with the database's `now()`, never
   with the code's time, so nodes whose clocks differ never take a row
   another node still holds; the queries take the lease's length
@@ -639,6 +625,10 @@ tools without shell activation; call tools directly only inside
   release working, because old pods keep serving while the new version
   migrates: add columns and tables, backfill, and remove the old ones only
   in a later release.
+  The tables `sends` and `outbox`, `messages.outbox_id` and the send
+  columns of `provider_connections` (`smtp_*`, `ses_configuration_set`,
+  `bounce_domain`, `send_*`, `max_send_rate`), all of `00003`, are no
+  longer read or written and go in a later release.
 - A console page is designed contract first. Its operations go into
   `api/openapi.yaml` with `x-stability-level: alpha`, which the
   `api-breaking` gate skips, so the contract can still change; the Go
@@ -835,7 +825,7 @@ a deferral or a return; airmail never draws data.
   oldest first, with `ip` from the last one: a message is created
   at its send time (or its first event), its state maps to sent,
   delivered (complained and unsubscribed too), deferred or returned
-  (bounced, rejected). Ingest and the dispatcher store on the row what
+  (bounced, rejected). Ingest and the MTA store on the row what
   the list filters and shows: `mailbox` (`delivery.MailboxOf`),
   `sending_domain` (`delivery.SendingDomain`) and the latest reply;
   `created_at` and `search_text` are generated columns. The filters are
@@ -867,9 +857,9 @@ a deferral or a return; airmail never draws data.
   each to now; Pause and Resume (`/pause`, `/resume`) hold and release the
   provider. A paused provider has no next try, refuses Retry now and shows
   as paused in Queues. The three actions are served: they act on the
-  instance's own delivery queue (`mta_queue.mailbox`, `mta_pauses`), not
-  on the outbox; the snapshot counts `mta_queue` rows in
-  place of the local connection's deferred messages.
+  instance's own delivery queue (`mta_queue.mailbox`, `mta_pauses`); the
+  snapshot counts `mta_queue` rows in place of the local connection's
+  deferred messages.
 - Domains (`domains.tsx`, `domain.tsx`, from `/v1/domains`, read from the
   server): the list (`LinkList`) shows each sending domain's name and
   status only, each row a link to the domain, under how many need a fix.
@@ -1171,5 +1161,5 @@ outside it.
   `Timeline` in the panel. A connection (`settings/provider.tsx`,
   `/settings/providers/<id>`, from `/v1/providers/{id}`) shows its
   regions, event stream, permission checks (Verify now, `/check`),
-  capabilities and Send through Afluem, disabled with its reason;
+  and capabilities;
   Disconnect (`/disconnect`) asks for the account ID.

@@ -1281,7 +1281,7 @@ export interface paths {
         };
         /**
          * Show a provider connection
-         * @description Its regions with their account health, the event stream, the history of permission checks, the capabilities it has and what sending through Afluem would need.
+         * @description Its regions with their account health, the event stream, the history of permission checks and the capabilities it has.
          */
         get: operations["getProviderConnection"];
         put?: never;
@@ -2881,15 +2881,15 @@ export interface components {
             configuration_set?: string;
         };
         /**
-         * @description amazon_ses observes and sends; smtp only sends, so it has no observe mode.
+         * @description amazon_ses, read in observe mode.
          * @enum {string}
          */
-        ProviderKind: "amazon_ses" | "smtp";
+        ProviderKind: "amazon_ses";
         /**
-         * @description observe reads events and account health and sends nothing; send also sends through the provider.
+         * @description observe reads events and account health and sends nothing.
          * @enum {string}
          */
-        ProviderMode: "observe" | "send";
+        ProviderMode: "observe";
         /**
          * @description role is a role Afluem assumes with the external ID; instance is the instance's own role, in the same account.
          * @enum {string}
@@ -3125,7 +3125,7 @@ export interface components {
         ProviderCapabilityState: "on" | "not_granted" | "not_set_up";
         ProviderCapability: {
             /** @enum {string} */
-            id: "events" | "account_health" | "identities" | "reputation" | "dns_automation" | "send" | "dedicated_ips";
+            id: "events" | "account_health" | "identities" | "reputation" | "dns_automation" | "dedicated_ips";
             state: components["schemas"]["ProviderCapabilityState"];
         };
         ProviderConnectionDetail: components["schemas"]["ProviderConnection"] & {
@@ -3135,20 +3135,6 @@ export interface components {
             checks: components["schemas"]["ProviderCheckRun"][];
             /** @description Only the capabilities the provider has. */
             capabilities: components["schemas"]["ProviderCapability"][];
-            /** @description What sending through Afluem would grant and what it waits for. */
-            send: {
-                state: components["schemas"]["ProviderCapabilityState"];
-                /**
-                 * @description Why it cannot be set up yet: checks_failing while a permission check fails, sandbox while a region it would send from is in the sandbox.
-                 * @enum {string}
-                 */
-                blocked_by?: "checks_failing" | "sandbox";
-                /** @description The verified identities it would send from, with their region. */
-                identities: {
-                    name: string;
-                    region: string;
-                }[];
-            };
         };
         ProviderDisconnect: {
             /** @description The account ID of the connection, typed by a person to confirm. */

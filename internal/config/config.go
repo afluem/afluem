@@ -23,7 +23,7 @@ import (
 
 // Config is the configuration of one afluem process.
 type Config struct {
-	Modes               []string      `env:"AFLUEM_MODES" default:"api" doc:"Comma-separated roles this process runs. Available: api (the public API and the console), worker (reads the events of every provider connection into the database and sends the outbox through the connections in send mode), submission (takes mail over SMTP on AFLUEM_SUBMISSION_ADDR and asynchronous bounces on AFLUEM_INBOUND_ADDR, with an ACME certificate for AFLUEM_HOSTNAME; needs AFLUEM_HOSTNAME and AFLUEM_SECRET_KEY)."`
+	Modes               []string      `env:"AFLUEM_MODES" default:"api" doc:"Comma-separated roles this process runs. Available: api (the public API and the console), worker (reads the events of every provider connection into the database and delivers the queue to MX hosts), submission (takes mail over SMTP on AFLUEM_SUBMISSION_ADDR and asynchronous bounces on AFLUEM_INBOUND_ADDR, with an ACME certificate for AFLUEM_HOSTNAME; needs AFLUEM_HOSTNAME and AFLUEM_SECRET_KEY)."`
 	HTTPAddr            string        `env:"AFLUEM_HTTP_ADDR" default:":8080" doc:"Address of the public server: the API under /v1 and the console."`
 	AdminAddr           string        `env:"AFLUEM_ADMIN_ADDR" default:":9090" doc:"Address of the admin server: /livez, /readyz and /metrics. Do not expose it publicly."`
 	PublicURL           string        `env:"AFLUEM_PUBLIC_URL" default:"http://localhost:8080" doc:"URL where users reach this instance, used in links the instance generates."`
@@ -51,22 +51,15 @@ type Config struct {
 	GoogleClientSecret  string        `env:"AFLUEM_GOOGLE_CLIENT_SECRET" secret:"true" doc:"Client secret of the Google OAuth client."`
 	AWSPrincipalARN     string        `env:"AFLUEM_AWS_PRINCIPAL_ARN" doc:"ARN of the IAM role or user whose credentials the instance uses to assume the roles of provider connections, as their trust policies name it, such as arn:aws:iam::111122223333:role/afluem. Empty asks sts:GetCallerIdentity once and turns an assumed-role session into its role, which drops a role path."`
 
-	SendBatchSize          int           `env:"AFLUEM_SEND_BATCH_SIZE" default:"50" doc:"Outbox messages a worker claims for one connection at a time, and queued messages it delivers to MX hosts at once."`
-	SendPollInterval       time.Duration `env:"AFLUEM_SEND_POLL_INTERVAL" default:"1s" doc:"How often a worker looks for outbox and queued messages that are due."`
-	SendConcurrency        int           `env:"AFLUEM_SEND_CONCURRENCY" default:"4" doc:"Messages a worker sends at once through one connection, and the SMTP sessions it keeps open to one relay."`
-	SendRate               float64       `env:"AFLUEM_SEND_RATE" default:"10" doc:"Messages per second through one connection, shared by every worker, when the connection sets no rate of its own. Through Amazon SES it stays at or below 80% of the account's max send rate when that is known."`
-	SendMXRate             int           `env:"AFLUEM_SEND_MX_RATE" default:"100" doc:"Messages per second the instance delivers to MX hosts, over every worker; 0 sets no limit."`
-	SendDomainRate         float64       `env:"AFLUEM_SEND_DOMAIN_RATE" default:"5" doc:"Messages per second from one worker to one recipient domain through one connection."`
-	SendRetryBase          time.Duration `env:"AFLUEM_SEND_RETRY_BASE" default:"1m" doc:"Wait before the first retry of a message the provider or the receiving server deferred; each retry doubles it, with jitter."`
-	SendRetryMax           time.Duration `env:"AFLUEM_SEND_RETRY_MAX" default:"1h" doc:"Longest wait between two tries of one message."`
-	SendGiveUpAfter        time.Duration `env:"AFLUEM_SEND_GIVE_UP_AFTER" default:"72h" doc:"Age at which a message that keeps being deferred fails instead of being retried; the instance's own delivery records it as an expired bounce (4.4.7)."`
-	SendSendingTimeout     time.Duration `env:"AFLUEM_SEND_SENDING_TIMEOUT" default:"10m" doc:"How long a message may stay claimed by a worker, in the outbox or the delivery queue, before another worker retries it, as after a crash."`
-	SendPauseWindow        time.Duration `env:"AFLUEM_SEND_PAUSE_WINDOW" default:"24h" doc:"Rolling window over which the bounce and complaint rates of a connection are computed."`
-	SendPauseMinSent       int           `env:"AFLUEM_SEND_PAUSE_MIN_SENT" default:"200" doc:"Messages a connection must have sent in the window before its rates can pause it."`
-	SendPauseBounceRate    float64       `env:"AFLUEM_SEND_PAUSE_BOUNCE_RATE" default:"0.05" doc:"Bounce rate, as a fraction, above which a connection stops sending until a person resumes it. Amazon SES reviews an account at 0.05."`
-	SendPauseComplaintRate float64       `env:"AFLUEM_SEND_PAUSE_COMPLAINT_RATE" default:"0.001" doc:"Complaint rate, as a fraction, above which a connection stops sending until a person resumes it. Amazon SES reviews an account at 0.001."`
-	ReportsRetention       time.Duration `env:"AFLUEM_REPORTS_RETENTION" default:"9504h" doc:"How long the hourly delivery, reply and IP counters behind reports stay, 396 days (13 months) by default; the 5-minute counters stay 15 days, then become hourly."`
-	WarmupSchedule         []int         `env:"AFLUEM_WARMUP_SCHEDULE" default:"50,100,500,1000,5000,10000,20000,40000,70000,100000,150000,250000,400000,600000,1000000,2000000,4000000" doc:"Comma-separated most messages a new sending address may send on each UTC day of its warm-up, from the day it starts; after the last day it sends without a limit. The default is the generic schedule of Twilio SendGrid."`
+	SendBatchSize      int           `env:"AFLUEM_SEND_BATCH_SIZE" default:"50" doc:"Queued messages a worker delivers to MX hosts at once."`
+	SendPollInterval   time.Duration `env:"AFLUEM_SEND_POLL_INTERVAL" default:"1s" doc:"How often a worker looks for queued messages that are due."`
+	SendMXRate         int           `env:"AFLUEM_SEND_MX_RATE" default:"100" doc:"Messages per second the instance delivers to MX hosts, over every worker; 0 sets no limit."`
+	SendRetryBase      time.Duration `env:"AFLUEM_SEND_RETRY_BASE" default:"1m" doc:"Wait before the first retry of a message the receiving server deferred; each retry doubles it, with jitter."`
+	SendRetryMax       time.Duration `env:"AFLUEM_SEND_RETRY_MAX" default:"1h" doc:"Longest wait between two tries of one message."`
+	SendGiveUpAfter    time.Duration `env:"AFLUEM_SEND_GIVE_UP_AFTER" default:"72h" doc:"Age at which a message that keeps being deferred fails instead of being retried; the instance's own delivery records it as an expired bounce (4.4.7)."`
+	SendSendingTimeout time.Duration `env:"AFLUEM_SEND_SENDING_TIMEOUT" default:"10m" doc:"How long a message may stay claimed by a worker in the delivery queue before another worker retries it, as after a crash."`
+	ReportsRetention   time.Duration `env:"AFLUEM_REPORTS_RETENTION" default:"9504h" doc:"How long the hourly delivery, reply and IP counters behind reports stay, 396 days (13 months) by default; the 5-minute counters stay 15 days, then become hourly."`
+	WarmupSchedule     []int         `env:"AFLUEM_WARMUP_SCHEDULE" default:"50,100,500,1000,5000,10000,20000,40000,70000,100000,150000,250000,400000,600000,1000000,2000000,4000000" doc:"Comma-separated most messages a new sending address may send on each UTC day of its warm-up, from the day it starts; after the last day it sends without a limit. The default is the generic schedule of Twilio SendGrid."`
 }
 
 // Modes a process can run.
@@ -224,14 +217,8 @@ func (c Config) validate() []error {
 	if c.LogFormat != "json" && c.LogFormat != "text" {
 		errs = append(errs, fmt.Errorf("AFLUEM_LOG_FORMAT: %q is not json or text", c.LogFormat))
 	}
-	if c.SendPauseBounceRate > 1 {
-		errs = append(errs, errors.New("AFLUEM_SEND_PAUSE_BOUNCE_RATE is a fraction and must be at most 1"))
-	}
-	if c.SendPauseComplaintRate > 1 {
-		errs = append(errs, errors.New("AFLUEM_SEND_PAUSE_COMPLAINT_RATE is a fraction and must be at most 1"))
-	}
-	if c.SendPollInterval == 0 || c.SendRetryBase == 0 || c.SendSendingTimeout == 0 || c.SendPauseWindow == 0 {
-		errs = append(errs, errors.New("AFLUEM_SEND_POLL_INTERVAL, AFLUEM_SEND_RETRY_BASE, AFLUEM_SEND_SENDING_TIMEOUT and AFLUEM_SEND_PAUSE_WINDOW must be above 0"))
+	if c.SendPollInterval == 0 || c.SendRetryBase == 0 || c.SendSendingTimeout == 0 {
+		errs = append(errs, errors.New("AFLUEM_SEND_POLL_INTERVAL, AFLUEM_SEND_RETRY_BASE and AFLUEM_SEND_SENDING_TIMEOUT must be above 0"))
 	}
 	if c.ReportsRetention < rollups.Recent {
 		errs = append(errs, errors.New("AFLUEM_REPORTS_RETENTION must be at least 360h, the 15 days of 5-minute counters"))

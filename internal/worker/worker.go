@@ -195,3 +195,10 @@ func New(pool *pgxpool.Pool, log *slog.Logger, metrics *ingest.Metrics) *Supervi
 		Poll:     Poll,
 	}
 }
+
+func value(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}

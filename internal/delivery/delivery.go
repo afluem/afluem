@@ -137,24 +137,6 @@ type Header struct {
 	Value string `json:"value"`
 }
 
-// Message is one message handed to a Transport.
-type Message struct {
-	ID   string
-	From string
-	To   []string
-	// Raw is the RFC 5322 message, header and body.
-	Raw []byte
-}
-
-// Transport sends messages through a provider. Send returns the reply
-// and a nil error when the provider accepted m, and a *SendError when it
-// did not; any other error is a failure to reach the provider, which the
-// caller retries.
-type Transport interface {
-	Name() string
-	Send(ctx context.Context, m Message) (Reply, error)
-}
-
 // EventSource reads a provider's events and hands each to emit. emit
 // returns only after the event is stored, so a source acknowledges an
 // event to its provider only after emit returns nil. Run returns when ctx

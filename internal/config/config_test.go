@@ -101,22 +101,21 @@ func TestLoadSendSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.SendBatchSize != 50 || cfg.SendRate != 10 || cfg.SendPauseBounceRate != 0.05 || cfg.SendPauseComplaintRate != 0.001 ||
+	if cfg.SendBatchSize != 50 || cfg.SendMXRate != 100 ||
 		cfg.SendRetryBase != time.Minute || cfg.SendGiveUpAfter != 72*time.Hour {
 		t.Fatalf("send defaults: %+v", cfg)
 	}
-	cfg, err = Load(env(map[string]string{"AFLUEM_DATABASE_URL": "postgres://u:p@db/afluem", "AFLUEM_SEND_RATE": "2.5", "AFLUEM_SEND_BATCH_SIZE": "10"}))
-	if err != nil || cfg.SendRate != 2.5 || cfg.SendBatchSize != 10 {
-		t.Fatalf("send rate %v, batch %d, err %v", cfg.SendRate, cfg.SendBatchSize, err)
+	cfg, err = Load(env(map[string]string{"AFLUEM_DATABASE_URL": "postgres://u:p@db/afluem", "AFLUEM_SEND_MX_RATE": "25", "AFLUEM_SEND_BATCH_SIZE": "10"}))
+	if err != nil || cfg.SendMXRate != 25 || cfg.SendBatchSize != 10 {
+		t.Fatalf("mx rate %v, batch %d, err %v", cfg.SendMXRate, cfg.SendBatchSize, err)
 	}
 	_, err = Load(env(map[string]string{
-		"AFLUEM_DATABASE_URL":           "postgres://u:p@db/afluem",
-		"AFLUEM_SEND_BATCH_SIZE":        "0",
-		"AFLUEM_SEND_RATE":              "NaN",
-		"AFLUEM_SEND_PAUSE_BOUNCE_RATE": "5",
-		"AFLUEM_SEND_RETRY_MAX":         "1s",
+		"AFLUEM_DATABASE_URL":    "postgres://u:p@db/afluem",
+		"AFLUEM_SEND_BATCH_SIZE": "0",
+		"AFLUEM_SEND_MX_RATE":    "-1",
+		"AFLUEM_SEND_RETRY_MAX":  "1s",
 	}))
-	for _, want := range []string{"AFLUEM_SEND_BATCH_SIZE", "AFLUEM_SEND_RATE", "AFLUEM_SEND_PAUSE_BOUNCE_RATE", "AFLUEM_SEND_RETRY_MAX"} {
+	for _, want := range []string{"AFLUEM_SEND_BATCH_SIZE", "AFLUEM_SEND_MX_RATE", "AFLUEM_SEND_RETRY_MAX"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("error does not mention %q: %v", want, err)
 		}

@@ -288,7 +288,7 @@ func (s Server) ListMessages(ctx context.Context, req ListMessagesRequestObject)
 			FromAddress: r.FromAddress, Subject: r.Subject, Region: r.Region, Identity: r.Identity, ConfigurationSet: r.ConfigurationSet,
 			Mailbox: r.Mailbox, LastReplyCode: r.LastReplyCode, LastReplyEnhanced: r.LastReplyEnhanced, LastReplyCategory: r.LastReplyCategory,
 			SourceType: r.SourceType, SourceID: r.SourceID,
-		}, r.ConnectionProvider, r.OutboxAttempts, r.SourceName, r.IpPoolName))
+		}, r.ConnectionProvider, r.SourceName, r.IpPoolName))
 	}
 	if more {
 		out.HasMore, out.NextCursor = true, nextCursor(offset+len(rows))
@@ -325,7 +325,7 @@ func (s Server) GetMessage(ctx context.Context, req GetMessageRequestObject) (Ge
 		FromAddress: r.FromAddress, Subject: r.Subject, Region: r.Region, Identity: r.Identity, ConfigurationSet: r.ConfigurationSet,
 		Mailbox: r.Mailbox, LastReplyCode: r.LastReplyCode, LastReplyEnhanced: r.LastReplyEnhanced, LastReplyCategory: r.LastReplyCategory,
 		SourceType: r.SourceType, SourceID: r.SourceID,
-	}, r.ConnectionProvider, r.OutboxAttempts, r.SourceName, r.IpPoolName)
+	}, r.ConnectionProvider, r.SourceName, r.IpPoolName)
 	out := GetMessage200JSONResponse{
 		Id: m.Id, CreatedAt: m.CreatedAt, From: m.From, To: m.To, Subject: m.Subject, Provider: m.Provider,
 		Status: m.Status, Observed: m.Observed, Attempts: m.Attempts, LastReply: m.LastReply, Source: m.Source, IpPool: m.IpPool,
@@ -363,9 +363,8 @@ func (s Server) GetMessage(ctx context.Context, req GetMessageRequestObject) (Ge
 	return out, nil
 }
 
-// messageOf answers a stored message, with the provider of its connection
-// and the attempts of its outbox row when the instance sent it.
-func messageOf(r store.Message, connection string, attempts *int32, sourceName, pool *string) Message {
+// messageOf answers a stored message, with the provider of its connection.
+func messageOf(r store.Message, connection string, sourceName, pool *string) Message {
 	m := Message{
 		Id:        r.ID.String(),
 		CreatedAt: r.CreatedAt.Time.UTC(),
@@ -376,10 +375,7 @@ func messageOf(r store.Message, connection string, attempts *int32, sourceName, 
 		Status:    statusOf(r.State),
 	}
 	if r.External {
-		m.Observed = &MessageObserved{Provider: kindOf(connection), Region: deref(r.Region), Identity: r.Identity, ConfigurationSet: r.ConfigurationSet}
-	} else if attempts != nil {
-		n := int(*attempts)
-		m.Attempts = &n
+		m.Observed = &MessageObserved{Provider: ProviderKindAmazonSes, Region: deref(r.Region), Identity: r.Identity, ConfigurationSet: r.ConfigurationSet}
 	}
 	if r.LastReplyCode != nil {
 		reply := Reply{Code: int(*r.LastReplyCode), EnhancedCode: r.LastReplyEnhanced}

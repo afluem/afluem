@@ -183,36 +183,16 @@ const regionsOf = (text: string) =>
     .map((r) => r.trim())
     .filter(Boolean);
 
+/** The one provider and mode a connection takes: Amazon SES, read in Observe. */
 function ProviderAndMode() {
-  const [provider, setProvider] = useState<"amazon_ses" | "smtp">("amazon_ses");
-  const [mode, setMode] = useState<"observe" | "send">("observe");
   return (
     <Card title="Provider" padded>
-      <div className="af-columns">
-        <RadioGroup
-          label="Provider"
-          value={provider}
-          onValueChange={setProvider}
-          options={[
-            { value: "amazon_ses", label: "Amazon SES", hint: "Observe and send" },
-            { value: "smtp", label: "Generic SMTP", hint: "Send only", disabled: true },
-          ]}
-        />
-        <RadioGroup
-          label="Mode"
-          value={mode}
-          onValueChange={setMode}
-          options={[
-            { value: "observe", label: "Observe", hint: "Reads events and account health" },
-            {
-              value: "send",
-              label: "Send through Afluem",
-              hint: "After Observe passes its checks",
-              disabled: true,
-            },
-          ]}
-        />
-      </div>
+      <KeyValue
+        items={[
+          { label: "Provider", value: "Amazon SES" },
+          { label: "Mode", value: "Observe: reads events and account health" },
+        ]}
+      />
     </Card>
   );
 }

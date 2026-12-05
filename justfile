@@ -20,7 +20,7 @@ gen:
     cp docs/node_modules/@afluem/brand/assets/mark.svg docs/src/assets/logo.svg
     cp docs/node_modules/@afluem/brand/assets/mark.svg docs/public/favicon.svg
 
-[doc("Start Postgres and Mailpit, then the API with reload and the console dev server; Ctrl-C stops both")]
+[doc("Start Postgres, then the API with reload and the console dev server; Ctrl-C stops both")]
 dev:
     #!/usr/bin/env -S mise exec -- bash
     set -euo pipefail

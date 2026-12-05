@@ -130,10 +130,9 @@ func (q *Queries) CountMessagesOlder(ctx context.Context, arg CountMessagesOlder
 }
 
 const getMessageRow = `-- name: GetMessageRow :one
-SELECT m.id, m.connection_id, m.provider_message_id, m.recipient, m.state, m.external, m.first_event_at, m.last_event_at, m.outbox_id, m.from_address, m.subject, m.header_message_id, m.sent_at, m.headers, m.region, m.identity, m.configuration_set, m.mailbox, m.sending_domain, m.last_reply_code, m.last_reply_enhanced, m.last_reply_category, m.last_reply_at, m.created_at, m.search_text, m.source_type, m.source_id, m.ip_pool_id, c.provider AS connection_provider, o.attempts AS outbox_attempts, k.name AS source_name, ipp.name AS ip_pool_name
+SELECT m.id, m.connection_id, m.provider_message_id, m.recipient, m.state, m.external, m.first_event_at, m.last_event_at, m.outbox_id, m.from_address, m.subject, m.header_message_id, m.sent_at, m.headers, m.region, m.identity, m.configuration_set, m.mailbox, m.sending_domain, m.last_reply_code, m.last_reply_enhanced, m.last_reply_category, m.last_reply_at, m.created_at, m.search_text, m.source_type, m.source_id, m.ip_pool_id, c.provider AS connection_provider, k.name AS source_name, ipp.name AS ip_pool_name
 FROM messages m
 JOIN provider_connections c ON c.id = m.connection_id
-LEFT JOIN outbox o ON o.id = m.outbox_id
 LEFT JOIN api_keys k ON m.source_type = 'api_key' AND k.id::text = m.source_id
 LEFT JOIN ip_pools ipp ON ipp.id = m.ip_pool_id
 WHERE m.id = $1
@@ -169,7 +168,6 @@ type GetMessageRowRow struct {
 	SourceID           *string
 	IpPoolID           pgtype.UUID
 	ConnectionProvider string
-	OutboxAttempts     *int32
 	SourceName         *string
 	IpPoolName         *string
 }
@@ -207,7 +205,6 @@ func (q *Queries) GetMessageRow(ctx context.Context, id pgtype.UUID) (GetMessage
 		&i.SourceID,
 		&i.IpPoolID,
 		&i.ConnectionProvider,
-		&i.OutboxAttempts,
 		&i.SourceName,
 		&i.IpPoolName,
 	)
@@ -215,10 +212,9 @@ func (q *Queries) GetMessageRow(ctx context.Context, id pgtype.UUID) (GetMessage
 }
 
 const listMessagesNewest = `-- name: ListMessagesNewest :many
-SELECT m.id, m.connection_id, m.provider_message_id, m.recipient, m.state, m.external, m.first_event_at, m.last_event_at, m.outbox_id, m.from_address, m.subject, m.header_message_id, m.sent_at, m.headers, m.region, m.identity, m.configuration_set, m.mailbox, m.sending_domain, m.last_reply_code, m.last_reply_enhanced, m.last_reply_category, m.last_reply_at, m.created_at, m.search_text, m.source_type, m.source_id, m.ip_pool_id, c.provider AS connection_provider, o.attempts AS outbox_attempts, k.name AS source_name, ipp.name AS ip_pool_name
+SELECT m.id, m.connection_id, m.provider_message_id, m.recipient, m.state, m.external, m.first_event_at, m.last_event_at, m.outbox_id, m.from_address, m.subject, m.header_message_id, m.sent_at, m.headers, m.region, m.identity, m.configuration_set, m.mailbox, m.sending_domain, m.last_reply_code, m.last_reply_enhanced, m.last_reply_category, m.last_reply_at, m.created_at, m.search_text, m.source_type, m.source_id, m.ip_pool_id, c.provider AS connection_provider, k.name AS source_name, ipp.name AS ip_pool_name
 FROM messages_matching($1::timestamptz, $2::timestamptz, $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[]) m
 JOIN provider_connections c ON c.id = m.connection_id
-LEFT JOIN outbox o ON o.id = m.outbox_id
 LEFT JOIN api_keys k ON m.source_type = 'api_key' AND k.id::text = m.source_id
 LEFT JOIN ip_pools ipp ON ipp.id = m.ip_pool_id
 ORDER BY m.created_at DESC, m.id DESC
@@ -268,7 +264,6 @@ type ListMessagesNewestRow struct {
 	SourceID           *string
 	IpPoolID           pgtype.UUID
 	ConnectionProvider string
-	OutboxAttempts     *int32
 	SourceName         *string
 	IpPoolName         *string
 }
@@ -323,7 +318,6 @@ func (q *Queries) ListMessagesNewest(ctx context.Context, arg ListMessagesNewest
 			&i.SourceID,
 			&i.IpPoolID,
 			&i.ConnectionProvider,
-			&i.OutboxAttempts,
 			&i.SourceName,
 			&i.IpPoolName,
 		); err != nil {
@@ -338,10 +332,9 @@ func (q *Queries) ListMessagesNewest(ctx context.Context, arg ListMessagesNewest
 }
 
 const listMessagesOldest = `-- name: ListMessagesOldest :many
-SELECT m.id, m.connection_id, m.provider_message_id, m.recipient, m.state, m.external, m.first_event_at, m.last_event_at, m.outbox_id, m.from_address, m.subject, m.header_message_id, m.sent_at, m.headers, m.region, m.identity, m.configuration_set, m.mailbox, m.sending_domain, m.last_reply_code, m.last_reply_enhanced, m.last_reply_category, m.last_reply_at, m.created_at, m.search_text, m.source_type, m.source_id, m.ip_pool_id, c.provider AS connection_provider, o.attempts AS outbox_attempts, k.name AS source_name, ipp.name AS ip_pool_name
+SELECT m.id, m.connection_id, m.provider_message_id, m.recipient, m.state, m.external, m.first_event_at, m.last_event_at, m.outbox_id, m.from_address, m.subject, m.header_message_id, m.sent_at, m.headers, m.region, m.identity, m.configuration_set, m.mailbox, m.sending_domain, m.last_reply_code, m.last_reply_enhanced, m.last_reply_category, m.last_reply_at, m.created_at, m.search_text, m.source_type, m.source_id, m.ip_pool_id, c.provider AS connection_provider, k.name AS source_name, ipp.name AS ip_pool_name
 FROM messages_matching($1::timestamptz, $2::timestamptz, $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[]) m
 JOIN provider_connections c ON c.id = m.connection_id
-LEFT JOIN outbox o ON o.id = m.outbox_id
 LEFT JOIN api_keys k ON m.source_type = 'api_key' AND k.id::text = m.source_id
 LEFT JOIN ip_pools ipp ON ipp.id = m.ip_pool_id
 ORDER BY m.created_at, m.id
@@ -391,7 +384,6 @@ type ListMessagesOldestRow struct {
 	SourceID           *string
 	IpPoolID           pgtype.UUID
 	ConnectionProvider string
-	OutboxAttempts     *int32
 	SourceName         *string
 	IpPoolName         *string
 }
@@ -446,7 +438,6 @@ func (q *Queries) ListMessagesOldest(ctx context.Context, arg ListMessagesOldest
 			&i.SourceID,
 			&i.IpPoolID,
 			&i.ConnectionProvider,
-			&i.OutboxAttempts,
 			&i.SourceName,
 			&i.IpPoolName,
 		); err != nil {

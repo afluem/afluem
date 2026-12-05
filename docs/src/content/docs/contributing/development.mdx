@@ -12,7 +12,7 @@ either way.
 git clone https://github.com/afluem/afluem && cd afluem
 mise trust && mise install   # Go, Node, pnpm, just and the tools, pinned
 just setup                   # Go modules and the pnpm workspace
-just dev                     # Postgres and Mailpit, the API with reload, the console on :5173
+just dev                     # Postgres, the API with reload, the console on :5173
 ```
 
 Open the console on http://localhost:5173: Vite serves it with hot reload
@@ -69,6 +69,3 @@ mock:
 | `all-clear` | Mail, and nothing that needs attention |
 | `update` | A newer release in the instance status |
 | `first-run` | A new instance with no provider connected: the Overview asks to connect one |
-
-Mailpit runs on http://localhost:8025 so the sending work has somewhere to
-deliver to; nothing sends mail yet.

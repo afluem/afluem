@@ -1956,8 +1956,7 @@ paths:
       summary: Show a provider connection
       description: >-
         Its regions with their account health, the event stream, the
-        history of permission checks, the capabilities it has and what
-        sending through Afluem would need.
+        history of permission checks and the capabilities it has.
       tags: [Providers]
       parameters:
         - $ref: "#/components/parameters/ProviderConnectionId"
@@ -4763,12 +4762,12 @@ components:
           examples: [prod-transactional]
     ProviderKind:
       type: string
-      description: amazon_ses observes and sends; smtp only sends, so it has no observe mode.
-      enum: [amazon_ses, smtp]
+      description: amazon_ses, read in observe mode.
+      enum: [amazon_ses]
     ProviderMode:
       type: string
-      description: observe reads events and account health and sends nothing; send also sends through the provider.
-      enum: [observe, send]
+      description: observe reads events and account health and sends nothing.
+      enum: [observe]
     ProviderCredentials:
       type: string
       description: role is a role Afluem assumes with the external ID; instance is the instance's own role, in the same account.
@@ -5220,14 +5219,14 @@ components:
       properties:
         id:
           type: string
-          enum: [events, account_health, identities, reputation, dns_automation, send, dedicated_ips]
+          enum: [events, account_health, identities, reputation, dns_automation, dedicated_ips]
         state:
           $ref: "#/components/schemas/ProviderCapabilityState"
     ProviderConnectionDetail:
       allOf:
         - $ref: "#/components/schemas/ProviderConnection"
         - type: object
-          required: [regions, checks, capabilities, send]
+          required: [regions, checks, capabilities]
           properties:
             regions:
               type: array
@@ -5247,31 +5246,6 @@ components:
               description: Only the capabilities the provider has.
               items:
                 $ref: "#/components/schemas/ProviderCapability"
-            send:
-              type: object
-              description: What sending through Afluem would grant and what it waits for.
-              required: [state, identities]
-              properties:
-                state:
-                  $ref: "#/components/schemas/ProviderCapabilityState"
-                blocked_by:
-                  type: string
-                  description: >-
-                    Why it cannot be set up yet: checks_failing while a
-                    permission check fails, sandbox while a region it would
-                    send from is in the sandbox.
-                  enum: [checks_failing, sandbox]
-                identities:
-                  type: array
-                  description: The verified identities it would send from, with their region.
-                  items:
-                    type: object
-                    required: [name, region]
-                    properties:
-                      name:
-                        type: string
-                      region:
-                        type: string
     ProviderDisconnect:
       type: object
       required: [account_id]

@@ -10,8 +10,8 @@ import { PROVIDERS_SETTINGS_PATH } from "./settings-model.ts";
 export const CONNECT_PROVIDER_PATH = `${PROVIDERS_SETTINGS_PATH}/connect`;
 export const providerPath = (id: string) => `${PROVIDERS_SETTINGS_PATH}/${id}`;
 
-export const PROVIDER_LABEL = { amazon_ses: "Amazon SES", smtp: "Generic SMTP" } as const;
-export const MODE_LABEL = { observe: "Observe", send: "Send through Afluem" } as const;
+export const PROVIDER_LABEL = { amazon_ses: "Amazon SES" } as const;
+export const MODE_LABEL = { observe: "Observe" } as const;
 
 export interface ProvidersSearch {
   page?: number;
@@ -80,7 +80,6 @@ export const CAPABILITY_LABEL: Record<ProviderCapability["id"], string> = {
   identities: "Identities",
   reputation: "Reputation",
   dns_automation: "DNS automation",
-  send: "Send",
   dedicated_ips: "Dedicated IPs",
 };
 
