@@ -112,6 +112,11 @@ test("Create key chooses the permission, sending access by default", async () =>
   fireEvent.change(permission, { target: { value: "full_access" } });
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Create key" }));
   const dialog = await screen.findByRole("dialog", { name: "API key agent created" });
-  expect(dialog.textContent).toContain("MCP server at /mcp");
+  const code = () => within(dialog).getByRole("figure").textContent ?? "";
+  expect(code()).toContain("/v1/emails");
+  expect(code()).toContain("$AFLUEM_API_KEY");
+  fireEvent.click(within(dialog).getByRole("button", { name: "MCP" }));
+  expect(code()).toContain("claude mcp add --transport http afluem");
+  expect(code()).toContain("/mcp");
   expect(listApiKeys().data[0]?.permission).toBe("full_access");
 });

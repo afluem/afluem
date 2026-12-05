@@ -20,8 +20,8 @@ import {
   Status,
   StatusLine,
 } from "@afluem/react";
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, CircleCheck, CloudOff, Inbox, RefreshCw, Server } from "lucide-react";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
+import { ArrowRight, CircleCheck, CloudOff, Inbox, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import {
   type DeliveryStats,
@@ -31,7 +31,6 @@ import {
   type StatsWindow,
 } from "../api/index.ts";
 import {
-  anyProviderQuery,
   deliveryStatsQuery,
   findingsQuery,
   instanceQuery,
@@ -40,7 +39,7 @@ import {
   sourceStatsQuery,
 } from "../queries.ts";
 import { stringifySearch } from "../search.ts";
-import { CONNECT_PROVIDER_PATH, providerPath } from "../settings/providers-model.ts";
+import { providerPath } from "../settings/providers-model.ts";
 import { useTitle } from "../title.ts";
 import { ApiRequestButton } from "./api-request.tsx";
 import { read, write } from "./api-requests.ts";
@@ -65,6 +64,7 @@ import { placeholder } from "./placeholder.tsx";
 import { QUEUES_PATH, QueueStatus, queuePath } from "./queues.tsx";
 import { providerLine } from "./queues-model.ts";
 import { SendTestButton, SendTestDialog } from "./send-test.tsx";
+import { SetupChecklist, useSetup } from "./setup.tsx";
 import { webhookPath } from "./webhooks-model.ts";
 
 const SERIES: BarSeries[] = [
@@ -158,7 +158,7 @@ export function Overview({ window, onWindowChange }: OverviewProps) {
       queueQuery({}, live),
     ],
   });
-  const providers = useQuery(anyProviderQuery());
+  const onboarding = useSetup();
   const all = [delivery, sources, replies, findings];
   const failed = all.find((q) => q.isError && q.data === undefined)?.error;
   const refreshing = all.some((q) => q.isFetching) && all.every((q) => q.data !== undefined);
@@ -168,19 +168,11 @@ export function Overview({ window, onWindowChange }: OverviewProps) {
 
   useTitle("Overview");
 
-  if (providers.data?.total === 0) {
+  if (onboarding && !onboarding.every((s) => s.id === "send" || s.state === "done")) {
     return (
       <>
         <PageHeader crumbs="Infrastructure" title="Overview" />
-        <EmptyState
-          icon={<Server size={16} aria-hidden />}
-          title="No provider connected yet."
-          action={
-            <Button variant="primary" size="sm" render={<a href={CONNECT_PROVIDER_PATH} />}>
-              Connect a provider
-            </Button>
-          }
-        />
+        <SetupChecklist steps={onboarding} />
       </>
     );
   }
@@ -275,6 +267,7 @@ export function Overview({ window, onWindowChange }: OverviewProps) {
       {status ? (
         <StatusLine status={status.status} title={status.title} detail={status.detail} />
       ) : null}
+      {onboarding ? <SetupChecklist steps={onboarding} /> : null}
       {delivering.map((f) => (
         <Alert
           key={f.id}

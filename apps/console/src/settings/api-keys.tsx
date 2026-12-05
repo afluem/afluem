@@ -1,6 +1,7 @@
 import {
   Alert,
   Button,
+  CodeBlock,
   type Column,
   DataTable,
   Dialog,
@@ -9,6 +10,7 @@ import {
   Input,
   PageHeader,
   SecretDialog,
+  Segmented,
   Select,
   Status,
   Toolbar,
@@ -18,12 +20,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CloudOff, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import { type ApiKey, type ApiKeyCreated, type ApiKeyPermission, api } from "../api/index.ts";
+import { DOCS } from "../docs.ts";
 import { failure } from "../infrastructure/copy.ts";
 import { stamp } from "../infrastructure/messages-model.ts";
 import { formatCount } from "../infrastructure/metric-model.ts";
 import { dash, placeholder } from "../infrastructure/placeholder.tsx";
-import { apiKeysQuery } from "../queries.ts";
+import { apiKeysQuery, domainsQuery, instanceSettingsQuery, meQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
+import { keySnippets, type SnippetId } from "./key-snippets.ts";
 
 function RevokeApiKey({ apiKey }: { apiKey: ApiKey }) {
   const queryClient = useQueryClient();
@@ -126,6 +130,44 @@ function LimitApiKey({ apiKey }: { apiKey: ApiKey }) {
   );
 }
 
+/** How to use a new key: the API, SMTP and, for full access, MCP, with the key in $AFLUEM_API_KEY. */
+function KeyUse({ permission }: { permission: ApiKeyPermission }) {
+  const domains = useQuery(domainsQuery());
+  const settings = useQuery(instanceSettingsQuery());
+  const me = useQuery(meQuery());
+  const snippets = keySnippets({
+    origin: window.location.origin,
+    hostname: settings.data?.hostname,
+    domains: domains.data?.data ?? [],
+    to: me.data?.email,
+    permission,
+  });
+  const [tab, setTab] = useState<SnippetId>("api");
+  const current = snippets.find((x) => x.id === tab) ?? snippets[0];
+  const docs = tab === "smtp" ? DOCS.smtp : tab === "mcp" ? DOCS.mcp : DOCS.sendEmail;
+  return (
+    <span className="flex min-w-0 max-w-full flex-col items-start gap-2">
+      <Segmented
+        label="Use it with"
+        value={tab}
+        onValueChange={(next) => setTab(next as SnippetId)}
+        options={snippets.map((x) => ({ value: x.id, label: x.label }))}
+      />
+      {current ? (
+        <CodeBlock
+          className="w-full min-w-0 max-w-full [&_pre]:overflow-x-auto"
+          title={current.title}
+          code={current.code}
+          copy
+        />
+      ) : null}
+      <a className="af-link" href={docs} target="_blank" rel="noreferrer">
+        Read the docs
+      </a>
+    </span>
+  );
+}
+
 function CreateApiKey() {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
@@ -225,10 +267,7 @@ function CreateApiKey() {
         title={`API key ${shown?.name ?? ""} created`}
         secret={shown?.key ?? ""}
       >
-        {shown?.permission === "full_access"
-          ? "Send it as Authorization: Bearer to POST /v1/emails, as the password of SMTP submission, or to the MCP server at /mcp."
-          : "Send it as Authorization: Bearer to POST /v1/emails, or as the password of SMTP submission."}{" "}
-        The instance keeps only its hash, so this is the only time it is shown.
+        {shown ? <KeyUse permission={shown.permission} /> : null}
       </SecretDialog>
     </>
   );

@@ -79,8 +79,8 @@ const STEPS = [
 const PTR_AFTER = 9;
 
 /** The addresses in the instance's SPF record at a moment: all but those still before their SPF step. */
-export function spfAddresses(now: number): string[] {
-  return all()
+export function spfAddresses(now: number, seeded = true): string[] {
+  return (seeded ? all() : added)
     .filter((ip) => ip.addedAt === undefined || now >= ip.addedAt + 12)
     .map((ip) => ip.address);
 }
@@ -131,7 +131,7 @@ function toAddress(log: Log, ip: MockIp, now = log.now): IpAddress {
 }
 
 /** The pools, each address with what it sent over the last 24 hours. */
-export function ipPools(log: Log, now = log.now): IpPoolList {
+export function ipPools(log: Log, now = log.now, seeded = true): IpPoolList {
   return {
     data: POOLS.map((pool) => ({
       id: pool.id,
@@ -141,7 +141,7 @@ export function ipPools(log: Log, now = log.now): IpPoolList {
         id: s.id,
         name: s.name,
       })),
-      ips: all()
+      ips: (seeded ? all() : added)
         .filter((ip) => poolOf(ip) === pool.name)
         .map((ip) => toAddress(log, ip, now)),
     })),

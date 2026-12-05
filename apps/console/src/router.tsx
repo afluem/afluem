@@ -22,12 +22,13 @@ import {
   useRouterState,
   useSearch,
 } from "@tanstack/react-router";
-import { CloudOff } from "lucide-react";
+import { ArrowUpRight, BookOpen, CloudOff } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { ApiError } from "./api/errors.ts";
 import { api, type User } from "./api/index.ts";
 import { isAuthPath, LOGIN_PATH, parseAuthSearch, SIGNUP_PATH } from "./auth/auth-model.ts";
 import { AuthPage } from "./auth/auth-page.tsx";
+import { DOCS } from "./docs.ts";
 import { MESSAGING } from "./features.ts";
 import { Deferred } from "./infrastructure/deferred.tsx";
 import { Delivered } from "./infrastructure/delivered.tsx";
@@ -300,6 +301,16 @@ const pagesOf = (list: ShellView[]) =>
 
 /** The pages the menus offer; ALL_PAGES also holds the ones a feature flag hides, so a path still names its page. */
 const PAGES = pagesOf(views());
+
+/** The documentation in the command menu, opened in a new tab. */
+const HELP = [
+  { label: "Docs", href: DOCS.home, keywords: ["help", "documentation"] },
+  { label: "Quickstart", href: DOCS.quickstart, keywords: ["help", "start"] },
+  { label: "Send from code", href: DOCS.sendEmail, keywords: ["api", "curl", "emails"] },
+  { label: "Send over SMTP", href: DOCS.smtp, keywords: ["smtp", "587"] },
+  { label: "Connect an agent", href: DOCS.mcp, keywords: ["mcp", "claude", "agent"] },
+  { label: "API reference", href: DOCS.apiReference, keywords: ["openapi", "api"] },
+];
 const ALL_PAGES = pagesOf(allViews());
 
 /** The sidebar page of a path: a metric tab is Metrics. */
@@ -434,8 +445,8 @@ function Shell({ user }: { user: User }) {
   const newsletters = useQuery(newslettersQuery());
   const view = viewOf(path);
   const commands: CommandItem[] = useMemo(
-    () =>
-      PAGES.map((page) => ({
+    () => [
+      ...PAGES.map((page) => ({
         id: page.href,
         label: page.label,
         group: "Go to",
@@ -443,6 +454,15 @@ function Shell({ user }: { user: User }) {
         keys: `g ${page.key}`,
         onSelect: () => navigate(splitHref(page.href)),
       })),
+      ...HELP.map((h) => ({
+        id: h.href,
+        label: h.label,
+        group: "Docs",
+        keywords: h.keywords,
+        icon: <BookOpen size={16} aria-hidden />,
+        onSelect: () => window.open(h.href, "_blank", "noopener"),
+      })),
+    ],
     [navigate],
   );
   if (inSettings) {
@@ -478,7 +498,23 @@ function Shell({ user }: { user: User }) {
           queryClient.clear();
           navigate({ to: LOGIN_PATH, replace: true });
         }}
-        sidebarFooter={view === "infrastructure" ? <InstanceHealth /> : undefined}
+        sidebarFooter={
+          view === "infrastructure" ? (
+            <>
+              <a
+                className="mb-2 flex h-9 items-center gap-3 rounded-sm px-2 text-ink-muted hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-focus"
+                href={DOCS.home}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <BookOpen size={18} aria-hidden />
+                Docs
+                <ArrowUpRight size={14} aria-hidden className="ml-auto" />
+              </a>
+              <InstanceHealth />
+            </>
+          ) : undefined
+        }
       >
         {view === "messaging" ? (
           <NewProvider onNavigate={go}>

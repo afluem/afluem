@@ -17,7 +17,13 @@ import { iso } from "./wire.ts";
 const DAY = 86_400;
 const MB = 1_000_000;
 
-export function instanceSettings(log: Log, update: boolean, now = log.now): InstanceSettings {
+export function instanceSettings(
+  log: Log,
+  update: boolean,
+  now = log.now,
+  seeded = true,
+): InstanceSettings {
+  const addresses = spfAddresses(now, seeded);
   return {
     hostname: "mail.example.com",
     version: runtimeConfig().version,
@@ -56,10 +62,8 @@ export function instanceSettings(log: Log, update: boolean, now = log.now): Inst
     },
     spf: {
       host: "_spf.mail.example.com",
-      value: `v=spf1 ${spfAddresses(now)
-        .map((a) => `ip4:${a}`)
-        .join(" ")} -all`,
-      status: "ok",
+      value: `v=spf1 ${addresses.map((a) => `ip4:${a}`).join(" ")} -all`,
+      status: addresses.length > 0 ? "ok" : "warn",
     },
     mta_sts: mtaSts(),
     database: { name: "afluem", size_bytes: 1_840_000_000, status: "ok" },

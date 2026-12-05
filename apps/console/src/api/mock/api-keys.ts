@@ -75,8 +75,9 @@ const random = (alphabet: string, length: number) =>
     (b) => alphabet[b % alphabet.length],
   ).join("");
 
-export function listApiKeys(): ApiKeyList {
-  return { data: keys.map((k) => ({ ...k })) };
+export function listApiKeys(seeded = true): ApiKeyList {
+  const initial = new Set(INITIAL.map((k) => k.id));
+  return { data: keys.filter((k) => seeded || !initial.has(k.id)).map((k) => ({ ...k })) };
 }
 
 const MAX_PER_HOUR = 100_000_000;

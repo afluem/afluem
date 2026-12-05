@@ -18,6 +18,7 @@ interface MockDomain {
   createdAt?: number;
   found: Partial<Record<RecordKind, string | null>>;
   pending?: boolean;
+  added?: boolean;
 }
 
 const DOMAINS: MockDomain[] = [
@@ -165,12 +166,14 @@ const find = (id: string) => {
   return d;
 };
 
-export function listDomains(now: Date): DomainList {
+export function listDomains(now: Date, seeded = true): DomainList {
   const t = Math.floor(now.getTime() / 1000);
-  const data = DOMAINS.map((d) => {
-    const { dns_records: _records, last_check: _check, ...domain } = detail(d, t);
-    return domain;
-  }).sort((a, b) => ORDER[a.status] - ORDER[b.status] || a.name.localeCompare(b.name));
+  const data = DOMAINS.filter((d) => seeded || d.added)
+    .map((d) => {
+      const { dns_records: _records, last_check: _check, ...domain } = detail(d, t);
+      return domain;
+    })
+    .sort((a, b) => ORDER[a.status] - ORDER[b.status] || a.name.localeCompare(b.name));
   return { data };
 }
 
@@ -210,6 +213,7 @@ export function addDomain(name: string, now: Date) {
       dmarc_report: null,
     },
     pending: true,
+    added: true,
   };
   DOMAINS.push(d);
   return detail(d, t);

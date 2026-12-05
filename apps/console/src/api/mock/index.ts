@@ -225,7 +225,7 @@ export const mockApi: Api = {
     return answer(() => sendTest(request, mockNow()));
   },
   getInstanceSettings: () =>
-    answer(() => instanceSettings(log(), currentScenario() === "update", seconds())),
+    answer(() => instanceSettings(log(), currentScenario() === "update", seconds(), seeded())),
   getSendingLimits: () => answer(() => sendingLimits(log())),
   listWebhooks: () => answer(() => listWebhooks(log())),
   createWebhook: (request) => answer(() => createWebhook(log(), request)),
@@ -238,7 +238,7 @@ export const mockApi: Api = {
     answer(() => redeliverWebhook(log(), id, deliveryId, seconds())),
   getWebhookDelivery: (id, deliveryId) => answer(() => getWebhookDelivery(log(), id, deliveryId)),
   getIp: (address) => answer(() => ipDetail(log(), address, seconds())),
-  listIpPools: () => answer(() => ipPools(log(), seconds())),
+  listIpPools: () => answer(() => ipPools(log(), seconds(), seeded())),
   addSuppression: (request) => answer(() => addSuppression(log(), request, seconds())),
   removeSuppression: (recipient, topic) => answer(() => removeSuppression(log(), recipient, topic)),
   getSuppression: (recipient) => answer(() => getSuppression(log(), recipient)),
@@ -262,12 +262,12 @@ export const mockApi: Api = {
   updateMtaStsSettings: (mode) => answer(() => updateMtaStsSettings(mode)),
   logOut: () => answer(() => logOut()),
   getMe: () => answer(() => me()),
-  listApiKeys: () => answer(() => listApiKeys()),
+  listApiKeys: () => answer(() => listApiKeys(seeded())),
   createApiKey: (name, permission, messagesPerHour) =>
     answer(() => createApiKey(name, permission, seconds(), messagesPerHour)),
   updateApiKey: (id, update) => answer(() => updateApiKey(id, update)),
   revokeApiKey: (id) => answer(() => revokeApiKey(id, seconds())),
-  listDomains: () => answer(() => listDomains(mockNow())),
+  listDomains: () => answer(() => listDomains(mockNow(), seeded())),
   listDmarcSources: (query) => answer(() => listDmarcSources(query, seconds(), fresh())),
   getDmarcSeries: (query) => answer(() => getDmarcSeries(query, seconds(), fresh())),
   listDmarcReports: (query) => answer(() => listDmarcReports(query, seconds(), fresh())),

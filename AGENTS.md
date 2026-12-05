@@ -672,7 +672,9 @@ tools without shell activation; call tools directly only inside
   stay on the mock. Nothing else imports `mock/`.
   `?scenario=empty|error|slow|all-clear|update|first-run` reaches every
   state in development (`src/api/scenario.ts`); `first-run` is `empty`
-  with no provider connected.
+  on a new instance: no provider connected, no domain, no sending
+  address (the SPF record warns), no API key, only what is added by
+  hand (`seeded()` in `mock/index.ts`).
 
 ### The mock
 
@@ -740,7 +742,10 @@ entries): Now (Overview, Messages, Queues), Delivery (Metrics, DMARC under `A`) 
 action, on the Overview and under `C`. Its foot (`instance-health.tsx`,
 from `/v1/instance`) shows the host name, version, each listener, the
 queue (warn once the oldest message waited 3 hours) and the database
-size.
+size, under a Docs link. Every link to the documentation comes from
+`DOCS` in `src/docs.ts`, which points at the Mintlify sources on GitHub
+until the docs site is published; the command menu lists them under
+Docs.
 
 A link to the page on screen (a tab, a filter) and a page's own search
 change keep the scroll (`splitHref` and `resetScroll: false` in
@@ -768,8 +773,19 @@ a deferral or a return; airmail never draws data.
 
 - Overview: reads `/v1/stats/delivery`, `/v1/stats/sources`,
   `/v1/stats/queue`, `/v1/stats/replies` and `/v1/findings`, live every
-  30 seconds; while `/v1/providers` lists no connection it holds only "No
-  provider connected yet." and Connect a provider. A `StatusLine` opens
+  30 seconds. Set up sending (`setup.tsx`, `setupSteps` in
+  `setup-model.ts`, from `/v1/settings/instance`, `/v1/ip-pools`,
+  `/v1/domains`, `/v1/api-keys` and the 7-day sent count) lists the
+  steps to the first email (the instance's name and certificate, a
+  sending address, the instance's SPF record, a sending domain, an API
+  key, the first email), each done, the instance's work (a provisioning
+  address), a fix or to do, with the action that does it; the first
+  email has Send test only once the rest is done, and the first step with
+  an action takes the primary button. The Docs card beside it links the
+  quickstart, sending from code and over SMTP, MCP and the API
+  reference. While a step other than the first email is left, the page
+  holds only these two; while only the first email is left they open
+  the page; once it is sent they leave. A `StatusLine` opens
   the page: `mailStatus` in `overview-model.ts` says "All clear.", "Mail
   is leaving." or "Mail is leaving, except to <providers>." from the
   findings about receiving providers and the paused queues, with what
@@ -1216,7 +1232,11 @@ outside it.
   its permission, active or revoked, its hourly limit, created and last
   used; Create key takes a permission (`sending_access` by default, or
   `full_access`) and an optional messages per hour and shows the whole
-  key once in a `SecretDialog`, Limit sets it (`updateApiKey`; empty sends 0, which
+  key once in a `SecretDialog`, with how to use it (`keySnippets` in
+  `settings/key-snippets.ts`: `curl` to `/v1/emails` from a verified
+  domain to the signed-in user, SMTP on 587 and, for full access,
+  `claude mcp add` at `/mcp`, the key always as `$AFLUEM_API_KEY`) and
+  the docs of the tab shown, Limit sets it (`updateApiKey`; empty sends 0, which
   removes it), and Revoke asks first. The server
   (`internal/apikeys`, `internal/httpapi/apikeys.go`) stores only the
   SHA-256 of the key (`api_keys.secret_hash`) and its `permission`, fixed

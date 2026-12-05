@@ -72,13 +72,29 @@ test("says when the window has no mail and nothing needs attention", async () =>
   expect(await screen.findAllByText("No mail in this window.")).toHaveLength(2);
 });
 
-test("asks for a provider before any is connected", async () => {
+test("a new instance shows the steps to its first email and the docs, not empty charts", async () => {
   renderOverview("first-run");
-  expect(await screen.findByText("No provider connected yet.")).toBeTruthy();
-  expect(screen.getByRole("link", { name: "Connect a provider" }).getAttribute("href")).toBe(
-    "/settings/providers/connect",
+  const setup = await screen.findByRole("region", { name: "Set up sending" });
+  expect(within(setup).getByText("1 of 6 done")).toBeTruthy();
+  expect(within(setup).getByText("Instance mail.example.com")).toBeTruthy();
+  expect(within(setup).getByRole("link", { name: "IPs and pools" }).getAttribute("href")).toBe(
+    "/infrastructure/ips",
   );
+  expect(within(setup).getByRole("link", { name: "API keys" }).getAttribute("href")).toBe(
+    "/settings/api-keys",
+  );
+  expect(within(setup).queryByRole("button", { name: "Send test" })).toBeNull();
+  expect(screen.getByRole("link", { name: /^Quickstart/ }).getAttribute("target")).toBe("_blank");
   expect(screen.queryByRole("list", { name: "Sources" })).toBeNull();
+  expect(screen.queryByText("No mail in this window.")).toBeNull();
+});
+
+test("a set-up instance with no mail in 7 days keeps its overview under the last step", async () => {
+  renderOverview("empty");
+  const setup = await screen.findByRole("region", { name: "Set up sending" });
+  expect(within(setup).getByText("5 of 6 done")).toBeTruthy();
+  expect(within(setup).getByRole("button", { name: "Send test" })).toBeTruthy();
+  expect(await screen.findByText("No mail in this window.")).toBeTruthy();
 });
 
 test("a sentence answers whether mail leaves before any number", async () => {
