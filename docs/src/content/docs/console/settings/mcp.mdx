@@ -9,22 +9,23 @@ The instance serves an MCP server at `<instance>/mcp`. A client signs in
 over OAuth in the browser, as the person who connects it; no API key or
 token is pasted into the client.
 
-The instance already answers the OAuth discovery: a request to `/mcp`
-without a token gets 401 pointing at
+A request to `/mcp` without a token gets 401 pointing at
 `/.well-known/oauth-protected-resource/mcp`, and the authorization
-server metadata is at `/.well-known/oauth-authorization-server`. The
-instance signs a client in at `/oauth/authorize` and `/oauth/token` and
-revokes its tokens at `/oauth/revoke`, but a client cannot register
-itself yet; until it can, connect with a Full access key as in
-[Connect a coding agent](/docs/quickstart/#connect-a-coding-agent).
+server metadata is at `/.well-known/oauth-authorization-server`. From
+there a client registers itself at `/oauth/register` (RFC 7591, a public
+client with PKCE), signs in at `/oauth/authorize` and `/oauth/token`,
+and revokes its tokens at `/oauth/revoke`. A client may return to an
+`https` address, an `http` loopback address on any port, or its app's
+own scheme such as `cursor://`. A client nobody allowed within a day is
+deleted.
 
 ## Allow a client
 
 When a client signs in, the browser opens **Allow** followed by the
 client's name on the instance, after **Log in** when you are not signed
-in. It names the
-client, the account you are signed in with and where the browser
-returns. **Allow** sends the client back with a code it exchanges for an
+in. It names the client, the account you are signed in with and where
+the browser returns. A client chooses its own name when it registers,
+so check where the browser returns before you allow it. **Allow** sends the client back with a code it exchanges for an
 access token valid one hour and a refresh token valid 30 days; each
 refresh gives a new pair, and a refresh token used twice disconnects the
 client. Allowing the same client again replaces its earlier

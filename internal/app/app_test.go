@@ -125,6 +125,18 @@ func TestPublicHandlerServesMCP(t *testing.T) {
 			t.Fatalf("GET %s: %d %s", path, rec.Code, rec.Body.String())
 		}
 	}
+	for _, path := range []string{"/oauth/token", "/oauth/revoke", "/oauth/register"} {
+		rec = httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodOptions, path, nil))
+		if rec.Code != http.StatusNoContent || rec.Header().Get("Access-Control-Allow-Origin") != "*" {
+			t.Fatalf("OPTIONS %s: %d %v", path, rec.Code, rec.Header())
+		}
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/oauth/register", strings.NewReader(`{"redirect_uris":["javascript:alert(1)"]}`)))
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `"invalid_redirect_uri"`) {
+		t.Fatalf("POST /oauth/register: %d %s", rec.Code, rec.Body.String())
+	}
 }
 
 func TestPublicHandlerServesDocs(t *testing.T) {

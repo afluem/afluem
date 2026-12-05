@@ -12,7 +12,6 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 
@@ -60,7 +59,8 @@ type authRequest struct {
 }
 
 // registered answers the client of an authorization request whose
-// redirect URI it registered; anything else must never be redirected to.
+// redirect URI it registered (a loopback one on any port); anything else
+// must never be redirected to.
 func registered(ctx context.Context, q *store.Queries, clientID, redirectURI string) (store.OauthClient, error) {
 	if clientID == "" || redirectURI == "" {
 		return store.OauthClient{}, badRequest("client_id and redirect_uri are required")
@@ -72,7 +72,7 @@ func registered(ctx context.Context, q *store.Queries, clientID, redirectURI str
 	if err != nil {
 		return store.OauthClient{}, fmt.Errorf("oauth client: %w", err)
 	}
-	if !slices.Contains(c.RedirectUris, redirectURI) {
+	if !redirectMatches(c.RedirectUris, redirectURI) {
 		return store.OauthClient{}, badRequest("this redirect URI is not registered for the client")
 	}
 	return c, nil
@@ -119,13 +119,15 @@ func (e oauthError) params() url.Values {
 
 // OAuth serves the authorization server under /oauth/: authorize sends
 // the browser to the console's consent page, token exchanges a code or a
-// refresh token for new tokens, and revoke ends a grant.
+// refresh token for new tokens, revoke ends a grant and register adds a
+// client.
 func OAuth(d Deps) http.Handler {
 	srv, log := newServer(d)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/oauth/authorize", srv.authorize)
 	mux.HandleFunc("/oauth/token", func(w http.ResponseWriter, r *http.Request) { srv.token(w, r, log) })
 	mux.HandleFunc("/oauth/revoke", func(w http.ResponseWriter, r *http.Request) { srv.revoke(w, r, log) })
+	mux.HandleFunc("/oauth/register", func(w http.ResponseWriter, r *http.Request) { srv.register(w, r, log) })
 	return mux
 }
 

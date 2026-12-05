@@ -74,3 +74,16 @@ WHERE g.revoked_at IS NULL
   AND EXISTS (SELECT 1 FROM oauth_tokens t WHERE t.grant_id = g.id AND t.expires_at > sqlc.arg(now)::timestamptz)
 ORDER BY g.created_at DESC, g.id
 LIMIT sqlc.arg(row_limit) OFFSET sqlc.arg(row_offset);
+
+-- name: InsertOAuthClient :exec
+INSERT INTO oauth_clients (id, name, redirect_uris, created_at) VALUES ($1, $2, $3, $4);
+
+-- name: DeleteStaleOAuthClients :exec
+DELETE FROM oauth_clients c
+WHERE c.created_at < sqlc.arg(before)::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM oauth_grants g WHERE g.client_id = c.id)
+  AND NOT EXISTS (SELECT 1 FROM oauth_codes o WHERE o.client_id = c.id);
+
+-- name: CountUnusedOAuthClients :one
+SELECT count(*) FROM oauth_clients c
+WHERE NOT EXISTS (SELECT 1 FROM oauth_grants g WHERE g.client_id = c.id);

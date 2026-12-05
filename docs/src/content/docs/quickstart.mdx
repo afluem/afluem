@@ -108,17 +108,17 @@ and queues nothing.
 
 ## Connect a coding agent
 
-The MCP server answers at `/mcp` on the API port, over Streamable HTTP.
-Create a key with Full access under Settings > API keys; a key with
-Sending access gets 403. A request without a valid key gets 401 with the
-OAuth metadata at `/.well-known/oauth-protected-resource/mcp`; sign-in
-over OAuth needs a client the instance knows, and clients cannot register
-themselves yet, so send the key. For Claude Code:
+The MCP server answers at `/mcp` on the API port, over Streamable HTTP,
+and signs a client in over OAuth: the client registers itself, opens the
+instance in the browser, and you allow it after Log in. No key is pasted
+into the client. For Claude Code:
 
 ```bash
-claude mcp add --transport http afluem http://localhost:8080/mcp \
-  --header "Authorization: Bearer $AFLUEM_API_KEY"
+claude mcp add --transport http afluem http://localhost:8080/mcp
 ```
+
+Then run `/mcp` in Claude Code and pick **Authenticate**. Settings > MCP
+has the steps for Claude, Cursor and VS Code.
 
 The tools list and check domains, list and read messages with each
 delivery attempt, read IP pools and an address's warm-up, read
@@ -126,7 +126,7 @@ suppressions, delivery, source and reply stats, the queue, the
 instance's state, its findings, the DMARC reports by source and the
 sending limits, list the report fields and run a custom report, a
 built-in one or one users shared with the instance, and send an email
-as `POST /v1/emails` does with the same key. They also add a domain, add and remove suppressions, pause,
+as `POST /v1/emails` does with an API key (over OAuth it needs one). They also add a domain, add and remove suppressions, pause,
 resume and retry a mailbox provider's queue, and pause and resume a
 sending address; a tool that removes or pauses carries the MCP
 `destructiveHint` annotation.

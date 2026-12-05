@@ -24,6 +24,18 @@ func (q *Queries) CountOAuthGrants(ctx context.Context, now pgtype.Timestamptz) 
 	return count, err
 }
 
+const countUnusedOAuthClients = `-- name: CountUnusedOAuthClients :one
+SELECT count(*) FROM oauth_clients c
+WHERE NOT EXISTS (SELECT 1 FROM oauth_grants g WHERE g.client_id = c.id)
+`
+
+func (q *Queries) CountUnusedOAuthClients(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countUnusedOAuthClients)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteExpiredOAuthCodes = `-- name: DeleteExpiredOAuthCodes :exec
 DELETE FROM oauth_codes WHERE expires_at <= $1::timestamptz
 `
@@ -40,6 +52,18 @@ WHERE g.id = t.grant_id AND (g.revoked_at IS NOT NULL OR t.expires_at <= $1::tim
 
 func (q *Queries) DeleteRevokedOAuthTokens(ctx context.Context, now pgtype.Timestamptz) error {
 	_, err := q.db.Exec(ctx, deleteRevokedOAuthTokens, now)
+	return err
+}
+
+const deleteStaleOAuthClients = `-- name: DeleteStaleOAuthClients :exec
+DELETE FROM oauth_clients c
+WHERE c.created_at < $1::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM oauth_grants g WHERE g.client_id = c.id)
+  AND NOT EXISTS (SELECT 1 FROM oauth_codes o WHERE o.client_id = c.id)
+`
+
+func (q *Queries) DeleteStaleOAuthClients(ctx context.Context, before pgtype.Timestamptz) error {
+	_, err := q.db.Exec(ctx, deleteStaleOAuthClients, before)
 	return err
 }
 
@@ -160,6 +184,27 @@ func (q *Queries) GetOAuthTokenGrant(ctx context.Context, tokenHash []byte) (Get
 	var i GetOAuthTokenGrantRow
 	err := row.Scan(&i.GrantID, &i.ClientID)
 	return i, err
+}
+
+const insertOAuthClient = `-- name: InsertOAuthClient :exec
+INSERT INTO oauth_clients (id, name, redirect_uris, created_at) VALUES ($1, $2, $3, $4)
+`
+
+type InsertOAuthClientParams struct {
+	ID           string
+	Name         string
+	RedirectUris []string
+	CreatedAt    pgtype.Timestamptz
+}
+
+func (q *Queries) InsertOAuthClient(ctx context.Context, arg InsertOAuthClientParams) error {
+	_, err := q.db.Exec(ctx, insertOAuthClient,
+		arg.ID,
+		arg.Name,
+		arg.RedirectUris,
+		arg.CreatedAt,
+	)
+	return err
 }
 
 const insertOAuthCode = `-- name: InsertOAuthCode :exec

@@ -515,10 +515,20 @@ tools without shell activation; call tools directly only inside
   all from `AFLUEM_PUBLIC_URL`: `/oauth/authorize`, `/oauth/token`,
   `/oauth/register` and `/oauth/revoke`, PKCE `S256`, public clients
   (`none`), scope `mcp`. `OAuth` in `oauthserver.go`, mounted at
-  `/oauth/`, serves `/oauth/authorize`, `/oauth/token` and
-  `/oauth/revoke`; register is not served yet, so a client exists only
-  as an `oauth_clients` row. Authorize checks the client and that the redirect
-  URI is one it registered (otherwise the browser goes to the consent
+  `/oauth/`, serves `/oauth/authorize`, `/oauth/token`, `/oauth/revoke`
+  and `/oauth/register` (`oauthregister.go`, RFC 7591, no credentials):
+  `checkClientMetadata` takes 1 to 10 redirect URIs (`checkRedirectURI`:
+  https, http to a loopback host, or an app's scheme outside
+  `unsafeSchemes`; no fragment or user info; 2000 characters), auth
+  method `none`, the two grant types, `code`, scope `mcp` and a printable
+  name of 100 characters (`Unnamed client` when empty); errors are
+  `invalid_redirect_uri` or `invalid_client_metadata`. `addClient`
+  deletes clients older than a day with no grant or code, answers 429
+  `temporarily_unavailable` while `maxUnusedClients` (1000) have no
+  grant, and stores `cli_` and 22 random characters. Authorize checks
+  the client and that the redirect URI is one it registered
+  (`redirectMatches`: exact, or a loopback one on any port, RFC 8252
+  section 7.3; otherwise the browser goes to the consent
   page with `error=invalid_client` and never to the URI), then
   `response_type=code`, PKCE `S256` (a 43-character challenge), scope
   empty or `mcp` and resource empty or `<public URL>/mcp` (otherwise
