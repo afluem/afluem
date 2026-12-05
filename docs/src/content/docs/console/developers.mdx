@@ -1,0 +1,59 @@
+---
+title: Developers
+description: How to reach the instance from code, over SMTP and from an agent, and the log of every request it answered.
+---
+
+Developers (`G` then `V`) has two tabs: **Overview** and **Logs**.
+
+## Overview
+
+Three cards with what a client needs:
+
+- **API**: the base URL, the instance's own address; a request signs in
+  with an [API key](/docs/console/settings/api-keys/) as a bearer token.
+- **SMTP**: the host, port 587 with STARTTLS; any username, an API key as
+  the password.
+- **MCP**: the URL `<instance>/mcp`; a client signs in over OAuth in the
+  browser. [MCP settings](/docs/console/settings/mcp/) has the steps per
+  client.
+
+Below them, a `curl` command that sends one email, and the requests that
+failed in the last 24 hours, each a link to its request.
+
+## Logs
+
+Every request the instance answered, newest first: `/v1` with an API key,
+SMTP submissions, the console and MCP tool calls. Each row shows the
+method and path (or the SMTP command), the source, who made it, the
+status, how long it took and when.
+
+- **Search** matches the path, the operation, the actor's name or email,
+  and the request id.
+- **Source**, **Status** (`2xx`, `4xx`, `5xx`, or **Failed** for both
+  refusals and failures) and the range filter the list; they stay in the
+  URL, so a filtered log can be shared.
+- `Space` opens the focused request beside the list; `J` and `K` move.
+
+A request with no valid key, session or token has no actor, such as a
+`401` or an SMTP `535`.
+
+## A request
+
+A request shows what arrived and what the instance answered: the request
+line, headers and body, and the status, headers and body of the response.
+For SMTP it shows the session and the reply. A body longer than 16 KiB is
+cut, and the title says so.
+
+Secrets never reach the log: the `Authorization`, `Cookie` and
+`Set-Cookie` headers, passwords, codes, API keys and OAuth tokens show as
+`[redacted]`.
+
+The side panel names the actor: the API key, the user, or the MCP client
+with the person who authorized it, with a link to all its requests. A
+request that queued mail links to each message.
+
+## Retention
+
+The instance keeps requests for `AFLUEM_REQUEST_LOG_RETENTION`, 21 days
+by default. The request log is in alpha: until the server records
+requests, Logs answers that the operation is not implemented.

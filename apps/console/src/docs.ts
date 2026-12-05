@@ -35,6 +35,7 @@ export const PAGE_DOCS: Record<string, string> = {
   ips: doc("console/ips"),
   suppressions: doc("console/suppressions"),
   webhooks: doc("console/webhooks"),
+  developers: doc("console/developers"),
   instance: doc("console/settings/instance"),
   "sending-limits": doc("console/settings/sending-limits"),
   providers: doc("console/settings/providers"),

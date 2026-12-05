@@ -15,6 +15,7 @@ import {
   type ListDmarcSourcesQuery,
   type ListMessagesQuery,
   type ListReplyStatsQuery,
+  type ListRequestLogsQuery,
   type ListSuppressionsQuery,
   type ListTlsReportsQuery,
   type ListWebhookDeliveriesQuery,
@@ -288,6 +289,21 @@ export const meQuery = () =>
 
 export const apiKeysQuery = () =>
   queryOptions({ queryKey: key("api-keys"), queryFn: () => api.listApiKeys() });
+
+export const requestLogsQuery = (filter: Omit<ListRequestLogsQuery, "cursor" | "limit">) =>
+  pages(key("request-logs", filter), (cursor) =>
+    api.listRequestLogs({ ...filter, limit: PAGE_SIZE, cursor }),
+  );
+
+export const recentFailuresQuery = () =>
+  queryOptions({
+    queryKey: key("request-logs", "failures"),
+    queryFn: () => api.listRequestLogs({ window: "24h", status: ["4xx", "5xx"], limit: 5 }),
+    refetchInterval: LIVE,
+  });
+
+export const requestLogQuery = (id: string) =>
+  queryOptions({ queryKey: key("request-logs", "one", id), queryFn: () => api.getRequestLog(id) });
 
 export const mcpClientsQuery = () =>
   pages(key("mcp-clients"), (cursor) => api.listMcpClients({ limit: PAGE_SIZE, cursor }));

@@ -1099,6 +1099,20 @@ a deferral or a return; airmail never draws data.
   `internal/httpapi/webhook_deliveries.go`; `deliveries_24h`,
   `success_rate_24h` (delivered over all) and `last_delivery_at` come from
   `WebhookStats`.
+- Developers (`developers.tsx`, `developers-model.ts`, `G` then `V`) has
+  two tabs. Overview shows the API base URL (the console's origin), the
+  SMTP host, port 587 and STARTTLS (the username is ignored, an API key
+  is the password), the MCP URL, the `curl` of `keySnippets`, and the
+  failed requests of 24 hours (`listRequestLogs` with `status=4xx,5xx`,
+  limit 5). Logs (`/infrastructure/developers/logs`) lists the request
+  log in a `LinkList` with the search, Source, Status, actor and range
+  in the URL (`parseRequestLogsSearch`); a row reads `POST /v1/emails`,
+  `SMTP AUTH` or `MCP list_domains` (`requestLine`), who made it
+  (`actorText`), the status, duration and time, and `Space` peeks. A
+  request (`.../logs/{id}`) shows the request and response as text
+  (`requestText`, `responseText`), its facts, its actor with a link to
+  all of its requests, and the messages it queued. Both operations are
+  alpha: the server answers 501.
 - Send test (`infrastructure/send-test.tsx`, `POST /v1/test-sends`): To
   (an `EmailInput` that offers the instance's domains after "@"), From
   (postmaster at the hostname and at each domain that is not pending) and

@@ -34,6 +34,12 @@ import { DOCS } from "./docs.ts";
 import { DocsFooter } from "./docs-footer.tsx";
 import { Deferred } from "./infrastructure/deferred.tsx";
 import { Delivered } from "./infrastructure/delivered.tsx";
+import { Developers, RequestLogPage, RequestLogs } from "./infrastructure/developers.tsx";
+import {
+  DEVELOPERS_PATH,
+  parseRequestLogsSearch,
+  REQUEST_LOGS_PATH,
+} from "./infrastructure/developers-model.ts";
 import { Dmarc } from "./infrastructure/dmarc.tsx";
 import { DMARC_PATH, parseDmarcSearch } from "./infrastructure/dmarc-model.ts";
 import { DomainPage } from "./infrastructure/domain.tsx";
@@ -191,6 +197,13 @@ function views(queued?: number): ShellView[] {
           key: "w",
           icon: <PageIcon name="hook" />,
         },
+        {
+          id: "developers",
+          label: "Developers",
+          href: DEVELOPERS_PATH,
+          key: "v",
+          icon: <PageIcon name="loop" />,
+        },
       ],
     },
   ];
@@ -221,6 +234,7 @@ export function pageOf(path: string) {
   if (path.startsWith(`${MESSAGES_PATH}/`)) return "messages";
   if (path.startsWith(`${DOMAINS_PATH}/`)) return "domains";
   if (path.startsWith(`${WEBHOOKS_PATH}/`)) return "webhooks";
+  if (path.startsWith(`${DEVELOPERS_PATH}/`)) return "developers";
   if (path.startsWith(`${REPORTS_PATH}/`)) return "reports";
   if (path.startsWith(`${QUEUES_PATH}/`)) return "queues";
   if (path.startsWith(`${IPS_PATH}/`)) return "ips";
@@ -663,6 +677,42 @@ const report = createRoute({
   },
 });
 
+const developers = createRoute({
+  getParentRoute: () => root,
+  path: DEVELOPERS_PATH,
+  component: Developers,
+});
+
+const requestLogs = createRoute({
+  getParentRoute: () => root,
+  path: REQUEST_LOGS_PATH,
+  validateSearch: withScenario(parseRequestLogsSearch),
+  component: function RequestLogsRoute() {
+    const raw: Record<string, unknown> = requestLogs.useSearch();
+    const navigate = requestLogs.useNavigate();
+    const scenario = scenarioOf(raw);
+    return (
+      <RequestLogs
+        search={parseRequestLogsSearch(raw)}
+        onSearchChange={(next) =>
+          navigate({ search: { ...next, scenario }, replace: true, resetScroll: false })
+        }
+      />
+    );
+  },
+});
+
+const requestLog = createRoute({
+  getParentRoute: () => root,
+  path: `${REQUEST_LOGS_PATH}/$id`,
+  validateSearch: withScenario(parseRequestLogsSearch),
+  component: function RequestLogRoute() {
+    const { id } = requestLog.useParams();
+    const raw: Record<string, unknown> = requestLog.useSearch();
+    return <RequestLogPage key={id} id={id} search={parseRequestLogsSearch(raw)} />;
+  },
+});
+
 const webhooks = createRoute({
   getParentRoute: () => root,
   path: WEBHOOKS_PATH,
@@ -892,6 +942,9 @@ export const router = createRouter({
     reports,
     report,
     webhooks,
+    developers,
+    requestLogs,
+    requestLog,
     webhook,
     webhookDelivery,
     suppressions,

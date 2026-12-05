@@ -51,6 +51,7 @@ export default defineConfig({
             "console/ips",
             "console/suppressions",
             "console/webhooks",
+            "console/developers",
             {
               label: "Settings",
               items: [

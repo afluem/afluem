@@ -419,7 +419,7 @@ export interface paths {
         };
         /**
          * List the requests the instance answered
-         * @description Every request to the instance, newest first: /v1 with an API key or a console session, MCP tool calls and SMTP submissions, each with who made it, what it answered and how long it took. The instance keeps them AFLUEM_REQUEST_LOG_RETENTION (21 days by default). Pass next_cursor back as cursor for the following page.
+         * @description Every request to the instance, newest first: /v1 with an API key or a console session, MCP tool calls and SMTP submissions, each with who made it, what it answered and how long it took. The instance keeps them AFLUEM_REQUEST_LOG_RETENTION (21 days by default); a list covers window (24h by default) or a fixed range of start and end. Pass next_cursor back as cursor for the following page.
          */
         get: operations["listRequestLogs"];
         put?: never;
@@ -4070,6 +4070,8 @@ export interface operations {
     listRequestLogs: {
         parameters: {
             query?: {
+                /** @description How far back to count from now. Buckets are 5 minutes for 1h, 1 hour for 24h and 6 hours for 7d. */
+                window?: components["parameters"]["Window"];
                 /** @description Words that must all appear in the path, the operation, the actor's name or email, or the request id, in any case. */
                 q?: components["parameters"]["RequestLogSearch"];
                 /** @description Keep requests from any of these sources. */

@@ -216,7 +216,11 @@ export const mockApi: Api = {
   updateApiKey: (id, update) => answer(() => updateApiKey(id, update)),
   revokeApiKey: (id) => answer(() => revokeApiKey(id, seconds())),
   listMcpClients: (query) => answer(() => listMcpClients(query, !fresh())),
-  listRequestLogs: (query) => answer(() => listRequestLogs(log(), query)),
+  listRequestLogs: (query) =>
+    answer(() => {
+      checkRange(query);
+      return listRequestLogs(log(), query);
+    }),
   getRequestLog: (id) => answer(() => getRequestLog(log(), id)),
   disconnectMcpClient: (id) => answer(() => disconnectMcpClient(id)),
   getOAuthConsent: (query) => answer(() => getOAuthConsent(query)),

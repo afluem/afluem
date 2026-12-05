@@ -13,7 +13,7 @@ const range = (ms: number) => ({
 });
 
 test("lists every source newest first, with the total capped as the server counts it", () => {
-  const page = listRequestLogs(log, { limit: 100 });
+  const page = listRequestLogs(log, { window: "7d", limit: 100 });
   const times = page.data.map((r) => Date.parse(r.at));
   expect(times).toEqual([...times].sort((a, b) => b - a));
   expect(page).toMatchObject({ total: 10_000, total_capped: true, has_more: true });
@@ -63,5 +63,6 @@ test("a request opens with its bodies, secrets redacted, and an unknown id is 40
   expect(() => listRequestLogs(log, { start: NOW.toISOString() })).toThrow(
     "start and end go together",
   );
+  expect(listRequestLogs(log, {}).total).toBe(listRequestLogs(log, { window: "24h" }).total);
   expect(listRequestLogs(logAt(NOW, true), {})).toMatchObject({ data: [], total: 0 });
 });

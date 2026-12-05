@@ -4565,6 +4565,9 @@ type ExportReportParamsFormat string
 
 // ListRequestLogsParams defines parameters for ListRequestLogs.
 type ListRequestLogsParams struct {
+	// Window How far back to count from now. Buckets are 5 minutes for 1h, 1 hour for 24h and 6 hours for 7d.
+	Window *Window `form:"window,omitempty" json:"window,omitempty"`
+
 	// Q Words that must all appear in the path, the operation, the actor's name or email, or the request id, in any case.
 	Q *RequestLogSearch `form:"q,omitempty" json:"q,omitempty"`
 
@@ -6954,6 +6957,19 @@ func (siw *ServerInterfaceWrapper) ListRequestLogs(w http.ResponseWriter, r *htt
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListRequestLogsParams
+
+	// ------------- Optional query parameter "window" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "window", r.URL.Query(), &params.Window, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "window"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "window", Err: err})
+		}
+		return
+	}
 
 	// ------------- Optional query parameter "q" -------------
 

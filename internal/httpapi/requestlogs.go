@@ -27,10 +27,10 @@ func (Server) ListRequestLogs(_ context.Context, req ListRequestLogsRequestObjec
 	if err := check(p.Q == nil || len(*p.Q) <= 200, "q must be at most 200 characters"); err != nil {
 		return nil, err
 	}
-	if err := check((p.Start == nil) == (p.End == nil), "start and end go together"); err != nil {
+	if err := checkEnum(p.Window, "window must be 1h, 24h or 7d"); err != nil {
 		return nil, err
 	}
-	if err := check(p.Start == nil || p.Start.Before(*p.End), "start must be before end"); err != nil {
+	if err := checkRange(p.Window, p.Start, p.End); err != nil {
 		return nil, err
 	}
 	return nil, notImplemented()

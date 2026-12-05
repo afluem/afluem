@@ -10,6 +10,7 @@ import { SOURCES } from "./catalog.ts";
 import type { Log } from "./engine.ts";
 import { findMessage, words } from "./messages.ts";
 import { noise } from "./random.ts";
+import { resolveRange } from "./stats.ts";
 import { checkLimit, iso, messagePage } from "./wire.ts";
 
 const HOUR = 3600;
@@ -188,6 +189,7 @@ function synthetics(now: number, first: number): Synthetic[] {
               operation: tool,
               status: 200,
               body: `{\n  "jsonrpc": "2.0",\n  "id": ${k + 1},\n  "method": "tools/call",\n  "params": { "name": "${tool}", "arguments": {} }\n}`,
+              answer: `{\n  "jsonrpc": "2.0",\n  "id": ${k + 1},\n  "result": {\n    "content": [{ "type": "text", "text": "..." }],\n    "isError": false\n  }\n}`,
             },
             { actor: client, ip: "203.0.113.41", user_agent: `${client.name}/mcp` },
           ),
@@ -364,9 +366,16 @@ export function listRequestLogs(log: Log, query: ListRequestLogsQuery): RequestL
   checkLimit(query.limit);
   if ((query.start === undefined) !== (query.end === undefined))
     throw new ApiError(400, "start and end go together");
-  const start = query.start ? Date.parse(query.start) / 1000 : -Infinity;
-  const end = query.end ? Date.parse(query.end) / 1000 : Infinity;
-  if (start >= end) throw new ApiError(400, "start must be before end");
+  if (query.start && query.end && Date.parse(query.start) >= Date.parse(query.end))
+    throw new ApiError(400, "start must be before end");
+  const bucket = query.start
+    ? 60
+    : query.window === "7d"
+      ? 6 * 3600
+      : query.window === "1h"
+        ? 300
+        : 3600;
+  const { from: start, to: end } = resolveRange(log, query, bucket);
   const sources = query.source?.length ? new Set(query.source) : null;
   const statuses = query.status?.length ? new Set(query.status) : null;
   const words = (query.q ?? "").toLowerCase().split(/\s+/).filter(Boolean);

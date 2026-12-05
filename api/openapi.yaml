@@ -628,10 +628,12 @@ paths:
         Every request to the instance, newest first: /v1 with an API key or
         a console session, MCP tool calls and SMTP submissions, each with
         who made it, what it answered and how long it took. The instance
-        keeps them AFLUEM_REQUEST_LOG_RETENTION (21 days by default). Pass
-        next_cursor back as cursor for the following page.
+        keeps them AFLUEM_REQUEST_LOG_RETENTION (21 days by default); a
+        list covers window (24h by default) or a fixed range of start and
+        end. Pass next_cursor back as cursor for the following page.
       tags: [Request logs]
       parameters:
+        - $ref: "#/components/parameters/Window"
         - $ref: "#/components/parameters/RequestLogSearch"
         - $ref: "#/components/parameters/RequestLogSourceFilter"
         - $ref: "#/components/parameters/RequestLogStatusFilter"
