@@ -29,6 +29,7 @@ import type {
   ListMessagesQuery,
   ListProviderConnectionsQuery,
   ListReplyStatsQuery,
+  ListRequestLogsQuery,
   ListSuppressionsQuery,
   ListTlsReportsQuery,
   ListWebhookDeliveriesQuery,
@@ -59,6 +60,8 @@ import type {
   ReportCatalog,
   ReportQuery,
   ReportResult,
+  RequestLogDetail,
+  RequestLogList,
   SavedReport,
   SavedReportInput,
   SavedReportList,
@@ -140,6 +143,7 @@ export type {
   ListMessagesQuery,
   ListProviderConnectionsQuery,
   ListReplyStatsQuery,
+  ListRequestLogsQuery,
   ListSuppressionsQuery,
   ListTlsReportsQuery,
   ListWebhookDeliveriesQuery,
@@ -207,6 +211,11 @@ export type {
   ReportResult,
   ReportRow,
   ReportValues,
+  RequestLog,
+  RequestLogDetail,
+  RequestLogList,
+  RequestLogSource,
+  RequestLogStatusClass,
   SavedReport,
   SavedReportInput,
   SavedReportList,
@@ -287,6 +296,8 @@ export interface Api {
   updateApiKey(id: string, update: ApiKeyUpdate): Promise<ApiKey>;
   revokeApiKey(id: string): Promise<void>;
   listMcpClients(query: ListMcpClientsQuery): Promise<McpClientList>;
+  listRequestLogs(query: ListRequestLogsQuery): Promise<RequestLogList>;
+  getRequestLog(id: string): Promise<RequestLogDetail>;
   disconnectMcpClient(id: string): Promise<void>;
   getOAuthConsent(query: GetOAuthConsentQuery): Promise<OAuthConsent>;
   answerOAuthConsent(answer: OAuthConsentAnswer): Promise<OAuthRedirect>;

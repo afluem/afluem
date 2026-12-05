@@ -739,6 +739,18 @@ tools without shell activation; call tools directly only inside
   count the same mail. A message that causes a suppression (`suppressionOf`
   in `mock/messages.ts`) goes to an address of its own, so no later
   message reaches a suppressed address.
+- The request log (`mock/request-logs.ts`, `listRequestLogs` and
+  `getRequestLog`, alpha; the server answers 501) is built from the same
+  log: each message a key queued is one request (`POST /v1/emails`, or an
+  SMTP `DATA` for `smtp-relay-01`) whose id is `req_` and the message's,
+  naming it in `message_ids`, so the 2xx `api_key` and `smtp` requests of
+  a range count what Messages counts. Each hour adds requests that queued
+  nothing (`synthetics`): console calls of Ana and Tiago on weekdays from
+  8 to 20 UTC, MCP tool calls of Claude Code (last 26 hours) and Cursor
+  (3 days to 20 hours ago), and failures: a 401 without an actor, a 422
+  from prod-auth, a 429 from prod-renewals and an SMTP 535. Headers that
+  carry secrets show `[redacted]`. The server will keep the log
+  `AFLUEM_REQUEST_LOG_RETENTION` (21 days by default).
 - Send test (`mock/test-sends.ts`) answers with a session for the address:
   an address starting `nobody` or holding `bounce` returns, a domain ending
   `onmicrosoft.com` defers, the rest are delivered. Check DNS now does the

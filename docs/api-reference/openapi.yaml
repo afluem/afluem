@@ -2101,6 +2101,41 @@ components:
         minimum: 1
         maximum: 100
         default: 10
+    RequestLogSearch:
+      name: q
+      in: query
+      description: Words that must all appear in the path, the operation, the actor's name or email, or the request id, in any case.
+      schema:
+        type: string
+        maxLength: 200
+    RequestLogSourceFilter:
+      name: source
+      in: query
+      description: Keep requests from any of these sources.
+      style: form
+      explode: true
+      schema:
+        type: array
+        maxItems: 4
+        items:
+          $ref: "#/components/schemas/RequestLogSource"
+    RequestLogStatusFilter:
+      name: status
+      in: query
+      description: Keep requests answered with any of these classes; an SMTP reply counts by its first digit.
+      style: form
+      explode: true
+      schema:
+        type: array
+        maxItems: 3
+        items:
+          $ref: "#/components/schemas/RequestLogStatusClass"
+    RequestLogActorFilter:
+      name: actor
+      in: query
+      description: Keep requests of this actor, by its id (an API key, a user or an MCP client).
+      schema:
+        type: string
     PageLimit:
       name: limit
       in: query
@@ -4038,6 +4073,155 @@ components:
         redirect_to:
           type: string
           description: The client's redirect URI with the code or the error.
+    RequestLogSource:
+      type: string
+      description: api_key is /v1 with an API key, console a console session, mcp a tool call over OAuth, smtp a submission on port 587.
+      enum:
+        - api_key
+        - console
+        - mcp
+        - smtp
+    RequestLogStatusClass:
+      type: string
+      enum:
+        - 2xx
+        - 4xx
+        - 5xx
+    RequestLogActor:
+      type: object
+      required:
+        - type
+        - id
+        - name
+      properties:
+        type:
+          type: string
+          enum:
+            - api_key
+            - user
+            - mcp_client
+        id:
+          type: string
+        name:
+          type: string
+          description: The key's name, the user's email or the client's name.
+          examples:
+            - billing-service
+        on_behalf_of:
+          type: string
+          format: email
+          description: For an MCP client, the person who authorized it.
+    RequestLog:
+      type: object
+      required:
+        - id
+        - at
+        - source
+        - method
+        - path
+        - status
+        - duration_ms
+      properties:
+        id:
+          type: string
+        at:
+          type: string
+          format: date-time
+          description: When the request arrived.
+        source:
+          $ref: "#/components/schemas/RequestLogSource"
+        method:
+          type: string
+          description: The HTTP method, or SMTP for a submission.
+          examples:
+            - POST
+        path:
+          type: string
+          description: The path without its query, /mcp for a tool call, or the listener for SMTP.
+          examples:
+            - /v1/emails
+        operation:
+          type: string
+          description: The API operation, the MCP tool or the SMTP command that ended it.
+          examples:
+            - sendEmail
+        status:
+          type: integer
+          description: The HTTP status, or the SMTP reply code.
+          examples:
+            - 202
+        duration_ms:
+          type: integer
+          minimum: 0
+        actor:
+          allOf:
+            - $ref: "#/components/schemas/RequestLogActor"
+          description: Who made the request; absent when it did not authenticate.
+        ip:
+          type: string
+          description: The client's address.
+        user_agent:
+          type: string
+        message_ids:
+          type: array
+          items:
+            type: string
+          description: The messages the request queued.
+    RequestLogBody:
+      type: object
+      required:
+        - headers
+        - body_truncated
+      properties:
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+        body:
+          type: string
+          description: The body as text, absent when empty.
+        body_truncated:
+          type: boolean
+          description: True when the body was longer than 16 KiB and only its start was kept.
+    RequestLogDetail:
+      allOf:
+        - $ref: "#/components/schemas/RequestLog"
+        - type: object
+          required:
+            - request
+            - response
+          properties:
+            query:
+              type: string
+              description: The query string, without the leading question mark.
+            request:
+              $ref: "#/components/schemas/RequestLogBody"
+            response:
+              $ref: "#/components/schemas/RequestLogBody"
+    RequestLogList:
+      type: object
+      required:
+        - data
+        - total
+        - total_capped
+        - has_more
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/RequestLog"
+        total:
+          type: integer
+          minimum: 0
+          description: Requests that match the search and the filters, on every page, counted up to 10,000.
+        total_capped:
+          type: boolean
+          description: True when more than total requests match, so total is a lower bound.
+        has_more:
+          type: boolean
+        next_cursor:
+          type: string
+          description: Present when has_more is true.
     McpClient:
       type: object
       required:

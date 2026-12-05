@@ -410,6 +410,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/request-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the requests the instance answered
+         * @description Every request to the instance, newest first: /v1 with an API key or a console session, MCP tool calls and SMTP submissions, each with who made it, what it answered and how long it took. The instance keeps them AFLUEM_REQUEST_LOG_RETENTION (21 days by default). Pass next_cursor back as cursor for the following page.
+         */
+        get: operations["listRequestLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/request-logs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show one request with what was sent and answered
+         * @description One request with its headers and body and the response's. Secrets never reach the log: the Authorization, Cookie and Set-Cookie headers, passwords, codes, API keys and OAuth tokens show as [redacted]. A body is kept up to 16 KiB; body_truncated says when it was cut. An SMTP submission shows the envelope and the reply.
+         */
+        get: operations["getRequestLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/mcp/clients": {
         parameters: {
             query?: never;
@@ -2449,6 +2489,90 @@ export interface components {
             /** @description The client's redirect URI with the code or the error. */
             redirect_to: string;
         };
+        /**
+         * @description api_key is /v1 with an API key, console a console session, mcp a tool call over OAuth, smtp a submission on port 587.
+         * @enum {string}
+         */
+        RequestLogSource: "api_key" | "console" | "mcp" | "smtp";
+        /** @enum {string} */
+        RequestLogStatusClass: "2xx" | "4xx" | "5xx";
+        RequestLogActor: {
+            /** @enum {string} */
+            type: "api_key" | "user" | "mcp_client";
+            id: string;
+            /**
+             * @description The key's name, the user's email or the client's name.
+             * @example billing-service
+             */
+            name: string;
+            /**
+             * Format: email
+             * @description For an MCP client, the person who authorized it.
+             */
+            on_behalf_of?: string;
+        };
+        RequestLog: {
+            id: string;
+            /**
+             * Format: date-time
+             * @description When the request arrived.
+             */
+            at: string;
+            source: components["schemas"]["RequestLogSource"];
+            /**
+             * @description The HTTP method, or SMTP for a submission.
+             * @example POST
+             */
+            method: string;
+            /**
+             * @description The path without its query, /mcp for a tool call, or the listener for SMTP.
+             * @example /v1/emails
+             */
+            path: string;
+            /**
+             * @description The API operation, the MCP tool or the SMTP command that ended it.
+             * @example sendEmail
+             */
+            operation?: string;
+            /**
+             * @description The HTTP status, or the SMTP reply code.
+             * @example 202
+             */
+            status: number;
+            duration_ms: number;
+            /** @description Who made the request; absent when it did not authenticate. */
+            actor?: components["schemas"]["RequestLogActor"];
+            /** @description The client's address. */
+            ip?: string;
+            user_agent?: string;
+            /** @description The messages the request queued. */
+            message_ids?: string[];
+        };
+        RequestLogBody: {
+            headers: {
+                [key: string]: string;
+            };
+            /** @description The body as text, absent when empty. */
+            body?: string;
+            /** @description True when the body was longer than 16 KiB and only its start was kept. */
+            body_truncated: boolean;
+        };
+        RequestLogDetail: components["schemas"]["RequestLog"] & {
+            /** @description The query string, without the leading question mark. */
+            query?: string;
+            request: components["schemas"]["RequestLogBody"];
+            response: components["schemas"]["RequestLogBody"];
+        };
+        RequestLogList: {
+            data: components["schemas"]["RequestLog"][];
+            /** @description Requests that match the search and the filters, on every page, counted up to 10,000. */
+            total: number;
+            /** @description True when more than total requests match, so total is a lower bound. */
+            total_capped: boolean;
+            has_more: boolean;
+            /** @description Present when has_more is true. */
+            next_cursor?: string;
+        };
         McpClient: {
             id: string;
             /**
@@ -3303,6 +3427,14 @@ export interface components {
         DmarcDomain: string;
         /** @description The most rows to return, largest first. */
         TopLimit: number;
+        /** @description Words that must all appear in the path, the operation, the actor's name or email, or the request id, in any case. */
+        RequestLogSearch: string;
+        /** @description Keep requests from any of these sources. */
+        RequestLogSourceFilter: components["schemas"]["RequestLogSource"][];
+        /** @description Keep requests answered with any of these classes; an SMTP reply counts by its first digit. */
+        RequestLogStatusFilter: components["schemas"]["RequestLogStatusClass"][];
+        /** @description Keep requests of this actor, by its id (an API key, a user or an MCP client). */
+        RequestLogActorFilter: string;
         /** @description The most rows in one page. */
         PageLimit: number;
         /** @description The next_cursor of the previous page, with the same filters and sort. */
@@ -3930,6 +4062,67 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OAuthRedirect"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listRequestLogs: {
+        parameters: {
+            query?: {
+                /** @description Words that must all appear in the path, the operation, the actor's name or email, or the request id, in any case. */
+                q?: components["parameters"]["RequestLogSearch"];
+                /** @description Keep requests from any of these sources. */
+                source?: components["parameters"]["RequestLogSourceFilter"];
+                /** @description Keep requests answered with any of these classes; an SMTP reply counts by its first digit. */
+                status?: components["parameters"]["RequestLogStatusFilter"];
+                /** @description Keep requests of this actor, by its id (an API key, a user or an MCP client). */
+                actor?: components["parameters"]["RequestLogActorFilter"];
+                /** @description The start of a fixed range, inclusive. Use with end, instead of window. */
+                start?: components["parameters"]["Start"];
+                /** @description The end of a fixed range, exclusive. */
+                end?: components["parameters"]["End"];
+                /** @description The most rows in one page. */
+                limit?: components["parameters"]["PageLimit"];
+                /** @description The next_cursor of the previous page, with the same filters and sort. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of requests. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestLogList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getRequestLog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestLogDetail"];
                 };
             };
             default: components["responses"]["Problem"];

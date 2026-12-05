@@ -75,6 +75,14 @@ export type ApiKeyCreated = Schemas["ApiKeyCreated"];
 export type ApiKeyUpdate = Schemas["ApiKeyUpdate"];
 export type ApiKeyList = Schemas["ApiKeyList"];
 export type McpClient = Schemas["McpClient"];
+export type RequestLog = Schemas["RequestLog"];
+export type RequestLogDetail = Schemas["RequestLogDetail"];
+export type RequestLogList = Schemas["RequestLogList"];
+export type RequestLogSource = Schemas["RequestLogSource"];
+export type RequestLogStatusClass = Schemas["RequestLogStatusClass"];
+export type ListRequestLogsQuery = NonNullable<
+  paths["/v1/request-logs"]["get"]["parameters"]["query"]
+>;
 export type OAuthConsent = Schemas["OAuthConsent"];
 export type OAuthConsentAnswer = Schemas["OAuthConsentAnswer"];
 export type OAuthRedirect = Schemas["OAuthRedirect"];

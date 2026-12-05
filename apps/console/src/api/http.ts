@@ -140,6 +140,10 @@ export function createHttpApi(baseUrl = window.location.origin): Api {
     getOAuthConsent: async (query) =>
       unwrap(await client.GET("/v1/oauth/consent", { params: { query } })),
     answerOAuthConsent: async (body) => unwrap(await client.POST("/v1/oauth/consent", { body })),
+    listRequestLogs: async (query) =>
+      unwrap(await client.GET("/v1/request-logs", { params: { query } })),
+    getRequestLog: async (id) =>
+      unwrap(await client.GET("/v1/request-logs/{id}", { params: { path: { id } } })),
     listMcpClients: async (query) =>
       unwrap(await client.GET("/v1/mcp/clients", { params: { query } })),
     disconnectMcpClient: async (id) => {

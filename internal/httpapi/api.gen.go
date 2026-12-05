@@ -1270,6 +1270,72 @@ func (e ReportSortOrder) Valid() bool {
 	}
 }
 
+// Defines values for RequestLogActorType.
+const (
+	RequestLogActorTypeApiKey    RequestLogActorType = "api_key"
+	RequestLogActorTypeMcpClient RequestLogActorType = "mcp_client"
+	RequestLogActorTypeUser      RequestLogActorType = "user"
+)
+
+// Valid indicates whether the value is a known member of the RequestLogActorType enum.
+func (e RequestLogActorType) Valid() bool {
+	switch e {
+	case RequestLogActorTypeApiKey:
+		return true
+	case RequestLogActorTypeMcpClient:
+		return true
+	case RequestLogActorTypeUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RequestLogSource.
+const (
+	RequestLogSourceApiKey  RequestLogSource = "api_key"
+	RequestLogSourceConsole RequestLogSource = "console"
+	RequestLogSourceMcp     RequestLogSource = "mcp"
+	RequestLogSourceSmtp    RequestLogSource = "smtp"
+)
+
+// Valid indicates whether the value is a known member of the RequestLogSource enum.
+func (e RequestLogSource) Valid() bool {
+	switch e {
+	case RequestLogSourceApiKey:
+		return true
+	case RequestLogSourceConsole:
+		return true
+	case RequestLogSourceMcp:
+		return true
+	case RequestLogSourceSmtp:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RequestLogStatusClass.
+const (
+	RequestLogStatusClassN2xx RequestLogStatusClass = "2xx"
+	RequestLogStatusClassN4xx RequestLogStatusClass = "4xx"
+	RequestLogStatusClassN5xx RequestLogStatusClass = "5xx"
+)
+
+// Valid indicates whether the value is a known member of the RequestLogStatusClass enum.
+func (e RequestLogStatusClass) Valid() bool {
+	switch e {
+	case RequestLogStatusClassN2xx:
+		return true
+	case RequestLogStatusClassN4xx:
+		return true
+	case RequestLogStatusClassN5xx:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SourceType.
 const (
 	SourceTypeAccount SourceType = "account"
@@ -3516,6 +3582,141 @@ type ReportSortOrder string
 // ReportValues One property per requested metric; null when the metric has no value in the row.
 type ReportValues map[string]*float64
 
+// RequestLog defines model for RequestLog.
+type RequestLog struct {
+	// Actor Who made the request; absent when it did not authenticate.
+	Actor *RequestLogActor `json:"actor,omitempty"`
+
+	// At When the request arrived.
+	At         time.Time `json:"at"`
+	DurationMs int       `json:"duration_ms"`
+	Id         string    `json:"id"`
+
+	// Ip The client's address.
+	Ip *string `json:"ip,omitempty"`
+
+	// MessageIds The messages the request queued.
+	MessageIds *[]string `json:"message_ids,omitempty"`
+
+	// Method The HTTP method, or SMTP for a submission.
+	//
+	// Examples: POST
+	Method string `json:"method"`
+
+	// Operation The API operation, the MCP tool or the SMTP command that ended it.
+	//
+	// Examples: sendEmail
+	Operation *string `json:"operation,omitempty"`
+
+	// Path The path without its query, /mcp for a tool call, or the listener for SMTP.
+	//
+	// Examples: /v1/emails
+	Path string `json:"path"`
+
+	// Source api_key is /v1 with an API key, console a console session, mcp a tool call over OAuth, smtp a submission on port 587.
+	Source RequestLogSource `json:"source"`
+
+	// Status The HTTP status, or the SMTP reply code.
+	//
+	// Examples: 202
+	Status    int     `json:"status"`
+	UserAgent *string `json:"user_agent,omitempty"`
+}
+
+// RequestLogActor defines model for RequestLogActor.
+type RequestLogActor struct {
+	Id string `json:"id"`
+
+	// Name The key's name, the user's email or the client's name.
+	//
+	// Examples: billing-service
+	Name string `json:"name"`
+
+	// OnBehalfOf For an MCP client, the person who authorized it.
+	OnBehalfOf *openapi_types.Email `json:"on_behalf_of,omitempty"`
+	Type       RequestLogActorType  `json:"type"`
+}
+
+// RequestLogActorType defines model for RequestLogActor.Type.
+type RequestLogActorType string
+
+// RequestLogBody defines model for RequestLogBody.
+type RequestLogBody struct {
+	// Body The body as text, absent when empty.
+	Body *string `json:"body,omitempty"`
+
+	// BodyTruncated True when the body was longer than 16 KiB and only its start was kept.
+	BodyTruncated bool              `json:"body_truncated"`
+	Headers       map[string]string `json:"headers"`
+}
+
+// RequestLogDetail defines model for RequestLogDetail.
+type RequestLogDetail struct {
+	// Actor Who made the request; absent when it did not authenticate.
+	Actor *RequestLogActor `json:"actor,omitempty"`
+
+	// At When the request arrived.
+	At         time.Time `json:"at"`
+	DurationMs int       `json:"duration_ms"`
+	Id         string    `json:"id"`
+
+	// Ip The client's address.
+	Ip *string `json:"ip,omitempty"`
+
+	// MessageIds The messages the request queued.
+	MessageIds *[]string `json:"message_ids,omitempty"`
+
+	// Method The HTTP method, or SMTP for a submission.
+	//
+	// Examples: POST
+	Method string `json:"method"`
+
+	// Operation The API operation, the MCP tool or the SMTP command that ended it.
+	//
+	// Examples: sendEmail
+	Operation *string `json:"operation,omitempty"`
+
+	// Path The path without its query, /mcp for a tool call, or the listener for SMTP.
+	//
+	// Examples: /v1/emails
+	Path string `json:"path"`
+
+	// Query The query string, without the leading question mark.
+	Query    *string        `json:"query,omitempty"`
+	Request  RequestLogBody `json:"request"`
+	Response RequestLogBody `json:"response"`
+
+	// Source api_key is /v1 with an API key, console a console session, mcp a tool call over OAuth, smtp a submission on port 587.
+	Source RequestLogSource `json:"source"`
+
+	// Status The HTTP status, or the SMTP reply code.
+	//
+	// Examples: 202
+	Status    int     `json:"status"`
+	UserAgent *string `json:"user_agent,omitempty"`
+}
+
+// RequestLogList defines model for RequestLogList.
+type RequestLogList struct {
+	Data    []RequestLog `json:"data"`
+	HasMore bool         `json:"has_more"`
+
+	// NextCursor Present when has_more is true.
+	NextCursor *string `json:"next_cursor,omitempty"`
+
+	// Total Requests that match the search and the filters, on every page, counted up to 10,000.
+	Total int `json:"total"`
+
+	// TotalCapped True when more than total requests match, so total is a lower bound.
+	TotalCapped bool `json:"total_capped"`
+}
+
+// RequestLogSource api_key is /v1 with an API key, console a console session, mcp a tool call over OAuth, smtp a submission on port 587.
+type RequestLogSource string
+
+// RequestLogStatusClass defines model for RequestLogStatusClass.
+type RequestLogStatusClass string
+
 // SavedReport defines model for SavedReport.
 type SavedReport struct {
 	// Author The name of the user who saved it; absent on built-in reports.
@@ -4137,6 +4338,18 @@ type ProviderConnectionId = string
 // ProviderFilter defines model for ProviderFilter.
 type ProviderFilter = []string
 
+// RequestLogActorFilter defines model for RequestLogActorFilter.
+type RequestLogActorFilter = string
+
+// RequestLogSearch defines model for RequestLogSearch.
+type RequestLogSearch = string
+
+// RequestLogSourceFilter defines model for RequestLogSourceFilter.
+type RequestLogSourceFilter = []RequestLogSource
+
+// RequestLogStatusFilter defines model for RequestLogStatusFilter.
+type RequestLogStatusFilter = []RequestLogStatusClass
+
 // SendingDomainFilter defines model for SendingDomainFilter.
 type SendingDomainFilter = []string
 
@@ -4349,6 +4562,33 @@ type ExportReportParams struct {
 
 // ExportReportParamsFormat defines parameters for ExportReport.
 type ExportReportParamsFormat string
+
+// ListRequestLogsParams defines parameters for ListRequestLogs.
+type ListRequestLogsParams struct {
+	// Q Words that must all appear in the path, the operation, the actor's name or email, or the request id, in any case.
+	Q *RequestLogSearch `form:"q,omitempty" json:"q,omitempty"`
+
+	// Source Keep requests from any of these sources.
+	Source *RequestLogSourceFilter `form:"source,omitempty" json:"source,omitempty"`
+
+	// Status Keep requests answered with any of these classes; an SMTP reply counts by its first digit.
+	Status *RequestLogStatusFilter `form:"status,omitempty" json:"status,omitempty"`
+
+	// Actor Keep requests of this actor, by its id (an API key, a user or an MCP client).
+	Actor *RequestLogActorFilter `form:"actor,omitempty" json:"actor,omitempty"`
+
+	// Start The start of a fixed range, inclusive. Use with end, instead of window.
+	Start *Start `form:"start,omitempty" json:"start,omitempty"`
+
+	// End The end of a fixed range, exclusive.
+	End *End `form:"end,omitempty" json:"end,omitempty"`
+
+	// Limit The most rows in one page.
+	Limit *PageLimit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The next_cursor of the previous page, with the same filters and sort.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
 
 // GetDeliveryStatsParams defines parameters for GetDeliveryStats.
 type GetDeliveryStatsParams struct {
@@ -4751,6 +4991,12 @@ type ServerInterface interface {
 	// RunReport Run a saved report
 	// (POST /v1/reports/{id}/run)
 	RunReport(w http.ResponseWriter, r *http.Request, id string)
+	// ListRequestLogs List the requests the instance answered
+	// (GET /v1/request-logs)
+	ListRequestLogs(w http.ResponseWriter, r *http.Request, params ListRequestLogsParams)
+	// GetRequestLog Show one request with what was sent and answered
+	// (GET /v1/request-logs/{id})
+	GetRequestLog(w http.ResponseWriter, r *http.Request, id string)
 	// GetInstanceSettings Show how this instance is set up
 	// (GET /v1/settings/instance)
 	GetInstanceSettings(w http.ResponseWriter, r *http.Request)
@@ -6700,6 +6946,156 @@ func (siw *ServerInterfaceWrapper) RunReport(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// ListRequestLogs operation middleware
+func (siw *ServerInterfaceWrapper) ListRequestLogs(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListRequestLogsParams
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "source" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "source", r.URL.Query(), &params.Source, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "source"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "actor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "actor", r.URL.Query(), &params.Actor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "actor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "actor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "start" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "start", r.URL.Query(), &params.Start, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "start"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "start", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "end" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "end", r.URL.Query(), &params.End, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "end"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "end", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRequestLogs(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetRequestLog operation middleware
+func (siw *ServerInterfaceWrapper) GetRequestLog(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRequestLog(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetInstanceSettings operation middleware
 func (siw *ServerInterfaceWrapper) GetInstanceSettings(w http.ResponseWriter, r *http.Request) {
 
@@ -7874,6 +8270,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/api-keys/{id}", wrapper.UpdateApiKey)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/oauth/consent", wrapper.GetOAuthConsent)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/oauth/consent", wrapper.AnswerOAuthConsent)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/request-logs", wrapper.ListRequestLogs)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/request-logs/{id}", wrapper.GetRequestLog)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/mcp/clients", wrapper.ListMcpClients)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/mcp/clients/{id}", wrapper.DisconnectMcpClient)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/domains", wrapper.ListDomains)
@@ -10324,6 +10722,84 @@ func (response RunReportdefaultApplicationProblemPlusJSONResponse) VisitRunRepor
 	return err
 }
 
+type ListRequestLogsRequestObject struct {
+	Params ListRequestLogsParams
+}
+
+type ListRequestLogsResponseObject interface {
+	VisitListRequestLogsResponse(w http.ResponseWriter) error
+}
+
+type ListRequestLogs200JSONResponse RequestLogList
+
+func (response ListRequestLogs200JSONResponse) VisitListRequestLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRequestLogsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListRequestLogsdefaultApplicationProblemPlusJSONResponse) VisitListRequestLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRequestLogRequestObject struct {
+	Id string `json:"id"`
+}
+
+type GetRequestLogResponseObject interface {
+	VisitGetRequestLogResponse(w http.ResponseWriter) error
+}
+
+type GetRequestLog200JSONResponse RequestLogDetail
+
+func (response GetRequestLog200JSONResponse) VisitGetRequestLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRequestLogdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetRequestLogdefaultApplicationProblemPlusJSONResponse) VisitGetRequestLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetInstanceSettingsRequestObject struct {
 }
 
@@ -11472,6 +11948,12 @@ type StrictServerInterface interface {
 	// RunReport Run a saved report
 	// (POST /v1/reports/{id}/run)
 	RunReport(ctx context.Context, request RunReportRequestObject) (RunReportResponseObject, error)
+	// ListRequestLogs List the requests the instance answered
+	// (GET /v1/request-logs)
+	ListRequestLogs(ctx context.Context, request ListRequestLogsRequestObject) (ListRequestLogsResponseObject, error)
+	// GetRequestLog Show one request with what was sent and answered
+	// (GET /v1/request-logs/{id})
+	GetRequestLog(ctx context.Context, request GetRequestLogRequestObject) (GetRequestLogResponseObject, error)
 	// GetInstanceSettings Show how this instance is set up
 	// (GET /v1/settings/instance)
 	GetInstanceSettings(ctx context.Context, request GetInstanceSettingsRequestObject) (GetInstanceSettingsResponseObject, error)
@@ -13262,6 +13744,58 @@ func (sh *strictHandler) RunReport(w http.ResponseWriter, r *http.Request, id st
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RunReportResponseObject); ok {
 		if err := validResponse.VisitRunReportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRequestLogs operation middleware
+func (sh *strictHandler) ListRequestLogs(w http.ResponseWriter, r *http.Request, params ListRequestLogsParams) {
+	var request ListRequestLogsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListRequestLogs(ctx, request.(ListRequestLogsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRequestLogs")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRequestLogsResponseObject); ok {
+		if err := validResponse.VisitListRequestLogsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetRequestLog operation middleware
+func (sh *strictHandler) GetRequestLog(w http.ResponseWriter, r *http.Request, id string) {
+	var request GetRequestLogRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetRequestLog(ctx, request.(GetRequestLogRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRequestLog")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRequestLogResponseObject); ok {
+		if err := validResponse.VisitGetRequestLogResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

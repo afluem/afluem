@@ -55,6 +55,7 @@ import {
   queryReport,
   updateReport,
 } from "./reports.ts";
+import { getRequestLog, listRequestLogs } from "./request-logs.ts";
 import { instanceSettings, sendingLimits, updateMtaStsSettings } from "./settings.ts";
 import { deliveryStats, metricsReport, queueSnapshot, replyStats, sourceStats } from "./stats.ts";
 import {
@@ -215,6 +216,8 @@ export const mockApi: Api = {
   updateApiKey: (id, update) => answer(() => updateApiKey(id, update)),
   revokeApiKey: (id) => answer(() => revokeApiKey(id, seconds())),
   listMcpClients: (query) => answer(() => listMcpClients(query, !fresh())),
+  listRequestLogs: (query) => answer(() => listRequestLogs(log(), query)),
+  getRequestLog: (id) => answer(() => getRequestLog(log(), id)),
   disconnectMcpClient: (id) => answer(() => disconnectMcpClient(id)),
   getOAuthConsent: (query) => answer(() => getOAuthConsent(query)),
   answerOAuthConsent: (request) => answer(() => answerOAuthConsent(request)),
