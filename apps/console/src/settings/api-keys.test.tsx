@@ -115,8 +115,8 @@ test("Create key chooses the permission, sending access by default", async () =>
   const code = () => within(dialog).getByRole("figure").textContent ?? "";
   expect(code()).toContain("/v1/emails");
   expect(code()).toContain("$AFLUEM_API_KEY");
-  fireEvent.click(within(dialog).getByRole("button", { name: "MCP" }));
-  expect(code()).toContain("claude mcp add --transport http afluem");
-  expect(code()).toContain("/mcp");
+  expect(within(dialog).queryByRole("button", { name: "MCP" })).toBeNull();
+  fireEvent.click(within(dialog).getByRole("button", { name: "SMTP" }));
+  expect(code()).toContain("Port      587");
   expect(listApiKeys().data[0]?.permission).toBe("full_access");
 });

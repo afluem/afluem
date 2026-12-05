@@ -1,6 +1,6 @@
-import type { ApiKeyPermission, Domain } from "../api/index.ts";
+import type { Domain } from "../api/index.ts";
 
-export type SnippetId = "api" | "smtp" | "mcp";
+export type SnippetId = "api" | "smtp";
 
 export interface Snippet {
   id: SnippetId;
@@ -17,7 +17,6 @@ export interface SnippetInput {
   domains: Domain[];
   /** The signed-in user's address, the recipient of the first email. */
   to?: string;
-  permission: ApiKeyPermission;
 }
 
 const SENDING = new Set<Domain["status"]>(["verified", "attention"]);
@@ -31,10 +30,7 @@ export function fromAddress(domains: Domain[]): string {
   return `hello@${domain?.name ?? "example.com"}`;
 }
 
-/**
- * The ways to use a new key, with the key itself left in $AFLUEM_API_KEY so a copied command
- * carries no secret; MCP only for a key with full access.
- */
+/** The ways to use a new key, with the key itself left in $AFLUEM_API_KEY so a copied command carries no secret. */
 export function keySnippets(input: SnippetInput): Snippet[] {
   const from = fromAddress(input.domains);
   const to = input.to ?? "you@example.org";
@@ -47,7 +43,7 @@ export function keySnippets(input: SnippetInput): Snippet[] {
     '    "text": "It works."',
     "  }",
   ].join("\n");
-  const snippets: Snippet[] = [
+  return [
     {
       id: "api",
       label: "API",
@@ -72,17 +68,4 @@ export function keySnippets(input: SnippetInput): Snippet[] {
       ].join("\n"),
     },
   ];
-  if (input.permission === "full_access") {
-    snippets.push({
-      id: "mcp",
-      label: "MCP",
-      title: "Claude Code",
-      code: [
-        "claude mcp add --transport http afluem \\",
-        `  ${input.origin}/mcp \\`,
-        `  --header "Authorization: Bearer $AFLUEM_API_KEY"`,
-      ].join("\n"),
-    });
-  }
-  return snippets;
 }

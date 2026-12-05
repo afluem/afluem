@@ -130,8 +130,8 @@ function LimitApiKey({ apiKey }: { apiKey: ApiKey }) {
   );
 }
 
-/** How to use a new key: the API, SMTP and, for full access, MCP, with the key in $AFLUEM_API_KEY. */
-function KeyUse({ permission }: { permission: ApiKeyPermission }) {
+/** How to use a new key: the API and SMTP, with the key in $AFLUEM_API_KEY. */
+function KeyUse() {
   const domains = useQuery(domainsQuery());
   const settings = useQuery(instanceSettingsQuery());
   const me = useQuery(meQuery());
@@ -140,11 +140,10 @@ function KeyUse({ permission }: { permission: ApiKeyPermission }) {
     hostname: settings.data?.hostname,
     domains: domains.data?.data ?? [],
     to: me.data?.email,
-    permission,
   });
   const [tab, setTab] = useState<SnippetId>("api");
   const current = snippets.find((x) => x.id === tab) ?? snippets[0];
-  const docs = tab === "smtp" ? DOCS.smtp : tab === "mcp" ? DOCS.mcp : DOCS.sendEmail;
+  const docs = tab === "smtp" ? DOCS.smtp : DOCS.sendEmail;
   return (
     <span className="flex min-w-0 max-w-full flex-col items-start gap-2">
       <Segmented
@@ -267,7 +266,7 @@ function CreateApiKey() {
         title={`API key ${shown?.name ?? ""} created`}
         secret={shown?.key ?? ""}
       >
-        {shown ? <KeyUse permission={shown.permission} /> : null}
+        {shown ? <KeyUse /> : null}
       </SecretDialog>
     </>
   );

@@ -173,7 +173,7 @@ function keyStep({ keys }: SetupInput): SetupStep {
     id: "key",
     state: "todo",
     title: "Create an API key",
-    detail: "For POST /v1/emails, SMTP on port 587 and the MCP server",
+    detail: "For POST /v1/emails and SMTP on port 587",
     actions: [{ kind: "link", label: "API keys", href: API_KEYS_SETTINGS_PATH }],
   };
 }

@@ -25,13 +25,12 @@ test("the From is on a sending domain first, then any domain, then example.com",
   expect(fromAddress([])).toBe("hello@example.com");
 });
 
-test("a sending key gets the API and SMTP, the key only as $AFLUEM_API_KEY", () => {
+test("a key gets the API and SMTP, the key only as $AFLUEM_API_KEY", () => {
   const snippets = keySnippets({
     origin: "https://mail.example.com",
     hostname: "mail.example.com",
     domains: [domain("example.net", "verified")],
     to: "ana@example.org",
-    permission: "sending_access",
   });
   expect(snippets.map((s) => s.id)).toEqual(["api", "smtp"]);
   const [send, smtp] = snippets;
@@ -42,14 +41,8 @@ test("a sending key gets the API and SMTP, the key only as $AFLUEM_API_KEY", () 
   expect(smtp?.code).toContain("Password  $AFLUEM_API_KEY");
 });
 
-test("a full access key also gets MCP at the console's origin", () => {
-  const snippets = keySnippets({
-    origin: "http://localhost:8080",
-    domains: [],
-    permission: "full_access",
-  });
-  expect(snippets.at(-1)?.code).toBe(
-    'claude mcp add --transport http afluem \\\n  http://localhost:8080/mcp \\\n  --header "Authorization: Bearer $AFLUEM_API_KEY"',
-  );
+test("the SMTP host falls back to the console's host", () => {
+  const snippets = keySnippets({ origin: "http://localhost:8080", domains: [] });
+  expect(snippets.map((s) => s.id)).toEqual(["api", "smtp"]);
   expect(snippets[1]?.code).toContain("Host      localhost");
 });

@@ -1234,8 +1234,8 @@ outside it.
   `full_access`) and an optional messages per hour and shows the whole
   key once in a `SecretDialog`, with how to use it (`keySnippets` in
   `settings/key-snippets.ts`: `curl` to `/v1/emails` from a verified
-  domain to the signed-in user, SMTP on 587 and, for full access,
-  `claude mcp add` at `/mcp`, the key always as `$AFLUEM_API_KEY`) and
+  domain to the signed-in user and SMTP on 587, the key always as
+  `$AFLUEM_API_KEY`; no MCP snippet, MCP is to move to OAuth) and
   the docs of the tab shown, Limit sets it (`updateApiKey`; empty sends 0, which
   removes it), and Revoke asks first. The server
   (`internal/apikeys`, `internal/httpapi/apikeys.go`) stores only the
