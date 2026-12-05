@@ -903,9 +903,19 @@ sideways on a phone; remove the utility once the design system drops it.
   Google forward and spoofers; each sender's failing mail takes its
   class, and `getDmarcSeries` sums the same rows by day.
 - TLS reports (`tls-reports.tsx`, `tls-reports-model.ts`, from
-  `/v1/tlsrpt/reports`, read from the server; key `l`): one row per
-  report and policy with its sessions, failed sessions and failure
-  results, and the window (`7d` default, `30d`) in the URL. The mock
+  `/v1/tlsrpt/reports` and the MTA-STS mode of `/v1/settings/instance`,
+  read from the server; key `l`): a failure leads as an alert in words
+  (`failureWords` of the RFC 8460 result type, the host, who reported
+  it, and whether the policy mode let the senders deliver) with Instance
+  settings; without one, an MTA-STS policy in testing says when to
+  enforce. Then sessions, the share that succeeded, failures and their
+  types, and the MTA-STS mode; Reporters (`reporterRows`: each
+  organization's sessions, failures and newest report) and Failures by
+  type (`failureRows`: one row per result type and host with the
+  sessions, the sending IP and the last day), and every report, one row
+  per report and policy, behind a disclosure. The window (`7d` default,
+  `30d`) is in the URL; without reports the page shows only how they
+  start. The mock
   (`api/mock/tlsrpt.ts`) has two reporters about the hostname and
   `bounce.example.com`, one day with expired-certificate failures.
 - Reports (`reports.tsx`, `report.tsx`, `reports-model.ts`, from

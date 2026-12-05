@@ -12,7 +12,23 @@ test("lists each report's policies and marks the sessions that failed TLS", asyn
   expect(failed?.textContent).toContain("google.com");
   expect(failed?.textContent).toContain("mail.example.com");
   expect(within(table).getAllByText("bounce.example.com").length).toBeGreaterThan(0);
-  expect(screen.getByText("4 sessions")).toBeTruthy();
+});
+
+test("leads with the failure in words and where to fix it, then reporters and failures by type", async () => {
+  wrap(<TlsReports search={{}} onSearchChange={() => {}} />);
+  expect(
+    await screen.findByText(
+      "4 sessions could not use TLS: the certificate had expired on mail.example.com.",
+    ),
+  ).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Instance settings" }).getAttribute("href")).toBe(
+    "/settings/instance",
+  );
+  const reporters = screen.getByRole("table", { name: "Reporters" });
+  const google = within(reporters).getByText("google.com").closest("tr");
+  expect(google?.textContent).toContain("4 sessions");
+  const types = screen.getByRole("table", { name: "Failures by type" });
+  expect(within(types).getByText("198.51.100.24")).toBeTruthy();
 });
 
 test("the range changes the URL", async () => {
