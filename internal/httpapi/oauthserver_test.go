@@ -278,9 +278,6 @@ func TestMCPTakesAnOAuthAccessToken(t *testing.T) {
 	if out, isErr := call(t, cs, "list_domains", map[string]any{}); isErr || !strings.Contains(out, `"data"`) {
 		t.Errorf("list_domains: %s", out)
 	}
-	if out, isErr := call(t, cs, "send_email", map[string]any{"from": "a@example.com", "to": []string{"b@example.org"}, "subject": "Hi", "text": "Hi"}); !isErr || !strings.Contains(out, "API key") {
-		t.Errorf("send_email over OAuth: %s", out)
-	}
 	_ = cs.Close()
 	var used bool
 	if err := f.a.pool.QueryRow(t.Context(), `SELECT last_used_at IS NOT NULL FROM oauth_grants`).Scan(&used); err != nil || !used {

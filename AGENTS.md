@@ -177,8 +177,9 @@ tools without shell activation; call tools directly only inside
   dimension's label and `<dimension>_id`, each metric, `<metric>_previous`;
   a text cell starting with `= + - @`, a tab or CR gets a leading `'`).
   MCP tools `list_report_fields`, `query_report`, `list_reports` and
-  `run_report` answer the same table with the range and totals; a key
-  has no user, so they see built-in and shared reports only.
+  `run_report` answer the same table with the range and totals; they run
+  as the person who authorized the client, so they see the built-in and
+  shared reports and that person's own.
 - `internal/ips`: the instance's sending addresses on Amazon EC2. `Cloud`
   (`EC2`: the SDK with the instance's role, the interface and region from
   IMDSv2; faked by `ipstest`); `Allocate`, which Add IP calls: the row
@@ -503,10 +504,9 @@ tools without shell activation; call tools directly only inside
   implements `StrictServerInterface`; `MCP` in `mcp.go` serves the MCP
   server at `/mcp` (`github.com/modelcontextprotocol/go-sdk`, Streamable
   HTTP, stateless, JSON responses) behind the SDK's
-  `auth.RequireBearerToken`: `verifyKey` takes an active key
-  (`apikeys.Verify`); a `full_access` key holds the scope `mcp`
-  (`MCPScope`), which is required, so a `sending_access` key gets 403.
-  A 401 or 403 carries `WWW-Authenticate` with `resource_metadata`
+  `auth.RequireBearerToken`: `verifyToken` takes only an OAuth access
+  token (below), which holds the scope `mcp` (`MCPScope`); an API key
+  gets 401. A 401 or 403 carries `WWW-Authenticate` with `resource_metadata`
   pointing at `/.well-known/oauth-protected-resource/mcp` and
   `scope="mcp"`. `OAuthMetadata` in `oauthmeta.go`, mounted at
   `/.well-known/`, serves that protected resource metadata (RFC 9728;
@@ -550,13 +550,13 @@ tools without shell activation; call tools directly only inside
   (Security BCP 4.14.2). Revoke (RFC 7009) revokes the grant of an access
   or refresh token of the same client (another client gets
   `invalid_client`, an unknown token 200). A revoked grant's tokens and
-  expired tokens are deleted (`DeleteRevokedOAuthTokens`). On `/mcp`, `verifyKey` sends an `aflo_` token to
-  `verifyAccess` (not expired, grant not revoked; `last_used_at` moves
-  once a minute), whose tools run as the person who authorized it
-  (`userContext`); `send_email` needs an API key, so over OAuth it is a
-  tool error. Each
-  tool calls the `Server` operation of the same name with the key in the
-  context and answers its JSON body. Writes are limited to reversible
+  expired tokens are deleted (`DeleteRevokedOAuthTokens`). On `/mcp`,
+  `verifyAccess` takes an `aflo_` token not expired whose grant is not
+  revoked (`last_used_at` moves once a minute), and the tools run as the
+  person who authorized it (`userContext`). There is no tool that sends
+  mail: sending is `POST /v1/emails` and SMTP with an API key. Each
+  tool calls the `Server` operation of the same name with the person in
+  the context and answers its JSON body. Writes are limited to reversible
   operations (add a domain, add or remove a suppression, pause, resume
   or retry a provider's queue, pause or resume an address); removing or
   pausing carries `destructiveHint` (`stops`), and IP move, replace,
@@ -676,8 +676,9 @@ tools without shell activation; call tools directly only inside
   The tables `sends` and `outbox`, `messages.outbox_id` and the send
   columns of `provider_connections` (`smtp_*`, `ses_configuration_set`,
   `bounce_domain`, `send_*`, `max_send_rate`), all of `00003`, and the
-  table `mta_backoffs` (`00034`) are no longer read or written and go in
-  a later release.
+  table `mta_backoffs` (`00034`) and the column `api_keys.permission`
+  (`00038`; `00063` set every key to `sending_access`) are no longer read
+  or written and go in a later release.
 - A console page is designed contract first. Its operations go into
   `api/openapi.yaml` with `x-stability-level: alpha`, which the
   `api-breaking` gate skips, so the contract can still change; the Go
@@ -1134,22 +1135,19 @@ outside it.
   hour).
 - API keys (`settings/api-keys.tsx`, `/settings/api-keys`, from
   `/v1/api-keys`, served): each key by name and prefix (`afl_<8>_...`),
-  its permission, active or revoked, its hourly limit, created and last
-  used; Create key takes a permission (`sending_access` by default, or
-  `full_access`) and an optional messages per hour and shows the whole
+  active or revoked, its hourly limit, created and last used; Create key
+  takes a name and an optional messages per hour and shows the whole
   key once in a `SecretDialog`, with how to use it (`keySnippets` in
   `settings/key-snippets.ts`: `curl` to `/v1/emails` from a verified
   domain to the signed-in user and SMTP on 587, the key always as
-  `$AFLUEM_API_KEY`; no MCP snippet, MCP is to move to OAuth) and
+  `$AFLUEM_API_KEY`; no MCP snippet, MCP signs in over OAuth) and
   the docs of the tab shown, Limit sets it (`updateApiKey`; empty sends 0, which
   removes it), and Revoke asks first. The server
   (`internal/apikeys`, `internal/httpapi/apikeys.go`) stores only the
-  SHA-256 of the key (`api_keys.secret_hash`) and its `permission`, fixed
-  at creation (`apikeys.Create` refuses any other value, as does the
-  column's CHECK); keys authenticate only `POST /v1/emails` and SMTP
-  submission (`internal/submission`), where `last_used_at` is set, and
-  `full_access` keys also authenticate the MCP server; the rest of
-  `/v1` needs a console session.
+  SHA-256 of the key (`api_keys.secret_hash`); keys authenticate only
+  `POST /v1/emails` and SMTP submission (`internal/submission`), where
+  `last_used_at` is set, never the MCP server; the rest of `/v1` needs a
+  console session.
 - MCP (`settings/mcp.tsx`, `/settings/mcp`, the client tab as `client`
   and `page` in the URL; `listMcpClients` lists the grants not revoked
   with a token not expired, newest first, and `disconnectMcpClient`

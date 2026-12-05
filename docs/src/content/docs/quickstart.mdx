@@ -125,10 +125,10 @@ delivery attempt, read IP pools and an address's warm-up, read
 suppressions, delivery, source and reply stats, the queue, the
 instance's state, its findings, the DMARC reports by source and the
 sending limits, list the report fields and run a custom report, a
-built-in one or one users shared with the instance, and send an email
-as `POST /v1/emails` does with an API key (over OAuth it needs one). They also add a domain, add and remove suppressions, pause,
-resume and retry a mailbox provider's queue, and pause and resume a
-sending address; a tool that removes or pauses carries the MCP
+built-in one, one users shared with the instance or one of your own.
+They also add a domain, add and remove suppressions, pause, resume and
+retry a mailbox provider's queue, and pause and resume a sending
+address; no tool sends mail; a tool that removes or pauses carries the MCP
 `destructiveHint` annotation.
 Moving, replacing or adding addresses, pools, webhooks, API keys and
 provider connections stay in the console and the API.

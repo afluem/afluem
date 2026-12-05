@@ -16,50 +16,39 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
-	"github.com/afluem/afluem/internal/apikeys"
 	authpkg "github.com/afluem/afluem/internal/auth"
 	"github.com/afluem/afluem/internal/store"
 	"github.com/afluem/afluem/internal/version"
 )
 
 // MCP returns the MCP server, served over Streamable HTTP at /mcp. Each
-// request carries an API key with full_access as a bearer token, which
-// holds the mcp scope; a key with sending_access gets 403. A 401 points to
-// the protected resource metadata that OAuthMetadata serves. Each tool calls the operation of the same
-// name, so it answers what the API answers.
+// request carries an OAuth access token as a bearer token, and the tools
+// run as the person who authorized the client; an API key gets 401. A 401
+// points to the protected resource metadata that OAuthMetadata serves.
+// Each tool calls the operation of the same name, so it answers what the
+// API answers.
 func MCP(d Deps) http.Handler {
 	srv, log := newServer(d)
 	m := mcp.NewServer(&mcp.Implementation{Name: "afluem", Title: "Afluem", Version: version.String()}, &mcp.ServerOptions{
-		Instructions: "Tools of one Afluem instance, the open-source email infrastructure platform: sending domains and their DNS records, messages with each delivery attempt and reply, IP pools and warm-up, suppressions, delivery stats, DMARC reports and sending limits, and send_email.",
+		Instructions: "Tools of one Afluem instance, the open-source email infrastructure platform: sending domains and their DNS records, messages with each delivery attempt and reply, IP pools and warm-up, suppressions, delivery stats, DMARC reports and sending limits.",
 	})
 	srv.tools(m, log)
 	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return m }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, Logger: log})
-	return auth.RequireBearerToken(srv.verifyKey, &auth.RequireBearerTokenOptions{
+	return auth.RequireBearerToken(srv.verifyToken, &auth.RequireBearerTokenOptions{
 		Scopes: []string{MCPScope}, AllowMissingExpiration: true, ResourceMetadataURL: resourceMetadataURL(d.PublicURL),
 	})(h)
 }
 
-func (s Server) verifyKey(ctx context.Context, token string, _ *http.Request) (*auth.TokenInfo, error) {
-	if strings.HasPrefix(token, AccessTokenPrefix) {
-		return s.verifyAccess(ctx, token, time.Now())
-	}
-	key, err := apikeys.Verify(ctx, store.New(s.pool), token, time.Now())
-	if errors.Is(err, apikeys.ErrUnauthorized) {
-		return nil, fmt.Errorf("%w: send an active API key with full_access", auth.ErrInvalidToken)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("mcp: %w", err)
-	}
-	var scopes []string
-	if key.Permission == string(apikeys.FullAccess) {
-		scopes = []string{MCPScope}
-	}
-	return &auth.TokenInfo{Scopes: scopes, UserID: key.ID.String(), Extra: map[string]any{"key": key}}, nil
+func (s Server) verifyToken(ctx context.Context, token string, _ *http.Request) (*auth.TokenInfo, error) {
+	return s.verifyAccess(ctx, token, time.Now())
 }
 
 // verifyAccess takes an OAuth access token that is not expired and whose
 // grant is not revoked, as the person who authorized it.
 func (s Server) verifyAccess(ctx context.Context, token string, now time.Time) (*auth.TokenInfo, error) {
+	if !strings.HasPrefix(token, AccessTokenPrefix) {
+		return nil, fmt.Errorf("%w: sign in over OAuth; the MCP server takes no API key", auth.ErrInvalidToken)
+	}
 	q := store.New(s.pool)
 	row, err := q.GetOAuthAccess(ctx, authpkg.TokenHash(token))
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !row.ExpiresAt.Time.After(now)) {
@@ -77,7 +66,6 @@ func (s Server) verifyAccess(ctx context.Context, token string, now time.Time) (
 var (
 	readOnly = &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: new(false)}
 	checks   = &mcp.ToolAnnotations{IdempotentHint: true, DestructiveHint: new(false), OpenWorldHint: new(true)}
-	sends    = &mcp.ToolAnnotations{DestructiveHint: new(false), OpenWorldHint: new(true)}
 	changes  = &mcp.ToolAnnotations{DestructiveHint: new(false), OpenWorldHint: new(false)}
 	stops    = &mcp.ToolAnnotations{IdempotentHint: true, DestructiveHint: new(true), OpenWorldHint: new(false)}
 )
@@ -87,9 +75,6 @@ var (
 func tool[In any](m *mcp.Server, log *slog.Logger, name, description string, hints *mcp.ToolAnnotations, call func(context.Context, In) (any, error)) {
 	mcp.AddTool(m, &mcp.Tool{Name: name, Description: description, Annotations: hints}, func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
 		if info := req.Extra.TokenInfo; info != nil {
-			if key, ok := info.Extra["key"].(store.ApiKey); ok {
-				ctx = context.WithValue(ctx, apiKeyContext{}, key)
-			}
 			if user, ok := info.Extra["user"].(store.User); ok {
 				ctx = context.WithValue(ctx, userContext{}, user)
 			}
@@ -225,10 +210,6 @@ type (
 	}
 	reportInput struct {
 		ID string `json:"id" jsonschema:"the id list_reports answered"`
-	}
-	sendInput struct {
-		EmailRequest
-		IdempotencyKey string `json:"idempotency_key,omitempty" jsonschema:"a value unique to this send; a retry with it within 24 hours queues nothing and answers the same ids"`
 	}
 )
 
@@ -382,20 +363,16 @@ func (s Server) tools(m *mcp.Server, log *slog.Logger) {
 			}
 			return reportAnswerOf(in, res), nil
 		})
-	tool(m, log, "list_reports", "Lists the built-in reports and the reports users shared with the instance, with each definition.", readOnly,
+	tool(m, log, "list_reports", "Lists the built-in reports, the reports users shared with the instance and the signed-in person's own, with each definition.", readOnly,
 		func(ctx context.Context, _ noInput) (any, error) {
 			return s.ListReports(ctx, ListReportsRequestObject{})
 		})
-	tool(m, log, "run_report", "Runs a built-in or shared report now and answers it as query_report does.", readOnly,
+	tool(m, log, "run_report", "Runs a report list_reports lists now and answers it as query_report does.", readOnly,
 		func(ctx context.Context, in reportInput) (any, error) {
 			r, res, err := s.runSaved(ctx, in.ID)
 			if err != nil {
 				return nil, err
 			}
 			return reportAnswerOf(r.Definition, res), nil
-		})
-	tool(m, log, "send_email", "Queues an email from a verified sending domain to up to 50 recipients, as POST /v1/emails does with this key: suppressed recipients are left out and listed, and the key's hourly limit applies.", sends,
-		func(ctx context.Context, in sendInput) (any, error) {
-			return s.SendEmail(ctx, SendEmailRequestObject{Body: &in.EmailRequest, Params: SendEmailParams{IdempotencyKey: optional(in.IdempotencyKey)}})
 		})
 }

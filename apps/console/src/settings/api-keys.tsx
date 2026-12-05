@@ -11,7 +11,6 @@ import {
   PageHeader,
   SecretDialog,
   Segmented,
-  Select,
   Status,
   Toolbar,
   useToast,
@@ -19,7 +18,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CloudOff, Plus } from "lucide-react";
 import { useRef, useState } from "react";
-import { type ApiKey, type ApiKeyCreated, type ApiKeyPermission, api } from "../api/index.ts";
+import { type ApiKey, type ApiKeyCreated, api } from "../api/index.ts";
 import { DOCS } from "../docs.ts";
 import { failure } from "../infrastructure/copy.ts";
 import { stamp } from "../infrastructure/messages-model.ts";
@@ -171,17 +170,15 @@ function CreateApiKey() {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [limit, setLimit] = useState("");
-  const [permission, setPermission] = useState<ApiKeyPermission>("sending_access");
   const [shown, setShown] = useState<ApiKeyCreated | null>(null);
   const first = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
   const create = useMutation({
-    mutationFn: () => api.createApiKey(name, permission, limit ? Number(limit) : undefined),
+    mutationFn: () => api.createApiKey(name, limit ? Number(limit) : undefined),
     onSuccess: (k) => {
       setOpen(false);
       setName("");
       setLimit("");
-      setPermission("sending_access");
       setShown(k);
       return queryClient.invalidateQueries({ queryKey: ["api-keys"] });
     },
@@ -224,18 +221,6 @@ function CreateApiKey() {
                   value={name}
                   onChange={(event) => setName(event.currentTarget.value)}
                 />
-              </Field>
-              <Field
-                label="Permission"
-                help="Sending access sends mail only. Full access also reads and operates the instance through the MCP server. It cannot change later."
-              >
-                <Select
-                  value={permission}
-                  onChange={(event) => setPermission(event.currentTarget.value as ApiKeyPermission)}
-                >
-                  <option value="sending_access">Sending access</option>
-                  <option value="full_access">Full access</option>
-                </Select>
               </Field>
               <Field
                 label="Messages per hour"
@@ -285,12 +270,6 @@ const COLUMNS: Column<ApiKey>[] = [
       ) : (
         <Status status="ok">Active</Status>
       ),
-  },
-  {
-    id: "permission",
-    header: "Permission",
-    width: 130,
-    cell: (k) => (k.permission === "full_access" ? "Full access" : "Sending access"),
   },
   {
     id: "limit",

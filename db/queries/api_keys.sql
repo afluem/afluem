@@ -1,5 +1,5 @@
 -- name: InsertAPIKey :one
-INSERT INTO api_keys (name, prefix, secret_hash, permission, created_at) VALUES ($1, $2, $3, $4, sqlc.arg(at))
+INSERT INTO api_keys (name, prefix, secret_hash, created_at) VALUES ($1, $2, $3, sqlc.arg(at))
 RETURNING *;
 
 -- name: ListAPIKeys :many

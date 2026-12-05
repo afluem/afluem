@@ -1,22 +1,24 @@
 ---
 title: API keys
-description: Keys for POST /v1/emails and SMTP submission, their permission and limit.
+description: Keys for POST /v1/emails and SMTP submission, and their limit.
 sidebar:
   label: API keys
 ---
 
-A key authenticates `POST /v1/emails` and SMTP submission on port 587.
-The rest of `/v1` needs a console session.
+A key authenticates `POST /v1/emails` and SMTP submission on port 587
+and sends mail only. The rest of `/v1` needs a console session, and the
+MCP server takes no key: its clients sign in over OAuth
+([MCP](/docs/console/settings/mcp/)). Give each service its own key.
 
 ## The list
 
-Each key by name and prefix (`afl_` and 8 characters), its permission,
-whether it is active or revoked, its hourly limit, when it was created
+Each key by name and prefix (`afl_` and 8 characters), whether it is
+active or revoked, its hourly limit, when it was created
 and when it was last used.
 
 ## Create a key
 
-**Create key** takes a name, a permission and an optional hourly limit.
+**Create key** takes a name and an optional hourly limit.
 The whole key shows once: copy it into your secret store, such as the
 `AFLUEM_API_KEY` variable of the service that sends. The instance keeps
 only its hash, so a lost key cannot be shown again; create a new one and
@@ -28,16 +30,6 @@ The dialog also shows how to use the key:
   ([Send from code](/docs/quickstart/#send-an-email)).
 - **SMTP**: port 587 with STARTTLS, the key as the password
   ([Send over SMTP](/docs/quickstart/#take-mail-over-smtp)).
-
-## Permissions
-
-| Permission | What it does |
-|---|---|
-| Sending access | Sends mail only. The default |
-| Full access | Also reads and operates the instance through the MCP server |
-
-The permission cannot change later. Give each service its own key with
-sending access.
 
 ## Hourly limit
 

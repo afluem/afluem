@@ -14,7 +14,7 @@ import (
 )
 
 func apiKeyOf(k store.ApiKey) ApiKey {
-	out := ApiKey{Id: k.ID.String(), Name: k.Name, Prefix: k.Prefix, Permission: ApiKeyPermission(k.Permission), CreatedAt: k.CreatedAt.Time.UTC()}
+	out := ApiKey{Id: k.ID.String(), Name: k.Name, Prefix: k.Prefix, CreatedAt: k.CreatedAt.Time.UTC()}
 	if k.LastUsedAt.Valid {
 		out.LastUsedAt = new(k.LastUsedAt.Time.UTC())
 	}
@@ -49,18 +49,11 @@ func (s Server) CreateApiKey(ctx context.Context, req CreateApiKeyRequestObject)
 	if err != nil {
 		return nil, err
 	}
-	if err := checkEnum(req.Body.Permission, "permission must be sending_access or full_access"); err != nil {
-		return nil, err
-	}
-	permission := apikeys.SendingAccess
-	if req.Body.Permission != nil {
-		permission = apikeys.Permission(*req.Body.Permission)
-	}
 	var k store.ApiKey
 	var key string
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
-		if k, key, err = apikeys.Create(ctx, q, req.Body.Name, permission, time.Now()); err != nil || limit == nil {
+		if k, key, err = apikeys.Create(ctx, q, req.Body.Name, time.Now()); err != nil || limit == nil {
 			return err
 		}
 		k, err = q.SetAPIKeyLimit(ctx, store.SetAPIKeyLimitParams{ID: k.ID, MessagesPerHour: limit})
@@ -69,14 +62,11 @@ func (s Server) CreateApiKey(ctx context.Context, req CreateApiKeyRequestObject)
 	if errors.Is(err, apikeys.ErrName) {
 		return nil, badRequest("name must be 1 to 64 characters")
 	}
-	if errors.Is(err, apikeys.ErrPermission) {
-		return nil, badRequest("permission must be sending_access or full_access")
-	}
 	if err != nil {
 		return nil, fmt.Errorf("create api key: %w", err)
 	}
 	a := apiKeyOf(k)
-	return CreateApiKey201JSONResponse{Id: a.Id, Name: a.Name, Prefix: a.Prefix, CreatedAt: a.CreatedAt, MessagesPerHour: a.MessagesPerHour, Permission: a.Permission, Key: key}, nil
+	return CreateApiKey201JSONResponse{Id: a.Id, Name: a.Name, Prefix: a.Prefix, CreatedAt: a.CreatedAt, MessagesPerHour: a.MessagesPerHour, Key: key}, nil
 }
 
 const maxHourlyLimit = 100_000_000

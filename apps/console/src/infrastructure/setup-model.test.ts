@@ -31,7 +31,6 @@ const key = (name: string, revoked = false): ApiKey => ({
   id: name,
   name,
   prefix: "afl_abcdefgh",
-  permission: "sending_access",
   created_at: "2026-12-01T00:00:00Z",
   ...(revoked ? { revoked_at: "2026-12-02T00:00:00Z" } : {}),
 });

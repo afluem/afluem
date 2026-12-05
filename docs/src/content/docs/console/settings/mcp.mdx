@@ -33,8 +33,9 @@ authorization. **Deny** sends it back with `access_denied`. A client
 that the instance does not know, or an address it did not register, is
 refused on that page and never redirected to.
 
-Over OAuth an agent reads the instance and makes the reversible changes
-as the person who allowed it; `send_email` needs an API key.
+An agent reads the instance and makes the reversible changes as the
+person who allowed it. No tool sends mail, and the MCP server takes no
+API key: keys are for `POST /v1/emails` and SMTP.
 
 ## Server
 

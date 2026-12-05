@@ -73,7 +73,6 @@ export type MtaStsMode = Schemas["MtaStsSettingsUpdate"]["mode"];
 export type ApiKey = Schemas["ApiKey"];
 export type ApiKeyCreated = Schemas["ApiKeyCreated"];
 export type ApiKeyUpdate = Schemas["ApiKeyUpdate"];
-export type ApiKeyPermission = Schemas["ApiKeyPermission"];
 export type ApiKeyList = Schemas["ApiKeyList"];
 export type McpClient = Schemas["McpClient"];
 export type OAuthConsent = Schemas["OAuthConsent"];

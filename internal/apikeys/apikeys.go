@@ -26,28 +26,12 @@ var ErrName = errors.New("apikeys: name must be 1 to 64 characters")
 
 var prefixEncoding = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding)
 
-// Permission is what a key may do.
-type Permission string
-
-const (
-	// SendingAccess sends mail only.
-	SendingAccess Permission = "sending_access"
-	// FullAccess also uses the MCP server.
-	FullAccess Permission = "full_access"
-)
-
-// ErrPermission means a permission other than SendingAccess or FullAccess.
-var ErrPermission = errors.New("apikeys: permission must be sending_access or full_access")
-
-// Create stores a new key named name with permission p and returns it
-// with the whole key, which is never available again.
-func Create(ctx context.Context, q *store.Queries, name string, p Permission, now time.Time) (store.ApiKey, string, error) {
+// Create stores a new key named name and returns it with the whole key,
+// which is never available again.
+func Create(ctx context.Context, q *store.Queries, name string, now time.Time) (store.ApiKey, string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || len([]rune(name)) > 64 {
 		return store.ApiKey{}, "", ErrName
-	}
-	if p != SendingAccess && p != FullAccess {
-		return store.ApiKey{}, "", ErrPermission
 	}
 	id := make([]byte, 5)
 	secret := make([]byte, 32)
@@ -59,7 +43,7 @@ func Create(ctx context.Context, q *store.Queries, name string, p Permission, no
 	}
 	prefix := "afl_" + prefixEncoding.EncodeToString(id)
 	key := prefix + "_" + base64.RawURLEncoding.EncodeToString(secret)
-	row, err := q.InsertAPIKey(ctx, store.InsertAPIKeyParams{Name: name, Prefix: prefix, SecretHash: Hash(key), Permission: string(p), At: pgtype.Timestamptz{Time: now, Valid: true}})
+	row, err := q.InsertAPIKey(ctx, store.InsertAPIKeyParams{Name: name, Prefix: prefix, SecretHash: Hash(key), At: pgtype.Timestamptz{Time: now, Valid: true}})
 	if err != nil {
 		return store.ApiKey{}, "", err
 	}

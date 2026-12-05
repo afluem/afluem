@@ -501,9 +501,9 @@ paths:
       summary: Create an API key
       description: >-
         Creates a key that sends mail through POST /v1/emails and SMTP
-        submission, and, with full_access, uses the MCP server at /mcp.
-        The answer holds the whole key once; the instance keeps only its
-        SHA-256. The permission cannot change later; create another key.
+        submission. The answer holds the whole key once; the instance
+        keeps only its SHA-256. The MCP server at /mcp takes no API key:
+        its clients sign in over OAuth.
       tags: [API keys]
       requestBody:
         required: true
@@ -3872,16 +3872,6 @@ components:
           examples: [billing-service]
         messages_per_hour:
           $ref: "#/components/schemas/MessagesPerHour"
-        permission:
-          $ref: "#/components/schemas/ApiKeyPermission"
-    ApiKeyPermission:
-      type: string
-      description: >-
-        sending_access sends mail only, through POST /v1/emails and SMTP
-        submission. full_access also reads and operates the instance
-        through the MCP server at /mcp. Defaults to sending_access.
-      enum: [sending_access, full_access]
-      default: sending_access
     MessagesPerHour:
       type: integer
       minimum: 1
@@ -3900,7 +3890,7 @@ components:
           description: The most recipients the key may send to in any hour; 0 removes the limit.
     ApiKey:
       type: object
-      required: [id, name, prefix, permission, created_at]
+      required: [id, name, prefix, created_at]
       properties:
         id:
           type: string
@@ -3911,8 +3901,6 @@ components:
           type: string
           description: The start of the key, enough to tell keys apart.
           examples: [afl_k7m2q9xd]
-        permission:
-          $ref: "#/components/schemas/ApiKeyPermission"
         created_at:
           type: string
           format: date-time

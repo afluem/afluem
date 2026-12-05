@@ -2,7 +2,6 @@ import type {
   ApiKey,
   ApiKeyCreated,
   ApiKeyList,
-  ApiKeyPermission,
   ApiKeyUpdate,
   AuthState,
   DeliveryStats,
@@ -94,7 +93,6 @@ export type {
   ApiKey,
   ApiKeyCreated,
   ApiKeyList,
-  ApiKeyPermission,
   ApiKeyUpdate,
   AuthState,
   CheckStatus,
@@ -285,11 +283,7 @@ export interface Api {
   logOut(): Promise<void>;
   getMe(): Promise<User>;
   listApiKeys(): Promise<ApiKeyList>;
-  createApiKey(
-    name: string,
-    permission: ApiKeyPermission,
-    messagesPerHour?: number,
-  ): Promise<ApiKeyCreated>;
+  createApiKey(name: string, messagesPerHour?: number): Promise<ApiKeyCreated>;
   updateApiKey(id: string, update: ApiKeyUpdate): Promise<ApiKey>;
   revokeApiKey(id: string): Promise<void>;
   listMcpClients(query: ListMcpClientsQuery): Promise<McpClientList>;

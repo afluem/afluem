@@ -19,24 +19,6 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
-// Defines values for ApiKeyPermission.
-const (
-	ApiKeyPermissionFullAccess    ApiKeyPermission = "full_access"
-	ApiKeyPermissionSendingAccess ApiKeyPermission = "sending_access"
-)
-
-// Valid indicates whether the value is a known member of the ApiKeyPermission enum.
-func (e ApiKeyPermission) Valid() bool {
-	switch e {
-	case ApiKeyPermissionFullAccess:
-		return true
-	case ApiKeyPermissionSendingAccess:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for AuthStateProviders.
 const (
 	AuthStateProvidersGithub AuthStateProviders = "github"
@@ -1740,9 +1722,6 @@ type ApiKey struct {
 	// Name Examples: billing-service
 	Name string `json:"name"`
 
-	// Permission sending_access sends mail only, through POST /v1/emails and SMTP submission. full_access also reads and operates the instance through the MCP server at /mcp. Defaults to sending_access.
-	Permission ApiKeyPermission `json:"permission"`
-
 	// Prefix The start of the key, enough to tell keys apart.
 	//
 	// Examples: afl_k7m2q9xd
@@ -1769,9 +1748,6 @@ type ApiKeyCreated struct {
 	// Name Examples: billing-service
 	Name string `json:"name"`
 
-	// Permission sending_access sends mail only, through POST /v1/emails and SMTP submission. full_access also reads and operates the instance through the MCP server at /mcp. Defaults to sending_access.
-	Permission ApiKeyPermission `json:"permission"`
-
 	// Prefix The start of the key, enough to tell keys apart.
 	//
 	// Examples: afl_k7m2q9xd
@@ -1784,9 +1760,6 @@ type ApiKeyList struct {
 	Data []ApiKey `json:"data"`
 }
 
-// ApiKeyPermission sending_access sends mail only, through POST /v1/emails and SMTP submission. full_access also reads and operates the instance through the MCP server at /mcp. Defaults to sending_access.
-type ApiKeyPermission string
-
 // ApiKeyRequest defines model for ApiKeyRequest.
 type ApiKeyRequest struct {
 	// MessagesPerHour The most recipients the key may send to in any hour; absent for no limit. Each recipient of a request counts as one message.
@@ -1796,9 +1769,6 @@ type ApiKeyRequest struct {
 	//
 	// Examples: billing-service
 	Name string `json:"name"`
-
-	// Permission sending_access sends mail only, through POST /v1/emails and SMTP submission. full_access also reads and operates the instance through the MCP server at /mcp. Defaults to sending_access.
-	Permission *ApiKeyPermission `json:"permission,omitempty"`
 }
 
 // ApiKeyUpdate defines model for ApiKeyUpdate.

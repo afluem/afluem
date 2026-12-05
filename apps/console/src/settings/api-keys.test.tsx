@@ -28,7 +28,6 @@ test("Create key shows the whole key once and lists the new key by prefix", asyn
   const dialog = await screen.findByRole("dialog", { name: "API key invoices created" });
   const created = listApiKeys().data[0];
   expect(created?.name).toBe("invoices");
-  expect(created?.permission).toBe("sending_access");
   const secret = within(dialog).getByText(new RegExp(`^${created?.prefix}_[A-Za-z0-9_-]{43}$`));
   const table = screen.getByRole("table", { name: "API keys", hidden: true });
   await waitFor(() => expect(within(table).getByText("invoices")).toBeTruthy());
@@ -95,21 +94,17 @@ test("Create key sets an hourly limit", async () => {
   expect(listApiKeys().data[0]?.messages_per_hour).toBe(1000);
 });
 
-test("Create key chooses the permission, sending access by default", async () => {
+test("Create key asks for no permission and shows how to send, never MCP", async () => {
   wrap(<ApiKeysPage />);
   const table = screen.getByRole("table", { name: "API keys" });
-  const lifecycle = (await within(table).findByText("prod-lifecycle")).closest("tr");
-  expect(lifecycle?.textContent).toContain("Full access");
-  const billing = within(table).getByText("prod-billing").closest("tr");
-  expect(billing?.textContent).toContain("Sending access");
+  await within(table).findByText("prod-billing");
+  expect(within(table).queryByText("Permission")).toBeNull();
 
   fireEvent.click(screen.getByRole("button", { name: "Create key" }));
   fireEvent.change(await screen.findByRole("textbox", { name: /Name/ }), {
     target: { value: "agent" },
   });
-  const permission = screen.getByRole("combobox", { name: /Permission/ });
-  expect(permission).toHaveProperty("value", "sending_access");
-  fireEvent.change(permission, { target: { value: "full_access" } });
+  expect(screen.queryByRole("combobox", { name: /Permission/ })).toBeNull();
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Create key" }));
   const dialog = await screen.findByRole("dialog", { name: "API key agent created" });
   const code = () => within(dialog).getByRole("figure").textContent ?? "";
@@ -118,5 +113,4 @@ test("Create key chooses the permission, sending access by default", async () =>
   expect(within(dialog).queryByRole("button", { name: "MCP" })).toBeNull();
   fireEvent.click(within(dialog).getByRole("button", { name: "SMTP" }));
   expect(code()).toContain("Port      587");
-  expect(listApiKeys().data[0]?.permission).toBe("full_access");
 });

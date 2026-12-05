@@ -82,7 +82,7 @@ func (q *Queries) GetIdempotencyKey(ctx context.Context, arg GetIdempotencyKeyPa
 }
 
 const insertAPIKey = `-- name: InsertAPIKey :one
-INSERT INTO api_keys (name, prefix, secret_hash, permission, created_at) VALUES ($1, $2, $3, $4, $5)
+INSERT INTO api_keys (name, prefix, secret_hash, created_at) VALUES ($1, $2, $3, $4)
 RETURNING id, name, prefix, secret_hash, created_at, last_used_at, revoked_at, messages_per_hour, permission
 `
 
@@ -90,7 +90,6 @@ type InsertAPIKeyParams struct {
 	Name       string
 	Prefix     string
 	SecretHash []byte
-	Permission string
 	At         pgtype.Timestamptz
 }
 
@@ -99,7 +98,6 @@ func (q *Queries) InsertAPIKey(ctx context.Context, arg InsertAPIKeyParams) (Api
 		arg.Name,
 		arg.Prefix,
 		arg.SecretHash,
-		arg.Permission,
 		arg.At,
 	)
 	var i ApiKey

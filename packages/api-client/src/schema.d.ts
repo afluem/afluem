@@ -356,7 +356,7 @@ export interface paths {
         put?: never;
         /**
          * Create an API key
-         * @description Creates a key that sends mail through POST /v1/emails and SMTP submission, and, with full_access, uses the MCP server at /mcp. The answer holds the whole key once; the instance keeps only its SHA-256. The permission cannot change later; create another key.
+         * @description Creates a key that sends mail through POST /v1/emails and SMTP submission. The answer holds the whole key once; the instance keeps only its SHA-256. The MCP server at /mcp takes no API key: its clients sign in over OAuth.
          */
         post: operations["createApiKey"];
         delete?: never;
@@ -2386,14 +2386,7 @@ export interface components {
              */
             name: string;
             messages_per_hour?: components["schemas"]["MessagesPerHour"];
-            permission?: components["schemas"]["ApiKeyPermission"];
         };
-        /**
-         * @description sending_access sends mail only, through POST /v1/emails and SMTP submission. full_access also reads and operates the instance through the MCP server at /mcp. Defaults to sending_access.
-         * @default sending_access
-         * @enum {string}
-         */
-        ApiKeyPermission: "sending_access" | "full_access";
         /** @description The most recipients the key may send to in any hour; absent for no limit. Each recipient of a request counts as one message. */
         MessagesPerHour: number;
         ApiKeyUpdate: {
@@ -2409,7 +2402,6 @@ export interface components {
              * @example afl_k7m2q9xd
              */
             prefix: string;
-            permission: components["schemas"]["ApiKeyPermission"];
             /** Format: date-time */
             created_at: string;
             /**
