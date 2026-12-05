@@ -11,12 +11,35 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countOAuthGrants = `-- name: CountOAuthGrants :one
+SELECT count(*) FROM oauth_grants g
+WHERE g.revoked_at IS NULL
+  AND EXISTS (SELECT 1 FROM oauth_tokens t WHERE t.grant_id = g.id AND t.expires_at > $1::timestamptz)
+`
+
+func (q *Queries) CountOAuthGrants(ctx context.Context, now pgtype.Timestamptz) (int64, error) {
+	row := q.db.QueryRow(ctx, countOAuthGrants, now)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteExpiredOAuthCodes = `-- name: DeleteExpiredOAuthCodes :exec
 DELETE FROM oauth_codes WHERE expires_at <= $1::timestamptz
 `
 
 func (q *Queries) DeleteExpiredOAuthCodes(ctx context.Context, now pgtype.Timestamptz) error {
 	_, err := q.db.Exec(ctx, deleteExpiredOAuthCodes, now)
+	return err
+}
+
+const deleteRevokedOAuthTokens = `-- name: DeleteRevokedOAuthTokens :exec
+DELETE FROM oauth_tokens t USING oauth_grants g
+WHERE g.id = t.grant_id AND (g.revoked_at IS NOT NULL OR t.expires_at <= $1::timestamptz)
+`
+
+func (q *Queries) DeleteRevokedOAuthTokens(ctx context.Context, now pgtype.Timestamptz) error {
+	_, err := q.db.Exec(ctx, deleteRevokedOAuthTokens, now)
 	return err
 }
 
@@ -67,6 +90,75 @@ func (q *Queries) GetOAuthClient(ctx context.Context, id string) (OauthClient, e
 		&i.RedirectUris,
 		&i.CreatedAt,
 	)
+	return i, err
+}
+
+const getOAuthGrant = `-- name: GetOAuthGrant :one
+SELECT id, client_id, user_id, scope, created_at, last_used_at, revoked_at FROM oauth_grants WHERE id = $1
+`
+
+func (q *Queries) GetOAuthGrant(ctx context.Context, id pgtype.UUID) (OauthGrant, error) {
+	row := q.db.QueryRow(ctx, getOAuthGrant, id)
+	var i OauthGrant
+	err := row.Scan(
+		&i.ID,
+		&i.ClientID,
+		&i.UserID,
+		&i.Scope,
+		&i.CreatedAt,
+		&i.LastUsedAt,
+		&i.RevokedAt,
+	)
+	return i, err
+}
+
+const getOAuthRefreshForUpdate = `-- name: GetOAuthRefreshForUpdate :one
+SELECT t.used_at, t.expires_at, g.id AS grant_id, g.client_id, g.scope, g.revoked_at
+FROM oauth_tokens t
+JOIN oauth_grants g ON g.id = t.grant_id
+WHERE t.token_hash = $1 AND t.kind = 'refresh'
+FOR UPDATE OF t
+`
+
+type GetOAuthRefreshForUpdateRow struct {
+	UsedAt    pgtype.Timestamptz
+	ExpiresAt pgtype.Timestamptz
+	GrantID   pgtype.UUID
+	ClientID  string
+	Scope     string
+	RevokedAt pgtype.Timestamptz
+}
+
+func (q *Queries) GetOAuthRefreshForUpdate(ctx context.Context, tokenHash []byte) (GetOAuthRefreshForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, getOAuthRefreshForUpdate, tokenHash)
+	var i GetOAuthRefreshForUpdateRow
+	err := row.Scan(
+		&i.UsedAt,
+		&i.ExpiresAt,
+		&i.GrantID,
+		&i.ClientID,
+		&i.Scope,
+		&i.RevokedAt,
+	)
+	return i, err
+}
+
+const getOAuthTokenGrant = `-- name: GetOAuthTokenGrant :one
+SELECT g.id AS grant_id, g.client_id
+FROM oauth_tokens t
+JOIN oauth_grants g ON g.id = t.grant_id
+WHERE t.token_hash = $1
+`
+
+type GetOAuthTokenGrantRow struct {
+	GrantID  pgtype.UUID
+	ClientID string
+}
+
+func (q *Queries) GetOAuthTokenGrant(ctx context.Context, tokenHash []byte) (GetOAuthTokenGrantRow, error) {
+	row := q.db.QueryRow(ctx, getOAuthTokenGrant, tokenHash)
+	var i GetOAuthTokenGrantRow
+	err := row.Scan(&i.GrantID, &i.ClientID)
 	return i, err
 }
 
@@ -149,6 +241,101 @@ func (q *Queries) InsertOAuthToken(ctx context.Context, arg InsertOAuthTokenPara
 		arg.Kind,
 		arg.ExpiresAt,
 	)
+	return err
+}
+
+const listOAuthGrants = `-- name: ListOAuthGrants :many
+SELECT g.id, c.name, u.email, g.created_at, g.last_used_at
+FROM oauth_grants g
+JOIN oauth_clients c ON c.id = g.client_id
+JOIN users u ON u.id = g.user_id
+WHERE g.revoked_at IS NULL
+  AND EXISTS (SELECT 1 FROM oauth_tokens t WHERE t.grant_id = g.id AND t.expires_at > $1::timestamptz)
+ORDER BY g.created_at DESC, g.id
+LIMIT $3 OFFSET $2
+`
+
+type ListOAuthGrantsParams struct {
+	Now       pgtype.Timestamptz
+	RowOffset int32
+	RowLimit  int32
+}
+
+type ListOAuthGrantsRow struct {
+	ID         pgtype.UUID
+	Name       string
+	Email      string
+	CreatedAt  pgtype.Timestamptz
+	LastUsedAt pgtype.Timestamptz
+}
+
+func (q *Queries) ListOAuthGrants(ctx context.Context, arg ListOAuthGrantsParams) ([]ListOAuthGrantsRow, error) {
+	rows, err := q.db.Query(ctx, listOAuthGrants, arg.Now, arg.RowOffset, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOAuthGrantsRow
+	for rows.Next() {
+		var i ListOAuthGrantsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Email,
+			&i.CreatedAt,
+			&i.LastUsedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const markOAuthTokenUsed = `-- name: MarkOAuthTokenUsed :exec
+UPDATE oauth_tokens SET used_at = $2::timestamptz WHERE token_hash = $1
+`
+
+type MarkOAuthTokenUsedParams struct {
+	TokenHash []byte
+	At        pgtype.Timestamptz
+}
+
+func (q *Queries) MarkOAuthTokenUsed(ctx context.Context, arg MarkOAuthTokenUsedParams) error {
+	_, err := q.db.Exec(ctx, markOAuthTokenUsed, arg.TokenHash, arg.At)
+	return err
+}
+
+const revokeOAuthGrant = `-- name: RevokeOAuthGrant :exec
+UPDATE oauth_grants SET revoked_at = $2::timestamptz WHERE id = $1 AND revoked_at IS NULL
+`
+
+type RevokeOAuthGrantParams struct {
+	ID pgtype.UUID
+	At pgtype.Timestamptz
+}
+
+func (q *Queries) RevokeOAuthGrant(ctx context.Context, arg RevokeOAuthGrantParams) error {
+	_, err := q.db.Exec(ctx, revokeOAuthGrant, arg.ID, arg.At)
+	return err
+}
+
+const revokeOAuthGrantsOf = `-- name: RevokeOAuthGrantsOf :exec
+UPDATE oauth_grants SET revoked_at = $3::timestamptz
+WHERE client_id = $1 AND user_id = $2 AND revoked_at IS NULL
+`
+
+type RevokeOAuthGrantsOfParams struct {
+	ClientID string
+	UserID   pgtype.UUID
+	At       pgtype.Timestamptz
+}
+
+func (q *Queries) RevokeOAuthGrantsOf(ctx context.Context, arg RevokeOAuthGrantsOfParams) error {
+	_, err := q.db.Exec(ctx, revokeOAuthGrantsOf, arg.ClientID, arg.UserID, arg.At)
 	return err
 }
 

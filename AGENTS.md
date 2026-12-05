@@ -515,9 +515,9 @@ tools without shell activation; call tools directly only inside
   all from `AFLUEM_PUBLIC_URL`: `/oauth/authorize`, `/oauth/token`,
   `/oauth/register` and `/oauth/revoke`, PKCE `S256`, public clients
   (`none`), scope `mcp`. `OAuth` in `oauthserver.go`, mounted at
-  `/oauth/`, serves `/oauth/authorize` and `/oauth/token`; register and
-  revoke are not served yet, so a client exists only as an
-  `oauth_clients` row. Authorize checks the client and that the redirect
+  `/oauth/`, serves `/oauth/authorize`, `/oauth/token` and
+  `/oauth/revoke`; register is not served yet, so a client exists only
+  as an `oauth_clients` row. Authorize checks the client and that the redirect
   URI is one it registered (otherwise the browser goes to the consent
   page with `error=invalid_client` and never to the URI), then
   `response_type=code`, PKCE `S256` (a 43-character challenge), scope
@@ -526,13 +526,21 @@ tools without shell activation; call tools directly only inside
   and sends the browser to the console's `/authorize` with the request.
   `getOAuthConsent` and `answerOAuthConsent` (`/v1/oauth/consent`, a
   session and the same-origin write check) check it again; allow stores
-  a code (`oauth_codes`, SHA-256, 10 minutes) for the person. Token takes
-  `authorization_code` only, as a form, from a public client: it deletes
-  the code as it reads it, so a failed check also uses it up, then checks
-  expiry, client, redirect URI and `S256(code_verifier)`, and in one
-  transaction adds an `oauth_grants` row and an access token
-  (`oauth_tokens`, `aflo_` and 43 characters, SHA-256, one hour), answered
-  with `no-store`. On `/mcp`, `verifyKey` sends an `aflo_` token to
+  a code (`oauth_codes`, SHA-256, 10 minutes) for the person. Token and
+  revoke take a form with `client_id` from a public client and answer
+  with `no-store`. Token's `authorization_code` deletes the code as it
+  reads it, so a failed check also uses it up, then checks expiry,
+  client, redirect URI and `S256(code_verifier)`, and in one transaction
+  revokes the grants of the same client and person, adds an
+  `oauth_grants` row and issues a pair (`issue`: an access token, `aflo_`
+  and 43 characters, one hour, and a refresh token, `aflr_`, 30 days;
+  `oauth_tokens`, SHA-256). Its `refresh_token` locks the refresh token,
+  checks client, expiry and the grant, marks it `used_at` and issues a
+  new pair; a refresh token sent again after use revokes the whole grant
+  (Security BCP 4.14.2). Revoke (RFC 7009) revokes the grant of an access
+  or refresh token of the same client (another client gets
+  `invalid_client`, an unknown token 200). A revoked grant's tokens and
+  expired tokens are deleted (`DeleteRevokedOAuthTokens`). On `/mcp`, `verifyKey` sends an `aflo_` token to
   `verifyAccess` (not expired, grant not revoked; `last_used_at` moves
   once a minute), whose tools run as the person who authorized it
   (`userContext`); `send_email` needs an API key, so over OAuth it is a
@@ -1133,8 +1141,10 @@ outside it.
   `full_access` keys also authenticate the MCP server; the rest of
   `/v1` needs a console session.
 - MCP (`settings/mcp.tsx`, `/settings/mcp`, the client tab as `client`
-  and `page` in the URL; `listMcpClients` and `disconnectMcpClient` are
-  alpha, from the mock, and answer 501 on the server): the server URL
+  and `page` in the URL; `listMcpClients` lists the grants not revoked
+  with a token not expired, newest first, and `disconnectMcpClient`
+  revokes one, 403 to anyone but its person or an admin, 404 to an
+  unknown or revoked id; `internal/httpapi/mcpclients.go`): the server URL
   (`<origin>/mcp`), one tab per client (`mcpGuides` in
   `settings/mcp-model.ts`: Claude Code, Claude, Cursor, VS Code, Other)
   with its steps, each adding only the URL and signing in over OAuth in

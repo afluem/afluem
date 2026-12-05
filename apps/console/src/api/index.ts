@@ -22,6 +22,8 @@ export const SERVED = [
   "getMe",
   "getOAuthConsent",
   "answerOAuthConsent",
+  "listMcpClients",
+  "disconnectMcpClient",
   "listApiKeys",
   "createApiKey",
   "updateApiKey",

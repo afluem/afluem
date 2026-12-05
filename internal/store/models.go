@@ -431,6 +431,7 @@ type OauthToken struct {
 	GrantID   pgtype.UUID
 	Kind      string
 	ExpiresAt pgtype.Timestamptz
+	UsedAt    pgtype.Timestamptz
 }
 
 type Outbox struct {

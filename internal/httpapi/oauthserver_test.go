@@ -102,6 +102,32 @@ func (f *oauthFlow) token(form url.Values) (int, map[string]any) {
 	return rec.Code, body
 }
 
+// tokens runs the whole flow and answers the access and refresh tokens.
+func (f *oauthFlow) tokens() (access, refresh string) {
+	f.t.Helper()
+	code := f.consent(true, nil).Query().Get("code")
+	status, body := f.token(exchange(code, testVerifier))
+	access, _ = body["access_token"].(string)
+	refresh, _ = body["refresh_token"].(string)
+	if status != http.StatusOK || access == "" || refresh == "" {
+		f.t.Fatalf("tokens: %d %v", status, body)
+	}
+	return access, refresh
+}
+
+func refreshWith(token string) url.Values {
+	return url.Values{"grant_type": {"refresh_token"}, "refresh_token": {token}, "client_id": {testClient}}
+}
+
+func (f *oauthFlow) count(sql string) int {
+	f.t.Helper()
+	var n int
+	if err := f.a.pool.QueryRow(f.t.Context(), sql).Scan(&n); err != nil {
+		f.t.Fatal(err)
+	}
+	return n
+}
+
 func exchange(code, verifier string) url.Values {
 	return url.Values{"grant_type": {"authorization_code"}, "code": {code}, "client_id": {testClient}, "redirect_uri": {testRedirect}, "code_verifier": {verifier}}
 }
@@ -194,7 +220,7 @@ func TestOAuthConsentAndToken(t *testing.T) {
 		status int
 		want   string
 	}{
-		"password grant": {url.Values{"grant_type": {"password"}}, http.StatusBadRequest, "unsupported_grant_type"},
+		"password grant": {url.Values{"grant_type": {"password"}, "client_id": {testClient}}, http.StatusBadRequest, "unsupported_grant_type"},
 		"no client":      {url.Values{"grant_type": {"authorization_code"}, "code": {code}}, http.StatusUnauthorized, "invalid_client"},
 		"short verifier": {exchange(code, "short"), http.StatusBadRequest, "invalid_request"},
 		"other resource": {func() url.Values {
@@ -274,5 +300,103 @@ func TestMCPTakesAnOAuthAccessToken(t *testing.T) {
 	}
 	if code, _ := m.answer(AccessTokenPrefix + strings.Repeat("A", 43)); code != http.StatusUnauthorized {
 		t.Errorf("unknown token: %d", code)
+	}
+}
+
+func TestOAuthRefreshRotatesAndRevokesOnReuse(t *testing.T) {
+	f := startOAuth(t)
+	_, first := f.tokens()
+	if !strings.HasPrefix(first, RefreshTokenPrefix) {
+		t.Fatalf("refresh token %q", first)
+	}
+	for name, c := range map[string]struct {
+		form url.Values
+		want string
+	}{
+		"other client": {func() url.Values { v := refreshWith(first); v.Set("client_id", "cli_other"); return v }(), "invalid_grant"},
+		"other scope":  {func() url.Values { v := refreshWith(first); v.Set("scope", "admin"); return v }(), "invalid_scope"},
+		"no token":     {refreshWith(""), "invalid_request"},
+		"unknown":      {refreshWith(RefreshTokenPrefix + strings.Repeat("A", 43)), "invalid_grant"},
+	} {
+		if status, body := f.token(c.form); status != http.StatusBadRequest || body["error"] != c.want {
+			t.Errorf("%s: %d %v", name, status, body)
+		}
+	}
+
+	status, body := f.token(refreshWith(first))
+	second, _ := body["refresh_token"].(string)
+	access, _ := body["access_token"].(string)
+	if status != http.StatusOK || second == "" || second == first || !strings.HasPrefix(access, AccessTokenPrefix) || body["scope"] != "mcp" {
+		t.Fatalf("refresh: %d %v", status, body)
+	}
+	if status, body := f.token(refreshWith(second)); status != http.StatusOK {
+		t.Fatalf("second refresh: %d %v", status, body)
+	}
+
+	if status, body := f.token(refreshWith(first)); status != http.StatusBadRequest || body["error"] != "invalid_grant" {
+		t.Errorf("a reused refresh token: %d %v", status, body)
+	}
+	if n := f.count(`SELECT count(*) FROM oauth_grants WHERE revoked_at IS NULL`); n != 0 {
+		t.Errorf("a reused refresh token leaves %d grants", n)
+	}
+	if n := f.count(`SELECT count(*) FROM oauth_tokens`); n != 0 {
+		t.Errorf("a reused refresh token leaves %d tokens", n)
+	}
+
+	_, late := f.tokens()
+	if _, err := f.a.pool.Exec(t.Context(), `UPDATE oauth_tokens SET expires_at = now() - interval '1 second' WHERE kind = 'refresh'`); err != nil {
+		t.Fatal(err)
+	}
+	if status, body := f.token(refreshWith(late)); status != http.StatusBadRequest || body["error"] != "invalid_grant" {
+		t.Errorf("an expired refresh token: %d %v", status, body)
+	}
+}
+
+func TestOAuthNewGrantReplacesTheClientsOld(t *testing.T) {
+	f := startOAuth(t)
+	_, old := f.tokens()
+	f.tokens()
+	if n := f.count(`SELECT count(*) FROM oauth_grants WHERE revoked_at IS NULL`); n != 1 {
+		t.Errorf("%d grants in force", n)
+	}
+	if status, body := f.token(refreshWith(old)); status != http.StatusBadRequest || body["error"] != "invalid_grant" {
+		t.Errorf("the replaced grant's refresh token: %d %v", status, body)
+	}
+}
+
+func TestOAuthRevoke(t *testing.T) {
+	f := startOAuth(t)
+	access, refresh := f.tokens()
+	post := func(form url.Values) (int, string) {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/oauth/revoke", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		f.h.ServeHTTP(rec, req)
+		return rec.Code, rec.Body.String()
+	}
+	for name, c := range map[string]struct {
+		form   url.Values
+		status int
+	}{
+		"no token":     {url.Values{"client_id": {testClient}}, http.StatusBadRequest},
+		"no client":    {url.Values{"token": {refresh}}, http.StatusUnauthorized},
+		"other client": {url.Values{"token": {refresh}, "client_id": {"cli_other"}}, http.StatusUnauthorized},
+		"unknown":      {url.Values{"token": {"nope"}, "client_id": {testClient}}, http.StatusOK},
+	} {
+		if status, body := post(c.form); status != c.status {
+			t.Errorf("%s: %d %s", name, status, body)
+		}
+	}
+	if n := f.count(`SELECT count(*) FROM oauth_tokens`); n != 2 {
+		t.Fatalf("a refused revocation left %d tokens", n)
+	}
+	if status, body := post(url.Values{"token": {access}, "client_id": {testClient}, "token_type_hint": {"access_token"}}); status != http.StatusOK {
+		t.Fatalf("revoke: %d %s", status, body)
+	}
+	if n := f.count(`SELECT count(*) FROM oauth_tokens`); n != 0 {
+		t.Errorf("revoking the access token left %d tokens", n)
+	}
+	if status, body := f.token(refreshWith(refresh)); status != http.StatusBadRequest || body["error"] != "invalid_grant" {
+		t.Errorf("refresh after revoke: %d %v", status, body)
 	}
 }

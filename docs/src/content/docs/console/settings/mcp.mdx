@@ -13,20 +13,24 @@ The instance already answers the OAuth discovery: a request to `/mcp`
 without a token gets 401 pointing at
 `/.well-known/oauth-protected-resource/mcp`, and the authorization
 server metadata is at `/.well-known/oauth-authorization-server`. The
-instance signs a client in at `/oauth/authorize` and `/oauth/token`, but
-a client cannot register itself yet; until it can, connect with a Full
-access key as in
+instance signs a client in at `/oauth/authorize` and `/oauth/token` and
+revokes its tokens at `/oauth/revoke`, but a client cannot register
+itself yet; until it can, connect with a Full access key as in
 [Connect a coding agent](/docs/quickstart/#connect-a-coding-agent).
 
 ## Allow a client
 
-When a client signs in, the browser opens **Allow** followed by the client's name on the
-instance, after **Log in** when you are not signed in. It names the
+When a client signs in, the browser opens **Allow** followed by the
+client's name on the instance, after **Log in** when you are not signed
+in. It names the
 client, the account you are signed in with and where the browser
 returns. **Allow** sends the client back with a code it exchanges for an
-access token valid one hour; **Deny** sends it back with
-`access_denied`. A client that the instance does not know, or an address
-it did not register, is refused on that page and never redirected to.
+access token valid one hour and a refresh token valid 30 days; each
+refresh gives a new pair, and a refresh token used twice disconnects the
+client. Allowing the same client again replaces its earlier
+authorization. **Deny** sends it back with `access_denied`. A client
+that the instance does not know, or an address it did not register, is
+refused on that page and never redirected to.
 
 Over OAuth an agent reads the instance and makes the reversible changes
 as the person who allowed it; `send_email` needs an API key.

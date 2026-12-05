@@ -622,7 +622,6 @@ paths:
   /v1/mcp/clients:
     get:
       operationId: listMcpClients
-      x-stability-level: alpha
       summary: List the MCP clients connected to the instance
       description: >-
         Each client a person authorized over OAuth to use the MCP server
@@ -644,7 +643,6 @@ paths:
   /v1/mcp/clients/{id}:
     delete:
       operationId: disconnectMcpClient
-      x-stability-level: alpha
       summary: Disconnect an MCP client
       description: >-
         Revokes every token of the client at once: its next request to
