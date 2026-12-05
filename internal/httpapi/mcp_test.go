@@ -42,7 +42,7 @@ func startMCP(t *testing.T) *mcpServer {
 	if _, err := domains.Add(t.Context(), pool, box, "example.com", "mail.example.com"); err != nil {
 		t.Fatal(err)
 	}
-	d := Deps{Pool: pool, Secrets: box, Hostname: "mail.example.com", Enqueuer: &mta.Enqueuer{Pool: pool, Secrets: box, Now: time.Now}}
+	d := Deps{Pool: pool, Secrets: box, Hostname: "mail.example.com", PublicURL: "https://mail.example.com/", Enqueuer: &mta.Enqueuer{Pool: pool, Secrets: box, Now: time.Now}}
 	srv := httptest.NewServer(MCP(d))
 	t.Cleanup(srv.Close)
 	m := &mcpServer{t: t, a: &api{t: t, pool: pool, h: New(d)}, url: srv.URL}
@@ -58,6 +58,13 @@ func (m *mcpServer) connect(token string) (*mcp.ClientSession, error) {
 
 func (m *mcpServer) status(token string) int {
 	m.t.Helper()
+	code, _ := m.answer(token)
+	return code
+}
+
+// answer is the status and WWW-Authenticate of a tools/list with token.
+func (m *mcpServer) answer(token string) (int, string) {
+	m.t.Helper()
 	req, _ := http.NewRequestWithContext(m.t.Context(), http.MethodPost, m.url, strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
@@ -69,7 +76,7 @@ func (m *mcpServer) status(token string) int {
 		m.t.Fatal(err)
 	}
 	_ = resp.Body.Close()
-	return resp.StatusCode
+	return resp.StatusCode, resp.Header.Get("WWW-Authenticate")
 }
 
 func call(t *testing.T, cs *mcp.ClientSession, name string, args any) (string, bool) {
@@ -92,8 +99,15 @@ func TestMCPNeedsAFullAccessKey(t *testing.T) {
 	if got := m.status("afl_aaaaaaaa_" + strings.Repeat("A", 43)); got != http.StatusUnauthorized {
 		t.Errorf("unknown key: %d", got)
 	}
-	if got := m.status(m.sender.Key); got != http.StatusForbidden {
-		t.Errorf("sending_access key: %d", got)
+	const challenge = `Bearer error="invalid_token", resource_metadata="https://mail.example.com/.well-known/oauth-protected-resource/mcp", scope="mcp"`
+	if code, got := m.answer(""); code != http.StatusUnauthorized || !strings.Contains(got, `resource_metadata="https://mail.example.com/.well-known/oauth-protected-resource/mcp"`) {
+		t.Errorf("no key: %d %q", code, got)
+	}
+	if code, got := m.answer("afl_aaaaaaaa_" + strings.Repeat("A", 43)); code != http.StatusUnauthorized || got != challenge {
+		t.Errorf("unknown key: %d %q", code, got)
+	}
+	if code, got := m.answer(m.sender.Key); code != http.StatusForbidden || !strings.Contains(got, `scope="mcp"`) {
+		t.Errorf("sending_access key: %d %q", code, got)
 	}
 	if _, err := m.connect(m.sender.Key); err == nil {
 		t.Error("a sending_access key connected")

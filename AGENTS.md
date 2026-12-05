@@ -504,8 +504,17 @@ tools without shell activation; call tools directly only inside
   server at `/mcp` (`github.com/modelcontextprotocol/go-sdk`, Streamable
   HTTP, stateless, JSON responses) behind the SDK's
   `auth.RequireBearerToken`: `verifyKey` takes an active key
-  (`apikeys.Verify`) with its permission as the scope, and the scope
-  `full_access` is required, so a `sending_access` key gets 403. Each
+  (`apikeys.Verify`); a `full_access` key holds the scope `mcp`
+  (`MCPScope`), which is required, so a `sending_access` key gets 403.
+  A 401 or 403 carries `WWW-Authenticate` with `resource_metadata`
+  pointing at `/.well-known/oauth-protected-resource/mcp` and
+  `scope="mcp"`. `OAuthMetadata` in `oauthmeta.go`, mounted at
+  `/.well-known/`, serves that protected resource metadata (RFC 9728;
+  also at `/.well-known/oauth-protected-resource`) and the authorization
+  server metadata (RFC 8414) at `/.well-known/oauth-authorization-server`,
+  all from `AFLUEM_PUBLIC_URL`: `/oauth/authorize`, `/oauth/token`,
+  `/oauth/register` and `/oauth/revoke`, PKCE `S256`, public clients
+  (`none`), scope `mcp`. Those four endpoints are not served yet. Each
   tool calls the `Server` operation of the same name with the key in the
   context and answers its JSON body. Writes are limited to reversible
   operations (add a domain, add or remove a suppression, pause, resume

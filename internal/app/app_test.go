@@ -111,11 +111,19 @@ func TestServeRunsWorkersUntilShutdown(t *testing.T) {
 }
 
 func TestPublicHandlerServesMCP(t *testing.T) {
-	h := publicHandler(config.Config{PublicURL: "http://localhost:8080"}, httpapi.Deps{})
+	h := publicHandler(config.Config{PublicURL: "http://localhost:8080"}, httpapi.Deps{PublicURL: "http://localhost:8080"})
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)))
-	if rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Header().Get("WWW-Authenticate"), "Bearer") {
+	metadata := "http://localhost:8080/.well-known/oauth-protected-resource/mcp"
+	if rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Header().Get("WWW-Authenticate"), `resource_metadata="`+metadata+`"`) {
 		t.Fatalf("POST /mcp without a key: %d %q", rec.Code, rec.Header().Get("WWW-Authenticate"))
+	}
+	for _, path := range []string{"/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-authorization-server"} {
+		rec = httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"http://localhost:8080"`) {
+			t.Fatalf("GET %s: %d %s", path, rec.Code, rec.Body.String())
+		}
 	}
 }
 

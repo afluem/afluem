@@ -20,8 +20,9 @@ import (
 )
 
 // MCP returns the MCP server, served over Streamable HTTP at /mcp. Each
-// request carries an API key with full_access as a bearer token; a key
-// with sending_access gets 403. Each tool calls the operation of the same
+// request carries an API key with full_access as a bearer token, which
+// holds the mcp scope; a key with sending_access gets 403. A 401 points to
+// the protected resource metadata that OAuthMetadata serves. Each tool calls the operation of the same
 // name, so it answers what the API answers.
 func MCP(d Deps) http.Handler {
 	srv, log := newServer(d)
@@ -31,7 +32,7 @@ func MCP(d Deps) http.Handler {
 	srv.tools(m, log)
 	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return m }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, Logger: log})
 	return auth.RequireBearerToken(srv.verifyKey, &auth.RequireBearerTokenOptions{
-		Scopes: []string{string(apikeys.FullAccess)}, AllowMissingExpiration: true,
+		Scopes: []string{MCPScope}, AllowMissingExpiration: true, ResourceMetadataURL: resourceMetadataURL(d.PublicURL),
 	})(h)
 }
 
@@ -43,7 +44,11 @@ func (s Server) verifyKey(ctx context.Context, token string, _ *http.Request) (*
 	if err != nil {
 		return nil, fmt.Errorf("mcp: %w", err)
 	}
-	return &auth.TokenInfo{Scopes: []string{key.Permission}, UserID: key.ID.String(), Extra: map[string]any{"key": key}}, nil
+	var scopes []string
+	if key.Permission == string(apikeys.FullAccess) {
+		scopes = []string{MCPScope}
+	}
+	return &auth.TokenInfo{Scopes: scopes, UserID: key.ID.String(), Extra: map[string]any{"key": key}}, nil
 }
 
 var (

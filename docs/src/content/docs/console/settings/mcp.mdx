@@ -9,6 +9,13 @@ The instance serves an MCP server at `<instance>/mcp`. A client signs in
 over OAuth in the browser, as the person who connects it; no API key or
 token is pasted into the client.
 
+The instance already answers the OAuth discovery: a request to `/mcp`
+without a token gets 401 pointing at
+`/.well-known/oauth-protected-resource/mcp`, and the authorization
+server metadata is at `/.well-known/oauth-authorization-server`. Sign-in
+itself is not served yet; until it is, connect with a Full access key as
+in [Connect a coding agent](/docs/quickstart/#connect-a-coding-agent).
+
 ## Server
 
 The URL to add to the client, and how it signs in.
