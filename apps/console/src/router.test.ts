@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { pageOf, settingsPageOf, splitHref, viewOf } from "./router.tsx";
+import { pageOf, settingsPageOf, splitHref } from "./router.tsx";
 import { parseConnectSearch, parseProvidersSearch } from "./settings/providers-model.ts";
 import { parseWindow } from "./windows.ts";
 
@@ -36,18 +36,7 @@ test("the sidebar marks Metrics on every metric tab", () => {
   expect(pageOf("/elsewhere")).toBe("");
 });
 
-test("Messaging pages open their view, and a newsletter marks Newsletters", () => {
-  expect(viewOf("/messaging/newsletters")).toBe("messaging");
-  expect(viewOf("/messaging")).toBe("messaging");
-  expect(viewOf("/infrastructure/overview")).toBe("infrastructure");
-  expect(viewOf("/messagingx")).toBe("infrastructure");
-  expect(pageOf("/messaging/newsletters/nl_01/checks")).toBe("newsletters");
-  expect(pageOf("/messaging/newsletters/new")).toBe("newsletters");
-  expect(pageOf("/messaging/review")).toBe("review");
-  expect(pageOf("/messaging/topics")).toBe("topics");
-});
-
-test("while Messaging is off, the settings offer no Brand", () => {
+test("the settings offer no Brand", () => {
   expect(settingsPageOf("/settings/brand")).toBe("");
   expect(settingsPageOf("/settings/instance")).toBe("instance");
 });

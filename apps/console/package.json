@@ -10,7 +10,6 @@
   },
   "dependencies": {
     "@afluem/api-client": "workspace:*",
-    "@afluem/email": "0.15.1",
     "@afluem/react": "0.15.1",
     "@afluem/tokens": "0.15.1",
     "@afluem/ui": "0.15.1",

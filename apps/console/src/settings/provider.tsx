@@ -128,7 +128,7 @@ function sendItems(c: ProviderConnectionDetail): Item[] {
     {
       id: "sources",
       lead: <Send size={16} aria-hidden />,
-      title: `Send test, newsletters and journeys go out through ${PROVIDER_LABEL[c.provider]}`,
+      title: `Send test and API mail go out through ${PROVIDER_LABEL[c.provider]}`,
       detail: `Their events return on ${c.event_stream?.queue_name ?? "the event stream"}. Senders outside Afluem keep sending as they do.`,
     },
     ...(production.length

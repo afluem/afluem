@@ -2,7 +2,6 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { logAt } from "../api/mock/engine.ts";
 import { listMessages } from "../api/mock/messages.ts";
-import { listNewsletterMessages } from "../api/mock/newsletter-messages.ts";
 import { fixClock, NOW, wrap } from "../testing.tsx";
 import { Message } from "./message.tsx";
 import type { MessagesSearch } from "./messages-model.ts";
@@ -77,15 +76,6 @@ test("a message outside the log says so and leads back to the list", async () =>
   expect(screen.getByRole("link", { name: "Back to the list" }).getAttribute("href")).toBe(
     "/infrastructure/messages?window=24h&status=returned",
   );
-});
-
-test("a newsletter's message names the newsletter, without a link while Messaging is off", async () => {
-  const sent = listNewsletterMessages(logAt(NOW), { newsletter: "nl_04", limit: 1 });
-  renderMessage(sent.data[0]?.id ?? "", { window: "24h", newsletter: "nl_04" });
-  expect(await screen.findByText("Accepted from Newsletter")).toBeTruthy();
-  expect(screen.getAllByText("October product update").length).toBeGreaterThan(0);
-  expect(screen.queryByRole("link", { name: "October product update" })).toBeNull();
-  expect(screen.getByText(`1 of ${sent.total.toLocaleString("en-US")}+`)).toBeTruthy();
 });
 
 test("a deferred message says why and links its provider's queue", async () => {

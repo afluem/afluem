@@ -1,6 +1,6 @@
 import type { Message } from "../api/index.ts";
 import { PROVIDER_LABEL } from "../settings/providers-model.ts";
-import { namedByPeople, SOURCE_TYPE_LABEL } from "./copy.ts";
+import { SOURCE_TYPE_LABEL } from "./copy.ts";
 import { dash } from "./placeholder.tsx";
 
 export const observedName = (m: Message) =>
@@ -16,9 +16,7 @@ export function SourceText({
   titled?: boolean;
 }) {
   if (m.source) {
-    const classes = [namedByPeople(m.source.type) ? "" : "af-mono", muted ? "af-muted" : ""]
-      .filter(Boolean)
-      .join(" ");
+    const classes = ["af-mono", muted ? "af-muted" : ""].filter(Boolean).join(" ");
     return (
       <span
         className={classes || undefined}

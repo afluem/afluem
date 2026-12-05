@@ -12,16 +12,6 @@ import {
   updateSignUpSettings,
   verifySignUp,
 } from "./auth.ts";
-import { getBrand, putBrand } from "./brand.ts";
-import {
-  confirmContactImport,
-  createContact,
-  createContactImport,
-  getContact,
-  getContactImport,
-  listContacts,
-  updateContact,
-} from "./contacts.ts";
 import { getDmarcSeries, listDmarcReports, listDmarcSources } from "./dmarc.ts";
 import { addDomain, checkDomain, getDomain, listDomains } from "./domains.ts";
 import { logAt } from "./engine.ts";
@@ -40,41 +30,8 @@ import {
   replaceIp,
   resumeIp,
 } from "./ip-pools.ts";
-import { isJourneyMessage, journeyMessageDetail, listJourneyMessages } from "./journey-messages.ts";
-import {
-  activateJourney,
-  createJourney,
-  getJourney,
-  getJourneyChecks,
-  getJourneyReport,
-  journeySources,
-  listJourneyEnrollments,
-  listJourneys,
-  pauseJourney,
-  resumeJourney,
-  updateJourney,
-} from "./journeys.ts";
 import { messageDetail } from "./message-detail.ts";
 import { listMessages } from "./messages.ts";
-import {
-  isNewsletterMessage,
-  listNewsletterMessages,
-  newsletterMessageDetail,
-  newsletterSourceStats,
-} from "./newsletter-messages.ts";
-import { listNewsletterTemplates } from "./newsletter-templates.ts";
-import {
-  approveNewsletter,
-  createNewsletter,
-  getNewsletter,
-  getNewsletterChecks,
-  getNewsletterReport,
-  listNewsletterRecipients,
-  listNewsletters,
-  listTopics,
-  sendNewsletterTest,
-  updateNewsletter,
-} from "./newsletters.ts";
 import {
   checkProviderConnection,
   createProviderConnection,
@@ -177,15 +134,7 @@ export const mockApi: Api = {
     answer(() => {
       const l = log();
       const stats = sourceStats(l, window, 100);
-      const data = [
-        ...stats.data,
-        ...newsletterSourceStats(l, Date.parse(stats.from) / 1000, Date.parse(stats.to) / 1000),
-        ...(fresh()
-          ? []
-          : journeySources(l, Date.parse(stats.from) / 1000, Date.parse(stats.to) / 1000)),
-      ]
-        .sort((a, b) => b.sent - a.sent)
-        .slice(0, limit ?? 10);
+      const data = [...stats.data].sort((a, b) => b.sent - a.sent).slice(0, limit ?? 10);
       return { ...stats, data };
     }),
   listReplyStats: (query) =>
@@ -201,15 +150,11 @@ export const mockApi: Api = {
   getStatsQueue: (query) => answer(() => queueSnapshot(log(), query)),
   listMessages: (query) =>
     answer(() => {
-      if (query.newsletter) return listNewsletterMessages(log(), query);
-      if (query.journey) return listJourneyMessages(log(), query);
       checkRange(query);
       return listMessages(log(), query);
     }),
   getMessage: (id, query) =>
     answer(() => {
-      if (isNewsletterMessage(id)) return newsletterMessageDetail(log(), id, query);
-      if (isJourneyMessage(id)) return journeyMessageDetail(log(), id, query);
       checkRange(query);
       return testMessage(id) ?? messageDetail(log(), id, query);
     }),
@@ -281,48 +226,6 @@ export const mockApi: Api = {
   deleteReport: (id) => answer(() => deleteReport(id)),
   getDomain: (id) => answer(() => getDomain(id, mockNow())),
   checkDomain: (id) => answer(() => checkDomain(id, mockNow())),
-  listNewsletters: (status) => answer(() => listNewsletters(log(), status, fresh())),
-  createNewsletter: async (request) => {
-    if (request.prompt) await wait(900);
-    return answer(() => createNewsletter(log(), request, mockNow()));
-  },
-  getNewsletter: (id) => answer(() => getNewsletter(log(), id)),
-  updateNewsletter: (id, update) => answer(() => updateNewsletter(log(), id, update, mockNow())),
-  getNewsletterChecks: (id) => answer(() => getNewsletterChecks(log(), id)),
-  approveNewsletter: (id, approval) =>
-    answer(() => approveNewsletter(log(), id, approval, mockNow())),
-  sendNewsletterTest: (id, request) => answer(() => sendNewsletterTest(id, request, mockNow())),
-  getNewsletterReport: (id) => answer(() => getNewsletterReport(log(), id)),
-  listNewsletterRecipients: (id, query) => answer(() => listNewsletterRecipients(log(), id, query)),
-  listNewsletterTemplates: () => answer(() => listNewsletterTemplates()),
-  listTopics: () => answer(() => listTopics(fresh())),
-  listContacts: (query) => answer(() => listContacts(log(), query, fresh())),
-  createContact: (request) => answer(() => createContact(log(), request, mockNow())),
-  getContact: (id) => answer(() => getContact(log(), id)),
-  updateContact: (id, update) => answer(() => updateContact(log(), id, update)),
-  createContactImport: async (request) => {
-    await wait(900);
-    return answer(() => createContactImport(log(), request, mockNow()));
-  },
-  getContactImport: (id) => answer(() => getContactImport(id)),
-  confirmContactImport: (id, confirmation) =>
-    answer(() => confirmContactImport(log(), id, confirmation, mockNow())),
-  listJourneys: (query) => answer(() => listJourneys(log(), query, mockNow(), fresh())),
-  createJourney: async (request) => {
-    if (request.prompt) await wait(900);
-    return answer(() => createJourney(log(), request, mockNow()));
-  },
-  getJourney: (id) => answer(() => getJourney(log(), id, mockNow())),
-  updateJourney: (id, update) => answer(() => updateJourney(log(), id, update, mockNow())),
-  getJourneyChecks: (id) => answer(() => getJourneyChecks(log(), id, mockNow())),
-  activateJourney: (id, activation) =>
-    answer(() => activateJourney(log(), id, activation, mockNow())),
-  pauseJourney: (id) => answer(() => pauseJourney(log(), id, mockNow())),
-  resumeJourney: (id) => answer(() => resumeJourney(log(), id, mockNow())),
-  getJourneyReport: (id) => answer(() => getJourneyReport(log(), id)),
-  listJourneyEnrollments: (id, query) => answer(() => listJourneyEnrollments(log(), id, query)),
-  getBrand: () => answer(() => getBrand()),
-  putBrand: (brand) => answer(() => putBrand(brand)),
   listProviderConnections: (query) =>
     answer(() => listProviderConnections(query, seconds(), seeded())),
   createProviderConnection: (request) => answer(() => createProviderConnection(request, seconds())),

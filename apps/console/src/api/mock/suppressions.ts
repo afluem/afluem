@@ -10,7 +10,6 @@ import type {
 import { REPLIES, SOURCES } from "./catalog.ts";
 import type { Log } from "./engine.ts";
 import { suppressionOf, words } from "./messages.ts";
-import { peopleSuppressions } from "./people.ts";
 import { iso, pageOf } from "./wire.ts";
 
 const SOFT_DAYS = 7;
@@ -64,7 +63,6 @@ function logRecords(log: Log): Suppression[] {
     occurred_at: manual,
     created_at: manual,
   });
-  for (const r of peopleSuppressions()) put(r);
   const list = [...byAddress.values()]
     .filter((r) => r.created_at <= iso(log.now))
     .sort(

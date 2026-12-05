@@ -16,14 +16,9 @@ export const BUCKET_LABEL: Record<StatsWindow, string> = {
 export const SOURCE_TYPE_LABEL: Record<SourceType, string> = {
   api_key: "API key",
   smtp_credential: "SMTP credential",
-  journey: "Journey",
-  newsletter: "Newsletter",
   test: "Send test",
   account: "Account email",
 };
-
-/** Journeys and newsletters are named by people, so their names stay in sans. */
-export const namedByPeople = (type: SourceType) => type === "journey" || type === "newsletter";
 
 export const REPLY_CATEGORY_LABEL: Record<ReplyCategory, string> = {
   recipient_unknown: "Mailbox does not exist",

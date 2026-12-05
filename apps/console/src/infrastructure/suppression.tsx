@@ -15,7 +15,7 @@ import { messagesQuery, PAGE_SIZE, suppressionQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
 import { ApiRequestButton } from "./api-request.tsx";
 import { apiPath, read, segment, write } from "./api-requests.ts";
-import { failure, namedByPeople } from "./copy.ts";
+import { failure } from "./copy.ts";
 import { listHref, type MessagesSearch, messageHref, stamp } from "./messages-model.ts";
 import { formatCount } from "./metric-model.ts";
 import { RemoveSuppression } from "./suppression-actions.tsx";
@@ -127,7 +127,7 @@ export function SuppressionPage({ recipient }: { recipient: string }) {
           {
             label: "Source",
             value: r.origin.name,
-            mono: !namedByPeople(r.origin.type),
+            mono: true,
           },
         ]
       : []),

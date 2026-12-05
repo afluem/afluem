@@ -181,64 +181,6 @@ export function createHttpApi(baseUrl = window.location.origin): Api {
       unwrap(await client.POST("/v1/domains/{id}/check", { params: { path: { id } } })),
     listFindings: async () => unwrap(await client.GET("/v1/findings")),
     listMessages: async (query) => unwrap(await client.GET("/v1/messages", { params: { query } })),
-    listNewsletters: async (status) =>
-      unwrap(await client.GET("/v1/newsletters", { params: { query: { status } } })),
-    createNewsletter: async (body) => unwrap(await client.POST("/v1/newsletters", { body })),
-    getNewsletter: async (id) =>
-      unwrap(await client.GET("/v1/newsletters/{id}", { params: { path: { id } } })),
-    updateNewsletter: async (id, body) =>
-      unwrap(await client.PATCH("/v1/newsletters/{id}", { params: { path: { id } }, body })),
-    getNewsletterChecks: async (id) =>
-      unwrap(await client.GET("/v1/newsletters/{id}/checks", { params: { path: { id } } })),
-    approveNewsletter: async (id, body) =>
-      unwrap(await client.POST("/v1/newsletters/{id}/approve", { params: { path: { id } }, body })),
-    sendNewsletterTest: async (id, body) =>
-      unwrap(
-        await client.POST("/v1/newsletters/{id}/test-sends", { params: { path: { id } }, body }),
-      ),
-    getNewsletterReport: async (id) =>
-      unwrap(await client.GET("/v1/newsletters/{id}/report", { params: { path: { id } } })),
-    listNewsletterRecipients: async (id, query) =>
-      unwrap(
-        await client.GET("/v1/newsletters/{id}/recipients", { params: { path: { id }, query } }),
-      ),
-    listNewsletterTemplates: async () => unwrap(await client.GET("/v1/newsletter-templates")),
-    listTopics: async () => unwrap(await client.GET("/v1/topics")),
-    listContacts: async (query) => unwrap(await client.GET("/v1/contacts", { params: { query } })),
-    createContact: async (body) => unwrap(await client.POST("/v1/contacts", { body })),
-    getContact: async (id) =>
-      unwrap(await client.GET("/v1/contacts/{id}", { params: { path: { id } } })),
-    updateContact: async (id, body) =>
-      unwrap(await client.PATCH("/v1/contacts/{id}", { params: { path: { id } }, body })),
-    createContactImport: async (body) => unwrap(await client.POST("/v1/contact-imports", { body })),
-    getContactImport: async (id) =>
-      unwrap(await client.GET("/v1/contact-imports/{id}", { params: { path: { id } } })),
-    confirmContactImport: async (id, body) =>
-      unwrap(
-        await client.POST("/v1/contact-imports/{id}/confirm", { params: { path: { id } }, body }),
-      ),
-    listJourneys: async (query) => unwrap(await client.GET("/v1/journeys", { params: { query } })),
-    createJourney: async (body) => unwrap(await client.POST("/v1/journeys", { body })),
-    getJourney: async (id) =>
-      unwrap(await client.GET("/v1/journeys/{id}", { params: { path: { id } } })),
-    updateJourney: async (id, body) =>
-      unwrap(await client.PATCH("/v1/journeys/{id}", { params: { path: { id } }, body })),
-    getJourneyChecks: async (id) =>
-      unwrap(await client.GET("/v1/journeys/{id}/checks", { params: { path: { id } } })),
-    activateJourney: async (id, body) =>
-      unwrap(await client.POST("/v1/journeys/{id}/activate", { params: { path: { id } }, body })),
-    pauseJourney: async (id) =>
-      unwrap(await client.POST("/v1/journeys/{id}/pause", { params: { path: { id } } })),
-    resumeJourney: async (id) =>
-      unwrap(await client.POST("/v1/journeys/{id}/resume", { params: { path: { id } } })),
-    getJourneyReport: async (id) =>
-      unwrap(await client.GET("/v1/journeys/{id}/report", { params: { path: { id } } })),
-    listJourneyEnrollments: async (id, query) =>
-      unwrap(
-        await client.GET("/v1/journeys/{id}/enrollments", { params: { path: { id }, query } }),
-      ),
-    getBrand: async () => unwrap(await client.GET("/v1/settings/brand")),
-    putBrand: async (body) => unwrap(await client.PUT("/v1/settings/brand", { body })),
     listProviderConnections: async (query) =>
       unwrap(await client.GET("/v1/providers", { params: { query } })),
     createProviderConnection: async (body) => unwrap(await client.POST("/v1/providers", { body })),

@@ -91,7 +91,6 @@ func TestMessages(t *testing.T) {
 			"/v1/messages?provider=microsoft_365":                      {},
 			"/v1/messages?sending_domain=Example.com":                  {"new", "wait"},
 			"/v1/messages?source=key_01":                               {},
-			"/v1/messages?newsletter=nl_04":                            {},
 			"/v1/messages?q=%25":                                       {},
 			"/v1/messages?q=" + ids["wait"][:8]:                        {"wait"},
 			"/v1/messages?window=1h&start=" + now.Format(time.RFC3339): nil,
@@ -218,7 +217,6 @@ func TestSourceOf(t *testing.T) {
 		{"account", "signup", "", "Sign-up code"},
 		{"account", "tlsrpt", "", "TLS report"},
 		{"account", "other", "", "other"},
-		{"journey", "jrn_01", "", "jrn_01"},
 	} {
 		if got := sourceOf(c.typ, c.id, c.name); got.Name != c.want || got.Id != c.id || string(got.Type) != c.typ {
 			t.Errorf("%s %s: %+v, want %s", c.typ, c.id, got, c.want)

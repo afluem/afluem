@@ -46,6 +46,6 @@ test.each(LINKS)("%s is a docs page, and its anchor a heading of it", (href) => 
 test("the footer prints the page's docs path, and a page without one the console's", () => {
   expect(docsLabel(docsOf("webhooks"))).toBe("/docs/console/webhooks");
   expect(docsLabel(docsOf("sending-limits"))).toBe("/docs/console/settings/sending-limits");
-  expect(docsOf("newsletters")).toBe(DOCS.console);
+  expect(docsOf("brand")).toBe(DOCS.console);
   expect(docsLabel(DOCS.setupToFix)).toBe("/docs/console/overview");
 });

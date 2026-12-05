@@ -43,34 +43,11 @@ func TestRouteErrorsAreProblems(t *testing.T) {
 	}
 }
 
-func TestAlphaOperationsAnswerNotImplemented(t *testing.T) {
-	for _, path := range []string{
-		"/v1/newsletters",
-		"/v1/newsletters?status=in_review",
-		"/v1/newsletters/nl_01",
-		"/v1/newsletters/nl_01/checks",
-		"/v1/newsletters/nl_04/report",
-		"/v1/newsletters/nl_04/recipients",
-		"/v1/newsletters/nl_04/recipients?outcome=opened&q=rafael&limit=25&cursor=abc",
-		"/v1/newsletter-templates",
-		"/v1/topics",
-		"/v1/contacts",
-		"/v1/contacts?q=lena&topic=Product+updates&status=suppressed&reason=hard_bounce&reason=complaint&limit=25&cursor=abc",
-		"/v1/contacts/con_000001",
-		"/v1/contact-imports/imp_01",
-		"/v1/journeys",
-		"/v1/journeys?status=live&q=trial",
-		"/v1/journeys/jrn_01",
-		"/v1/journeys/jrn_02/checks",
-		"/v1/journeys/jrn_01/report",
-		"/v1/journeys/jrn_01/enrollments",
-		"/v1/journeys/jrn_01/enrollments?state=in_progress&step=stp_03&q=lena&limit=25&cursor=abc",
-		"/v1/settings/brand",
-	} {
+func TestMessagingIsNotServed(t *testing.T) {
+	for _, path := range []string{"/v1/newsletters", "/v1/journeys", "/v1/contacts", "/v1/topics", "/v1/settings/brand"} {
 		rec := httptest.NewRecorder()
 		New(signedIn).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
-		var p Problem
-		if rec.Code != http.StatusNotImplemented || json.Unmarshal(rec.Body.Bytes(), &p) != nil || p.Status != http.StatusNotImplemented {
+		if rec.Code != http.StatusNotFound {
 			t.Errorf("%s: %d %s", path, rec.Code, rec.Body)
 		}
 	}
@@ -102,22 +79,6 @@ func TestStatsRejectParamsOutsideTheContract(t *testing.T) {
 		"/v1/suppressions?limit=0",
 		"/v1/webhooks/wh_01/deliveries?status=lost",
 		"/v1/webhooks/wh_01/deliveries?limit=101",
-		"/v1/newsletters?status=archived",
-		"/v1/newsletters/nl_04/recipients?outcome=bounced",
-		"/v1/newsletters/nl_04/recipients?limit=0",
-		"/v1/newsletters/nl_04/recipients?q=" + strings.Repeat("a", 201),
-		"/v1/messages?newsletter=",
-		"/v1/messages?newsletter=" + strings.Repeat("n", 101),
-		"/v1/contacts?status=bounced",
-		"/v1/contacts?reason=spam",
-		"/v1/contacts?limit=0",
-		"/v1/contacts?limit=101",
-		"/v1/journeys?status=ended",
-		"/v1/journeys?q=" + strings.Repeat("a", 201),
-		"/v1/journeys/jrn_01/enrollments?state=waiting",
-		"/v1/journeys/jrn_01/enrollments?limit=0",
-		"/v1/messages?journey=",
-		"/v1/messages/msg_JN01X6?journey=" + strings.Repeat("j", 101),
 		"/v1/providers?limit=0",
 		"/v1/providers?limit=101",
 	} {
@@ -143,43 +104,6 @@ func TestWritesCheckTheirBody(t *testing.T) {
 	}{
 		{http.MethodPost, "/v1/test-sends", `{"to":"ops@example.org","from":"postmaster@mail.example.com","ip_pool":"transactional"}`, http.StatusServiceUnavailable},
 		{http.MethodPost, "/v1/test-sends", `{"to":"ops@example.org","from":"postmaster@mail.example.com","ip_pool":""}`, http.StatusBadRequest},
-		{http.MethodPost, "/v1/newsletters", `{"template":"product-update","topic":"Product updates"}`, http.StatusNotImplemented},
-		{http.MethodPost, "/v1/newsletters", `{"template":"","topic":"Product updates"}`, http.StatusBadRequest},
-		{http.MethodPatch, "/v1/newsletters/nl_01", `{"status":"in_review"}`, http.StatusNotImplemented},
-		{http.MethodPatch, "/v1/newsletters/nl_01", `{"status":"sent"}`, http.StatusBadRequest},
-		{http.MethodPost, "/v1/newsletters/nl_01/approve", `{"version":1,"html":"<p>Hi</p>","text":"Hi"}`, http.StatusNotImplemented},
-		{http.MethodPost, "/v1/newsletters/nl_01/approve", `{"send_at":"2026-12-02T09:00:00Z","version":1,"html":"<p>Hi</p>","text":"Hi"}`, http.StatusNotImplemented},
-		{http.MethodPost, "/v1/newsletters/nl_01/approve", `{"send_at":"2026-12-02T09:00:00Z","local_time":true,"version":1,"html":"<p>Hi</p>","text":"Hi"}`, http.StatusNotImplemented},
-		{http.MethodPost, "/v1/newsletters/nl_01/approve", `{"local_time":true,"version":1,"html":"<p>Hi</p>","text":"Hi"}`, http.StatusBadRequest},
-		{http.MethodPost, "/v1/newsletters/nl_01/test-sends", `{"to":["ana@example.com"]}`, http.StatusNotImplemented},
-		{http.MethodPost, "/v1/newsletters/nl_01/test-sends", `{"to":[]}`, http.StatusBadRequest},
-		{http.MethodPut, "/v1/settings/brand", `{"name":"Acme","logo":"acme-logo.png","primary_color":"#2451b3","font":"georgia","postal_address":"Acme, 100 Example Street"}`, http.StatusNotImplemented},
-		{http.MethodPut, "/v1/settings/brand", `{"name":"Acme","logo":"acme-logo.png","primary_color":"#2451b3","font":"comic","postal_address":"Acme, 100 Example Street"}`, http.StatusBadRequest},
-		{http.MethodPost, "/v1/contacts", `{"email":"lena@example.org","name":"Lena Hartmann","topics":["Tips"]}`, http.StatusNotImplemented},
-		{http.MethodPost, "/v1/contacts", `{"email":"lena@example.org","time_zone":"Europe/Berlin","topics":["Tips"]}`, http.StatusNotImplemented},
-		{http.MethodPost, "/v1/contacts", `{"email":"lena","topics":[]}`, http.StatusBadRequest},
-		{http.MethodPatch, "/v1/contacts/con_000001", `{"topics":["Product updates"]}`, http.StatusNotImplemented},
-		{http.MethodPatch, "/v1/contacts/con_000001", `{"time_zone":"Asia/Tokyo"}`, http.StatusNotImplemented},
-		{http.MethodPatch, "/v1/contacts/con_000001", `{}`, http.StatusBadRequest},
-		{http.MethodPost, "/v1/contact-imports", `{"file_name":"trial-signups-nov.csv","csv":"email\nlena@example.org\n"}`, http.StatusNotImplemented},
-		{http.MethodPost, "/v1/contact-imports", `{"file_name":"trial-signups-nov.csv","csv":""}`, http.StatusBadRequest},
-		{http.MethodPost, "/v1/contact-imports/imp_01/confirm", `{"columns":[{"name":"email","field":"email"},{"name":"plan","field":"custom"}],"topics":["Tips"]}`, http.StatusNotImplemented},
-		{http.MethodPost, "/v1/contact-imports/imp_01/confirm", `{"columns":[{"name":"plan","field":"custom"}],"topics":[]}`, http.StatusBadRequest},
-		{http.MethodPost, "/v1/contact-imports/imp_01/confirm", `{"columns":[{"name":"email","field":"phone"}],"topics":[]}`, http.StatusBadRequest},
-		{http.MethodPost, "/v1/journeys", `{"template":"win_back"}`, http.StatusNotImplemented},
-		{http.MethodPost, "/v1/journeys", `{"prompt":"Win back the trials that canceled"}`, http.StatusNotImplemented},
-		{http.MethodPost, "/v1/journeys", `{"name":"Win back"}`, http.StatusBadRequest},
-		{http.MethodPost, "/v1/journeys", `{"template":"loop"}`, http.StatusBadRequest},
-		{http.MethodPatch, "/v1/journeys/jrn_02", `{"version":3,"status":"in_review"}`, http.StatusNotImplemented},
-		{http.MethodPatch, "/v1/journeys/jrn_02", `{"version":3,"steps":[{"id":"stp_02","kind":"wait","by":"Ana Souza","updated_at":"2026-11-30T14:37:12Z","wait_hours":48}]}`, http.StatusNotImplemented},
-		{http.MethodPatch, "/v1/journeys/jrn_02", `{"name":"Win back"}`, http.StatusBadRequest},
-		{http.MethodPatch, "/v1/journeys/jrn_02", `{"version":3,"status":"live"}`, http.StatusBadRequest},
-		{http.MethodPost, "/v1/journeys/jrn_02/activate", `{"version":3,"emails":[{"step_id":"stp_01","html":"<p>Hi</p>","text":"Hi"}]}`, http.StatusNotImplemented},
-		{http.MethodPost, "/v1/journeys/jrn_02/activate", `{"version":3,"include_existing":true,"emails":[{"step_id":"stp_01","html":"<p>Hi</p>","text":"Hi"}]}`, http.StatusNotImplemented},
-		{http.MethodPost, "/v1/journeys/jrn_02/activate", `{"version":3,"emails":[]}`, http.StatusBadRequest},
-		{http.MethodPost, "/v1/journeys/jrn_02/activate", `{"version":3,"emails":[{"step_id":"stp_01","html":"","text":"Hi"}]}`, http.StatusBadRequest},
-		{http.MethodPost, "/v1/journeys/jrn_01/pause", ``, http.StatusNotImplemented},
-		{http.MethodPost, "/v1/journeys/jrn_04/resume", ``, http.StatusNotImplemented},
 		{http.MethodPost, "/v1/providers", `{"provider":"amazon_ses","mode":"send"}`, http.StatusBadRequest},
 		{http.MethodPost, "/v1/providers", `{"provider":"smtp","mode":"observe"}`, http.StatusBadRequest},
 		{http.MethodPost, "/v1/providers", `{"provider":"mailgun","mode":"observe"}`, http.StatusBadRequest},

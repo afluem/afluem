@@ -82,7 +82,6 @@ type listParams struct {
 	status                    *[]MessageStatus
 	source, provider, sending *[]string
 	ipPool, ip                *[]string
-	newsletter, journey       *string
 	sort                      *MessageSort
 }
 
@@ -92,8 +91,6 @@ func messageQueryOf(p listParams, now time.Time) (messageQuery, error) {
 	for _, err := range []error{
 		checkWindow(p.window),
 		checkQ(p.q),
-		checkFilterID("newsletter", p.newsletter),
-		checkFilterID("journey", p.journey),
 		checkRange(p.window, p.start, p.end),
 		checkEnum(p.sort, msgSort),
 		checkEnums(p.status, msgStatus),
@@ -129,7 +126,7 @@ func messageQueryOf(p listParams, now time.Time) (messageQuery, error) {
 	if p.ipPool != nil {
 		mq.pools = append(mq.pools, *p.ipPool...)
 	}
-	mq.none = nonEmpty(p.ip) || p.newsletter != nil || p.journey != nil
+	mq.none = nonEmpty(p.ip)
 	return mq, nil
 }
 
@@ -259,8 +256,8 @@ func statusOf(state string) MessageStatus {
 }
 
 // ListMessages answers the stored messages of the window or range that
-// match the search and the filters. IP, newsletter and journey filters
-// match no message until sends record them.
+// match the search and the filters. The IP filter matches no message
+// until sends record it.
 func (s Server) ListMessages(ctx context.Context, req ListMessagesRequestObject) (ListMessagesResponseObject, error) {
 	p := req.Params
 	offset, limit, err := page(p.Limit, p.Cursor)
@@ -270,7 +267,7 @@ func (s Server) ListMessages(ctx context.Context, req ListMessagesRequestObject)
 	mq, err := messageQueryOf(listParams{
 		window: p.Window, start: p.Start, end: p.End, q: p.Q, status: p.Status,
 		source: p.Source, provider: p.Provider, sending: p.SendingDomain, ipPool: p.IpPool, ip: p.Ip,
-		newsletter: p.Newsletter, journey: p.Journey, sort: p.Sort,
+		sort: p.Sort,
 	}, time.Now())
 	if err != nil {
 		return nil, err
@@ -306,7 +303,7 @@ func (s Server) GetMessage(ctx context.Context, req GetMessageRequestObject) (Ge
 	mq, err := messageQueryOf(listParams{
 		window: p.Window, start: p.Start, end: p.End, q: p.Q, status: p.Status,
 		source: p.Source, provider: p.Provider, sending: p.SendingDomain, ipPool: p.IpPool, ip: p.Ip,
-		newsletter: p.Newsletter, journey: p.Journey, sort: p.Sort,
+		sort: p.Sort,
 	}, time.Now())
 	if err != nil {
 		return nil, err

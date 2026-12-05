@@ -78,7 +78,7 @@ func tool[In any](m *mcp.Server, log *slog.Logger, name, description string, hin
 func toolError(err error, name string, log *slog.Logger) *mcp.CallToolResult {
 	text := ""
 	switch {
-	case errors.As(err, new(badRequest)), errors.As(err, new(problem)), errors.As(err, new(tooMany)), errors.Is(err, errNotImplemented):
+	case errors.As(err, new(badRequest)), errors.As(err, new(problem)), errors.As(err, new(tooMany)):
 		text = err.Error()
 	default:
 		log.Error("mcp: tool failed", "tool", name, "error", err)

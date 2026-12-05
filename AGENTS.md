@@ -584,9 +584,8 @@ tools without shell activation; call tools directly only inside
 - `apps/console`: the React console (Vite, TanStack Router and Query,
   `@afluem/react`; pages named in the sidebar take a `PageIcon`, and
   Lucide is for glyphs inside controls). `src/api` is its only door to
-  data; `src/messaging`, `src/infrastructure` and `src/settings` hold the
-  pages of the Messaging view, the Infrastructure view and the settings
-  area. `src/testing.tsx` holds the fixed clock and providers the page
+  data; `src/infrastructure` and `src/settings` hold the pages of the
+  Infrastructure view and the settings area. `src/testing.tsx` holds the fixed clock and providers the page
   tests share.
 - `packages/api-client`: the TypeScript client generated from the OpenAPI
   file.
@@ -663,7 +662,7 @@ tools without shell activation; call tools directly only inside
 ## Console
 
 - The console follows `design.md` of `afluem/design-system`: a page
-  belongs to the Messaging or Infrastructure view, takes a free `G` letter,
+  belongs to the Infrastructure view or to Settings, takes a free `G` letter,
   and does not explain itself (labels, values, states, counts and failure
   messages; no paragraph under a title, no "mock" or "preview" note). Only
   built pages go into the sidebar, which always marks the page on screen,
@@ -704,32 +703,6 @@ tools without shell activation; call tools directly only inside
   count the same mail. A message that causes a suppression (`suppressionOf`
   in `mock/messages.ts`) goes to an address of its own, so no later
   message reaches a suppressed address.
-- 21,996 contacts come from a seed (`mock/people.ts`), with exactly the
-  subscribers of each topic and, among them, the suppressed count the
-  newsletters leave out, and a time zone for about nine in ten; the
-  bounced, complained and stopped ones are records of
-  `mock/suppressions.ts`, so Suppressions lists them.
-- What a newsletter does is counted per contact: `deliveryOf` in
-  `mock/deliveries.ts` says whether a contact got a send (on the topic,
-  not suppressed before it, in "Active in 90 days") and how far it went,
-  as of now; `mock/recipients.ts` adds that up into who gets an unsent
-  newsletter and what a sent one did. The list, the newsletter, its
-  report, its recipients, each contact's received list and its messages
-  in Messages (`mock/newsletter-messages.ts`, ids
-  `msg_NL<number>X<contact>`, source type `newsletter`) count the same
-  people.
-- Journeys (`mock/journeys.ts`): Trial onboarding is live, Win back in
-  review (built by the agent, its No path without an exit), Event
-  follow-up a draft and Renewal reminders paused. A contact of
-  `mock/people.ts` enters (an event drawn per contact, or the day before
-  its renewal) only while it holds the journey's topic and is not
-  suppressed, and leaves when it unsubscribes from it or is suppressed.
-  Its emails are the messages of source type `journey`
-  (`mock/journey-messages.ts`, ids `msg_JN<n>S<step>X<contact>`), in
-  Messages, the Overview's sources and each contact's received list.
-  Newsletter and journey messages share `mock/bulk-messages.ts`.
-- The Overview's sources list a newsletter or journey in the range it
-  sent.
 - Send test (`mock/test-sends.ts`) answers with a session for the address:
   an address starting `nobody` or holding `bounce` returns, a domain ending
   `onmicrosoft.com` defers, the rest are delivered. Check DNS now does the
@@ -737,10 +710,8 @@ tools without shell activation; call tools directly only inside
 - Until the page reloads the mock keeps what it creates and changes: the
   test messages (so their link opens), the queue actions
   (`mock/queue-control.ts`), the webhook and suppression actions
-  (`mock/webhooks.ts`, `mock/suppressions.ts`), the newsletters
-  (`mock/newsletters.ts`), the journeys, the contacts, topic changes and
-  imports (`mock/contacts.ts`, `mock/topics.ts`), the brand
-  (`mock/brand.ts`) and the provider connections (`mock/providers.ts`).
+  (`mock/webhooks.ts`, `mock/suppressions.ts`) and the provider
+  connections (`mock/providers.ts`).
 - Providers (`mock/providers.ts`): Amazon SES account `123456789012` is
   connected in Observe since a day ago, in `us-east-1` (production) and
   `eu-west-1` (sandbox). A new connection's first Verify access finds
@@ -769,7 +740,8 @@ command menu lists the main ones under Docs.
 
 A link to the page on screen (a tab, a filter) and a page's own search
 change keep the scroll (`splitHref` and `resetScroll: false` in
-`src/router.tsx`); a link to another page starts at the top.
+`src/router.tsx`); a link to another page starts at the top. A path the console does not have (a removed page's bookmark) shows
+`NotFound` in the shell, with a link to the Overview.
 
 Every Infrastructure page shows its work: the code button in its header
 and the `.` key (`ApiRequestButton` in `api-request.tsx`) open the design
@@ -851,10 +823,7 @@ a deferral or a return; airmail never draws data.
   not delivered), the message and delivery facts, and the headers, open
   on `/headers`. The list it came from stays in the URL, so the page
   shows its position and J and K open the next and previous message of
-  that list. `newsletter` and `journey` on `listMessages` and
-  `getMessage` hold a whole send in place of the range, behind a
-  Newsletter or Journey chip; picking a newsletter source opens its chip,
-  and a newsletter message links to its report. A message read from a
+  that list. A message read from a
   provider in Observe carries `observed` (provider, region, identity,
   configuration set) and no source, IP pool, attempts or sessions;
   `SourceText` (`source.tsx`) shows "Amazon SES, <region>" in place of the
@@ -883,9 +852,8 @@ a deferral or a return; airmail never draws data.
   2026-12-01). A sent message carries its source (`messages.source_type`
   and `source_id`: an API key by its name, a test send as Send test) and
   IP pool (`ip_pool_id`), which `messages_matching` filters by source id
-  and pool name (indexes `messages_source`, `messages_ip_pool`); the IP,
-  newsletter and journey filters match no message until sends record
-  them.
+  and pool name (indexes `messages_source`, `messages_ip_pool`); the IP
+  filter matches no message until sends record it.
 - Queues (`queues.tsx`, from `/v1/stats/queue`), whose count the sidebar
   shows: the counts, a `LinkList` of providers, each with what waits and
   the floor of its oldest age bucket (`providerLine` in
@@ -900,7 +868,7 @@ a deferral or a return; airmail never draws data.
   provider. A paused provider has no next try, refuses Retry now and shows
   as paused in Queues. The three actions are served: they act on the
   instance's own delivery queue (`mta_queue.mailbox`, `mta_pauses`), not
-  on the outbox of Messaging; the snapshot counts `mta_queue` rows in
+  on the outbox; the snapshot counts `mta_queue` rows in
   place of the local connection's deferred messages.
 - Domains (`domains.tsx`, `domain.tsx`, from `/v1/domains`, read from the
   server): the list (`LinkList`) shows each sending domain's name and
@@ -1097,135 +1065,12 @@ a deferral or a return; airmail never draws data.
   like any other message. The dialog offers the instance's pools from
   `listIpPools`.
 
-### Messaging view
-
-Messaging is off while the instance's own sending is built: `MESSAGING`
-in `src/features.ts` is `false`, so `views()` drops the view (the command
-menu with it), the settings drop Workspace > Brand, `/messaging`, its
-paths and `/settings/brand` open the Overview, and the message page names
-a newsletter or journey source without a link. The pages, the mock, the
-tests and the alpha operations stay; `pageOf` still knows the pages
-(`ALL_PAGES`). Setting the flag to `true` brings everything back.
-
-The sidebar (`views()` in `src/router.tsx`, paths under `/messaging`) is
-three groups: Now (Home, an empty page; Review, with the count of
-newsletters in review), Send (Newsletters, Journeys, Templates) and
-Audience (Contacts, Topics). `C` on its pages and New on Newsletters open
-New (`messaging/new.tsx`): the kind (Newsletter, Journey, Template) or a
-request to the agent, which drafts a newsletter, or builds a journey when
-the kind is Journey, and opens it. Review, Templates and Topics list from
-the same operations; a topic opens Contacts filtered by it. Checks of a
-newsletter and of a journey put what to improve first.
-
-- Newsletters (`messaging/newsletters.tsx`, from `/v1/newsletters`): the
-  30-day totals and a tab per status, kept in the URL as `status`. A row
-  opens the newsletter, a sent one its report. Its To column is who gets
-  it (the newsletter's Gets it before the send, the people sent it
-  after); a send in each person's time zone shows its first and last send
-  in UTC.
-- New newsletter (`/messaging/newsletters/new`,
-  `messaging/template-pick.tsx`, from `/v1/newsletter-templates`) picks a
-  template with `TemplatePicker`, shows its blocks, the brand and the
-  checks it passes, and creates the draft, written by the agent when "Fill
-  it with the agent" is on.
-- A newsletter (`messaging/newsletter.tsx`, `/messaging/newsletters/<id>`
-  and `/checks`, `/preview`, `/plain-text`, `/html`, `/report`,
-  `/recipients`) shows its blocks with the author of each, who wrote it
-  and who gets it: Subscribed (the topic's contacts as Contacts counts
-  them), less "Suppressed, left out", less Outside the segment, is Gets
-  it. "Suppressed, left out" opens Contacts with its topic and
-  `status=suppressed`. Preview, Plain text and HTML show the email
-  `@afluem/email` renders from the blocks and the brand
-  (`messaging/email-body.tsx`, `emailProps` in `messaging-model.ts`), with
-  the footer links as the `{unsubscribe_url}` and `{topics_url}` merge
-  fields the sender fills per reader.
-- Checks (`/v1/newsletters/{id}/checks`): a failed check blocks approval.
-  Approve (`/v1/newsletters/{id}/approve`) renders the version on screen
-  and sends its number with the HTML and the plain text, which are what
-  goes out, and schedules it at `send_at` or, after a dialog, sends it
-  now; a newer version answers 409.
-- "In each person's time zone" sends `local_time: true`: `send_at` is then
-  a clock time where each contact is (`time_zone`, an IANA name; UTC
-  without one), the panel shows the first and last send in UTC from the
-  detail's `time_zones` and `without_time_zone`, the API refuses a time
-  whose first local send has passed, and a scheduled newsletter keeps
-  `first_send_at` and `last_send_at`.
-- Report (`/v1/newsletters/{id}/report`): its opens by hour are the people
-  whose first open fell in each of the first 24 hours, split into opened
-  without a click and opened and clicked. Messages opens
-  `/infrastructure/messages?newsletter=<id>`.
-- Recipients (`/v1/newsletters/{id}/recipients`,
-  `messaging/newsletter-recipients.tsx`): each contact it was sent to with
-  the inbox, the outcome and when, with `q`, `outcome` and `page` in the
-  URL. The Outcome chip offers each outcome with its count; the counts are
-  the report's (opened holds the clicks, delivered everyone not returned).
-  A row opens the contact.
-- Journeys (`messaging/journeys.tsx`, from `/v1/journeys`): a tab per
-  status (Draft, In review, Live, Paused) and a search, both in the URL
-  (`journeys-model.ts`): who built and turned it on, the trigger and
-  topic, the contacts in it now, the emails sent and the conversion to its
-  goal or, without one, the click rate. A draft opens on its canvas, one
-  in review on its checks, a live or paused one on its report.
-- New journey (`/messaging/journeys/new`, `messaging/journey-new.tsx`)
-  starts from a template or from a request to the agent
-  (`POST /v1/journeys` with `template` or `prompt`).
-- A journey (`messaging/journey.tsx`, `/messaging/journeys/<id>` and
-  `/checks`, `/report`, `/contacts`) is a graph of steps (email, wait,
-  condition with a Yes and a No path, exit) drawn with `Journey`,
-  `JourneyNode`, `JourneyBranch` and `JourneyExit`, each node with its
-  last author and, once live, its counts. Selecting a node keeps it in the
-  URL (`step`) and shows its settings in the panel (a wait is saved with
-  Save wait); an email step opens in the block editor of newsletters at
-  `/messaging/journeys/<id>/steps/<step>`. Every change names the version
-  it was made on (`PATCH`, 409 on another); a change to a live journey
-  drafts the next version while the live one runs, and contacts inside
-  stay on the version they entered.
-- Journey checks (`/v1/journeys/{id}/checks`) go by trigger, paths (a path
-  without an exit, a loop, two emails without a wait), content, law and
-  deliverability, with Add an exit and Set fallback; a failed check
-  disables Turn on with its reason. Turn on (`/v1/journeys/{id}/activate`)
-  is a person's act after a dialog that says how many enter now and a week
-  from then on, and sends the version with the HTML and plain text of
-  every email step rendered by `@afluem/email`. Pause and Resume hold and
-  release the contacts inside.
-- Journey report (`/v1/journeys/{id}/report`): entered, in progress,
-  completed and left early, the entries of each of the last 14 days,
-  where contacts are and, per step, reached, here now, opened, clicked and
-  left here. Contacts (`/v1/journeys/{id}/enrollments`) lists each contact
-  with its state and step, with `q`, `state`, `step` and `page` in the
-  URL.
-- Contacts (`messaging/contacts.tsx`, from `/v1/contacts`): the people of
-  the workspace, newest first, with a tab per status (Subscribed,
-  Unsubscribed, Suppressed) that counts under the search and the topic;
-  the search, `topic`, `status`, `reason` (on Suppressed only) and `page`
-  live in the URL (`contacts-model.ts`). A contact is suppressed while an
-  active suppression record on `*` holds its address: it keeps its topics
-  and is left out of every send. Add contact (`POST /v1/contacts`) asks
-  for the address, the name and the topics.
-- A contact (`messaging/contact.tsx`, `/messaging/contacts/<id>`) shows
-  why it is suppressed with the record from Suppressions and Open in
-  Infrastructure, its topics with Save topics (a topic the contact left
-  cannot be checked again; the API answers 409), its time zone, and the
-  newsletters it received with their outcome.
-- Import (`messaging/contact-import.tsx`, `/messaging/contacts/import`)
-  takes a CSV with `FileDrop`; `POST /v1/contact-imports` returns the
-  agent's proposal, shown at `/messaging/contacts/import/<id>`: the file
-  and its first rows, what the agent found (`Readout`: new contacts,
-  existing ones, duplicate, invalid and suppressed addresses, the
-  mapping), the column mapping a person can change and the topics. The
-  person confirms (`/confirm`) and the page shows what was added, updated
-  and skipped.
-
 ### Settings
 
 `/settings` (`G S` or Settings in the view menu) renders `SettingsShell`
 in place of the sidebar; "Back to app" and `Esc` return to the last page
 outside it.
 
-- Workspace: Brand (`settings/brand.tsx`, from `/v1/settings/brand`:
-  name, logo file, primary color, font and the postal address every
-  footer carries, saved with Save brand); templates and newsletters use
-  it.
 - Infrastructure: Instance and Sending limits, both read only,
   Providers and API keys. Instance (`settings/instance.tsx`, from
   `/v1/settings/instance`: hostname, version, listeners with TLS and

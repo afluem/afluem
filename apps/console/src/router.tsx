@@ -30,7 +30,6 @@ import { isAuthPath, LOGIN_PATH, parseAuthSearch, SIGNUP_PATH } from "./auth/aut
 import { AuthPage } from "./auth/auth-page.tsx";
 import { DOCS } from "./docs.ts";
 import { DocsFooter } from "./docs-footer.tsx";
-import { MESSAGING } from "./features.ts";
 import { Deferred } from "./infrastructure/deferred.tsx";
 import { Delivered } from "./infrastructure/delivered.tsx";
 import { Dmarc } from "./infrastructure/dmarc.tsx";
@@ -70,52 +69,9 @@ import { WebhookPage } from "./infrastructure/webhook.tsx";
 import { WebhookDeliveryPage } from "./infrastructure/webhook-delivery.tsx";
 import { Webhooks } from "./infrastructure/webhooks.tsx";
 import { parseDeliveriesSearch, WEBHOOKS_PATH } from "./infrastructure/webhooks-model.ts";
-import { ContactPage } from "./messaging/contact.tsx";
-import { ContactImportPage, ContactImportStart } from "./messaging/contact-import.tsx";
-import { Contacts } from "./messaging/contacts.tsx";
-import {
-  CONTACT_IMPORT_PATH,
-  contactImportPath,
-  contactPath,
-  parseContactsSearch,
-} from "./messaging/contacts-model.ts";
-import { JourneyPage } from "./messaging/journey.tsx";
-import { NewJourney } from "./messaging/journey-new.tsx";
-import { Journeys } from "./messaging/journeys.tsx";
-import {
-  JOURNEY_TABS,
-  type JourneyTab,
-  journeyPath,
-  NEW_JOURNEY_PATH,
-  parseJourneyPageSearch,
-  parseJourneysSearch,
-} from "./messaging/journeys-model.ts";
-import {
-  CONTACTS_PATH,
-  HOME_PATH,
-  JOURNEYS_PATH,
-  MESSAGING_PATH,
-  NEW_NEWSLETTER_PATH,
-  NEWSLETTER_TABS,
-  NEWSLETTERS_PATH,
-  type NewsletterTab,
-  newsletterPath,
-  parseNewslettersSearch,
-  parseRecipientsSearch,
-  parseTemplatePickSearch,
-  REVIEW_PATH,
-  TEMPLATES_PATH,
-  TOPICS_PATH,
-} from "./messaging/messaging-model.ts";
-import { NewProvider } from "./messaging/new.tsx";
-import { NewsletterPage } from "./messaging/newsletter.tsx";
-import { Newsletters } from "./messaging/newsletters.tsx";
-import { Home, Review, Templates, Topics } from "./messaging/pages.tsx";
-import { TemplatePick } from "./messaging/template-pick.tsx";
-import { authStateQuery, meQuery, newslettersQuery, queueQuery } from "./queries.ts";
+import { authStateQuery, meQuery, queueQuery } from "./queries.ts";
 import { parseSearch, stringifySearch } from "./search.ts";
 import { ApiKeysPage } from "./settings/api-keys.tsx";
-import { BrandSettingsPage } from "./settings/brand.tsx";
 import { InstanceSettingsPage } from "./settings/instance.tsx";
 import { ProviderPage } from "./settings/provider.tsx";
 import { ConnectProviderPage } from "./settings/provider-connect.tsx";
@@ -129,7 +85,6 @@ import {
 import { SendingLimitsPage } from "./settings/sending-limits.tsx";
 import {
   API_KEYS_SETTINGS_PATH,
-  BRAND_SETTINGS_PATH,
   INSTANCE_SETTINGS_PATH,
   PROVIDERS_SETTINGS_PATH,
   SENDING_LIMITS_PATH,
@@ -141,68 +96,9 @@ import { parseWindow } from "./windows.ts";
 
 const OVERVIEW_PATH = "/infrastructure/overview";
 
-/** The Infrastructure sidebar: what happens now, how delivery behaved, and (later) what is set up. */
-function views(queued?: number, inReview?: number): ShellView[] {
-  return allViews(queued, inReview).filter((v) => MESSAGING || v.id !== "messaging");
-}
-
-function allViews(queued?: number, inReview?: number): ShellView[] {
+/** The Infrastructure sidebar: what happens now, how delivery behaved, and what is set up. */
+function views(queued?: number): ShellView[] {
   return [
-    {
-      id: "messaging",
-      label: "Messaging",
-      icon: <PageIcon name="envelope" />,
-      density: "comfortable",
-      pages: [
-        { group: "Now" },
-        { id: "home", label: "Home", href: HOME_PATH, key: "h", icon: <PageIcon name="house" /> },
-        {
-          id: "review",
-          label: "Review",
-          href: REVIEW_PATH,
-          key: "r",
-          icon: <PageIcon name="receipt" />,
-          count: inReview,
-        },
-        { group: "Send" },
-        {
-          id: "newsletters",
-          label: "Newsletters",
-          href: NEWSLETTERS_PATH,
-          key: "n",
-          icon: <PageIcon name="envelope" />,
-        },
-        {
-          id: "journeys",
-          label: "Journeys",
-          href: JOURNEYS_PATH,
-          key: "j",
-          icon: <PageIcon name="loop" />,
-        },
-        {
-          id: "templates",
-          label: "Templates",
-          href: TEMPLATES_PATH,
-          key: "t",
-          icon: <PageIcon name="page" />,
-        },
-        { group: "Audience" },
-        {
-          id: "contacts",
-          label: "Contacts",
-          href: CONTACTS_PATH,
-          key: "c",
-          icon: <PageIcon name="people" />,
-        },
-        {
-          id: "topics",
-          label: "Topics",
-          href: TOPICS_PATH,
-          key: "p",
-          icon: <PageIcon name="signature" />,
-        },
-      ],
-    },
     {
       id: "infrastructure",
       label: "Infrastructure",
@@ -300,7 +196,7 @@ const pagesOf = (list: ShellView[]) =>
     view.pages.filter((page): page is ShellPage => page !== "separator" && !("group" in page)),
   );
 
-/** The pages the menus offer; ALL_PAGES also holds the ones a feature flag hides, so a path still names its page. */
+/** The pages the menus offer. */
 const PAGES = pagesOf(views());
 
 /** The documentation in the command menu, opened in a new tab. */
@@ -313,13 +209,9 @@ const HELP = [
   { label: "API reference", href: DOCS.apiReference, keywords: ["openapi", "api"] },
   { label: "Console guide", href: DOCS.console, keywords: ["help", "pages", "keyboard"] },
 ];
-const ALL_PAGES = pagesOf(allViews());
 
 /** The sidebar page of a path: a metric tab is Metrics. */
 export function pageOf(path: string) {
-  if (path.startsWith(`${NEWSLETTERS_PATH}/`)) return "newsletters";
-  if (path.startsWith(`${JOURNEYS_PATH}/`)) return "journeys";
-  if (path.startsWith(`${CONTACTS_PATH}/`)) return "contacts";
   if (path === METRICS_PATH || path.startsWith(`${METRICS_PATH}/`)) return "metrics";
   if (path.startsWith(`${MESSAGES_PATH}/`)) return "messages";
   if (path.startsWith(`${DOMAINS_PATH}/`)) return "domains";
@@ -328,11 +220,8 @@ export function pageOf(path: string) {
   if (path.startsWith(`${QUEUES_PATH}/`)) return "queues";
   if (path.startsWith(`${IPS_PATH}/`)) return "ips";
   if (path.startsWith(`${SUPPRESSIONS_PATH}/`)) return "suppressions";
-  return ALL_PAGES.find((page) => page.href === path)?.id ?? "";
+  return PAGES.find((page) => page.href === path)?.id ?? "";
 }
-
-export const viewOf = (path: string) =>
-  path === MESSAGING_PATH || path.startsWith(`${MESSAGING_PATH}/`) ? "messaging" : "infrastructure";
 
 /**
  * Splits an href from the design system, which may carry ?sort=... or
@@ -349,20 +238,7 @@ export function splitHref(href: string) {
   };
 }
 
-const WORKSPACE_SETTINGS: SettingsGroup = {
-  label: "Workspace",
-  pages: [
-    {
-      id: "brand",
-      label: "Brand",
-      href: BRAND_SETTINGS_PATH,
-      icon: <PageIcon name="signature" />,
-    },
-  ],
-};
-
 const SETTINGS: SettingsGroup[] = [
-  ...(MESSAGING ? [WORKSPACE_SETTINGS] : []),
   {
     label: "Infrastructure",
     pages: [
@@ -450,8 +326,6 @@ function Shell({ user }: { user: User }) {
     if (!inSettings) setAppHref(href);
   }, [inSettings, href]);
   const queue = useQuery(queueQuery({}));
-  const newsletters = useQuery(newslettersQuery());
-  const view = viewOf(path);
   const commands: CommandItem[] = useMemo(
     () => [
       ...PAGES.map((page) => ({
@@ -493,8 +367,8 @@ function Shell({ user }: { user: User }) {
       <AppShell
         workspace={{ name: "afluem", initials: "af" }}
         user={{ name: user.name, email: user.email }}
-        views={views(queue.data?.total, newsletters.data?.counts.in_review)}
-        view={view}
+        views={views(queue.data?.total)}
+        view="infrastructure"
         page={pageOf(path)}
         settingsHref={INSTANCE_SETTINGS_PATH}
         onNavigate={go}
@@ -507,18 +381,10 @@ function Shell({ user }: { user: User }) {
           queryClient.clear();
           navigate({ to: LOGIN_PATH, replace: true });
         }}
-        sidebarFooter={view === "infrastructure" ? <InstanceHealth /> : undefined}
+        sidebarFooter={<InstanceHealth />}
       >
-        {view === "messaging" ? (
-          <NewProvider onNavigate={go}>
-            <Outlet />
-          </NewProvider>
-        ) : (
-          <>
-            <Outlet />
-            <DocsFooter page={pageOf(path)} />
-          </>
-        )}
+        <Outlet />
+        <DocsFooter page={pageOf(path)} />
       </AppShell>
       <CommandMenu items={commands} open={commandOpen} onOpenChange={setCommandOpen} />
     </>
@@ -532,7 +398,22 @@ const withScenario =
   <T,>(parse: (search: Record<string, unknown>) => T) =>
   (search: Record<string, unknown>) => ({ ...parse(search), scenario: scenarioOf(search) });
 
-const root = createRootRoute({ component: Root });
+/** A path the console does not have, such as a bookmark to a removed page. */
+function NotFound() {
+  return (
+    <EmptyState
+      icon={<CloudOff size={16} aria-hidden />}
+      title="This page does not exist."
+      action={
+        <Link className="af-link" to={OVERVIEW_PATH} search={{ window: parseWindow(undefined) }}>
+          Overview
+        </Link>
+      }
+    />
+  );
+}
+
+const root = createRootRoute({ component: Root, notFoundComponent: NotFound });
 
 function authRoute<P extends string>(path: P, mode: "login" | "signup") {
   return createRoute({
@@ -880,181 +761,6 @@ const tlsReports = createRoute({
   },
 });
 
-const messaging = createRoute({
-  getParentRoute: () => root,
-  path: MESSAGING_PATH,
-  beforeLoad: () => {
-    throw redirect({ to: HOME_PATH, replace: true });
-  },
-});
-
-const simple = <Path extends string>(path: Path, component: () => ReactNode) =>
-  createRoute({ getParentRoute: () => root, path, component });
-
-const newsletters = createRoute({
-  getParentRoute: () => root,
-  path: NEWSLETTERS_PATH,
-  validateSearch: withScenario(parseNewslettersSearch),
-  component: function NewslettersRoute() {
-    const raw: Record<string, unknown> = newsletters.useSearch();
-    return <Newsletters search={parseNewslettersSearch(raw)} />;
-  },
-});
-
-const newNewsletter = createRoute({
-  getParentRoute: () => root,
-  path: NEW_NEWSLETTER_PATH,
-  validateSearch: withScenario(parseTemplatePickSearch),
-  component: function NewNewsletterRoute() {
-    const raw: Record<string, unknown> = newNewsletter.useSearch();
-    const navigate = useNavigate();
-    return (
-      <TemplatePick
-        search={parseTemplatePickSearch(raw)}
-        onNavigate={(href) => navigate(splitHref(href))}
-      />
-    );
-  },
-});
-
-const newsletterRoute = (tab: NewsletterTab) => {
-  const route = createRoute({
-    getParentRoute: () => root,
-    path: newsletterPath("$id", tab),
-    validateSearch: withScenario((search) =>
-      tab === "recipients" ? parseRecipientsSearch(search) : {},
-    ),
-    component: function NewsletterRoute() {
-      const { id } = route.useParams() as { id: string };
-      const raw: Record<string, unknown> = route.useSearch();
-      const navigate = useNavigate();
-      const scenario = scenarioOf(raw);
-      return (
-        <NewsletterPage
-          id={id}
-          tab={tab}
-          onNavigate={(href) => navigate(splitHref(href))}
-          search={parseRecipientsSearch(raw)}
-          onSearchChange={(next) =>
-            navigate({
-              to: newsletterPath(id, "recipients"),
-              search: { ...next, scenario },
-              replace: true,
-            })
-          }
-        />
-      );
-    },
-  });
-  return route;
-};
-
-const journeys = createRoute({
-  getParentRoute: () => root,
-  path: JOURNEYS_PATH,
-  validateSearch: withScenario(parseJourneysSearch),
-  component: function JourneysRoute() {
-    const raw: Record<string, unknown> = journeys.useSearch();
-    const navigate = useNavigate();
-    const scenario = scenarioOf(raw);
-    return (
-      <Journeys
-        search={parseJourneysSearch(raw)}
-        onSearchChange={(next) =>
-          navigate({ to: JOURNEYS_PATH, search: { ...next, scenario }, replace: true })
-        }
-      />
-    );
-  },
-});
-
-const newJourney = createRoute({
-  getParentRoute: () => root,
-  path: NEW_JOURNEY_PATH,
-  component: function NewJourneyRoute() {
-    const navigate = useNavigate();
-    return <NewJourney onNavigate={(href) => navigate(splitHref(href))} />;
-  },
-});
-
-const journeyRoute = (tab: JourneyTab, step = false) => {
-  const route = createRoute({
-    getParentRoute: () => root,
-    path: step ? `${JOURNEYS_PATH}/$id/steps/$step` : journeyPath("$id", tab),
-    validateSearch: withScenario(parseJourneyPageSearch),
-    component: function JourneyRoute() {
-      const params = route.useParams() as { id: string; step?: string };
-      const raw: Record<string, unknown> = route.useSearch();
-      const navigate = useNavigate();
-      const scenario = scenarioOf(raw);
-      return (
-        <JourneyPage
-          id={params.id}
-          tab={tab}
-          step={params.step}
-          search={parseJourneyPageSearch(raw)}
-          onSearchChange={(next) =>
-            navigate({
-              to: journeyPath(params.id, tab),
-              search: { ...next, scenario },
-              replace: true,
-            })
-          }
-          onNavigate={(href) => navigate(splitHref(href))}
-        />
-      );
-    },
-  });
-  return route;
-};
-
-const contacts = createRoute({
-  getParentRoute: () => root,
-  path: CONTACTS_PATH,
-  validateSearch: withScenario(parseContactsSearch),
-  component: function ContactsRoute() {
-    const raw: Record<string, unknown> = contacts.useSearch();
-    const navigate = useNavigate();
-    const scenario = scenarioOf(raw);
-    return (
-      <Contacts
-        search={parseContactsSearch(raw)}
-        onSearchChange={(next) =>
-          navigate({ to: CONTACTS_PATH, search: { ...next, scenario }, replace: true })
-        }
-        onNavigate={(href) => navigate(splitHref(href))}
-      />
-    );
-  },
-});
-
-const contact = createRoute({
-  getParentRoute: () => root,
-  path: contactPath("$id"),
-  component: function ContactRoute() {
-    const { id } = contact.useParams() as { id: string };
-    return <ContactPage id={id} />;
-  },
-});
-
-const contactImportStart = createRoute({
-  getParentRoute: () => root,
-  path: CONTACT_IMPORT_PATH,
-  component: function ContactImportStartRoute() {
-    const navigate = useNavigate();
-    return <ContactImportStart onNavigate={(href) => navigate(splitHref(href))} />;
-  },
-});
-
-const contactImport = createRoute({
-  getParentRoute: () => root,
-  path: contactImportPath("$id"),
-  component: function ContactImportRoute() {
-    const { id } = contactImport.useParams() as { id: string };
-    return <ContactImportPage id={id} />;
-  },
-});
-
 const providersSettings = createRoute({
   getParentRoute: () => root,
   path: PROVIDERS_SETTINGS_PATH,
@@ -1095,77 +801,11 @@ const providerSettings = createRoute({
   },
 });
 
-const brandSettings = createRoute({
-  getParentRoute: () => root,
-  path: BRAND_SETTINGS_PATH,
-  component: BrandSettingsPage,
-});
-
 const queues = createRoute({
   getParentRoute: () => root,
   path: QUEUES_PATH,
   component: Queues,
 });
-
-/** The Messaging pages and the brand, which only they use. */
-function messagingRoutes() {
-  return [
-    messaging,
-    simple(HOME_PATH, Home),
-    simple(REVIEW_PATH, Review),
-    journeys,
-    newJourney,
-    ...JOURNEY_TABS.map((tab) => journeyRoute(tab)),
-    journeyRoute("journey", true),
-    simple(TEMPLATES_PATH, Templates),
-    contacts,
-    contactImportStart,
-    contactImport,
-    contact,
-    simple(TOPICS_PATH, Topics),
-    newsletters,
-    newNewsletter,
-    ...NEWSLETTER_TABS.map(newsletterRoute),
-    brandSettings,
-  ];
-}
-
-/** While Messaging is off, its paths and the brand open the Overview. */
-const messagingOff = [
-  createRoute({
-    getParentRoute: () => root,
-    path: MESSAGING_PATH,
-    beforeLoad: () => {
-      throw redirect({
-        to: OVERVIEW_PATH,
-        search: { window: parseWindow(undefined) },
-        replace: true,
-      });
-    },
-  }),
-  createRoute({
-    getParentRoute: () => root,
-    path: `${MESSAGING_PATH}/$`,
-    beforeLoad: () => {
-      throw redirect({
-        to: OVERVIEW_PATH,
-        search: { window: parseWindow(undefined) },
-        replace: true,
-      });
-    },
-  }),
-  createRoute({
-    getParentRoute: () => root,
-    path: BRAND_SETTINGS_PATH,
-    beforeLoad: () => {
-      throw redirect({
-        to: OVERVIEW_PATH,
-        search: { window: parseWindow(undefined) },
-        replace: true,
-      });
-    },
-  }),
-];
 
 export const router = createRouter({
   routeTree: root.addChildren([
@@ -1198,7 +838,6 @@ export const router = createRouter({
     webhookDelivery,
     suppressions,
     ...metricRoutes,
-    ...(MESSAGING ? messagingRoutes() : messagingOff),
     providersSettings,
     connectProvider,
     providerSettings,

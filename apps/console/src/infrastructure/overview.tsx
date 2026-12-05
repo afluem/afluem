@@ -44,7 +44,7 @@ import { providerPath } from "../settings/providers-model.ts";
 import { useTitle } from "../title.ts";
 import { ApiRequestButton } from "./api-request.tsx";
 import { read, write } from "./api-requests.ts";
-import { BUCKET_LABEL, failure, namedByPeople, WINDOW_LABEL } from "./copy.ts";
+import { BUCKET_LABEL, failure, WINDOW_LABEL } from "./copy.ts";
 import { domainPath } from "./domains-model.ts";
 import { ipPath } from "./ips-model.ts";
 import { clockOf, liveState, useHeld, useLivePause } from "./live.ts";
@@ -449,7 +449,7 @@ export function Overview({ window, onWindowChange }: OverviewProps) {
               id: `${src.source.type}:${src.source.id}`,
               href: `${MESSAGES_PATH}${stringifySearch({ window, source: src.source.id })}`,
               title: src.source.name,
-              mono: !namedByPeople(src.source.type),
+              mono: true,
               detail: sourceLine(src),
               end: (
                 <span className="af-mono text-ink-muted">{`${formatCount(src.sent)} sent`}</span>

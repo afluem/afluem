@@ -17,8 +17,6 @@ export interface MessagesSearch {
   sending_domain?: string[];
   ip_pool?: string[];
   ip?: string[];
-  newsletter?: string;
-  journey?: string;
   start?: string;
   end?: string;
   sort?: "created_at";
@@ -39,10 +37,6 @@ export function parseMessagesSearch(raw: Record<string, unknown>): MessagesSearc
     const values = [...new Set(many(raw[key]))];
     if (values.length > 0) search[key] = values;
   }
-  const newsletter = typeof raw.newsletter === "string" ? raw.newsletter.trim() : "";
-  if (newsletter) search.newsletter = newsletter.slice(0, 100);
-  const journey = typeof raw.journey === "string" ? raw.journey.trim() : "";
-  if (journey && !newsletter) search.journey = journey.slice(0, 100);
   const stamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?Z$/;
   if (
     typeof raw.start === "string" &&
@@ -105,21 +99,8 @@ export function messageTime(iso: string, window: StatsWindow) {
 
 /** The list a message was opened from, as the message operation takes it. */
 export function listQuery(search: MessagesSearch) {
-  const {
-    window,
-    start,
-    end,
-    q,
-    status,
-    source,
-    provider,
-    sending_domain,
-    ip_pool,
-    ip,
-    newsletter,
-    journey,
-    sort,
-  } = search;
+  const { window, start, end, q, status, source, provider, sending_domain, ip_pool, ip, sort } =
+    search;
   return {
     ...(start && end ? { start, end } : { window }),
     q,
@@ -129,8 +110,6 @@ export function listQuery(search: MessagesSearch) {
     sending_domain,
     ip_pool,
     ip,
-    newsletter,
-    journey,
     sort: sort ?? ("-created_at" as const),
   };
 }
@@ -154,11 +133,10 @@ const formatCount = (n: number) => n.toLocaleString("en-US");
 export function messagesCount(
   total: number,
   capped: boolean,
-  over: { filtered: boolean; window: StatsWindow; range: boolean; whole: boolean },
+  over: { filtered: boolean; window: StatsWindow; range: boolean },
 ): string {
   const n = `${formatCount(total)}${capped ? "+" : ""}`;
   const noun = `${total === 1 && !capped ? "message" : "messages"}${over.filtered ? " match" : ""}`;
-  if (over.whole) return `${n} ${noun}`;
   if (over.range) return `${n} ${noun} in this range`;
   return `${n} ${noun} in the last ${over.window}`;
 }

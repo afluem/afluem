@@ -21,7 +21,6 @@ test("the console reads from the server exactly the operations the contract mark
   const ops = operations(contract);
   const consoleOps = new Set(Object.keys(mockApi));
   const stable = ops.filter((op) => !op.alpha && consoleOps.has(op.id)).map((op) => op.id);
-  expect(ops.filter((op) => op.alpha).length).toBeGreaterThan(0);
   expect([...SERVED].sort()).toEqual(stable.sort());
 });
 

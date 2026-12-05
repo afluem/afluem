@@ -11,18 +11,13 @@ import {
   currentScenario,
   type GetDmarcSeriesQuery,
   type GetMessageQuery,
-  type ListContactsQuery,
   type ListDmarcReportsQuery,
   type ListDmarcSourcesQuery,
-  type ListJourneyEnrollmentsQuery,
-  type ListJourneysQuery,
   type ListMessagesQuery,
-  type ListNewsletterRecipientsQuery,
   type ListReplyStatsQuery,
   type ListSuppressionsQuery,
   type ListTlsReportsQuery,
   type ListWebhookDeliveriesQuery,
-  type NewsletterStatus,
   type ReportQuery,
   type StatsMetricsQuery,
   type StatsQueueQuery,
@@ -282,45 +277,6 @@ export const suppressionQuery = (recipient: string) =>
     queryFn: () => api.getSuppression(recipient),
   });
 
-export const newslettersQuery = (status?: NewsletterStatus) =>
-  queryOptions({
-    queryKey: key("newsletters", "list", status ?? null),
-    queryFn: () => api.listNewsletters(status),
-    placeholderData: keepPreviousData,
-  });
-
-export const newsletterQuery = (id: string) =>
-  queryOptions({ queryKey: key("newsletters", "one", id), queryFn: () => api.getNewsletter(id) });
-
-export const newsletterChecksQuery = (id: string) =>
-  queryOptions({
-    queryKey: key("newsletters", "checks", id),
-    queryFn: () => api.getNewsletterChecks(id),
-  });
-
-export const newsletterReportQuery = (id: string) =>
-  queryOptions({
-    queryKey: key("newsletters", "report", id),
-    queryFn: () => api.getNewsletterReport(id),
-  });
-
-export const newsletterRecipientsQuery = (
-  id: string,
-  query: Omit<ListNewsletterRecipientsQuery, "cursor" | "limit">,
-) =>
-  pages(key("newsletters", "recipients", id, query), (cursor) =>
-    api.listNewsletterRecipients(id, { ...query, limit: PAGE_SIZE, cursor }),
-  );
-
-export const templatesQuery = () =>
-  queryOptions({
-    queryKey: key("newsletter-templates"),
-    queryFn: () => api.listNewsletterTemplates(),
-  });
-
-export const topicsQuery = () =>
-  queryOptions({ queryKey: key("topics"), queryFn: () => api.listTopics() });
-
 export const authStateQuery = () =>
   queryOptions({ queryKey: key("auth", "state"), queryFn: () => api.getAuthState() });
 
@@ -332,54 +288,6 @@ export const meQuery = () =>
 
 export const apiKeysQuery = () =>
   queryOptions({ queryKey: key("api-keys"), queryFn: () => api.listApiKeys() });
-
-export const brandQuery = () =>
-  queryOptions({ queryKey: key("settings", "brand"), queryFn: () => api.getBrand() });
-
-export const contactsQuery = (query: Omit<ListContactsQuery, "cursor" | "limit">) =>
-  pages(key("contacts", "list", query), (cursor) =>
-    api.listContacts({ ...query, limit: PAGE_SIZE, cursor }),
-  );
-
-export const contactQuery = (id: string) =>
-  queryOptions({ queryKey: key("contacts", "one", id), queryFn: () => api.getContact(id) });
-
-export const contactImportQuery = (id: string) =>
-  queryOptions({
-    queryKey: key("contact-imports", id),
-    queryFn: () => api.getContactImport(id),
-  });
-
-export const journeysQuery = (query: ListJourneysQuery = {}) =>
-  queryOptions({
-    queryKey: key("journeys", "list", query),
-    queryFn: () => api.listJourneys(query),
-    placeholderData: keepPreviousData,
-  });
-
-export const journeyQuery = (id: string) =>
-  queryOptions({ queryKey: key("journeys", "one", id), queryFn: () => api.getJourney(id) });
-
-export const journeyChecksQuery = (id: string) =>
-  queryOptions({
-    queryKey: key("journeys", "checks", id),
-    queryFn: () => api.getJourneyChecks(id),
-  });
-
-export const journeyReportQuery = (id: string) =>
-  queryOptions({
-    queryKey: key("journeys", "report", id),
-    queryFn: () => api.getJourneyReport(id),
-  });
-
-/** The pages of the contacts in a journey; the page in the URL decides how many are fetched. */
-export const journeyEnrollmentsQuery = (
-  id: string,
-  query: Omit<ListJourneyEnrollmentsQuery, "cursor" | "limit">,
-) =>
-  pages(key("journeys", "enrollments", id, query), (cursor) =>
-    api.listJourneyEnrollments(id, { ...query, limit: PAGE_SIZE, cursor }),
-  );
 
 export const providerConnectionsQuery = () =>
   pages(key("providers", "list"), (cursor) =>

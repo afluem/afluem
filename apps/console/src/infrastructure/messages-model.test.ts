@@ -50,13 +50,12 @@ test("times read in UTC, with the day for 7d", () => {
 });
 
 test("the count says how many messages and over what", () => {
-  const over = { filtered: false, window: "24h" as const, range: false, whole: false };
+  const over = { filtered: false, window: "24h" as const, range: false };
   expect(messagesCount(10_000, true, over)).toBe("10,000+ messages in the last 24h");
   expect(messagesCount(1, false, { ...over, filtered: true })).toBe(
     "1 message match in the last 24h",
   );
   expect(messagesCount(312, false, { ...over, range: true })).toBe("312 messages in this range");
-  expect(messagesCount(40, false, { ...over, whole: true })).toBe("40 messages");
 });
 
 const session = (n: number, code: number, text: string): Session => ({

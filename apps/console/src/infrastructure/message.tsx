@@ -20,14 +20,11 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, ChevronDown, ChevronUp, Clock, CloudOff } from "lucide-react";
 import { ApiError, type MessageDetail, type Session } from "../api/index.ts";
-import { MESSAGING } from "../features.ts";
-import { journeyPath } from "../messaging/journeys-model.ts";
-import { newsletterPath } from "../messaging/messaging-model.ts";
 import { messageQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
 import { ApiRequestButton } from "./api-request.tsx";
 import { read, segment } from "./api-requests.ts";
-import { failure, namedByPeople, REPLY_CATEGORY_LABEL, SOURCE_TYPE_LABEL } from "./copy.ts";
+import { failure, REPLY_CATEGORY_LABEL, SOURCE_TYPE_LABEL } from "./copy.ts";
 import {
   listHref,
   listQuery,
@@ -61,13 +58,7 @@ const sessionTone = (s: Session): TimelineItem["status"] => {
 
 function SourceName({ m }: { m: MessageDetail }) {
   if (!m.source) return <SourceText m={m} />;
-  if (MESSAGING && m.source.type === "newsletter")
-    return <a href={newsletterPath(m.source.id, "report")}>{m.source.name}</a>;
-  if (MESSAGING && m.source.type === "journey")
-    return <a href={journeyPath(m.source.id, "report")}>{m.source.name}</a>;
-  return (
-    <span className={namedByPeople(m.source.type) ? undefined : "af-mono"}>{m.source.name}</span>
-  );
+  return <span className="af-mono">{m.source.name}</span>;
 }
 
 const sessionTitle = (s: Session) =>

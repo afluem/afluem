@@ -93,19 +93,6 @@ func (Server) GetHealth(context.Context, GetHealthRequestObject) (GetHealthRespo
 	return GetHealth200JSONResponse{Status: HealthStatusOk, Version: version.String()}, nil
 }
 
-// errNotImplemented answers 501 for operations whose contract is published
-// at x-stability-level alpha before the server implements them.
-var errNotImplemented = errors.New("this operation is not implemented yet")
-
-func notImplemented(checks ...error) error {
-	for _, err := range checks {
-		if err != nil {
-			return err
-		}
-	}
-	return errNotImplemented
-}
-
 // badRequest is a parameter the generated code accepts but the contract
 // does not: an enum value or a number out of range.
 type badRequest string
@@ -166,11 +153,6 @@ func checkWindow(window *Window) error {
 	return checkEnum(window, "window must be one of 1h, 24h, 7d")
 }
 
-func checkFilterID(name string, id *string) error {
-	return check(id == nil || (*id != "" && len([]rune(*id)) <= 100),
-		name+" must be a "+name+" id of 1 to 100 characters")
-}
-
 // maxRange is the longest fixed range the stats and the message list take.
 const maxRange = 7 * 24 * time.Hour
 
@@ -197,190 +179,7 @@ const (
 	msgSort   = "sort must be created_at or -created_at"
 	msgStatus = "status must be sent, delivered, deferred or returned"
 	msgReason = "reason must be hard_bounce, soft_bounce, complaint, unsubscribe or manual"
-	msgDraft  = "status must be draft or in_review"
 )
-
-func (Server) ListNewsletters(_ context.Context, req ListNewslettersRequestObject) (ListNewslettersResponseObject, error) {
-	return nil, notImplemented(checkEnum(req.Params.Status, "status must be draft, in_review, scheduled or sent"))
-}
-
-func (Server) CreateNewsletter(_ context.Context, req CreateNewsletterRequestObject) (CreateNewsletterResponseObject, error) {
-	b := req.Body
-	return nil, notImplemented(check(b != nil && b.Template != "" && b.Topic != "", "template and topic are required"))
-}
-
-func (Server) GetNewsletter(context.Context, GetNewsletterRequestObject) (GetNewsletterResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (Server) UpdateNewsletter(_ context.Context, req UpdateNewsletterRequestObject) (UpdateNewsletterResponseObject, error) {
-	if req.Body == nil {
-		return nil, badRequest("a body is required")
-	}
-	return nil, notImplemented(checkEnum(req.Body.Status, msgDraft))
-}
-
-func (Server) GetNewsletterChecks(context.Context, GetNewsletterChecksRequestObject) (GetNewsletterChecksResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (Server) ApproveNewsletter(_ context.Context, req ApproveNewsletterRequestObject) (ApproveNewsletterResponseObject, error) {
-	b := req.Body
-	if b == nil {
-		return nil, badRequest("a body is required")
-	}
-	return nil, notImplemented(check(b.LocalTime == nil || !*b.LocalTime || b.SendAt != nil, "local_time needs send_at"))
-}
-
-func (Server) SendNewsletterTest(_ context.Context, req SendNewsletterTestRequestObject) (SendNewsletterTestResponseObject, error) {
-	b := req.Body
-	return nil, notImplemented(check(b != nil && len(b.To) >= 1 && len(b.To) <= 5, "to must hold between 1 and 5 addresses"))
-}
-
-func (Server) GetNewsletterReport(context.Context, GetNewsletterReportRequestObject) (GetNewsletterReportResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (Server) ListNewsletterRecipients(_ context.Context, req ListNewsletterRecipientsRequestObject) (ListNewsletterRecipientsResponseObject, error) {
-	p := req.Params
-	return nil, notImplemented(
-		checkLimit(p.Limit),
-		checkQ(p.Q),
-		checkEnum(p.Outcome, "outcome must be delivered, opened, clicked, returned, complained or unsubscribed"),
-	)
-}
-
-func (Server) ListNewsletterTemplates(context.Context, ListNewsletterTemplatesRequestObject) (ListNewsletterTemplatesResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (Server) ListJourneys(_ context.Context, req ListJourneysRequestObject) (ListJourneysResponseObject, error) {
-	p := req.Params
-	return nil, notImplemented(checkEnum(p.Status, "status must be draft, in_review, live or paused"), checkQ(p.Q))
-}
-
-func (Server) CreateJourney(_ context.Context, req CreateJourneyRequestObject) (CreateJourneyResponseObject, error) {
-	b := req.Body
-	if b == nil || (b.Template == nil && (b.Prompt == nil || *b.Prompt == "")) {
-		return nil, badRequest("template or prompt is required")
-	}
-	return nil, notImplemented(checkEnum(b.Template, "template must be welcome, win_back, event_follow_up, renewal or blank"))
-}
-
-func (Server) GetJourney(context.Context, GetJourneyRequestObject) (GetJourneyResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (Server) UpdateJourney(_ context.Context, req UpdateJourneyRequestObject) (UpdateJourneyResponseObject, error) {
-	if req.Body == nil || req.Body.Version < 1 {
-		return nil, badRequest("version is required")
-	}
-	return nil, notImplemented(checkEnum(req.Body.Status, msgDraft))
-}
-
-func (Server) GetJourneyChecks(context.Context, GetJourneyChecksRequestObject) (GetJourneyChecksResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (Server) ActivateJourney(_ context.Context, req ActivateJourneyRequestObject) (ActivateJourneyResponseObject, error) {
-	b := req.Body
-	if b == nil || b.Version < 1 {
-		return nil, badRequest("version is required")
-	}
-	if len(b.Emails) == 0 {
-		return nil, badRequest("emails must hold every email step, rendered")
-	}
-	for _, e := range b.Emails {
-		if e.StepId == "" || e.Html == "" || e.Text == "" {
-			return nil, badRequest("each email needs step_id, html and text")
-		}
-	}
-	return nil, errNotImplemented
-}
-
-func (Server) PauseJourney(context.Context, PauseJourneyRequestObject) (PauseJourneyResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (Server) ResumeJourney(context.Context, ResumeJourneyRequestObject) (ResumeJourneyResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (Server) GetJourneyReport(context.Context, GetJourneyReportRequestObject) (GetJourneyReportResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (Server) ListJourneyEnrollments(_ context.Context, req ListJourneyEnrollmentsRequestObject) (ListJourneyEnrollmentsResponseObject, error) {
-	p := req.Params
-	return nil, notImplemented(
-		checkLimit(p.Limit),
-		checkQ(p.Q),
-		checkEnum(p.State, "state must be in_progress, completed or exited"),
-	)
-}
-
-func (Server) ListTopics(context.Context, ListTopicsRequestObject) (ListTopicsResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (Server) ListContacts(_ context.Context, req ListContactsRequestObject) (ListContactsResponseObject, error) {
-	p := req.Params
-	return nil, notImplemented(
-		checkLimit(p.Limit),
-		checkEnums(p.Status, "status must be subscribed, unsubscribed or suppressed"),
-		checkEnums(p.Reason, msgReason),
-	)
-}
-
-func (Server) CreateContact(_ context.Context, req CreateContactRequestObject) (CreateContactResponseObject, error) {
-	return nil, notImplemented(check(req.Body != nil && req.Body.Email != "", "email is required"))
-}
-
-func (Server) GetContact(context.Context, GetContactRequestObject) (GetContactResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (Server) UpdateContact(_ context.Context, req UpdateContactRequestObject) (UpdateContactResponseObject, error) {
-	b := req.Body
-	return nil, notImplemented(check(b != nil && (b.Name != nil || b.Topics != nil || b.TimeZone != nil), "name, time_zone or topics is required"))
-}
-
-func (Server) CreateContactImport(_ context.Context, req CreateContactImportRequestObject) (CreateContactImportResponseObject, error) {
-	b := req.Body
-	return nil, notImplemented(check(b != nil && b.FileName != "" && b.Csv != "", "file_name and csv are required"))
-}
-
-func (Server) GetContactImport(context.Context, GetContactImportRequestObject) (GetContactImportResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (Server) ConfirmContactImport(_ context.Context, req ConfirmContactImportRequestObject) (ConfirmContactImportResponseObject, error) {
-	if req.Body == nil {
-		return nil, badRequest("a body is required")
-	}
-	emails := 0
-	for _, c := range req.Body.Columns {
-		if !c.Field.Valid() {
-			return nil, badRequest("field must be email, name, first_name, last_name, custom or ignore")
-		}
-		if c.Field == ContactFieldEmail {
-			emails++
-		}
-	}
-	return nil, notImplemented(check(emails == 1, "exactly one column must map to email"))
-}
-
-func (Server) GetBrand(context.Context, GetBrandRequestObject) (GetBrandResponseObject, error) {
-	return nil, errNotImplemented
-}
-
-func (Server) PutBrand(_ context.Context, req PutBrandRequestObject) (PutBrandResponseObject, error) {
-	b := req.Body
-	if b == nil || b.Name == "" || b.PostalAddress == "" {
-		return nil, badRequest("name and postal_address are required")
-	}
-	return nil, notImplemented(check(b.Font.Valid(), "font must be system, helvetica, georgia or ibm_plex_sans"))
-}
 
 // New returns the API handler over d, with RFC 9457 problem details for
 // malformed requests, handler errors and paths the API does not define.
@@ -402,10 +201,6 @@ func New(d Deps) http.Handler {
 			}
 			if p, ok := errors.AsType[problem](err); ok {
 				WriteProblem(w, r, p.status, p.detail)
-				return
-			}
-			if errors.Is(err, errNotImplemented) {
-				WriteProblem(w, r, http.StatusNotImplemented, err.Error())
 				return
 			}
 			log.ErrorContext(r.Context(), "request failed", "method", r.Method, "path", r.URL.Path, "error", err)
