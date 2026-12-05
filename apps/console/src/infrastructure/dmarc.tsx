@@ -63,7 +63,6 @@ import {
   unprotected,
 } from "./dmarc-model.ts";
 import { domainPath } from "./domains-model.ts";
-import { RANKED_NEUTRAL } from "./ds-interim.ts";
 import { formatCount, formatPercent } from "./metric-model.ts";
 import { placeholder } from "./placeholder.tsx";
 
@@ -446,7 +445,6 @@ export function Dmarc({ search, onSearchChange }: DmarcProps) {
           }
         >
           <RankedBars
-            className={RANKED_NEUTRAL}
             label={`Messages by ${VIEW_LABEL[view].toLowerCase()}`}
             head={{ label: VIEW_LABEL[view], value: "Messages", delta: "Pass" }}
             rows={ranked.slice(0, RANKED_ROWS).map((r) => ({

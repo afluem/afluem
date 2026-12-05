@@ -55,7 +55,6 @@ import { useTitle } from "../title.ts";
 import { ApiRequestButton } from "./api-request.tsx";
 import { read, segment, write } from "./api-requests.ts";
 import { failure } from "./copy.ts";
-import { DEFINITION_STACK, RANKED_NEUTRAL } from "./ds-interim.ts";
 import { fromFormTime, toFormTime } from "./metric-model.ts";
 import {
   bucketText,
@@ -402,7 +401,6 @@ function ReportChartView({
     const by = (definition.dimensions ?? []).map((d) => labelOf(ds, d).toLowerCase()).join(" and ");
     return (
       <RankedBars
-        className={RANKED_NEUTRAL}
         label={`${name} by ${by}`}
         head={{
           label: (definition.dimensions ?? []).map((d) => labelOf(ds, d)).join(", "),
@@ -712,7 +710,7 @@ export function ReportPage({ id, onSaved, onRemoved }: ReportPageProps) {
           />
         }
       >
-        <DefinitionBar label="Report definition" className={DEFINITION_STACK}>
+        <DefinitionBar label="Report definition">
           <DatasetMenu
             catalog={catalog.data}
             ds={ds}

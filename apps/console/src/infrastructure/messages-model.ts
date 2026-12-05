@@ -103,9 +103,6 @@ export function messageTime(iso: string, window: StatsWindow) {
   return `${time}:${pad(d.getUTCSeconds())}`;
 }
 
-/** "2026-11-30 14:31:07 UTC", for the title of a time cell. */
-export const fullTime = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 19)} UTC`;
-
 /** The list a message was opened from, as the message operation takes it. */
 export function listQuery(search: MessagesSearch) {
   const {

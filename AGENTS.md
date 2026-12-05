@@ -762,15 +762,7 @@ list page takes J and K (`LinkList` `navigation`). The live pages
 `updatedAt` from the query's `dataUpdatedAt`, and its button pauses the
 refetch (`useLivePause` in `live.ts`; `useHeld` keeps a snapshot the
 sidebar still refreshes, such as `/v1/stats/queue`; `MetricLiveProvider`
-holds the pause for the metric pages). `#root` in `index.html` carries
-`max-[999px]:[&_.af-content]:m-0`: design system 0.15.0 keeps the old
-panel's 8px margin on `.af-content` under 1000px, which scrolls the page
-sideways on a phone; remove the utility once the design system drops it.
-`ds-interim.ts` holds two such classes until the next design system
-release: `RANKED_NEUTRAL` (on every `RankedBars`: neutral bars on a
-narrower track, where 0.15.1 fills airmail on a 120px track) and
-`DEFINITION_STACK` (on `DefinitionBar`: two items to a row under 600px);
-pass `tone` and drop both once the release has them. Charts draw data in
+holds the pause for the metric pages). Charts draw data in
 the design system's neutral ink, and the status colors only for what is
 a deferral or a return; airmail never draws data.
 

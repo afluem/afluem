@@ -34,7 +34,6 @@ import { read } from "./api-requests.ts";
 import { failure } from "./copy.ts";
 import {
   changeMessagesSearch,
-  fullTime,
   listQuery,
   type MessagesSearch,
   messageHref,
@@ -55,13 +54,13 @@ function MessageEnd({ m, window }: { m: Message; window: StatsWindow }) {
       >
         {STATUS_WORD[m.status]}
       </Status>
-      <time
-        dateTime={m.created_at}
-        title={fullTime(m.created_at)}
+      <Timestamp
+        plain
+        value={m.created_at}
         className={`af-mono hidden text-right text-ink-muted sm:inline-block ${window === "7d" ? "w-[104px]" : "w-[72px]"}`}
       >
         {messageTime(m.created_at, window)}
-      </time>
+      </Timestamp>
     </span>
   );
 }
