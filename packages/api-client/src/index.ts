@@ -76,6 +76,10 @@ export type ApiKeyUpdate = Schemas["ApiKeyUpdate"];
 export type ApiKeyPermission = Schemas["ApiKeyPermission"];
 export type ApiKeyList = Schemas["ApiKeyList"];
 export type McpClient = Schemas["McpClient"];
+export type OAuthConsent = Schemas["OAuthConsent"];
+export type OAuthConsentAnswer = Schemas["OAuthConsentAnswer"];
+export type OAuthRedirect = Schemas["OAuthRedirect"];
+export type GetOAuthConsentQuery = paths["/v1/oauth/consent"]["get"]["parameters"]["query"];
 export type McpClientList = Schemas["McpClientList"];
 export type ListMcpClientsQuery = NonNullable<
   paths["/v1/mcp/clients"]["get"]["parameters"]["query"]

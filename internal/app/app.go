@@ -209,6 +209,7 @@ func publicHandler(cfg config.Config, deps httpapi.Deps) http.Handler {
 	mux.Handle("/v1/", httpapi.New(deps))
 	mux.Handle("/mcp", httpapi.MCP(deps))
 	mux.Handle("/.well-known/", httpapi.OAuthMetadata(cfg.PublicURL))
+	mux.Handle("/oauth/", httpapi.OAuth(deps))
 	docs := docsite.Handler()
 	mux.Handle("/docs", docs)
 	mux.Handle(docsite.Prefix, docs)

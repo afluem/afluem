@@ -138,6 +138,9 @@ export function createHttpApi(baseUrl = window.location.origin): Api {
       });
       if (error || !response.ok) unwrap({ error, response });
     },
+    getOAuthConsent: async (query) =>
+      unwrap(await client.GET("/v1/oauth/consent", { params: { query } })),
+    answerOAuthConsent: async (body) => unwrap(await client.POST("/v1/oauth/consent", { body })),
     listMcpClients: async (query) =>
       unwrap(await client.GET("/v1/mcp/clients", { params: { query } })),
     disconnectMcpClient: async (id) => {

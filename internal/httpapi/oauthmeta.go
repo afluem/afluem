@@ -32,6 +32,7 @@ type authServerMeta struct {
 	TokenEndpointAuthMethodsSupported []string `json:"token_endpoint_auth_methods_supported"`
 	CodeChallengeMethodsSupported     []string `json:"code_challenge_methods_supported"`
 	ServiceDocumentation              string   `json:"service_documentation"`
+	IssParameterSupported             bool     `json:"authorization_response_iss_parameter_supported"`
 }
 
 func origin(publicURL string) string { return strings.TrimSuffix(publicURL, "/") }
@@ -69,6 +70,7 @@ func OAuthMetadata(publicURL string) http.Handler {
 		TokenEndpointAuthMethodsSupported: []string{"none"},
 		CodeChallengeMethodsSupported:     []string{"S256"},
 		ServiceDocumentation:              o + "/docs/console/settings/mcp/",
+		IssParameterSupported:             true,
 	})
 	mux := http.NewServeMux()
 	mux.Handle(ProtectedResourcePath, resource)

@@ -399,6 +399,40 @@ type MtaStsSetting struct {
 	UpdatedAt pgtype.Timestamptz
 }
 
+type OauthClient struct {
+	ID           string
+	Name         string
+	RedirectUris []string
+	CreatedAt    pgtype.Timestamptz
+}
+
+type OauthCode struct {
+	CodeHash      []byte
+	ClientID      string
+	UserID        pgtype.UUID
+	RedirectUri   string
+	CodeChallenge string
+	Scope         string
+	ExpiresAt     pgtype.Timestamptz
+}
+
+type OauthGrant struct {
+	ID         pgtype.UUID
+	ClientID   string
+	UserID     pgtype.UUID
+	Scope      string
+	CreatedAt  pgtype.Timestamptz
+	LastUsedAt pgtype.Timestamptz
+	RevokedAt  pgtype.Timestamptz
+}
+
+type OauthToken struct {
+	TokenHash []byte
+	GrantID   pgtype.UUID
+	Kind      string
+	ExpiresAt pgtype.Timestamptz
+}
+
 type Outbox struct {
 	ID                pgtype.UUID
 	ConnectionID      pgtype.UUID

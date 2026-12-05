@@ -33,6 +33,7 @@ import {
 import { disconnectMcpClient, listMcpClients } from "./mcp-clients.ts";
 import { messageDetail } from "./message-detail.ts";
 import { listMessages } from "./messages.ts";
+import { answerOAuthConsent, getOAuthConsent } from "./oauth.ts";
 import {
   checkProviderConnection,
   createProviderConnection,
@@ -215,6 +216,8 @@ export const mockApi: Api = {
   revokeApiKey: (id) => answer(() => revokeApiKey(id, seconds())),
   listMcpClients: (query) => answer(() => listMcpClients(query, !fresh())),
   disconnectMcpClient: (id) => answer(() => disconnectMcpClient(id)),
+  getOAuthConsent: (query) => answer(() => getOAuthConsent(query)),
+  answerOAuthConsent: (request) => answer(() => answerOAuthConsent(request)),
   listDomains: () => answer(() => listDomains(mockNow(), seeded())),
   listDmarcSources: (query) => answer(() => listDmarcSources(query, seconds(), fresh())),
   getDmarcSeries: (query) => answer(() => getDmarcSeries(query, seconds(), fresh())),

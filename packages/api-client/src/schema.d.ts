@@ -386,6 +386,30 @@ export interface paths {
         patch: operations["updateApiKey"];
         trace?: never;
     };
+    "/v1/oauth/consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show what an OAuth client asks for
+         * @description The client and the redirect URI of an authorization request, for the signed-in person to allow or deny. A client the instance does not know, or a redirect URI it did not register, gets 400 and is never redirected to.
+         */
+        get: operations["getOAuthConsent"];
+        put?: never;
+        /**
+         * Allow or deny an OAuth client
+         * @description Answers an authorization request as the signed-in person. Allow issues a code for the client, valid 10 minutes and once, bound to the PKCE challenge; deny answers access_denied. Either way the answer is where the browser goes next: the client's redirect URI with the code or the error, the state and the issuer.
+         */
+        post: operations["answerOAuthConsent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/mcp/clients": {
         parameters: {
             query?: never;
@@ -2397,6 +2421,42 @@ export interface components {
             revoked_at?: string;
             messages_per_hour?: components["schemas"]["MessagesPerHour"];
         };
+        OAuthConsent: {
+            client_id: string;
+            /**
+             * @description The name the client registered with.
+             * @example Claude Code
+             */
+            client_name: string;
+            /**
+             * @description Where the browser returns, as the client registered it.
+             * @example http://localhost:53682/callback
+             */
+            redirect_uri: string;
+            /**
+             * @description What the client gets; mcp is the MCP server's tools.
+             * @example mcp
+             */
+            scope: string;
+        };
+        OAuthConsentAnswer: {
+            client_id: string;
+            redirect_uri: string;
+            /** @description The PKCE challenge, base64url of the SHA-256 of the verifier. */
+            code_challenge: string;
+            /** @enum {string} */
+            code_challenge_method: "S256";
+            /** @description Empty or mcp. */
+            scope?: string;
+            /** @description Empty or the MCP server's URL (RFC 8707). */
+            resource?: string;
+            state?: string;
+            allow: boolean;
+        };
+        OAuthRedirect: {
+            /** @description The client's redirect URI with the code or the error. */
+            redirect_to: string;
+        };
         McpClient: {
             id: string;
             /**
@@ -3829,6 +3889,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiKey"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getOAuthConsent: {
+        parameters: {
+            query: {
+                client_id: string;
+                redirect_uri: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request to show. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthConsent"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    answerOAuthConsent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OAuthConsentAnswer"];
+            };
+        };
+        responses: {
+            /** @description Where the browser goes next. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthRedirect"];
                 };
             };
             default: components["responses"]["Problem"];

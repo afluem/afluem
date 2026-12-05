@@ -10,7 +10,7 @@ type Mode = "login" | "signup";
 
 type Step = "email" | "password" | "code";
 
-function Frame({
+export function Frame({
   title,
   subtitle,
   children,

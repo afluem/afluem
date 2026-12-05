@@ -676,6 +676,21 @@ func (e MtaStsSettingsUpdateMode) Valid() bool {
 	}
 }
 
+// Defines values for OAuthConsentAnswerCodeChallengeMethod.
+const (
+	OAuthConsentAnswerCodeChallengeMethodS256 OAuthConsentAnswerCodeChallengeMethod = "S256"
+)
+
+// Valid indicates whether the value is a known member of the OAuthConsentAnswerCodeChallengeMethod enum.
+func (e OAuthConsentAnswerCodeChallengeMethod) Valid() bool {
+	switch e {
+	case OAuthConsentAnswerCodeChallengeMethodS256:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ProviderCapabilityId.
 const (
 	ProviderCapabilityIdAccountHealth ProviderCapabilityId = "account_health"
@@ -2782,6 +2797,53 @@ type MtaStsSettingsUpdate struct {
 // MtaStsSettingsUpdateMode defines model for MtaStsSettingsUpdate.Mode.
 type MtaStsSettingsUpdateMode string
 
+// OAuthConsent defines model for OAuthConsent.
+type OAuthConsent struct {
+	ClientId string `json:"client_id"`
+
+	// ClientName The name the client registered with.
+	//
+	// Examples: Claude Code
+	ClientName string `json:"client_name"`
+
+	// RedirectUri Where the browser returns, as the client registered it.
+	//
+	// Examples: http://localhost:53682/callback
+	RedirectUri string `json:"redirect_uri"`
+
+	// Scope What the client gets; mcp is the MCP server's tools.
+	//
+	// Examples: mcp
+	Scope string `json:"scope"`
+}
+
+// OAuthConsentAnswer defines model for OAuthConsentAnswer.
+type OAuthConsentAnswer struct {
+	Allow    bool   `json:"allow"`
+	ClientId string `json:"client_id"`
+
+	// CodeChallenge The PKCE challenge, base64url of the SHA-256 of the verifier.
+	CodeChallenge       string                                `json:"code_challenge"`
+	CodeChallengeMethod OAuthConsentAnswerCodeChallengeMethod `json:"code_challenge_method"`
+	RedirectUri         string                                `json:"redirect_uri"`
+
+	// Resource Empty or the MCP server's URL (RFC 8707).
+	Resource *string `json:"resource,omitempty"`
+
+	// Scope Empty or mcp.
+	Scope *string `json:"scope,omitempty"`
+	State *string `json:"state,omitempty"`
+}
+
+// OAuthConsentAnswerCodeChallengeMethod defines model for OAuthConsentAnswer.CodeChallengeMethod.
+type OAuthConsentAnswerCodeChallengeMethod string
+
+// OAuthRedirect defines model for OAuthRedirect.
+type OAuthRedirect struct {
+	// RedirectTo The client's redirect URI with the code or the error.
+	RedirectTo string `json:"redirect_to"`
+}
+
 // OutcomeCounts Messages by their outcome now. sent is delivered plus deferred plus returned.
 type OutcomeCounts struct {
 	// Deferred Messages still in the queue: the last attempt had a 4xx reply, or no attempt has finished yet.
@@ -4294,6 +4356,12 @@ type GetMessageParams struct {
 	Sort *MessageSort `form:"sort,omitempty" json:"sort,omitempty"`
 }
 
+// GetOAuthConsentParams defines parameters for GetOAuthConsent.
+type GetOAuthConsentParams struct {
+	ClientId    string `form:"client_id" json:"client_id"`
+	RedirectUri string `form:"redirect_uri" json:"redirect_uri"`
+}
+
 // ListProviderConnectionsParams defines parameters for ListProviderConnections.
 type ListProviderConnectionsParams struct {
 	// Limit The most rows in one page.
@@ -4489,6 +4557,9 @@ type MoveIpJSONRequestBody MoveIpJSONBody
 // PauseIpJSONRequestBody defines body for PauseIp for application/json ContentType.
 type PauseIpJSONRequestBody PauseIpJSONBody
 
+// AnswerOAuthConsentJSONRequestBody defines body for AnswerOAuthConsent for application/json ContentType.
+type AnswerOAuthConsentJSONRequestBody = OAuthConsentAnswer
+
 // CreateProviderConnectionJSONRequestBody defines body for CreateProviderConnection for application/json ContentType.
 type CreateProviderConnectionJSONRequestBody = ProviderConnectionRequest
 
@@ -4641,6 +4712,12 @@ type ServerInterface interface {
 	// GetMessage Show one message and every delivery attempt
 	// (GET /v1/messages/{id})
 	GetMessage(w http.ResponseWriter, r *http.Request, id string, params GetMessageParams)
+	// GetOAuthConsent Show what an OAuth client asks for
+	// (GET /v1/oauth/consent)
+	GetOAuthConsent(w http.ResponseWriter, r *http.Request, params GetOAuthConsentParams)
+	// AnswerOAuthConsent Allow or deny an OAuth client
+	// (POST /v1/oauth/consent)
+	AnswerOAuthConsent(w http.ResponseWriter, r *http.Request)
 	// ListProviderConnections List provider connections, one row per region
 	// (GET /v1/providers)
 	ListProviderConnections(w http.ResponseWriter, r *http.Request, params ListProviderConnectionsParams)
@@ -6062,6 +6139,66 @@ func (siw *ServerInterfaceWrapper) GetMessage(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMessage(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetOAuthConsent operation middleware
+func (siw *ServerInterfaceWrapper) GetOAuthConsent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetOAuthConsentParams
+
+	// ------------- Required query parameter "client_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "client_id", r.URL.Query(), &params.ClientId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "client_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "client_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "redirect_uri" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "redirect_uri", r.URL.Query(), &params.RedirectUri, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "redirect_uri"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "redirect_uri", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOAuthConsent(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AnswerOAuthConsent operation middleware
+func (siw *ServerInterfaceWrapper) AnswerOAuthConsent(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AnswerOAuthConsent(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -7765,6 +7902,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/api-keys", wrapper.CreateApiKey)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/api-keys/{id}", wrapper.RevokeApiKey)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/api-keys/{id}", wrapper.UpdateApiKey)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/oauth/consent", wrapper.GetOAuthConsent)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/oauth/consent", wrapper.AnswerOAuthConsent)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/mcp/clients", wrapper.ListMcpClients)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/mcp/clients/{id}", wrapper.DisconnectMcpClient)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/domains", wrapper.ListDomains)
@@ -9302,6 +9441,84 @@ type GetMessagedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetMessagedefaultApplicationProblemPlusJSONResponse) VisitGetMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOAuthConsentRequestObject struct {
+	Params GetOAuthConsentParams
+}
+
+type GetOAuthConsentResponseObject interface {
+	VisitGetOAuthConsentResponse(w http.ResponseWriter) error
+}
+
+type GetOAuthConsent200JSONResponse OAuthConsent
+
+func (response GetOAuthConsent200JSONResponse) VisitGetOAuthConsentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOAuthConsentdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetOAuthConsentdefaultApplicationProblemPlusJSONResponse) VisitGetOAuthConsentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AnswerOAuthConsentRequestObject struct {
+	Body *AnswerOAuthConsentJSONRequestBody
+}
+
+type AnswerOAuthConsentResponseObject interface {
+	VisitAnswerOAuthConsentResponse(w http.ResponseWriter) error
+}
+
+type AnswerOAuthConsent200JSONResponse OAuthRedirect
+
+func (response AnswerOAuthConsent200JSONResponse) VisitAnswerOAuthConsentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AnswerOAuthConsentdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AnswerOAuthConsentdefaultApplicationProblemPlusJSONResponse) VisitAnswerOAuthConsentResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -11216,6 +11433,12 @@ type StrictServerInterface interface {
 	// GetMessage Show one message and every delivery attempt
 	// (GET /v1/messages/{id})
 	GetMessage(ctx context.Context, request GetMessageRequestObject) (GetMessageResponseObject, error)
+	// GetOAuthConsent Show what an OAuth client asks for
+	// (GET /v1/oauth/consent)
+	GetOAuthConsent(ctx context.Context, request GetOAuthConsentRequestObject) (GetOAuthConsentResponseObject, error)
+	// AnswerOAuthConsent Allow or deny an OAuth client
+	// (POST /v1/oauth/consent)
+	AnswerOAuthConsent(ctx context.Context, request AnswerOAuthConsentRequestObject) (AnswerOAuthConsentResponseObject, error)
 	// ListProviderConnections List provider connections, one row per region
 	// (GET /v1/providers)
 	ListProviderConnections(ctx context.Context, request ListProviderConnectionsRequestObject) (ListProviderConnectionsResponseObject, error)
@@ -12426,6 +12649,63 @@ func (sh *strictHandler) GetMessage(w http.ResponseWriter, r *http.Request, id s
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetMessageResponseObject); ok {
 		if err := validResponse.VisitGetMessageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetOAuthConsent operation middleware
+func (sh *strictHandler) GetOAuthConsent(w http.ResponseWriter, r *http.Request, params GetOAuthConsentParams) {
+	var request GetOAuthConsentRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetOAuthConsent(ctx, request.(GetOAuthConsentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOAuthConsent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOAuthConsentResponseObject); ok {
+		if err := validResponse.VisitGetOAuthConsentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AnswerOAuthConsent operation middleware
+func (sh *strictHandler) AnswerOAuthConsent(w http.ResponseWriter, r *http.Request) {
+	var request AnswerOAuthConsentRequestObject
+
+	var body AnswerOAuthConsentJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AnswerOAuthConsent(ctx, request.(AnswerOAuthConsentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AnswerOAuthConsent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AnswerOAuthConsentResponseObject); ok {
+		if err := validResponse.VisitAnswerOAuthConsentResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

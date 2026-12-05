@@ -20,6 +20,8 @@ export const SERVED = [
   "logIn",
   "logOut",
   "getMe",
+  "getOAuthConsent",
+  "answerOAuthConsent",
   "listApiKeys",
   "createApiKey",
   "updateApiKey",

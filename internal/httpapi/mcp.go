@@ -8,13 +8,16 @@ import (
 	"log/slog"
 	"net/http"
 	"reflect"
+	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/afluem/afluem/internal/apikeys"
+	authpkg "github.com/afluem/afluem/internal/auth"
 	"github.com/afluem/afluem/internal/store"
 	"github.com/afluem/afluem/internal/version"
 )
@@ -37,6 +40,9 @@ func MCP(d Deps) http.Handler {
 }
 
 func (s Server) verifyKey(ctx context.Context, token string, _ *http.Request) (*auth.TokenInfo, error) {
+	if strings.HasPrefix(token, AccessTokenPrefix) {
+		return s.verifyAccess(ctx, token, time.Now())
+	}
 	key, err := apikeys.Verify(ctx, store.New(s.pool), token, time.Now())
 	if errors.Is(err, apikeys.ErrUnauthorized) {
 		return nil, fmt.Errorf("%w: send an active API key with full_access", auth.ErrInvalidToken)
@@ -49,6 +55,23 @@ func (s Server) verifyKey(ctx context.Context, token string, _ *http.Request) (*
 		scopes = []string{MCPScope}
 	}
 	return &auth.TokenInfo{Scopes: scopes, UserID: key.ID.String(), Extra: map[string]any{"key": key}}, nil
+}
+
+// verifyAccess takes an OAuth access token that is not expired and whose
+// grant is not revoked, as the person who authorized it.
+func (s Server) verifyAccess(ctx context.Context, token string, now time.Time) (*auth.TokenInfo, error) {
+	q := store.New(s.pool)
+	row, err := q.GetOAuthAccess(ctx, authpkg.TokenHash(token))
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !row.ExpiresAt.Time.After(now)) {
+		return nil, fmt.Errorf("%w: the access token is unknown, expired or revoked", auth.ErrInvalidToken)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("mcp: %w", err)
+	}
+	if err := q.TouchOAuthGrant(ctx, store.TouchOAuthGrantParams{ID: row.GrantID, At: ts(now)}); err != nil {
+		return nil, fmt.Errorf("mcp: %w", err)
+	}
+	return &auth.TokenInfo{Scopes: strings.Fields(row.Scope), UserID: row.User.ID.String(), Expiration: row.ExpiresAt.Time, Extra: map[string]any{"user": row.User}}, nil
 }
 
 var (
@@ -66,6 +89,9 @@ func tool[In any](m *mcp.Server, log *slog.Logger, name, description string, hin
 		if info := req.Extra.TokenInfo; info != nil {
 			if key, ok := info.Extra["key"].(store.ApiKey); ok {
 				ctx = context.WithValue(ctx, apiKeyContext{}, key)
+			}
+			if user, ok := info.Extra["user"].(store.User); ok {
+				ctx = context.WithValue(ctx, userContext{}, user)
 			}
 		}
 		out, err := call(ctx, in)

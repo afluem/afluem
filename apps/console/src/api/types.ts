@@ -16,6 +16,7 @@ import type {
   FindingList,
   GetDmarcSeriesQuery,
   GetMessageQuery,
+  GetOAuthConsentQuery,
   Instance,
   InstanceMtaSts,
   InstanceSettings,
@@ -39,6 +40,9 @@ import type {
   MessageStatus,
   MetricsReport,
   MtaStsMode,
+  OAuthConsent,
+  OAuthConsentAnswer,
+  OAuthRedirect,
   ProviderAccessCheck,
   ProviderAccessRequest,
   ProviderConnection,
@@ -120,6 +124,7 @@ export type {
   FindingList,
   GetDmarcSeriesQuery,
   GetMessageQuery,
+  GetOAuthConsentQuery,
   HttpExchange,
   Instance,
   InstanceMtaSts,
@@ -154,6 +159,9 @@ export type {
   MetricsReport,
   MetricValues,
   MtaStsMode,
+  OAuthConsent,
+  OAuthConsentAnswer,
+  OAuthRedirect,
   OutcomeCounts,
   ProviderAccessCheck,
   ProviderAccessRequest,
@@ -286,6 +294,8 @@ export interface Api {
   revokeApiKey(id: string): Promise<void>;
   listMcpClients(query: ListMcpClientsQuery): Promise<McpClientList>;
   disconnectMcpClient(id: string): Promise<void>;
+  getOAuthConsent(query: GetOAuthConsentQuery): Promise<OAuthConsent>;
+  answerOAuthConsent(answer: OAuthConsentAnswer): Promise<OAuthRedirect>;
   listDomains(): Promise<DomainList>;
   listDmarcSources(query: ListDmarcSourcesQuery): Promise<DmarcSourceList>;
   getDmarcSeries(query: GetDmarcSeriesQuery): Promise<DmarcSeries>;

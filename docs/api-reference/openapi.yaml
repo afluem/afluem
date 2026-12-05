@@ -493,6 +493,54 @@ paths:
           description: Revoked.
         default:
           $ref: "#/components/responses/Problem"
+  /v1/oauth/consent:
+    get:
+      operationId: getOAuthConsent
+      summary: Show what an OAuth client asks for
+      description: The client and the redirect URI of an authorization request, for the signed-in person to allow or deny. A client the instance does not know, or a redirect URI it did not register, gets 400 and is never redirected to.
+      tags:
+        - OAuth
+      parameters:
+        - name: client_id
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: redirect_uri
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The request to show.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OAuthConsent"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: answerOAuthConsent
+      summary: Allow or deny an OAuth client
+      description: "Answers an authorization request as the signed-in person. Allow issues a code for the client, valid 10 minutes and once, bound to the PKCE challenge; deny answers access_denied. Either way the answer is where the browser goes next: the client's redirect URI with the code or the error, the state and the issuer."
+      tags:
+        - OAuth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OAuthConsentAnswer"
+      responses:
+        "200":
+          description: Where the browser goes next.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OAuthRedirect"
+        default:
+          $ref: "#/components/responses/Problem"
   /v1/domains:
     get:
       operationId: listDomains
@@ -3902,6 +3950,69 @@ components:
           format: date-time
         messages_per_hour:
           $ref: "#/components/schemas/MessagesPerHour"
+    OAuthConsent:
+      type: object
+      required:
+        - client_id
+        - client_name
+        - redirect_uri
+        - scope
+      properties:
+        client_id:
+          type: string
+        client_name:
+          type: string
+          description: The name the client registered with.
+          examples:
+            - Claude Code
+        redirect_uri:
+          type: string
+          description: Where the browser returns, as the client registered it.
+          examples:
+            - http://localhost:53682/callback
+        scope:
+          type: string
+          description: What the client gets; mcp is the MCP server's tools.
+          examples:
+            - mcp
+    OAuthConsentAnswer:
+      type: object
+      required:
+        - client_id
+        - redirect_uri
+        - code_challenge
+        - code_challenge_method
+        - allow
+      properties:
+        client_id:
+          type: string
+        redirect_uri:
+          type: string
+        code_challenge:
+          type: string
+          description: The PKCE challenge, base64url of the SHA-256 of the verifier.
+        code_challenge_method:
+          type: string
+          enum:
+            - S256
+        scope:
+          type: string
+          description: Empty or mcp.
+        resource:
+          type: string
+          description: Empty or the MCP server's URL (RFC 8707).
+        state:
+          type: string
+        allow:
+          type: boolean
+    OAuthRedirect:
+      type: object
+      required:
+        - redirect_to
+      properties:
+        redirect_to:
+          type: string
+          description: The client's redirect URI with the code or the error.
     McpClient:
       type: object
       required:

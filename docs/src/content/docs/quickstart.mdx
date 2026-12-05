@@ -112,7 +112,8 @@ The MCP server answers at `/mcp` on the API port, over Streamable HTTP.
 Create a key with Full access under Settings > API keys; a key with
 Sending access gets 403. A request without a valid key gets 401 with the
 OAuth metadata at `/.well-known/oauth-protected-resource/mcp`; sign-in
-over OAuth is not served yet, so send the key. For Claude Code:
+over OAuth needs a client the instance knows, and clients cannot register
+themselves yet, so send the key. For Claude Code:
 
 ```bash
 claude mcp add --transport http afluem http://localhost:8080/mcp \

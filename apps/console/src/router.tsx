@@ -28,6 +28,8 @@ import { ApiError } from "./api/errors.ts";
 import { api, type User } from "./api/index.ts";
 import { isAuthPath, LOGIN_PATH, parseAuthSearch, SIGNUP_PATH } from "./auth/auth-model.ts";
 import { AuthPage } from "./auth/auth-page.tsx";
+import { CONSENT_PATH, parseConsentSearch, takeReturn } from "./auth/consent-model.ts";
+import { ConsentPage } from "./auth/consent-page.tsx";
 import { DOCS } from "./docs.ts";
 import { DocsFooter } from "./docs-footer.tsx";
 import { Deferred } from "./infrastructure/deferred.tsx";
@@ -298,7 +300,7 @@ export const settingsPageOf = (path: string) =>
 
 function Root() {
   const path = useRouterState({ select: (s) => s.location.pathname });
-  return isAuthPath(path) ? <Outlet /> : <SignedIn />;
+  return isAuthPath(path) || path === CONSENT_PATH ? <Outlet /> : <SignedIn />;
 }
 
 /** The console for the user of the session; without one, Log in, or Sign up while there is no admin. */
@@ -449,10 +451,34 @@ function authRoute<P extends string>(path: P, mode: "login" | "signup") {
 const login = authRoute(LOGIN_PATH, "login");
 const signup = authRoute(SIGNUP_PATH, "signup");
 
+const consent = createRoute({
+  getParentRoute: () => root,
+  path: CONSENT_PATH,
+  validateSearch: (search: Record<string, unknown>): Record<string, string | undefined> =>
+    Object.fromEntries(
+      Object.entries(search).flatMap(([k, v]) => (typeof v === "string" ? [[k, v]] : [])),
+    ),
+  component: function ConsentRoute() {
+    const raw: Record<string, unknown> = consent.useSearch();
+    const href = useRouterState({ select: (s) => s.location.href });
+    const navigate = useNavigate();
+    return (
+      <ConsentPage
+        search={parseConsentSearch(raw)}
+        href={href}
+        onNavigate={(to) => navigate({ to, replace: true })}
+        onLeave={(to) => window.location.assign(to)}
+      />
+    );
+  },
+});
+
 const home = createRoute({
   getParentRoute: () => root,
   path: "/",
   beforeLoad: ({ location }) => {
+    const back = takeReturn();
+    if (back) throw redirect({ href: back, replace: true });
     const search: Record<string, unknown> = location.search;
     throw redirect({
       to: OVERVIEW_PATH,
@@ -854,6 +880,7 @@ export const router = createRouter({
     settings,
     login,
     signup,
+    consent,
     instanceSettings,
     sendingLimits,
     apiKeysSettings,

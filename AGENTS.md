@@ -514,7 +514,29 @@ tools without shell activation; call tools directly only inside
   server metadata (RFC 8414) at `/.well-known/oauth-authorization-server`,
   all from `AFLUEM_PUBLIC_URL`: `/oauth/authorize`, `/oauth/token`,
   `/oauth/register` and `/oauth/revoke`, PKCE `S256`, public clients
-  (`none`), scope `mcp`. Those four endpoints are not served yet. Each
+  (`none`), scope `mcp`. `OAuth` in `oauthserver.go`, mounted at
+  `/oauth/`, serves `/oauth/authorize` and `/oauth/token`; register and
+  revoke are not served yet, so a client exists only as an
+  `oauth_clients` row. Authorize checks the client and that the redirect
+  URI is one it registered (otherwise the browser goes to the consent
+  page with `error=invalid_client` and never to the URI), then
+  `response_type=code`, PKCE `S256` (a 43-character challenge), scope
+  empty or `mcp` and resource empty or `<public URL>/mcp` (otherwise
+  back to the client with the error, the state and `iss`, RFC 9207),
+  and sends the browser to the console's `/authorize` with the request.
+  `getOAuthConsent` and `answerOAuthConsent` (`/v1/oauth/consent`, a
+  session and the same-origin write check) check it again; allow stores
+  a code (`oauth_codes`, SHA-256, 10 minutes) for the person. Token takes
+  `authorization_code` only, as a form, from a public client: it deletes
+  the code as it reads it, so a failed check also uses it up, then checks
+  expiry, client, redirect URI and `S256(code_verifier)`, and in one
+  transaction adds an `oauth_grants` row and an access token
+  (`oauth_tokens`, `aflo_` and 43 characters, SHA-256, one hour), answered
+  with `no-store`. On `/mcp`, `verifyKey` sends an `aflo_` token to
+  `verifyAccess` (not expired, grant not revoked; `last_used_at` moves
+  once a minute), whose tools run as the person who authorized it
+  (`userContext`); `send_email` needs an API key, so over OAuth it is a
+  tool error. Each
   tool calls the `Server` operation of the same name with the key in the
   context and answers its JSON body. Writes are limited to reversible
   operations (add a domain, add or remove a suppression, pause, resume
@@ -1124,6 +1146,15 @@ outside it.
   and the address codes come from, with the reason the instance cannot
   send a code; only the admin saves (`updateSignUpSettings` answers 403
   to a member, 422 to a sender outside the sending domains).
+- Allow a client (`auth/consent-page.tsx`, `/authorize`, outside the
+  shell like Log in; `parseConsentSearch` in `auth/consent-model.ts`
+  reads the request `/oauth/authorize` passed on): the client's name,
+  the signed-in email, the host the browser returns to and what the
+  access allows, then Allow or Deny (`answerOAuthConsent`), whose
+  `redirect_to` the browser follows out of the console. Signed out, it
+  keeps its URL in `sessionStorage` (`rememberReturn`) and goes to Log
+  in; the `/` route takes it back once (`takeReturn`, only a
+  `/authorize?` path), after a password or a GitHub or Google sign-in.
 - Sign up and Log in (`auth/auth-page.tsx`, `/signup` and `/login`,
   outside the shell; `Root` renders them, and `SignedIn` reads `/v1/me`
   and sends a 401 to Log in, or to Sign up while `/v1/auth/state` says
