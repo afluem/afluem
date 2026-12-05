@@ -166,26 +166,6 @@ func (q *Queries) GetSignupSender(ctx context.Context) (string, error) {
 	return column_1, err
 }
 
-const getUser = `-- name: GetUser :one
-SELECT id, email, name, role, password_hash, failed_logins, failed_since, created_at FROM users WHERE id = $1
-`
-
-func (q *Queries) GetUser(ctx context.Context, id pgtype.UUID) (User, error) {
-	row := q.db.QueryRow(ctx, getUser, id)
-	var i User
-	err := row.Scan(
-		&i.ID,
-		&i.Email,
-		&i.Name,
-		&i.Role,
-		&i.PasswordHash,
-		&i.FailedLogins,
-		&i.FailedSince,
-		&i.CreatedAt,
-	)
-	return i, err
-}
-
 const getUserByEmail = `-- name: GetUserByEmail :one
 SELECT id, email, name, role, password_hash, failed_logins, failed_since, created_at FROM users WHERE lower(email) = lower($1)
 `

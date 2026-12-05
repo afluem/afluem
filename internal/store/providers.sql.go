@@ -512,22 +512,6 @@ func (q *Queries) ListProviderRegionHealth(ctx context.Context, ids []pgtype.UUI
 	return items, nil
 }
 
-const postponeProviderCheck = `-- name: PostponeProviderCheck :exec
-UPDATE provider_setups SET
-    next_check_at = now() + make_interval(secs => $2::double precision)
-WHERE id = $1
-`
-
-type PostponeProviderCheckParams struct {
-	ID           pgtype.UUID
-	EverySeconds float64
-}
-
-func (q *Queries) PostponeProviderCheck(ctx context.Context, arg PostponeProviderCheckParams) error {
-	_, err := q.db.Exec(ctx, postponeProviderCheck, arg.ID, arg.EverySeconds)
-	return err
-}
-
 const providerMessageOutcomes = `-- name: ProviderMessageOutcomes :one
 SELECT
     count(*) FILTER (WHERE state IN ('delivered', 'unsubscribed', 'complained')) AS delivered,

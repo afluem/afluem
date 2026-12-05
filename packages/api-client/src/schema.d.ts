@@ -73,7 +73,7 @@ export interface paths {
         };
         /**
          * Count delivery events by source over a window
-         * @description The sources whose mail had delivery events in the window, the most messages sent first, with their events counted as getDeliveryStats counts them. A source is the API key, SMTP credential, test send or account email that queued the message through the instance's own delivery; mail observed through a provider connection has none.
+         * @description The sources whose mail had delivery events in the window, the most messages sent first, with their events counted as getDeliveryStats counts them. A source is the API key, test send or account email that queued the message through the instance's own delivery; mail observed through a provider connection has none.
          */
         get: operations["listSourceStats"];
         put?: never;
@@ -1656,11 +1656,11 @@ export interface components {
          * @description test is a message sent from the console with Send test. account is an email the instance sends itself: a sign-up code (source id signup) or an SMTP TLS report (source id tlsrpt).
          * @enum {string}
          */
-        SourceType: "api_key" | "smtp_credential" | "test" | "account";
+        SourceType: "api_key" | "test" | "account";
         Source: {
             type: components["schemas"]["SourceType"];
             id: string;
-            /** @description The name of the API key or the username of the SMTP credential. */
+            /** @description The name of the API key; Send test for a test send, Sign-up code or TLS report for an account email. */
             name: string;
         };
         SourceStats: components["schemas"]["OutcomeCounts"] & {

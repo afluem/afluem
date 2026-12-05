@@ -93,7 +93,7 @@ func Catalog() []Dataset {
 		Dimensions: []Field{
 			dimension(DimensionProvider, "Provider", "Mailbox provider of the recipient, such as gmail; other for every domain not known."),
 			dimension(DimensionDomain, "Sending domain", "Domain the message was sent from."),
-			dimension(DimensionSource, "Source", "API key or SMTP credential that handed the message in; empty for mail Afluem did not queue."),
+			dimension(DimensionSource, "Source", "API key, test send or account email that handed the message in; empty for mail Afluem did not queue."),
 			dimension(DimensionPool, "IP pool", "IP pool the message was sent from; empty for mail Afluem did not queue."),
 		},
 		Metrics: deliveryMetrics,

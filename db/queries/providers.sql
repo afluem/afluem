@@ -61,11 +61,6 @@ WHERE id IN (
 )
 RETURNING *;
 
--- name: PostponeProviderCheck :exec
-UPDATE provider_setups SET
-    next_check_at = now() + make_interval(secs => sqlc.arg(every_seconds)::double precision)
-WHERE id = $1;
-
 -- name: InsertProviderCheckRun :one
 INSERT INTO provider_check_runs (connection_id, trigger, passed, checks)
 VALUES ($1, $2, $3, $4)

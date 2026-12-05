@@ -10,9 +10,6 @@ RETURNING *;
 -- name: GetUserByEmail :one
 SELECT * FROM users WHERE lower(email) = lower(sqlc.arg(email));
 
--- name: GetUser :one
-SELECT * FROM users WHERE id = $1;
-
 -- name: RecordFailedLogin :exec
 UPDATE users SET
     failed_logins = CASE WHEN failed_since IS NULL OR failed_since <= sqlc.arg(window_start) THEN 1 ELSE failed_logins + 1 END,

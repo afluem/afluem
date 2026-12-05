@@ -204,34 +204,6 @@ func (q *Queries) DomainForSending(ctx context.Context, names []string) (Domain,
 	return i, err
 }
 
-const getActiveBackoff = `-- name: GetActiveBackoff :one
-SELECT provider, mailbox, messages_per_minute, since, changed_at, until, next_send_at, reply_code, reply_enhanced, reply_text, remote_mta FROM mta_backoffs WHERE provider = $1 AND until > $2::timestamptz
-`
-
-type GetActiveBackoffParams struct {
-	Provider string
-	Now      pgtype.Timestamptz
-}
-
-func (q *Queries) GetActiveBackoff(ctx context.Context, arg GetActiveBackoffParams) (MtaBackoff, error) {
-	row := q.db.QueryRow(ctx, getActiveBackoff, arg.Provider, arg.Now)
-	var i MtaBackoff
-	err := row.Scan(
-		&i.Provider,
-		&i.Mailbox,
-		&i.MessagesPerMinute,
-		&i.Since,
-		&i.ChangedAt,
-		&i.Until,
-		&i.NextSendAt,
-		&i.ReplyCode,
-		&i.ReplyEnhanced,
-		&i.ReplyText,
-		&i.RemoteMta,
-	)
-	return i, err
-}
-
 const getDefaultIPPool = `-- name: GetDefaultIPPool :one
 SELECT id, name, created_at FROM ip_pools WHERE name = 'default'
 `
@@ -501,37 +473,6 @@ func (q *Queries) ListActiveBackoffs(ctx context.Context, now pgtype.Timestamptz
 	return items, nil
 }
 
-const listActiveDomainHolds = `-- name: ListActiveDomainHolds :many
-SELECT sending_domain, provider, since, until, rule, reply FROM mta_domain_holds WHERE until > $1::timestamptz ORDER BY sending_domain, provider
-`
-
-func (q *Queries) ListActiveDomainHolds(ctx context.Context, now pgtype.Timestamptz) ([]MtaDomainHold, error) {
-	rows, err := q.db.Query(ctx, listActiveDomainHolds, now)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []MtaDomainHold
-	for rows.Next() {
-		var i MtaDomainHold
-		if err := rows.Scan(
-			&i.SendingDomain,
-			&i.Provider,
-			&i.Since,
-			&i.Until,
-			&i.Rule,
-			&i.Reply,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listMTASessions = `-- name: ListMTASessions :many
 SELECT id, message_id, started_at, mx, ip, tls, reply_code, reply_enhanced, reply_category, reply_text, duration_ms, next_attempt_at, transcript FROM mta_sessions WHERE message_id = $1 ORDER BY started_at, id
 `
@@ -739,74 +680,6 @@ func (q *Queries) ReapMTAQueue(ctx context.Context) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
-const recordThrottle = `-- name: RecordThrottle :one
-INSERT INTO mta_backoffs AS b (
-    provider, mailbox, messages_per_minute, since, changed_at, until, next_send_at,
-    reply_code, reply_enhanced, reply_text, remote_mta
-) VALUES (
-    $1, $2, $3::int, $4::timestamptz, $4::timestamptz,
-    $5::timestamptz, $4::timestamptz + make_interval(secs => 60.0 / $3::int),
-    $6, $7, $8, $9
-)
-ON CONFLICT (provider) DO UPDATE SET
-    messages_per_minute = CASE
-        WHEN b.until <= EXCLUDED.since THEN EXCLUDED.messages_per_minute
-        WHEN b.changed_at <= EXCLUDED.since - interval '1 minute' THEN greatest(b.messages_per_minute / 2, 1)
-        ELSE b.messages_per_minute
-    END,
-    since = CASE WHEN b.until <= EXCLUDED.since THEN EXCLUDED.since ELSE b.since END,
-    changed_at = CASE
-        WHEN b.until <= EXCLUDED.since OR b.changed_at <= EXCLUDED.since - interval '1 minute' THEN EXCLUDED.since
-        ELSE b.changed_at
-    END,
-    until = EXCLUDED.until,
-    next_send_at = CASE WHEN b.until <= EXCLUDED.since THEN EXCLUDED.next_send_at ELSE greatest(b.next_send_at, EXCLUDED.next_send_at) END,
-    reply_code = EXCLUDED.reply_code, reply_enhanced = EXCLUDED.reply_enhanced,
-    reply_text = EXCLUDED.reply_text, remote_mta = EXCLUDED.remote_mta
-RETURNING provider, mailbox, messages_per_minute, since, changed_at, until, next_send_at, reply_code, reply_enhanced, reply_text, remote_mta
-`
-
-type RecordThrottleParams struct {
-	Provider      string
-	Mailbox       string
-	StartRate     int32
-	Now           pgtype.Timestamptz
-	Until         pgtype.Timestamptz
-	ReplyCode     int32
-	ReplyEnhanced string
-	ReplyText     string
-	RemoteMta     string
-}
-
-func (q *Queries) RecordThrottle(ctx context.Context, arg RecordThrottleParams) (MtaBackoff, error) {
-	row := q.db.QueryRow(ctx, recordThrottle,
-		arg.Provider,
-		arg.Mailbox,
-		arg.StartRate,
-		arg.Now,
-		arg.Until,
-		arg.ReplyCode,
-		arg.ReplyEnhanced,
-		arg.ReplyText,
-		arg.RemoteMta,
-	)
-	var i MtaBackoff
-	err := row.Scan(
-		&i.Provider,
-		&i.Mailbox,
-		&i.MessagesPerMinute,
-		&i.Since,
-		&i.ChangedAt,
-		&i.Until,
-		&i.NextSendAt,
-		&i.ReplyCode,
-		&i.ReplyEnhanced,
-		&i.ReplyText,
-		&i.RemoteMta,
-	)
-	return i, err
-}
-
 const rescheduleMTAQueue = `-- name: RescheduleMTAQueue :exec
 UPDATE mta_queue SET state = 'queued', next_attempt_at = $2, last_error = $3
 WHERE id = $1
@@ -912,24 +785,6 @@ func (q *Queries) SourceSendsSince(ctx context.Context, arg SourceSendsSincePara
 	var i SourceSendsSinceRow
 	err := row.Scan(&i.Sent, &i.Oldest)
 	return i, err
-}
-
-const takeBackoffSlot = `-- name: TakeBackoffSlot :execrows
-UPDATE mta_backoffs SET next_send_at = $2::timestamptz + make_interval(secs => 60.0 / messages_per_minute)
-WHERE provider = $1 AND until > $2::timestamptz AND next_send_at <= $2::timestamptz
-`
-
-type TakeBackoffSlotParams struct {
-	Provider string
-	Now      pgtype.Timestamptz
-}
-
-func (q *Queries) TakeBackoffSlot(ctx context.Context, arg TakeBackoffSlotParams) (int64, error) {
-	result, err := q.db.Exec(ctx, takeBackoffSlot, arg.Provider, arg.Now)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const takeSendTokens = `-- name: TakeSendTokens :one

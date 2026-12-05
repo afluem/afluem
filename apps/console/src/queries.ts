@@ -294,12 +294,6 @@ export const providerConnectionsQuery = () =>
     api.listProviderConnections({ limit: PAGE_SIZE, cursor }),
   );
 
-export const anyProviderQuery = () =>
-  queryOptions({
-    queryKey: key("providers", "any"),
-    queryFn: () => api.listProviderConnections({ limit: 1 }),
-  });
-
 export const providerConnectionQuery = (id: string) =>
   queryOptions({
     queryKey: key("providers", "one", id),

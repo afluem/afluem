@@ -30,7 +30,7 @@ export const SOURCES: MockSource[] = [
     returnFactor: 0.7,
   },
   {
-    type: "smtp_credential",
+    type: "api_key",
     id: "smtp_01",
     name: "smtp-relay-01",
     from: "alerts@example.org",

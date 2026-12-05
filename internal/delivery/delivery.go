@@ -109,7 +109,7 @@ type Event struct {
 	TLS bool
 }
 
-// Origin is the source of a message, an API key or SMTP credential, and
+// Origin is the source of a message, such as an API key, and
 // the IP pool it is sent from; each field is empty when not known.
 type Origin struct {
 	SourceType, SourceID, Pool string

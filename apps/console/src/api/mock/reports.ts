@@ -42,7 +42,7 @@ export const CATALOG: ReportCatalog = {
           name: "source",
           label: "Source",
           description:
-            "API key or SMTP credential that handed the message in; empty for mail Afluem did not queue.",
+            "API key, test send or account email that handed the message in; empty for mail Afluem did not queue.",
         },
         {
           name: "ip_pool",

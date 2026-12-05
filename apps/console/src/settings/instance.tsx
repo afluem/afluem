@@ -264,7 +264,7 @@ export function InstanceSettingsPage() {
               ? [
                   { label: "Policy id", value: s.mta_sts.id, mono: true },
                   ...s.mta_sts.records.map((r) => ({
-                    label: r.type,
+                    label: r.host.startsWith("_smtp._tls.") ? `${r.type} TLS-RPT` : r.type,
                     value: (
                       <span className="inline-flex items-center gap-2">
                         {r.host} {r.value}

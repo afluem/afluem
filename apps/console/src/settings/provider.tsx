@@ -54,10 +54,13 @@ function runItem(run: ProviderCheckRun, credentials?: string): TimelineItem {
     return {
       id: run.id,
       status: "fail",
-      title:
-        run.failures.length === 1
-          ? `${first.action} denied`
-          : `${run.failures.length} permissions denied`,
+      title: (
+        <span className="wrap-anywhere">
+          {run.failures.length === 1
+            ? `${first.action} denied`
+            : `${run.failures.length} permissions denied`}
+        </span>
+      ),
       detail: run.failures.map((f) => f.detail).join(" "),
       time: minuteStamp(run.checked_at),
     };

@@ -1275,10 +1275,9 @@ func (e ReportSortOrder) Valid() bool {
 
 // Defines values for SourceType.
 const (
-	SourceTypeAccount        SourceType = "account"
-	SourceTypeApiKey         SourceType = "api_key"
-	SourceTypeSmtpCredential SourceType = "smtp_credential"
-	SourceTypeTest           SourceType = "test"
+	SourceTypeAccount SourceType = "account"
+	SourceTypeApiKey  SourceType = "api_key"
+	SourceTypeTest    SourceType = "test"
 )
 
 // Valid indicates whether the value is a known member of the SourceType enum.
@@ -1287,8 +1286,6 @@ func (e SourceType) Valid() bool {
 	case SourceTypeAccount:
 		return true
 	case SourceTypeApiKey:
-		return true
-	case SourceTypeSmtpCredential:
 		return true
 	case SourceTypeTest:
 		return true
@@ -3609,7 +3606,7 @@ type SignUpSettingsUpdate struct {
 type Source struct {
 	Id string `json:"id"`
 
-	// Name The name of the API key or the username of the SMTP credential.
+	// Name The name of the API key; Send test for a test send, Sign-up code or TLS report for an account email.
 	Name string `json:"name"`
 
 	// Type test is a message sent from the console with Send test. account is an email the instance sends itself: a sign-up code (source id signup) or an SMTP TLS report (source id tlsrpt).

@@ -336,7 +336,7 @@ tools without shell activation; call tools directly only inside
   `Provider(mailbox, recipient domain)`, so every path and node stops
   that domain to that provider, while other domains and providers go on.
   A domain signal without a pause (Gmail's authentication codes) holds
-  nothing. `ListActiveDomainHolds` reads the holds in force.
+  nothing.
   `Deliverer.route` reads the row, picks a random address of its pool
   whose reverse DNS is confirmed and that is not paused
   (`ListSendingIPs`, only `warming` and `active`), reserves it under its

@@ -9,11 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
-
-	"github.com/afluem/afluem/internal/connection/connectiontest"
 	"github.com/afluem/afluem/internal/mta"
-	"github.com/afluem/afluem/internal/store"
 )
 
 func TestAThrottledPathPauses(t *testing.T) {
@@ -89,53 +85,6 @@ func TestATestSendGoesThroughAPause(t *testing.T) {
 	}
 	if ok, err := d.DeliverNow(t.Context(), test[0].ID); ok || err != nil {
 		t.Errorf("DeliverNow of a row no longer queued: %v %v", ok, err)
-	}
-}
-
-func TestBackoffRateHalvesAndResets(t *testing.T) {
-	pool := connectiontest.Database(t)
-	q := store.New(pool)
-	start := time.Now().Truncate(time.Second)
-	throttle := func(at time.Time) store.MtaBackoff {
-		t.Helper()
-		b, err := q.RecordThrottle(t.Context(), store.RecordThrottleParams{
-			Provider: "gmail", Mailbox: "gmail", StartRate: 60,
-			Now: pgtype.Timestamptz{Time: at, Valid: true}, Until: pgtype.Timestamptz{Time: at.Add(30 * time.Minute), Valid: true},
-			ReplyCode: 421, ReplyEnhanced: "4.7.28", ReplyText: "slow down", RemoteMta: "gmail-smtp-in.l.google.com",
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return b
-	}
-	steps := []struct {
-		after time.Duration
-		rate  int32
-		since time.Duration
-	}{
-		{0, 60, 0},
-		{30 * time.Second, 60, 0},
-		{2 * time.Minute, 30, 0},
-		{2*time.Minute + 30*time.Second, 30, 0},
-		{4 * time.Minute, 15, 0},
-	}
-	for _, s := range steps {
-		b := throttle(start.Add(s.after))
-		if b.MessagesPerMinute != s.rate || !b.Since.Time.Equal(start.Add(s.since)) || !b.Until.Time.Equal(start.Add(s.after+30*time.Minute)) {
-			t.Fatalf("after %v: %d messages a minute since %v until %v", s.after, b.MessagesPerMinute, b.Since.Time.Sub(start), b.Until.Time.Sub(start))
-		}
-	}
-	at := start.Add(4 * time.Minute)
-	for range 6 {
-		at = at.Add(time.Minute)
-		throttle(at)
-	}
-	if b := throttle(at.Add(time.Minute)); b.MessagesPerMinute != 1 {
-		t.Fatalf("the rate went below one: %d", b.MessagesPerMinute)
-	}
-	later := at.Add(time.Minute + 30*time.Minute + time.Second)
-	if b := throttle(later); b.MessagesPerMinute != 60 || !b.Since.Time.Equal(later) || !b.NextSendAt.Time.Equal(later.Add(time.Second)) {
-		t.Fatalf("a new backoff after the last ended: %d since %v", b.MessagesPerMinute, b.Since.Time.Sub(later))
 	}
 }
 

@@ -96,14 +96,14 @@ test("queue ages read in the largest units", () => {
 
 test("a source names its kind and the shares it delivered and returned", () => {
   const src = (sent: number) => ({
-    source: { type: "smtp_credential" as const, id: "smtp_01", name: "smtp-relay-01" },
+    source: { type: "api_key" as const, id: "smtp_01", name: "smtp-relay-01" },
     sent,
     delivered: Math.round(sent * 0.987),
     deferred: 0,
     returned: Math.round(sent * 0.008),
   });
-  expect(sourceLine(src(1000))).toBe("SMTP credential, 98.7% delivered, 0.8% returned");
-  expect(sourceLine(src(0))).toBe("SMTP credential");
+  expect(sourceLine(src(1000))).toBe("API key, 98.7% delivered, 0.8% returned");
+  expect(sourceLine(src(0))).toBe("API key");
 });
 
 const queue = (total: number, rows: Partial<QueueSnapshot["providers"][number]>[] = []) =>

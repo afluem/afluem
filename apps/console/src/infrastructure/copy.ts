@@ -15,7 +15,6 @@ export const BUCKET_LABEL: Record<StatsWindow, string> = {
 
 export const SOURCE_TYPE_LABEL: Record<SourceType, string> = {
   api_key: "API key",
-  smtp_credential: "SMTP credential",
   test: "Send test",
   account: "Account email",
 };
