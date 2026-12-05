@@ -460,18 +460,24 @@ tries are kept 72 hours. Without
 
 ## Request log
 
-The API process records each request to `/v1` and each MCP request:
+The API process records each request to `/v1` and each MCP request, and
+the submission process each SMTP transaction:
 the source (an API key, a console session or an MCP client), the
 operation or tool, the actor, the status and duration, the address, and
 the headers and the first 16 KiB of each body. The `Authorization`,
 `Cookie` and `Set-Cookie` headers, password, code, token, secret and key
 fields, and the code, state and token query parameters are stored as
 `[redacted]`. Reading the log and MCP notifications are not recorded.
+An SMTP entry is a `DATA` (with the messages it queued), a failed
+`AUTH`, a `MAIL` before `AUTH`, or a transaction that a refused `RCPT`
+ended without `DATA`; its body is the session with the `AUTH`
+credentials redacted, then the first bytes of the message.
 
 A request is queued in memory and written in batches of up to 500, every
 second, so the database is not on the path of the answer; when 4,096
 requests wait, new ones are dropped and the process logs how many.
-`request_logs` holds one partition per UTC day: each API process creates
+`request_logs` holds one partition per UTC day: each API and submission
+process creates
 the partitions from yesterday to two days ahead every hour and drops a
 day once all of it is older than `AFLUEM_REQUEST_LOG_RETENTION` (21
 days by default). Bodies are compressed with lz4.

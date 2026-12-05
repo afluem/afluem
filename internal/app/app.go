@@ -103,12 +103,14 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	}}
 	var requests *requestlog.Recorder
 	var partitions *requestlog.Partitions
-	if cfg.Has(config.ModeAPI) {
+	if cfg.Has(config.ModeAPI) || cfg.Has(config.ModeSubmission) {
 		requests = requestlog.NewRecorder(pool, log, 4096)
 		partitions = &requestlog.Partitions{Pool: pool, Log: log, Retention: cfg.RequestLogRetention, Interval: time.Hour, Now: time.Now}
 		if err := partitions.Once(ctx); err != nil {
 			log.WarnContext(ctx, "request log partitions failed", "error", err)
 		}
+	}
+	if cfg.Has(config.ModeAPI) {
 		servers = append(servers, &http.Server{
 			Addr: cfg.HTTPAddr,
 			Handler: otelhttp.NewHandler(publicHandler(cfg, httpapi.Deps{
@@ -176,7 +178,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		servers = append(servers, &http.Server{Addr: cfg.ACMEHTTPAddr, Handler: manager.HTTPHandler(http.NotFoundHandler()), ReadHeaderTimeout: 5 * time.Second})
 		listener := &submission.Server{
 			Pool: pool, Enqueuer: enqueuer, Hostname: cfg.Hostname, Certificate: manager.GetCertificate,
-			Log: log, Now: time.Now, Heartbeat: 30 * time.Second,
+			Log: log, Now: time.Now, Heartbeat: 30 * time.Second, Requests: requests,
 		}
 		inboundServer := &inbound.Server{
 			Pool: pool, Hostname: cfg.Hostname, Certificate: manager.GetCertificate,

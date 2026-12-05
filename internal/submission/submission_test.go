@@ -15,6 +15,7 @@ import (
 	"math/big"
 	"net"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -28,6 +29,7 @@ import (
 	"github.com/afluem/afluem/internal/connection/connectiontest"
 	"github.com/afluem/afluem/internal/domains"
 	"github.com/afluem/afluem/internal/mta"
+	"github.com/afluem/afluem/internal/requestlog"
 	"github.com/afluem/afluem/internal/secrets"
 	"github.com/afluem/afluem/internal/store"
 	"github.com/afluem/afluem/internal/submission"
@@ -35,12 +37,13 @@ import (
 )
 
 type listener struct {
-	t     *testing.T
-	pool  *pgxpool.Pool
-	addr  string
-	roots *x509.CertPool
-	key   store.ApiKey
-	token string
+	t        *testing.T
+	pool     *pgxpool.Pool
+	addr     string
+	roots    *x509.CertPool
+	key      store.ApiKey
+	token    string
+	requests *requestlog.Recorder
 }
 
 func start(t *testing.T) *listener {
@@ -70,6 +73,11 @@ func start(t *testing.T) *listener {
 	roots := x509.NewCertPool()
 	roots.AddCert(parsed)
 	cert := &tls.Certificate{Certificate: [][]byte{der}, PrivateKey: priv}
+	parts := &requestlog.Partitions{Pool: pool, Log: slog.New(slog.DiscardHandler), Retention: 21 * 24 * time.Hour, Now: time.Now}
+	if err := parts.Once(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	requests := requestlog.NewRecorder(pool, slog.New(slog.DiscardHandler), 64)
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -77,7 +85,7 @@ func start(t *testing.T) *listener {
 	s := &submission.Server{
 		Pool: pool, Enqueuer: &mta.Enqueuer{Pool: pool, Secrets: box, Now: time.Now}, Hostname: "mail.example.com",
 		Certificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return cert, nil },
-		Log:         slog.New(slog.DiscardHandler), Now: time.Now, Heartbeat: time.Minute,
+		Log:         slog.New(slog.DiscardHandler), Now: time.Now, Heartbeat: time.Minute, Requests: requests,
 	}
 	done := make(chan error, 1)
 	go func() { done <- s.Serve(t.Context(), l) }()
@@ -86,7 +94,7 @@ func start(t *testing.T) *listener {
 			t.Error(err)
 		}
 	})
-	return &listener{t: t, pool: pool, addr: l.Addr().String(), roots: roots, key: key, token: token}
+	return &listener{t: t, pool: pool, addr: l.Addr().String(), roots: roots, key: key, token: token, requests: requests}
 }
 
 func (l *listener) dial(starttls bool) *smtp.Client {
@@ -281,5 +289,75 @@ func TestServeReturnsWhenCanceledBeforeItStarts(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("Serve kept running after its context ended")
+	}
+}
+
+type logged struct {
+	op, actor, body, answer string
+	status                  int32
+	messages                []string
+}
+
+func TestSubmissionsReachTheRequestLog(t *testing.T) {
+	l := start(t)
+	if _, err := suppressions.New(l.pool).Suppress(t.Context(), suppression.Record{Tenant: suppressions.Tenant, Recipient: "gone@example.org", Topic: "*", Reason: suppression.ReasonManual}); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := code(l.dial(false).Mail("billing@example.com", nil)); n != 530 {
+		t.Fatalf("MAIL without AUTH: %d", n)
+	}
+	if n, _ := code(l.dial(true).Auth(sasl.NewPlainClient("", "afluem", l.token+"x"))); n != 535 {
+		t.Fatalf("wrong key: %d", n)
+	}
+	c := l.dial(true)
+	if err := c.Auth(sasl.NewPlainClient("", "afluem", l.token)); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Mail("billing@example.com", nil); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := code(c.Rcpt("gone@example.org", nil)); n != 550 {
+		t.Fatalf("suppressed RCPT: %d", n)
+	}
+	if err := c.Reset(); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.send(c, "billing@example.com", "a@example.org"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Quit(); err != nil {
+		t.Fatal(err)
+	}
+	l.requests.Flush(t.Context())
+
+	rows, err := l.pool.Query(t.Context(), `SELECT operation, actor_name, coalesce(request_body, ''), coalesce(response_body, ''), status, message_ids
+FROM request_logs WHERE source = 'smtp' AND method = 'SMTP' AND path = 'submission' ORDER BY at`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []logged
+	for rows.Next() {
+		var g logged
+		if err := rows.Scan(&g.op, &g.actor, &g.body, &g.answer, &g.status, &g.messages); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, g)
+	}
+	if len(got) != 4 {
+		t.Fatalf("%d entries: %+v", len(got), got)
+	}
+	if g := got[0]; g.op != "MAIL" || g.status != 530 || g.actor != "" || !strings.Contains(g.body, "MAIL FROM:<billing@example.com>") {
+		t.Errorf("MAIL: %+v", g)
+	}
+	if g := got[1]; g.op != "AUTH" || g.status != 535 || g.actor != "" || g.body != "EHLO localhost\nSTARTTLS\nAUTH PLAIN [redacted]" ||
+		!strings.HasPrefix(g.answer, "535 5.7.8") {
+		t.Errorf("AUTH: %+v", g)
+	}
+	if g := got[2]; g.op != "RCPT" || g.status != 550 || g.actor != "billing" || !strings.Contains(g.body, "550 5.7.1 gone@example.org is suppressed") {
+		t.Errorf("RCPT: %+v", g)
+	}
+	if g := got[3]; g.op != "DATA" || g.status != 250 || g.actor != "billing" || len(g.messages) != 1 ||
+		!strings.Contains(g.body, "RCPT TO:<a@example.org>\nDATA\nFrom: billing@example.com") || strings.Contains(g.body, l.token) {
+		t.Errorf("DATA: %+v", g)
 	}
 }

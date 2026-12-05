@@ -83,7 +83,9 @@ tools without shell activation; call tools directly only inside
   `authenticate` sets the source `api_key` and the key, `sessions` the
   user, `verifyAccess` the MCP client and its person, `noting` the
   operation (and `Skip` for the log's own reads), `SendEmail` the
-  messages. Bodies keep 16 KiB; `RequestBody`, `ResponseBody`, `Query`,
+  messages. `internal/submission` records SMTP itself (`session.record`):
+  each `DATA`, a failed `AUTH`, a `MAIL` before `AUTH`, and a transaction
+  a refused `RCPT` abandoned. Bodies keep 16 KiB; `RequestBody`, `ResponseBody`, `Query`,
   `Headers` and `SMTPSession` redact secrets. `Recorder` writes batches
   with `COPY` and drops when its buffer is full; `Partitions` keeps one
   `request_logs` partition per UTC day and drops days older than
