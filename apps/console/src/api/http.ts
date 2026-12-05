@@ -138,6 +138,14 @@ export function createHttpApi(baseUrl = window.location.origin): Api {
       });
       if (error || !response.ok) unwrap({ error, response });
     },
+    listMcpClients: async (query) =>
+      unwrap(await client.GET("/v1/mcp/clients", { params: { query } })),
+    disconnectMcpClient: async (id) => {
+      const { error, response } = await client.DELETE("/v1/mcp/clients/{id}", {
+        params: { path: { id } },
+      });
+      if (error || !response.ok) unwrap({ error, response });
+    },
     addDomain: async (name) => unwrap(await client.POST("/v1/domains", { body: { name } })),
     addIp: async (pool) =>
       unwrap(await client.POST("/v1/ip-pools/{id}/ips", { params: { path: { id: pool } } })),

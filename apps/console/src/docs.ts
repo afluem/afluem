@@ -39,6 +39,7 @@ export const PAGE_DOCS: Record<string, string> = {
   "sending-limits": doc("console/settings/sending-limits"),
   providers: doc("console/settings/providers"),
   "api-keys": doc("console/settings/api-keys"),
+  mcp: doc("console/settings/mcp"),
   "sign-up": doc("console/settings/sign-up"),
 };
 

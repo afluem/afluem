@@ -3902,6 +3902,50 @@ components:
           format: date-time
         messages_per_hour:
           $ref: "#/components/schemas/MessagesPerHour"
+    McpClient:
+      type: object
+      required:
+        - id
+        - name
+        - authorized_by
+        - created_at
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+          description: The name the client registered with.
+          examples:
+            - Claude Code
+        authorized_by:
+          type: string
+          format: email
+          description: The person who authorized it.
+        created_at:
+          type: string
+          format: date-time
+          description: When it was authorized.
+        last_used_at:
+          type: string
+          format: date-time
+          description: When it last made a request to /mcp, to the minute.
+    McpClientList:
+      type: object
+      required:
+        - data
+        - total
+        - has_more
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/McpClient"
+        total:
+          type: integer
+        has_more:
+          type: boolean
+        next_cursor:
+          type: string
     ApiKeyCreated:
       allOf:
         - $ref: "#/components/schemas/ApiKey"

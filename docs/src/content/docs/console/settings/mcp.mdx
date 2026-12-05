@@ -1,0 +1,44 @@
+---
+title: MCP
+description: Connect a coding agent to the instance's MCP server over OAuth, and the clients connected.
+sidebar:
+  label: MCP
+---
+
+The instance serves an MCP server at `<instance>/mcp`. A client signs in
+over OAuth in the browser, as the person who connects it; no API key or
+token is pasted into the client.
+
+## Server
+
+The URL to add to the client, and how it signs in.
+
+## Connect a client
+
+One tab per client, each with its steps:
+
+- **Claude Code**: `claude mcp add --transport http afluem <url>`, then
+  `/mcp`, **Authenticate**.
+- **Claude**: **Settings > Connectors > Add custom connector** with the
+  URL. Claude connects from Anthropic's servers, so the URL must be
+  reachable from the internet.
+- **Cursor**: the URL in `~/.cursor/mcp.json`, then connect it in
+  **Cursor Settings > MCP**.
+- **VS Code**: the URL in `.vscode/mcp.json`, then **Start**.
+- **Other**: any client that speaks Streamable HTTP and OAuth 2.1 with
+  dynamic client registration needs only the URL.
+
+Each client then opens the instance in the browser: sign in and allow
+access.
+
+## Test the connection
+
+Prompts that read the instance, such as the sending domains and their
+status, to check a new connection.
+
+## Connected clients
+
+Each client authorized over OAuth: its name, who authorized it, when, and
+when it last made a request. **Disconnect** revokes its tokens at once;
+its next request gets 401 and it must be authorized again. The person
+who authorized a client, or an admin, may disconnect it.

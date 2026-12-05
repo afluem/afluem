@@ -25,6 +25,7 @@ import type {
   IpPoolList,
   ListDmarcReportsQuery,
   ListDmarcSourcesQuery,
+  ListMcpClientsQuery,
   ListMessagesQuery,
   ListProviderConnectionsQuery,
   ListReplyStatsQuery,
@@ -32,6 +33,7 @@ import type {
   ListTlsReportsQuery,
   ListWebhookDeliveriesQuery,
   LogInRequest,
+  McpClientList,
   MessageDetail,
   MessageList,
   MessageStatus,
@@ -131,6 +133,7 @@ export type {
   Listener,
   ListenerSettings,
   ListenerState,
+  ListMcpClientsQuery,
   ListMessagesQuery,
   ListProviderConnectionsQuery,
   ListReplyStatsQuery,
@@ -138,6 +141,8 @@ export type {
   ListTlsReportsQuery,
   ListWebhookDeliveriesQuery,
   LogInRequest,
+  McpClient,
+  McpClientList,
   Message,
   MessageDetail,
   MessageList,
@@ -279,6 +284,8 @@ export interface Api {
   ): Promise<ApiKeyCreated>;
   updateApiKey(id: string, update: ApiKeyUpdate): Promise<ApiKey>;
   revokeApiKey(id: string): Promise<void>;
+  listMcpClients(query: ListMcpClientsQuery): Promise<McpClientList>;
+  disconnectMcpClient(id: string): Promise<void>;
   listDomains(): Promise<DomainList>;
   listDmarcSources(query: ListDmarcSourcesQuery): Promise<DmarcSourceList>;
   getDmarcSeries(query: GetDmarcSeriesQuery): Promise<DmarcSeries>;

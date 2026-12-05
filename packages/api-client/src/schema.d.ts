@@ -386,6 +386,46 @@ export interface paths {
         patch: operations["updateApiKey"];
         trace?: never;
     };
+    "/v1/mcp/clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the MCP clients connected to the instance
+         * @description Each client a person authorized over OAuth to use the MCP server at /mcp, newest first, with who authorized it and when it last made a request.
+         */
+        get: operations["listMcpClients"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mcp/clients/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect an MCP client
+         * @description Revokes every token of the client at once: its next request to /mcp gets 401, and it must be authorized again. The person who authorized it or an admin may disconnect it; anyone else gets 403.
+         */
+        delete: operations["disconnectMcpClient"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/domains": {
         parameters: {
             query?: never;
@@ -2357,6 +2397,35 @@ export interface components {
             revoked_at?: string;
             messages_per_hour?: components["schemas"]["MessagesPerHour"];
         };
+        McpClient: {
+            id: string;
+            /**
+             * @description The name the client registered with.
+             * @example Claude Code
+             */
+            name: string;
+            /**
+             * Format: email
+             * @description The person who authorized it.
+             */
+            authorized_by: string;
+            /**
+             * Format: date-time
+             * @description When it was authorized.
+             */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When it last made a request to /mcp, to the minute.
+             */
+            last_used_at?: string;
+        };
+        McpClientList: {
+            data: components["schemas"]["McpClient"][];
+            total: number;
+            has_more: boolean;
+            next_cursor?: string;
+        };
         ApiKeyCreated: components["schemas"]["ApiKey"] & {
             /**
              * @description The whole key, shown only in this answer. Send it as Authorization Bearer.
@@ -3761,6 +3830,53 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiKey"];
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listMcpClients: {
+        parameters: {
+            query?: {
+                /** @description The most rows in one page. */
+                limit?: components["parameters"]["PageLimit"];
+                /** @description The next_cursor of the previous page, with the same filters and sort. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of clients. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpClientList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    disconnectMcpClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Disconnected. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };

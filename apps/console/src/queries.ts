@@ -289,6 +289,9 @@ export const meQuery = () =>
 export const apiKeysQuery = () =>
   queryOptions({ queryKey: key("api-keys"), queryFn: () => api.listApiKeys() });
 
+export const mcpClientsQuery = () =>
+  pages(key("mcp-clients"), (cursor) => api.listMcpClients({ limit: PAGE_SIZE, cursor }));
+
 export const providerConnectionsQuery = () =>
   pages(key("providers", "list"), (cursor) =>
     api.listProviderConnections({ limit: PAGE_SIZE, cursor }),

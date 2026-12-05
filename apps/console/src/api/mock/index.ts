@@ -30,6 +30,7 @@ import {
   replaceIp,
   resumeIp,
 } from "./ip-pools.ts";
+import { disconnectMcpClient, listMcpClients } from "./mcp-clients.ts";
 import { messageDetail } from "./message-detail.ts";
 import { listMessages } from "./messages.ts";
 import {
@@ -212,6 +213,8 @@ export const mockApi: Api = {
     answer(() => createApiKey(name, permission, seconds(), messagesPerHour)),
   updateApiKey: (id, update) => answer(() => updateApiKey(id, update)),
   revokeApiKey: (id) => answer(() => revokeApiKey(id, seconds())),
+  listMcpClients: (query) => answer(() => listMcpClients(query, !fresh())),
+  disconnectMcpClient: (id) => answer(() => disconnectMcpClient(id)),
   listDomains: () => answer(() => listDomains(mockNow(), seeded())),
   listDmarcSources: (query) => answer(() => listDmarcSources(query, seconds(), fresh())),
   getDmarcSeries: (query) => answer(() => getDmarcSeries(query, seconds(), fresh())),

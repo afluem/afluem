@@ -2514,6 +2514,32 @@ type LogInRequest struct {
 	Password string `json:"password"`
 }
 
+// McpClient defines model for McpClient.
+type McpClient struct {
+	// AuthorizedBy The person who authorized it.
+	AuthorizedBy openapi_types.Email `json:"authorized_by"`
+
+	// CreatedAt When it was authorized.
+	CreatedAt time.Time `json:"created_at"`
+	Id        string    `json:"id"`
+
+	// LastUsedAt When it last made a request to /mcp, to the minute.
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+
+	// Name The name the client registered with.
+	//
+	// Examples: Claude Code
+	Name string `json:"name"`
+}
+
+// McpClientList defines model for McpClientList.
+type McpClientList struct {
+	Data       []McpClient `json:"data"`
+	HasMore    bool        `json:"has_more"`
+	NextCursor *string     `json:"next_cursor,omitempty"`
+	Total      int         `json:"total"`
+}
+
 // Message defines model for Message.
 type Message struct {
 	// Attempts Delivery attempts that finished; absent for a message read from a provider.
@@ -4181,6 +4207,15 @@ type PauseIpJSONBody struct {
 	Reason *string `json:"reason,omitempty"`
 }
 
+// ListMcpClientsParams defines parameters for ListMcpClients.
+type ListMcpClientsParams struct {
+	// Limit The most rows in one page.
+	Limit *PageLimit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The next_cursor of the previous page, with the same filters and sort.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // ListMessagesParams defines parameters for ListMessages.
 type ListMessagesParams struct {
 	// Window How far back to count from now. Buckets are 5 minutes for 1h, 1 hour for 24h and 6 hours for 7d.
@@ -4591,6 +4626,12 @@ type ServerInterface interface {
 	// ResumeIp Send from a paused address again
 	// (POST /v1/ips/{address}/resume)
 	ResumeIp(w http.ResponseWriter, r *http.Request, address string)
+	// ListMcpClients List the MCP clients connected to the instance
+	// (GET /v1/mcp/clients)
+	ListMcpClients(w http.ResponseWriter, r *http.Request, params ListMcpClientsParams)
+	// DisconnectMcpClient Disconnect an MCP client
+	// (DELETE /v1/mcp/clients/{id})
+	DisconnectMcpClient(w http.ResponseWriter, r *http.Request, id string)
 	// GetMe Read the signed-in user
 	// (GET /v1/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
@@ -5574,6 +5615,78 @@ func (siw *ServerInterfaceWrapper) ResumeIp(w http.ResponseWriter, r *http.Reque
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ResumeIp(w, r, address)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMcpClients operation middleware
+func (siw *ServerInterfaceWrapper) ListMcpClients(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMcpClientsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMcpClients(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DisconnectMcpClient operation middleware
+func (siw *ServerInterfaceWrapper) DisconnectMcpClient(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DisconnectMcpClient(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -7652,6 +7765,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/api-keys", wrapper.CreateApiKey)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/api-keys/{id}", wrapper.RevokeApiKey)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/api-keys/{id}", wrapper.UpdateApiKey)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/mcp/clients", wrapper.ListMcpClients)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/mcp/clients/{id}", wrapper.DisconnectMcpClient)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/domains", wrapper.ListDomains)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/domains", wrapper.AddDomain)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/domains/{id}", wrapper.GetDomain)
@@ -8998,6 +9113,78 @@ type ResumeIpdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ResumeIpdefaultApplicationProblemPlusJSONResponse) VisitResumeIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMcpClientsRequestObject struct {
+	Params ListMcpClientsParams
+}
+
+type ListMcpClientsResponseObject interface {
+	VisitListMcpClientsResponse(w http.ResponseWriter) error
+}
+
+type ListMcpClients200JSONResponse McpClientList
+
+func (response ListMcpClients200JSONResponse) VisitListMcpClientsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMcpClientsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListMcpClientsdefaultApplicationProblemPlusJSONResponse) VisitListMcpClientsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DisconnectMcpClientRequestObject struct {
+	Id string `json:"id"`
+}
+
+type DisconnectMcpClientResponseObject interface {
+	VisitDisconnectMcpClientResponse(w http.ResponseWriter) error
+}
+
+type DisconnectMcpClient204Response struct {
+}
+
+func (response DisconnectMcpClient204Response) VisitDisconnectMcpClientResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DisconnectMcpClientdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DisconnectMcpClientdefaultApplicationProblemPlusJSONResponse) VisitDisconnectMcpClientResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -11014,6 +11201,12 @@ type StrictServerInterface interface {
 	// ResumeIp Send from a paused address again
 	// (POST /v1/ips/{address}/resume)
 	ResumeIp(ctx context.Context, request ResumeIpRequestObject) (ResumeIpResponseObject, error)
+	// ListMcpClients List the MCP clients connected to the instance
+	// (GET /v1/mcp/clients)
+	ListMcpClients(ctx context.Context, request ListMcpClientsRequestObject) (ListMcpClientsResponseObject, error)
+	// DisconnectMcpClient Disconnect an MCP client
+	// (DELETE /v1/mcp/clients/{id})
+	DisconnectMcpClient(ctx context.Context, request DisconnectMcpClientRequestObject) (DisconnectMcpClientResponseObject, error)
 	// GetMe Read the signed-in user
 	// (GET /v1/me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
@@ -12104,6 +12297,58 @@ func (sh *strictHandler) ResumeIp(w http.ResponseWriter, r *http.Request, addres
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ResumeIpResponseObject); ok {
 		if err := validResponse.VisitResumeIpResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMcpClients operation middleware
+func (sh *strictHandler) ListMcpClients(w http.ResponseWriter, r *http.Request, params ListMcpClientsParams) {
+	var request ListMcpClientsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListMcpClients(ctx, request.(ListMcpClientsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMcpClients")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMcpClientsResponseObject); ok {
+		if err := validResponse.VisitListMcpClientsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DisconnectMcpClient operation middleware
+func (sh *strictHandler) DisconnectMcpClient(w http.ResponseWriter, r *http.Request, id string) {
+	var request DisconnectMcpClientRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DisconnectMcpClient(ctx, request.(DisconnectMcpClientRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DisconnectMcpClient")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DisconnectMcpClientResponseObject); ok {
+		if err := validResponse.VisitDisconnectMcpClientResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

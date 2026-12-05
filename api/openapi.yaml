@@ -564,6 +564,49 @@ paths:
           description: Revoked.
         default:
           $ref: "#/components/responses/Problem"
+  /v1/mcp/clients:
+    get:
+      operationId: listMcpClients
+      x-stability-level: alpha
+      summary: List the MCP clients connected to the instance
+      description: >-
+        Each client a person authorized over OAuth to use the MCP server
+        at /mcp, newest first, with who authorized it and when it last
+        made a request.
+      tags: [MCP]
+      parameters:
+        - $ref: "#/components/parameters/PageLimit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: One page of clients.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/McpClientList"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/mcp/clients/{id}:
+    delete:
+      operationId: disconnectMcpClient
+      x-stability-level: alpha
+      summary: Disconnect an MCP client
+      description: >-
+        Revokes every token of the client at once: its next request to
+        /mcp gets 401, and it must be authorized again. The person who
+        authorized it or an admin may disconnect it; anyone else gets 403.
+      tags: [MCP]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Disconnected.
+        default:
+          $ref: "#/components/responses/Problem"
   /v1/domains:
     get:
       operationId: listDomains
@@ -3829,6 +3872,42 @@ components:
           format: date-time
         messages_per_hour:
           $ref: "#/components/schemas/MessagesPerHour"
+    McpClient:
+      type: object
+      required: [id, name, authorized_by, created_at]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+          description: The name the client registered with.
+          examples: [Claude Code]
+        authorized_by:
+          type: string
+          format: email
+          description: The person who authorized it.
+        created_at:
+          type: string
+          format: date-time
+          description: When it was authorized.
+        last_used_at:
+          type: string
+          format: date-time
+          description: When it last made a request to /mcp, to the minute.
+    McpClientList:
+      type: object
+      required: [data, total, has_more]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/McpClient"
+        total:
+          type: integer
+        has_more:
+          type: boolean
+        next_cursor:
+          type: string
     ApiKeyCreated:
       allOf:
         - $ref: "#/components/schemas/ApiKey"

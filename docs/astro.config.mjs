@@ -58,6 +58,7 @@ export default defineConfig({
                 "console/settings/sending-limits",
                 "console/settings/providers",
                 "console/settings/api-keys",
+                "console/settings/mcp",
                 "console/settings/sign-up",
               ],
             },

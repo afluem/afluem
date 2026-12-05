@@ -1101,6 +1101,15 @@ outside it.
   submission (`internal/submission`), where `last_used_at` is set, and
   `full_access` keys also authenticate the MCP server; the rest of
   `/v1` needs a console session.
+- MCP (`settings/mcp.tsx`, `/settings/mcp`, the client tab as `client`
+  and `page` in the URL; `listMcpClients` and `disconnectMcpClient` are
+  alpha, from the mock, and answer 501 on the server): the server URL
+  (`<origin>/mcp`), one tab per client (`mcpGuides` in
+  `settings/mcp-model.ts`: Claude Code, Claude, Cursor, VS Code, Other)
+  with its steps, each adding only the URL and signing in over OAuth in
+  the browser, never a key or token; prompts to test the connection; and
+  the connected clients, each with who authorized it, when and its last
+  use, Disconnect for that person or an admin, after a confirmation.
 - Sign up settings (`settings/sign-up.tsx`, `/settings/sign-up`, from
   `/v1/settings/sign-up`, served): the allowed domains, comma separated,
   and the address codes come from, with the reason the instance cannot

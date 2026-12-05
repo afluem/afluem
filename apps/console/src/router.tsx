@@ -73,6 +73,8 @@ import { authStateQuery, meQuery, queueQuery } from "./queries.ts";
 import { parseSearch, stringifySearch } from "./search.ts";
 import { ApiKeysPage } from "./settings/api-keys.tsx";
 import { InstanceSettingsPage } from "./settings/instance.tsx";
+import { McpSettingsPage } from "./settings/mcp.tsx";
+import { parseMcpSearch } from "./settings/mcp-model.ts";
 import { ProviderPage } from "./settings/provider.tsx";
 import { ConnectProviderPage } from "./settings/provider-connect.tsx";
 import { ProvidersPage } from "./settings/providers.tsx";
@@ -86,6 +88,7 @@ import { SendingLimitsPage } from "./settings/sending-limits.tsx";
 import {
   API_KEYS_SETTINGS_PATH,
   INSTANCE_SETTINGS_PATH,
+  MCP_SETTINGS_PATH,
   PROVIDERS_SETTINGS_PATH,
   SENDING_LIMITS_PATH,
   SETTINGS_PATH,
@@ -267,6 +270,12 @@ const SETTINGS: SettingsGroup[] = [
         icon: <PageIcon name="key" />,
       },
       {
+        id: "mcp",
+        label: "MCP",
+        href: MCP_SETTINGS_PATH,
+        icon: <PageIcon name="bubble" />,
+      },
+      {
         id: "sign-up",
         label: "Sign up",
         href: SIGN_UP_SETTINGS_PATH,
@@ -355,7 +364,9 @@ function Shell({ user }: { user: User }) {
         page={settingsPageOf(path)}
         backHref={appHref}
         onNavigate={go}
-        renderLink={({ href: to, ...props }) => <Link {...splitHref(to)} {...props} />}
+        renderLink={({ href: to, ...props }) => (
+          <Link {...splitHref(to)} activeOptions={{ exact: true }} {...props} />
+        )}
       >
         <Outlet />
         <DocsFooter page={settingsPageOf(path)} />
@@ -689,6 +700,25 @@ const apiKeysSettings = createRoute({
   component: ApiKeysPage,
 });
 
+const mcpSettings = createRoute({
+  getParentRoute: () => root,
+  path: MCP_SETTINGS_PATH,
+  validateSearch: withScenario(parseMcpSearch),
+  component: function McpSettingsRoute() {
+    const raw: Record<string, unknown> = mcpSettings.useSearch();
+    const navigate = mcpSettings.useNavigate();
+    const scenario = scenarioOf(raw);
+    return (
+      <McpSettingsPage
+        search={parseMcpSearch(raw)}
+        onSearchChange={(next) =>
+          navigate({ search: { ...next, scenario }, replace: true, resetScroll: false })
+        }
+      />
+    );
+  },
+});
+
 const sendingLimits = createRoute({
   getParentRoute: () => root,
   path: SENDING_LIMITS_PATH,
@@ -827,6 +857,7 @@ export const router = createRouter({
     instanceSettings,
     sendingLimits,
     apiKeysSettings,
+    mcpSettings,
     signUpSettings,
     queue,
     ipRoute,

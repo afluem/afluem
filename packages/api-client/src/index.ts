@@ -75,6 +75,11 @@ export type ApiKeyCreated = Schemas["ApiKeyCreated"];
 export type ApiKeyUpdate = Schemas["ApiKeyUpdate"];
 export type ApiKeyPermission = Schemas["ApiKeyPermission"];
 export type ApiKeyList = Schemas["ApiKeyList"];
+export type McpClient = Schemas["McpClient"];
+export type McpClientList = Schemas["McpClientList"];
+export type ListMcpClientsQuery = NonNullable<
+  paths["/v1/mcp/clients"]["get"]["parameters"]["query"]
+>;
 export type DomainList = Schemas["DomainList"];
 export type DomainDetail = Schemas["DomainDetail"];
 export type DomainStatus = Schemas["DomainStatus"];
