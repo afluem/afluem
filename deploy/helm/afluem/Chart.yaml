@@ -2,9 +2,10 @@ apiVersion: v2
 name: afluem
 description: The open-source email infrastructure platform.
 type: application
-version: 0.0.0
-appVersion: 0.0.0
+version: 0.1.0
+appVersion: 0.1.0
 home: https://github.com/afluem/afluem
 sources:
   - https://github.com/afluem/afluem
-icon: https://raw.githubusercontent.com/afluem/design-system/main/packages/brand/assets/mark.svg
+icon: >-
+  https://raw.githubusercontent.com/afluem/design-system/main/packages/brand/assets/mark.svg
