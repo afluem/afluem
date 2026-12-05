@@ -5,7 +5,10 @@ node_modules/
 /apps/console/dist/
 /internal/web/dist/*
 !/internal/web/dist/.gitkeep
-/docs/.mintlify/
+/docs/dist/
+/docs/.astro/
+/internal/docsite/dist/*
+!/internal/docsite/dist/.gitkeep
 .env
 *.local
 coverage/

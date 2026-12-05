@@ -9,13 +9,13 @@ one runs API and workers as separate processes of the same image.
 
 | Role | Does |
 |---|---|
-| `api` | Serves the API under `/v1` and the console |
+| `api` | Serves the API under `/v1`, the console and these docs under `/docs/` |
 | `worker` | Reads the events of every provider connection and stores them, runs the permission checks of each connection every 15 minutes, and sends the outbox through the connections in send mode |
 | `submission` | Takes mail over SMTP on port 587, takes asynchronous bounces, DMARC reports and complaints on port 25, and gets the certificate of `AFLUEM_HOSTNAME` from Let's Encrypt |
 
 | Port | Serves |
 |---|---|
-| 8080 | The API under `/v1` and the console at `/`; only in the `api` role |
+| 8080 | The API under `/v1`, these docs under `/docs/` and the console at `/`; only in the `api` role |
 | 9090 | `/livez`, `/readyz` and Prometheus `/metrics`; keep it private |
 | 587 | SMTP submission; only in the `submission` role (`AFLUEM_SUBMISSION_ADDR`) |
 | 25 | Inbound SMTP for asynchronous bounces; only in the `submission` role (`AFLUEM_INBOUND_ADDR`) |
@@ -44,7 +44,7 @@ reports about the mail it sends, without sending anything. Amazon SES
 publishes its events through a configuration set event destination, by
 SNS or EventBridge, to an SQS queue in the operator's account. The worker
 polls that queue, so the instance needs no public endpoint.
-[Amazon SES](/self-hosting/amazon-ses) lists the role, the permissions
+[Amazon SES](/docs/self-hosting/amazon-ses/) lists the role, the permissions
 and the event route.
 
 A connection is set up through the Providers API, in the order Connect a

@@ -3,10 +3,12 @@ title: Quickstart
 description: Run an Afluem instance on one machine with Docker Compose.
 ---
 
-<Note>
+import { Aside, Steps } from "@astrojs/starlight/components";
+
+<Aside type="note">
   Afluem has no release yet. These steps describe how an instance will be
   installed once the first version is published.
-</Note>
+</Aside>
 
 You need Docker with the Compose plugin on Linux. The instance container
 uses the host's network, so it can send from each address of an IP pool
@@ -16,7 +18,9 @@ its settings first. Pick a release from the
 below use `v0.1.0`.
 
 <Steps>
-  <Step title="Download the compose file of that release">
+
+1. Download the compose file of that release
+
     ```bash
     mkdir afluem && cd afluem
     curl -fsSLO https://raw.githubusercontent.com/afluem/afluem/v0.1.0/deploy/compose/compose.yaml
@@ -24,8 +28,9 @@ below use `v0.1.0`.
 
     Take the file from the same tag you run, so the file and the image
     always match.
-  </Step>
-  <Step title="Write the .env file">
+
+2. Write the .env file
+
     ```bash
     cat > .env <<EOF
     AFLUEM_VERSION=v0.1.0
@@ -40,8 +45,9 @@ below use `v0.1.0`.
     key seals each sending domain's DKIM key in the database; keep a copy
     apart from database backups, since a backup cannot sign mail without
     it.
-  </Step>
-  <Step title="Start it">
+
+3. Start it
+
     ```bash
     docker compose up -d
     ```
@@ -50,7 +56,7 @@ below use `v0.1.0`.
     shows both containers as `healthy` once the instance is ready. The
     instance runs the `api` and `worker` roles; PostgreSQL listens on
     127.0.0.1:5432 (`POSTGRES_PORT` in `.env` moves it).
-  </Step>
+
 </Steps>
 
 Open http://localhost:8080 for the console. The API answers on the same
@@ -72,20 +78,20 @@ is closed until the admin allows an email domain and a sender under
 Settings > Sign up; people of that domain then confirm their email with
 a 6-digit code the instance sends. Later visits open Log in.
 
-<Warning>
+<Aside type="caution">
   Whoever signs up first owns the instance, so create the admin before
   the port is reachable from other machines; the compose file listens on
   127.0.0.1 until `AFLUEM_HTTP_BIND` in `.env` says otherwise. Beyond
   localhost, serve the console only over HTTPS, through a reverse proxy
   with TLS, and set `AFLUEM_PUBLIC_URL` to its `https://` address: the
   session cookie is then marked Secure.
-</Warning>
+</Aside>
 
 ## Send an email
 
 Add a sending domain on Domains and publish its records, then create a
 key under Settings > API keys. Sending needs `AFLUEM_SECRET_KEY` and an
-IP that has finished provisioning ([Amazon EC2](/self-hosting/amazon-ec2)).
+IP that has finished provisioning ([Amazon EC2](/docs/self-hosting/amazon-ec2/)).
 
 ```bash
 curl -s localhost:8080/v1/emails \
@@ -142,7 +148,7 @@ AFLUEM_ACME_EMAIL=postmaster@example.com
 
 and run `docker compose up -d` again. The instance gets the certificate
 at start; Settings > Instance shows the listener and the certificate's
-expiry. [Architecture](/self-hosting/architecture#smtp-submission) has
+expiry. [Architecture](/docs/self-hosting/architecture/#smtp-submission) has
 the replies a client gets.
 
 ## Stop, update, remove
@@ -152,4 +158,4 @@ docker compose down            # stop; the database volume stays
 docker compose down --volumes  # stop and delete the database
 ```
 
-To move to a new release, follow [Upgrading](/self-hosting/upgrading).
+To move to a new release, follow [Upgrading](/docs/self-hosting/upgrading/).

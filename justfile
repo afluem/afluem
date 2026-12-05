@@ -14,11 +14,11 @@ gen:
     go tool oapi-codegen -config api/oapi-codegen.yaml api/openapi.yaml
     sqlc generate
     pnpm --filter @afluem/api-client generate
-    cp api/openapi.yaml docs/api-reference/openapi.yaml
+    node docs/scripts/public-openapi.mjs api/openapi.yaml > docs/api-reference/openapi.yaml
     go run ./cmd/afluem config env > .env.example
-    go run ./cmd/afluem config markdown > docs/snippets/configuration.mdx
-    cp docs/node_modules/@afluem/brand/assets/mark.svg docs/logo.svg
-    cp docs/node_modules/@afluem/brand/assets/mark.svg docs/favicon.svg
+    go run ./cmd/afluem config markdown > docs/src/snippets/configuration.mdx
+    cp docs/node_modules/@afluem/brand/assets/mark.svg docs/src/assets/logo.svg
+    cp docs/node_modules/@afluem/brand/assets/mark.svg docs/public/favicon.svg
 
 [doc("Start Postgres and Mailpit, then the API with reload and the console dev server; Ctrl-C stops both")]
 dev:
@@ -48,8 +48,8 @@ fmt:
     golangci-lint fmt
     pnpm exec biome check --write .
 
-[doc("Build the console and the afluem binary into bin/")]
-build: console
+[doc("Build the console, the docs and the afluem binary into bin/")]
+build: console docs-site
     go build -trimpath -o bin/afluem ./cmd/afluem
 
 [private]
@@ -57,6 +57,12 @@ console:
     pnpm --filter @afluem/console build
     find internal/web/dist -mindepth 1 ! -name .gitkeep -delete
     cp -R apps/console/dist/. internal/web/dist/
+
+[private]
+docs-site:
+    pnpm --filter @afluem/docs build
+    find internal/docsite/dist -mindepth 1 ! -name .gitkeep -delete
+    cp -R docs/dist/. internal/docsite/dist/
 
 [doc("Lint and test Go and TypeScript; needs Docker for the database tests")]
 check: go-check web-check
@@ -91,7 +97,7 @@ check-ci: check gen-check api-breaking chart-check docs-check
 gen-check:
     #!/usr/bin/env -S mise exec -- bash
     set -euo pipefail
-    outputs=(internal/httpapi internal/store packages/api-client/src docs/api-reference docs/snippets docs/logo.svg docs/favicon.svg .env.example)
+    outputs=(internal/httpapi internal/store packages/api-client/src docs/api-reference docs/src/snippets docs/src/assets/logo.svg docs/public/favicon.svg .env.example)
     before="$(mktemp -d)"
     trap 'rm -rf "$before"' EXIT
     for o in "${outputs[@]}"; do mkdir -p "$before/$(dirname "$o")"; cp -R "$o" "$before/$o"; done
@@ -118,13 +124,13 @@ chart-check:
     helm template afluem deploy/helm/afluem --set database.existingSecret=afluem-db > /dev/null
     helm template afluem deploy/helm/afluem --set database.existingSecret=afluem-db --set mta.enabled=true --set mta.hostname=mail.example.com > /dev/null
 
-[doc("Validate the docs and the OpenAPI file Mintlify renders")]
+[doc("Build the docs, which fails on an invalid page, OpenAPI file or internal link")]
 docs-check:
-    pnpm --filter @afluem/docs exec mint validate
+    pnpm --filter @afluem/docs build
 
-[doc("Preview the docs at http://localhost:3000")]
+[doc("Preview the docs at http://localhost:4321/docs/")]
 docs:
-    pnpm --filter @afluem/docs exec mint dev
+    pnpm --filter @afluem/docs dev
 
 [doc("Build the container image locally as afluem:dev")]
 image:

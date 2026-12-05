@@ -118,3 +118,17 @@ func TestPublicHandlerServesMCP(t *testing.T) {
 		t.Fatalf("POST /mcp without a key: %d %q", rec.Code, rec.Header().Get("WWW-Authenticate"))
 	}
 }
+
+func TestPublicHandlerServesDocs(t *testing.T) {
+	h := publicHandler(config.Config{PublicURL: "http://localhost:8080"}, httpapi.Deps{})
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/docs", nil))
+	if rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != "/docs/" {
+		t.Fatalf("GET /docs: %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/docs/", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'") || strings.Contains(rec.Body.String(), "window.__AFLUEM__") {
+		t.Fatalf("GET /docs/: %d %v", rec.Code, rec.Header())
+	}
+}

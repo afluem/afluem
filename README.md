@@ -6,7 +6,7 @@
 emails a month from your own servers and IPs, with the deliverability
 tooling that usually comes with a per-message bill.
 
-[Docs](docs/index.mdx) | [Self-hosting on Amazon EC2](docs/self-hosting/amazon-ec2.mdx) | [API reference](api/openapi.yaml) | [Contributing](.github/CONTRIBUTING.md)
+[Docs](docs/src/content/docs/index.mdx) | [Self-hosting on Amazon EC2](docs/src/content/docs/self-hosting/amazon-ec2.mdx) | [API reference](api/openapi.yaml) | [Contributing](.github/CONTRIBUTING.md)
 
 ## Introduction
 
@@ -36,7 +36,7 @@ receiving server's last answer.
   recipient domain enforces MTA-STS, and retries deferrals on a
   schedule; opt-in SMTP TLS reports (RFC 8460) to recipient domains.
   Works today.
-- **[Session transcripts](docs/self-hosting/architecture.mdx)**: every
+- **[Session transcripts](docs/src/content/docs/self-hosting/architecture.mdx)**: every
   attempt keeps its SMTP conversation, TLS version, reply code and
   timing, with recipients redacted. Works today.
 - **Send test**: send one message from the console through a chosen pool
@@ -51,13 +51,13 @@ receiving server's last answer.
 
 ### IPs and reputation
 
-- **[IP pools](docs/self-hosting/amazon-ec2.mdx)**: allocate or adopt
+- **[IP pools](docs/src/content/docs/self-hosting/amazon-ec2.mdx)**: allocate or adopt
   Elastic IPs on Amazon EC2, group them in pools, pause, move and
   replace them. Works today.
 - **Provisioning checks**: each new address is checked against DNS
   blocklists, gets its reverse DNS and waits for its SPF record before it
   sends. Works today.
-- **[Warm-up](docs/self-hosting/amazon-ec2.mdx#warm-up)**: a daily limit
+- **[Warm-up](docs/src/content/docs/self-hosting/amazon-ec2.mdx#warm-up)**: a daily limit
   per IP that grows from 50 to 4 million messages, configurable through
   `AFLUEM_WARMUP_SCHEDULE`. Works today.
 - **Per-IP results**: delivered, deferred and returned counts by IP and
@@ -110,9 +110,9 @@ receiving server's last answer.
 
 ### Platform
 
-- **[Self-hosting](docs/quickstart.mdx)**: one binary and one PostgreSQL
+- **[Self-hosting](docs/src/content/docs/quickstart.mdx)**: one binary and one PostgreSQL
   database. No Redis, no message broker, no separate worker image.
-- **[Upgrades](docs/self-hosting/upgrading.mdx)**: migrations run at
+- **[Upgrades](docs/src/content/docs/self-hosting/upgrading.mdx)**: migrations run at
   start under a lock, and the binary refuses a database a newer version
   migrated.
 - **Observability**: JSON logs, Prometheus metrics and OpenTelemetry
@@ -132,9 +132,9 @@ just setup
 just dev       # API on :8080, console with hot reload on :5173
 ```
 
-[Development](docs/contributing/development.mdx) covers the rest. To run
+[Development](docs/src/content/docs/contributing/development.mdx) covers the rest. To run
 an instance that sends, follow
-[Self-hosting on Amazon EC2](docs/self-hosting/amazon-ec2.mdx): it needs
+[Self-hosting on Amazon EC2](docs/src/content/docs/self-hosting/amazon-ec2.mdx): it needs
 outbound port 25 open and Elastic IPs with reverse DNS.
 
 ## Open source and enterprise

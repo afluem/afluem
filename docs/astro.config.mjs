@@ -1,0 +1,44 @@
+import starlight from "@astrojs/starlight";
+import { defineConfig, passthroughImageService } from "astro/config";
+import starlightLinksValidator from "starlight-links-validator";
+import starlightOpenAPI, { openAPISidebarGroups } from "starlight-openapi";
+
+export default defineConfig({
+  base: "/docs",
+  trailingSlash: "always",
+  image: { service: passthroughImageService() },
+  telemetry: false,
+  integrations: [
+    starlight({
+      title: "Afluem",
+      description:
+        "The open-source email infrastructure platform: delivery, IPs, warm-up and deliverability on your own servers.",
+      logo: { src: "./src/assets/logo.svg" },
+      favicon: "/favicon.svg",
+      customCss: ["./src/styles/custom.css"],
+      social: [{ icon: "github", label: "GitHub", href: "https://github.com/afluem/afluem" }],
+      plugins: [
+        starlightOpenAPI([
+          { base: "api-reference", schema: "./api-reference/openapi.yaml", sidebar: { label: "API reference", collapsed: true } },
+        ]),
+        starlightLinksValidator({ errorOnLocalLinks: false, exclude: ["/docs/api-reference/", "/docs/api-reference/**"] }),
+      ],
+      sidebar: [
+        { label: "Get started", items: ["index", "quickstart"] },
+        {
+          label: "Self-hosting",
+          items: [
+            "self-hosting/configuration",
+            "self-hosting/kubernetes",
+            "self-hosting/amazon-ec2",
+            "self-hosting/amazon-ses",
+            "self-hosting/upgrading",
+            "self-hosting/architecture",
+          ],
+        },
+        { label: "Contributing", items: ["contributing/development"] },
+        ...openAPISidebarGroups,
+      ],
+    }),
+  ],
+});

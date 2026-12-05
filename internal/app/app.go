@@ -23,6 +23,7 @@ import (
 	"github.com/afluem/afluem/internal/connection"
 	"github.com/afluem/afluem/internal/database"
 	"github.com/afluem/afluem/internal/dmarc"
+	"github.com/afluem/afluem/internal/docsite"
 	"github.com/afluem/afluem/internal/domains"
 	"github.com/afluem/afluem/internal/health"
 	"github.com/afluem/afluem/internal/httpapi"
@@ -231,6 +232,9 @@ func publicHandler(cfg config.Config, deps httpapi.Deps) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/v1/", httpapi.New(deps))
 	mux.Handle("/mcp", httpapi.MCP(deps))
+	docs := docsite.Handler()
+	mux.Handle("/docs", docs)
+	mux.Handle(docsite.Prefix, docs)
 	mux.Handle("/", web.Handler(web.RuntimeConfig{Version: version.String(), PublicURL: cfg.PublicURL, API: "server"}))
 	return mux
 }

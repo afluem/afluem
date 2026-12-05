@@ -1,7 +1,7 @@
 # Contributing
 
 Thanks for helping build Afluem. Start with
-[Development](../docs/contributing/development.mdx) to run
+[Development](../docs/src/content/docs/contributing/development.mdx) to run
 it from source.
 
 ## Before you open a pull request

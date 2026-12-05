@@ -1,9 +1,9 @@
 **/node_modules
 **/dist
 !internal/web/dist/.gitkeep
+!internal/docsite/dist/.gitkeep
 bin
 research
-docs/*
-!docs/package.json
+docs/.astro
 deploy/helm
 .git

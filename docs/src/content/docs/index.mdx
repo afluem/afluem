@@ -1,0 +1,50 @@
+---
+title: Introduction
+description: The open-source email infrastructure platform for teams that send millions of emails a month from their own servers.
+---
+
+import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+Afluem is an open-source MTA and deliverability platform. It delivers
+straight to the receiving mail servers from IP addresses you own, and
+runs what decides whether that mail reaches the inbox: domain
+authentication, IP pools and warm-up, reputation, bounces and
+suppressions.
+
+It is built for companies and teams that send millions of emails a month
+and cannot pay per-message prices for it. You pay for the servers and
+addresses you run it on; the code is open and the data stays in your
+PostgreSQL.
+
+<Aside type="note">
+  Afluem is in development and has no release yet. Delivery to the MX,
+  session transcripts, sending domains with DKIM and SPF, IP pools on
+  Amazon EC2 with warm-up, bounces, suppressions, queue control, API keys
+  the sending API (`POST /v1/emails`), SMTP submission, webhooks, the
+  MCP server and DMARC reports work today.
+</Aside>
+
+## What Afluem covers
+
+<CardGrid>
+  <LinkCard title="Deliver" href="/docs/self-hosting/architecture/" description="Direct MX delivery with opportunistic TLS, MTA-STS, retries, and the SMTP transcript of every attempt." />
+  <LinkCard title="Run your IPs" href="/docs/self-hosting/amazon-ec2/" description="Elastic IPs in pools, blocklist and reverse DNS checks, and a daily warm-up limit per IP." />
+  <LinkCard title="Authenticate domains" href="/docs/api-reference/" description="DKIM keys, one SPF record for every sending address, and the DMARC reports receivers send, by source." />
+  <LinkCard title="Build on it" href="/docs/api-reference/" description="An OpenAPI contract with a TypeScript client and API keys, and an MCP server at /mcp for coding agents." />
+</CardGrid>
+
+## What you run
+
+| Component | Role |
+|---|---|
+| `afluem` | One binary and one container image. Serves the API under `/v1`, the console and these docs on port 8080, health and metrics on port 9090, and, in the `worker` role, delivers the queue to the receiving servers, provisions and warms up IPs, checks domains and reads provider events. |
+| PostgreSQL 18 | Holds all state. Afluem does not use Redis or a message broker; the send queue is a table. |
+
+## Where to start
+
+<CardGrid>
+  <LinkCard title="Quickstart" href="/docs/quickstart/" description="Run an instance with Docker Compose in a few minutes." />
+  <LinkCard title="Configuration" href="/docs/self-hosting/configuration/" description="Every AFLUEM_* variable, with its default." />
+  <LinkCard title="API reference" href="/docs/api-reference/" description="The /v1 API, generated from the OpenAPI file." />
+  <LinkCard title="Architecture" href="/docs/self-hosting/architecture/" description="Ports, processes and where state lives." />
+</CardGrid>
