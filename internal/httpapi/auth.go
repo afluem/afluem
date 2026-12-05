@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/afluem/afluem/internal/auth"
+	"github.com/afluem/afluem/internal/requestlog"
 	"github.com/afluem/afluem/internal/store"
 )
 
@@ -73,6 +74,7 @@ func sessions(srv Server) StrictMiddlewareFunc {
 					return nil, fmt.Errorf("session: %w", err)
 				}
 				ctx = context.WithValue(ctx, userContext{}, user)
+				requestlog.NoteOf(ctx).SetActor(requestlog.Actor{Type: requestlog.ActorUser, ID: user.ID.String(), Name: user.Email})
 			}
 			resp, err := f(ctx, w, r, request)
 			for _, c := range jar.set {

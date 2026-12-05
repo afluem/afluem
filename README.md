@@ -99,6 +99,11 @@ receiving server's last answer.
 - **Webhooks**: delivery, deferral, bounce and complaint events, signed
   under Standard Webhooks and retried for 24 hours, with each endpoint's
   delivery log and Redeliver in the console. Works today.
+- **Request log**: every `/v1` and MCP request, with the API key, the
+  console user or the MCP client that made it, the operation, the status
+  and duration, and the headers and bodies with secrets redacted, kept
+  `AFLUEM_REQUEST_LOG_RETENTION` (21 days by default), under Developers
+  in the console. SMTP submissions are next.
 - **Custom reports**: delivery metrics by up to two of mailbox provider,
   sending domain, API key and IP pool, replies by code, enhanced code and
   category, outcomes by sending address, and received DMARC and TLS

@@ -541,6 +541,54 @@ paths:
                 $ref: "#/components/schemas/OAuthRedirect"
         default:
           $ref: "#/components/responses/Problem"
+  /v1/request-logs:
+    get:
+      operationId: listRequestLogs
+      summary: List the requests the instance answered
+      description: "Every request to the instance, newest first: /v1 with an API key or a console session, MCP tool calls and SMTP submissions, each with who made it, what it answered and how long it took. The instance keeps them AFLUEM_REQUEST_LOG_RETENTION (21 days by default); a list covers window (24h by default) or a fixed range of start and end. Pass next_cursor back as cursor for the following page."
+      tags:
+        - Request logs
+      parameters:
+        - $ref: "#/components/parameters/Window"
+        - $ref: "#/components/parameters/RequestLogSearch"
+        - $ref: "#/components/parameters/RequestLogSourceFilter"
+        - $ref: "#/components/parameters/RequestLogStatusFilter"
+        - $ref: "#/components/parameters/RequestLogActorFilter"
+        - $ref: "#/components/parameters/Start"
+        - $ref: "#/components/parameters/End"
+        - $ref: "#/components/parameters/PageLimit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: One page of requests.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RequestLogList"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/request-logs/{id}:
+    get:
+      operationId: getRequestLog
+      summary: Show one request with what was sent and answered
+      description: "One request with its headers and body and the response's. Secrets never reach the log: the Authorization, Cookie and Set-Cookie headers, passwords, codes, API keys and OAuth tokens show as [redacted]. A body is kept up to 16 KiB; body_truncated says when it was cut. An SMTP submission shows the envelope and the reply."
+      tags:
+        - Request logs
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RequestLogDetail"
+        default:
+          $ref: "#/components/responses/Problem"
   /v1/mcp/clients:
     get:
       operationId: listMcpClients

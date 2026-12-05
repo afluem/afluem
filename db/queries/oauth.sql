@@ -20,9 +20,10 @@ RETURNING *;
 INSERT INTO oauth_tokens (token_hash, grant_id, kind, expires_at) VALUES ($1, $2, $3, $4);
 
 -- name: GetOAuthAccess :one
-SELECT g.id AS grant_id, g.scope, t.expires_at, sqlc.embed(u)
+SELECT g.id AS grant_id, g.scope, t.expires_at, c.name AS client_name, sqlc.embed(u)
 FROM oauth_tokens t
 JOIN oauth_grants g ON g.id = t.grant_id
+JOIN oauth_clients c ON c.id = g.client_id
 JOIN users u ON u.id = g.user_id
 WHERE t.token_hash = $1 AND t.kind = 'access' AND g.revoked_at IS NULL;
 

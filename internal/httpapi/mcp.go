@@ -1,10 +1,12 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"reflect"
@@ -17,6 +19,7 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	authpkg "github.com/afluem/afluem/internal/auth"
+	"github.com/afluem/afluem/internal/requestlog"
 	"github.com/afluem/afluem/internal/store"
 	"github.com/afluem/afluem/internal/version"
 )
@@ -34,9 +37,48 @@ func MCP(d Deps) http.Handler {
 	})
 	srv.tools(m, log)
 	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return m }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, Logger: log})
-	return auth.RequireBearerToken(srv.verifyToken, &auth.RequireBearerTokenOptions{
+	return requestlog.Capture(d.Requests, requestlog.SourceMCP, mcpOperation(auth.RequireBearerToken(srv.verifyToken, &auth.RequireBearerTokenOptions{
 		Scopes: []string{MCPScope}, AllowMissingExpiration: true, ResourceMetadataURL: resourceMetadataURL(d.PublicURL),
-	})(h)
+	})(h)))
+}
+
+// mcpMessageLimit is the most of an MCP request the log reads to name it.
+const mcpMessageLimit = 1 << 20
+
+// mcpOperation names a recorded MCP request by its tool, or by its
+// JSON-RPC method when it calls none, and leaves out notifications and
+// what is not a POST.
+func mcpOperation(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		note := requestlog.NoteOf(r.Context())
+		if r.Method != http.MethodPost {
+			note.Skip()
+			next.ServeHTTP(w, r)
+			return
+		}
+		body, err := io.ReadAll(io.LimitReader(r.Body, mcpMessageLimit))
+		if err != nil {
+			http.Error(w, "the request body could not be read", http.StatusBadRequest)
+			return
+		}
+		r.Body = io.NopCloser(io.MultiReader(bytes.NewReader(body), r.Body))
+		var msg struct {
+			Method string `json:"method"`
+			Params struct {
+				Name string `json:"name"`
+			} `json:"params"`
+		}
+		switch {
+		case json.Unmarshal(body, &msg) != nil:
+		case strings.HasPrefix(msg.Method, "notifications/"):
+			note.Skip()
+		case msg.Method == "tools/call" && msg.Params.Name != "":
+			note.SetOperation(msg.Params.Name)
+		default:
+			note.SetOperation(msg.Method)
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (s Server) verifyToken(ctx context.Context, token string, _ *http.Request) (*auth.TokenInfo, error) {
@@ -60,6 +102,7 @@ func (s Server) verifyAccess(ctx context.Context, token string, now time.Time) (
 	if err := q.TouchOAuthGrant(ctx, store.TouchOAuthGrantParams{ID: row.GrantID, At: ts(now)}); err != nil {
 		return nil, fmt.Errorf("mcp: %w", err)
 	}
+	requestlog.NoteOf(ctx).SetActor(requestlog.Actor{Type: requestlog.ActorMCPClient, ID: row.GrantID.String(), Name: row.ClientName, OnBehalfOf: row.User.Email})
 	return &auth.TokenInfo{Scopes: strings.Fields(row.Scope), UserID: row.User.ID.String(), Expiration: row.ExpiresAt.Time, Extra: map[string]any{"user": row.User}}, nil
 }
 

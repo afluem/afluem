@@ -78,6 +78,17 @@ tools without shell activation; call tools directly only inside
   event, and records suppressions; the Prometheus counters by provider.
   `StoreIn` does the same inside a caller's transaction (the MTA queues a
   row and its accepted event together).
+- `internal/requestlog`: the request log. `Capture` wraps `/v1` and
+  `/mcp`; handlers fill the request's `Note` (`requestlog.NoteOf(ctx)`):
+  `authenticate` sets the source `api_key` and the key, `sessions` the
+  user, `verifyAccess` the MCP client and its person, `noting` the
+  operation (and `Skip` for the log's own reads), `SendEmail` the
+  messages. Bodies keep 16 KiB; `RequestBody`, `ResponseBody`, `Query`,
+  `Headers` and `SMTPSession` redact secrets. `Recorder` writes batches
+  with `COPY` and drops when its buffer is full; `Partitions` keeps one
+  `request_logs` partition per UTC day and drops days older than
+  `AFLUEM_REQUEST_LOG_RETENTION`. Ids (`NewID`) carry their time to the
+  microsecond, so `GetRequestLog` reads one partition.
 - `internal/rollups`: `delivery_rollups`, the delivery counters of each
   5-minute bucket, mailbox provider, sending domain, source
   (`source_type`, `source_id`) and IP pool (`ip_pool`, empty for mail
@@ -740,7 +751,7 @@ tools without shell activation; call tools directly only inside
   in `mock/messages.ts`) goes to an address of its own, so no later
   message reaches a suppressed address.
 - The request log (`mock/request-logs.ts`, `listRequestLogs` and
-  `getRequestLog`, alpha; the server answers 501) is built from the same
+  `getRequestLog`, which the server also answers) is built from the same
   log: each message a key queued is one request (`POST /v1/emails`, or an
   SMTP `DATA` for `smtp-relay-01`) whose id is `req_` and the message's,
   naming it in `message_ids`, so the 2xx `api_key` and `smtp` requests of
@@ -1111,8 +1122,8 @@ a deferral or a return; airmail never draws data.
   (`actorText`), the status, duration and time, and `Space` peeks. A
   request (`.../logs/{id}`) shows the request and response as text
   (`requestText`, `responseText`), its facts, its actor with a link to
-  all of its requests, and the messages it queued. Both operations are
-  alpha: the server answers 501.
+  all of its requests, and the messages it queued. The server answers
+  both operations (`internal/httpapi/requestlogs.go`).
 - Send test (`infrastructure/send-test.tsx`, `POST /v1/test-sends`): To
   (an `EmailInput` that offers the instance's domains after "@"), From
   (postmaster at the hostname and at each domain that is not pending) and

@@ -458,6 +458,24 @@ Endpoints list the deliveries of the last 24 hours; deliveries and their
 tries are kept 72 hours. Without
 `AFLUEM_SECRET_KEY` no webhook is sent.
 
+## Request log
+
+The API process records each request to `/v1` and each MCP request:
+the source (an API key, a console session or an MCP client), the
+operation or tool, the actor, the status and duration, the address, and
+the headers and the first 16 KiB of each body. The `Authorization`,
+`Cookie` and `Set-Cookie` headers, password, code, token, secret and key
+fields, and the code, state and token query parameters are stored as
+`[redacted]`. Reading the log and MCP notifications are not recorded.
+
+A request is queued in memory and written in batches of up to 500, every
+second, so the database is not on the path of the answer; when 4,096
+requests wait, new ones are dropped and the process logs how many.
+`request_logs` holds one partition per UTC day: each API process creates
+the partitions from yesterday to two days ahead every hour and drops a
+day once all of it is older than `AFLUEM_REQUEST_LOG_RETENTION` (21
+days by default). Bodies are compressed with lz4.
+
 ## Console and telemetry
 
 The console is a React app compiled into the binary. The values it needs

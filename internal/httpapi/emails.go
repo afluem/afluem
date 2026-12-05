@@ -27,6 +27,7 @@ import (
 
 	"github.com/afluem/afluem/internal/apikeys"
 	"github.com/afluem/afluem/internal/mta"
+	"github.com/afluem/afluem/internal/requestlog"
 	"github.com/afluem/afluem/internal/store"
 	"github.com/afluem/afluem/internal/suppressions"
 )
@@ -43,6 +44,8 @@ func authenticate(srv Server) StrictMiddlewareFunc {
 			return f
 		}
 		return func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+			note := requestlog.NoteOf(ctx)
+			note.SetSource(requestlog.SourceAPIKey)
 			key, err := apikeys.Authenticate(ctx, store.New(srv.pool), r.Header.Get("Authorization"), time.Now())
 			if errors.Is(err, apikeys.ErrUnauthorized) {
 				w.Header().Set("WWW-Authenticate", `Bearer realm="afluem"`)
@@ -51,6 +54,7 @@ func authenticate(srv Server) StrictMiddlewareFunc {
 			if err != nil {
 				return nil, fmt.Errorf("authenticate: %w", err)
 			}
+			note.SetActor(requestlog.Actor{Type: requestlog.ActorAPIKey, ID: key.ID.String(), Name: key.Name})
 			return f(context.WithValue(ctx, apiKeyContext{}, key), w, r, request)
 		}
 	}
@@ -169,6 +173,9 @@ func (s Server) SendEmail(ctx context.Context, req SendEmailRequestObject) (Send
 		return nil, badRequest(err.Error())
 	case err != nil:
 		return nil, fmt.Errorf("send email: %w", err)
+	}
+	for _, m := range out.Data {
+		requestlog.NoteOf(ctx).AddMessages(m.Id)
 	}
 	return SendEmail202JSONResponse{Body: out}, nil
 }

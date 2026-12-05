@@ -55,5 +55,5 @@ request that queued mail links to each message.
 ## Retention
 
 The instance keeps requests for `AFLUEM_REQUEST_LOG_RETENTION`, 21 days
-by default. The request log is in alpha: until the server records
-requests, Logs answers that the operation is not implemented.
+by default. SMTP submissions reach the log in a later release; today it
+holds `/v1` and MCP requests. Reading the log is not logged.

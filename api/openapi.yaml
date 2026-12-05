@@ -622,7 +622,6 @@ paths:
   /v1/request-logs:
     get:
       operationId: listRequestLogs
-      x-stability-level: alpha
       summary: List the requests the instance answered
       description: >-
         Every request to the instance, newest first: /v1 with an API key or
@@ -654,7 +653,6 @@ paths:
   /v1/request-logs/{id}:
     get:
       operationId: getRequestLog
-      x-stability-level: alpha
       summary: Show one request with what was sent and answered
       description: >-
         One request with its headers and body and the response's. Secrets

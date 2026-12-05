@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -17,6 +18,7 @@ import (
 	"github.com/afluem/afluem/internal/connection/connectiontest"
 	"github.com/afluem/afluem/internal/domains"
 	"github.com/afluem/afluem/internal/mta"
+	"github.com/afluem/afluem/internal/requestlog"
 	"github.com/afluem/afluem/internal/secrets"
 )
 
@@ -29,11 +31,12 @@ func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 type mcpServer struct {
-	t      *testing.T
-	a      *api
-	url    string
-	token  string
-	sender ApiKeyCreated
+	t        *testing.T
+	a        *api
+	url      string
+	token    string
+	sender   ApiKeyCreated
+	requests *requestlog.Recorder
 }
 
 // grant authorizes a client for the signed-in person of a and answers its
@@ -79,10 +82,11 @@ func startMCP(t *testing.T) *mcpServer {
 	if _, err := domains.Add(t.Context(), pool, box, "example.com", "mail.example.com"); err != nil {
 		t.Fatal(err)
 	}
-	d := Deps{Pool: pool, Secrets: box, Hostname: "mail.example.com", PublicURL: "https://mail.example.com/", Enqueuer: &mta.Enqueuer{Pool: pool, Secrets: box, Now: time.Now}}
+	requests := requestlog.NewRecorder(pool, slog.New(slog.DiscardHandler), 4096)
+	d := Deps{Pool: pool, Requests: requests, Secrets: box, Hostname: "mail.example.com", PublicURL: "https://mail.example.com/", Enqueuer: &mta.Enqueuer{Pool: pool, Secrets: box, Now: time.Now}}
 	srv := httptest.NewServer(MCP(d))
 	t.Cleanup(srv.Close)
-	m := &mcpServer{t: t, a: &api{t: t, pool: pool, h: New(d)}, url: srv.URL}
+	m := &mcpServer{t: t, a: &api{t: t, pool: pool, h: New(d)}, url: srv.URL, requests: requests}
 	m.a.do(http.MethodPost, "/v1/api-keys", `{"name":"billing"}`, http.StatusCreated, &m.sender)
 	m.token = grant(t, m.a, time.Hour)
 	return m

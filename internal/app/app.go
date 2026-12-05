@@ -34,6 +34,7 @@ import (
 	"github.com/afluem/afluem/internal/mtasts"
 	"github.com/afluem/afluem/internal/oauth"
 	"github.com/afluem/afluem/internal/provider/ses"
+	"github.com/afluem/afluem/internal/requestlog"
 	"github.com/afluem/afluem/internal/rollups"
 	"github.com/afluem/afluem/internal/secrets"
 	"github.com/afluem/afluem/internal/store"
@@ -100,11 +101,18 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		Handler:           health.Handler(map[string]health.Check{"database": databaseReady(pool)}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}}
+	var requests *requestlog.Recorder
+	var partitions *requestlog.Partitions
 	if cfg.Has(config.ModeAPI) {
+		requests = requestlog.NewRecorder(pool, log, 4096)
+		partitions = &requestlog.Partitions{Pool: pool, Log: log, Retention: cfg.RequestLogRetention, Interval: time.Hour, Now: time.Now}
+		if err := partitions.Once(ctx); err != nil {
+			log.WarnContext(ctx, "request log partitions failed", "error", err)
+		}
 		servers = append(servers, &http.Server{
 			Addr: cfg.HTTPAddr,
 			Handler: otelhttp.NewHandler(publicHandler(cfg, httpapi.Deps{
-				Pool: pool, AWS: awsClients, Principal: principal, Log: log, Hostname: cfg.Hostname, StartedAt: started, IPs: cloud, Secrets: box, WebhookAllowPrivate: cfg.WebhookAllowPrivate,
+				Pool: pool, Requests: requests, AWS: awsClients, Principal: principal, Log: log, Hostname: cfg.Hostname, StartedAt: started, IPs: cloud, Secrets: box, WebhookAllowPrivate: cfg.WebhookAllowPrivate,
 				GiveUpAfter: cfg.SendGiveUpAfter, ReportsRetention: cfg.ReportsRetention, RetryBase: cfg.SendRetryBase, RetryMax: cfg.SendRetryMax,
 				Enqueuer: enqueuer, Deliverer: deliverer, Warmup: ips.Warmup(cfg.WarmupSchedule), PublicURL: cfg.PublicURL,
 				OAuth: oauthProviders(cfg),
@@ -121,6 +129,9 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		return err
 	}
 	workers := []func(context.Context) error{clock.Run}
+	if requests != nil {
+		workers = append(workers, requests.Run, partitions.Run)
+	}
 	if cfg.Has(config.ModeWorker) {
 		metrics, err := ingest.NewMetrics(prometheus.DefaultRegisterer)
 		if err != nil {

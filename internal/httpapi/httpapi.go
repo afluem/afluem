@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/afluem/afluem/internal/mta"
@@ -20,6 +21,7 @@ import (
 	"github.com/afluem/afluem/internal/connection"
 	"github.com/afluem/afluem/internal/domains"
 	"github.com/afluem/afluem/internal/ips"
+	"github.com/afluem/afluem/internal/requestlog"
 	"github.com/afluem/afluem/internal/secrets"
 	"github.com/afluem/afluem/internal/store"
 	"github.com/afluem/afluem/internal/version"
@@ -29,6 +31,8 @@ import (
 type Deps struct {
 	// Pool is the database.
 	Pool *pgxpool.Pool
+	// Requests records each request to /v1 and /mcp; nil records none.
+	Requests *requestlog.Recorder
 	// AWS opens the read-only clients of provider accounts.
 	AWS connection.AWS
 	// Principal is the AWS principal that assumes the roles of connections.
@@ -185,7 +189,7 @@ const (
 // malformed requests, handler errors and paths the API does not define.
 func New(d Deps) http.Handler {
 	srv, log := newServer(d)
-	api := HandlerWithOptions(NewStrictHandlerWithOptions(srv, []StrictMiddlewareFunc{authenticate(srv), sessions(srv)}, StrictHTTPServerOptions{
+	api := HandlerWithOptions(NewStrictHandlerWithOptions(srv, []StrictMiddlewareFunc{authenticate(srv), sessions(srv), noting}, StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			WriteProblem(w, r, http.StatusBadRequest, err.Error())
 		},
@@ -211,13 +215,30 @@ func New(d Deps) http.Handler {
 			WriteProblem(w, r, http.StatusBadRequest, err.Error())
 		},
 	})
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return requestlog.Capture(d.Requests, requestlog.SourceConsole, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		pw := &probe{ResponseWriter: w}
 		api.ServeHTTP(pw, r)
 		if pw.routeErr != 0 {
 			WriteProblem(w, r, pw.routeErr, "")
 		}
-	})
+	}))
+}
+
+// unlogged are the operations the request log leaves out: reading the log
+// itself, which the console does while it shows it.
+var unlogged = map[string]bool{"ListRequestLogs": true, "GetRequestLog": true}
+
+// noting names the operation of a recorded request, as the contract does.
+func noting(f StrictHandlerFunc, operationID string) StrictHandlerFunc {
+	op := strings.ToLower(operationID[:1]) + operationID[1:]
+	return func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		note := requestlog.NoteOf(ctx)
+		if unlogged[operationID] {
+			note.Skip()
+		}
+		note.SetOperation(op)
+		return f(ctx, w, r, request)
+	}
 }
 
 // probe turns the router's plain-text 404 and 405 into problem details;

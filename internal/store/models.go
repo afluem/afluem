@@ -509,6 +509,31 @@ type ReplyRollupsHourly struct {
 	LastSeenAt    pgtype.Timestamptz
 }
 
+type RequestLog struct {
+	ID                string
+	At                pgtype.Timestamptz
+	Source            string
+	Method            string
+	Path              string
+	Operation         string
+	Status            int32
+	DurationMs        int32
+	ActorType         string
+	ActorID           string
+	ActorName         string
+	OnBehalfOf        string
+	Ip                string
+	UserAgent         string
+	Query             string
+	MessageIds        []string
+	RequestHeaders    []byte
+	RequestBody       *string
+	RequestTruncated  bool
+	ResponseHeaders   []byte
+	ResponseBody      *string
+	ResponseTruncated bool
+}
+
 type RollupState struct {
 	Singleton           bool
 	DeliveryHourlyUntil pgtype.Timestamptz
