@@ -1,0 +1,42 @@
+---
+title: Messages
+description: Every message the instance sent, its status and each delivery attempt.
+---
+
+## The list
+
+One row per recipient: the address, the subject, the reply of a message
+not delivered, its status and when. The count above the list stops at
+10,000 and then reads `10,000+`.
+
+Search by address, subject or reply; the matches are marked in each row.
+The range and the filters (provider, sending domain, source, IP pool)
+are in the URL, so a filtered list can be shared. [Metrics](/docs/console/metrics/)
+opens this list with its own range and filters.
+
+`J` and `K` move through the rows. `Space` opens the focused message
+beside the list, with its id to copy, and `Esc` closes it.
+
+## Statuses
+
+| Status | Meaning |
+|---|---|
+| Sent | Accepted by the instance or a provider, with no delivery yet |
+| Delivered | The receiving server answered 250 |
+| Deferred | The receiving server answered 4xx; the instance tries again |
+| Returned | Bounced or rejected; the instance does not try again |
+
+## A message
+
+A message opens with an alert when it is deferred (linking its
+provider's queue) or returned, then when it was accepted, its attempts,
+and when it ended or tries next. Below:
+
+- **Steps**: what happened, in order.
+- **Sessions**: the receipt of each SMTP session with the receiving
+  server, the last one open while the message is not delivered.
+- **Facts**: the source, the IP pool and IP, the provider.
+- **Headers**: the headers as sent, on the Headers tab.
+
+The list the message came from stays in the URL, so `J` and `K` open the
+next and previous message of that list.

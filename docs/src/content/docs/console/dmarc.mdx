@@ -1,0 +1,42 @@
+---
+title: DMARC
+description: Who sends mail as your domains, from the DMARC reports receivers send.
+---
+
+Receivers send DMARC aggregate reports to the address in each domain's
+DMARC record. The instance receives them and shows who sends mail as your
+domains, and whether that mail passes.
+
+## Window and domain
+
+The window is 7 days by default, or 30. Pick one domain or all of them.
+
+## Classes
+
+Every message a report counts falls in one class:
+
+| Class | Meaning | What to do |
+|---|---|---|
+| Compliant | DKIM or SPF passed and aligned with the From domain | Nothing |
+| Non-compliant | This instance or a known sender failed DMARC | Fix that sender's setting; the row says how |
+| Threat | A source no known sender matches failed DMARC, likely someone using the domain | Move the policy toward `p=reject` once your own mail is compliant |
+| Forwarded | Failed DMARC with evidence it was forwarded | Usually nothing |
+
+The chart stacks the four classes by day.
+
+## Sources
+
+The tabs list the rows with mail in each class, Non-compliant first.
+The instance's own addresses are one row, each known sender (such as
+Google Workspace or SendGrid) one row, and each unknown address its own
+row. A row opens its addresses, with their reverse DNS and what receivers
+did, and a note: how to fix it, or what the sender is.
+
+Rank the rows by source, by domain or by reporter. A pass rate of 98%
+or more reads neutral, under it a warning, and under half a failure.
+
+## Policy
+
+A domain whose latest report publishes `p=none` while mail fails DMARC
+gets a warning: receivers deliver that mail anyway. Fix the
+non-compliant senders, then move to `p=quarantine` and `p=reject`.

@@ -133,6 +133,7 @@ export function SetupChecklist({ steps }: { steps: SetupStep[] }) {
 
 const DOC_LINKS = [
   { href: DOCS.quickstart, title: "Quickstart", detail: "From an empty server to the first email" },
+  { href: DOCS.setUpSending, title: "Set up sending", detail: "What each step needs" },
   { href: DOCS.sendEmail, title: "Send from code", detail: "POST /v1/emails with an API key" },
   { href: DOCS.smtp, title: "Send over SMTP", detail: "Port 587, the API key as the password" },
   { href: DOCS.mcp, title: "Connect an agent", detail: "The MCP server at /mcp" },

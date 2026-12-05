@@ -1,0 +1,56 @@
+---
+title: Domains
+description: Sending domains, the DNS records each needs, and what each record does.
+---
+
+## The list
+
+Each sending domain with its status. The header counts the domains that
+need a fix.
+
+| Status | Meaning |
+|---|---|
+| Verified | Every record matches |
+| Needs attention | Mail goes out, but a record that costs deliverability does not match |
+| Failing | A record that stops mail or bounces does not match |
+| Pending | Not checked yet; publish the records first |
+
+## Add a domain
+
+**Add domain** takes a domain or a subdomain such as `news.example.net`,
+creates it pending and opens it. A subdomain keeps the reputation of
+your marketing mail apart from your other mail.
+
+## What is wrong
+
+A domain opens with what is wrong first: the records that stop mail or
+bounces, then those that cost deliverability, or, while it is pending,
+what to publish first. Then the mail it sent in 24 hours.
+
+## Records
+
+The records come in three groups. A record that does not match is open,
+with the value to publish and what DNS returned.
+
+**Authentication**
+
+- **SPF**: includes the instance's SPF record (`include:_spf.<host name>`),
+  so adding an address changes no domain's record.
+- **DKIM**: the public key receivers check the signature with.
+- **DMARC**: the policy for mail that fails, and where reports go.
+
+**Bounces and links**
+
+- **Return-Path**: a CNAME that brings bounces back to the instance.
+  Without it, bounces are lost and addresses that bounce keep getting
+  mail.
+
+**Inbound security and reports**
+
+- **MTA-STS**: tells senders to require TLS to your inbound.
+- **TLS reports**: where senders send their TLS reports.
+
+## Check DNS
+
+The page shows the last check. **Check DNS now** runs one after you
+publish a record; DNS can take minutes to answer the new value.

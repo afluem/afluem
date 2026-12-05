@@ -22,13 +22,14 @@ import {
   useRouterState,
   useSearch,
 } from "@tanstack/react-router";
-import { ArrowUpRight, BookOpen, CloudOff } from "lucide-react";
+import { BookOpen, CloudOff } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { ApiError } from "./api/errors.ts";
 import { api, type User } from "./api/index.ts";
 import { isAuthPath, LOGIN_PATH, parseAuthSearch, SIGNUP_PATH } from "./auth/auth-model.ts";
 import { AuthPage } from "./auth/auth-page.tsx";
 import { DOCS } from "./docs.ts";
+import { DocsFooter } from "./docs-footer.tsx";
 import { MESSAGING } from "./features.ts";
 import { Deferred } from "./infrastructure/deferred.tsx";
 import { Delivered } from "./infrastructure/delivered.tsx";
@@ -310,6 +311,7 @@ const HELP = [
   { label: "Send over SMTP", href: DOCS.smtp, keywords: ["smtp", "587"] },
   { label: "Connect an agent", href: DOCS.mcp, keywords: ["mcp", "claude", "agent"] },
   { label: "API reference", href: DOCS.apiReference, keywords: ["openapi", "api"] },
+  { label: "Console guide", href: DOCS.console, keywords: ["help", "pages", "keyboard"] },
 ];
 const ALL_PAGES = pagesOf(allViews());
 
@@ -398,6 +400,12 @@ const SETTINGS: SettingsGroup[] = [
   },
 ];
 
+/** Every page the console shows, in the sidebar and in Settings, with its id and path. */
+export const CONSOLE_PAGES = [...PAGES, ...SETTINGS.flatMap((g) => g.pages)].map((p) => ({
+  id: p.id,
+  href: p.href,
+}));
+
 export const settingsPageOf = (path: string) =>
   path.startsWith(`${PROVIDERS_SETTINGS_PATH}/`)
     ? "providers"
@@ -476,6 +484,7 @@ function Shell({ user }: { user: User }) {
         renderLink={({ href: to, ...props }) => <Link {...splitHref(to)} {...props} />}
       >
         <Outlet />
+        <DocsFooter page={settingsPageOf(path)} />
       </SettingsShell>
     );
   }
@@ -498,30 +507,17 @@ function Shell({ user }: { user: User }) {
           queryClient.clear();
           navigate({ to: LOGIN_PATH, replace: true });
         }}
-        sidebarFooter={
-          view === "infrastructure" ? (
-            <>
-              <a
-                className="mb-2 flex h-9 items-center gap-3 rounded-sm px-2 text-ink-muted hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-focus"
-                href={DOCS.home}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <BookOpen size={18} aria-hidden />
-                Docs
-                <ArrowUpRight size={14} aria-hidden className="ml-auto" />
-              </a>
-              <InstanceHealth />
-            </>
-          ) : undefined
-        }
+        sidebarFooter={view === "infrastructure" ? <InstanceHealth /> : undefined}
       >
         {view === "messaging" ? (
           <NewProvider onNavigate={go}>
             <Outlet />
           </NewProvider>
         ) : (
-          <Outlet />
+          <>
+            <Outlet />
+            <DocsFooter page={pageOf(path)} />
+          </>
         )}
       </AppShell>
       <CommandMenu items={commands} open={commandOpen} onOpenChange={setCommandOpen} />

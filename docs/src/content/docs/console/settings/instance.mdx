@@ -1,0 +1,62 @@
+---
+title: Instance settings
+description: The instance's host name, listeners, certificate, SPF record and MTA-STS mode.
+sidebar:
+  label: Instance
+---
+
+The page is read only: the values come from the instance's
+[configuration](/docs/self-hosting/configuration/), and you change them
+there and restart.
+
+## Instance
+
+The host name (`AFLUEM_HOSTNAME`), the version, with a newer one when it
+exists ([Upgrading](/docs/self-hosting/upgrading/)), and when the instance
+started. The host name is the HELO name every session opens with, and the
+name each sending address's PTR must return.
+
+## Listeners
+
+Each SMTP listener with its address, its TLS and its authentication:
+SMTP (the inbound), Submission (port 587) and Submissions. TLS reads
+STARTTLS offered, STARTTLS required or Implicit TLS.
+
+## Certificate
+
+The certificate the listeners present: its names, its issuer and when it
+expires. It reads Valid, or Expires soon when the renewal is late.
+
+## SPF record
+
+The TXT record `_spf.<host name>` that lists every sending address. Each
+sending domain's SPF includes it, so publish this one record again after
+an address is added, and no domain's record changes. The page shows the
+value to publish, with a button that copies it. It warns while the
+instance has no address.
+
+## MTA-STS
+
+The records to publish for MTA-STS, which tells senders to require TLS to
+the instance's inbound, and its mode:
+
+- **testing**: senders deliver even when they cannot verify the
+  certificate, and report the failures. Start here.
+- **enforce**: senders that cannot verify the certificate hold their
+  mail, including bounces, DMARC reports and complaints, instead of
+  sending it in clear text.
+
+**Enforce** switches to `enforce` once
+[TLS reports](/docs/console/tls-reports/) shows no failures; **Back to
+testing** returns. After either, publish the new `_mta-sts` record so
+senders fetch the change. A sender keeps an enforce policy it fetched for
+up to a week.
+
+## Queue
+
+How long a message stays in the queue before it returns (Lifetime), when
+the first retry happens, and the longest wait between two tries.
+
+## Database
+
+The name and size of the PostgreSQL database.

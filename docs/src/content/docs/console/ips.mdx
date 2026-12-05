@@ -1,0 +1,57 @@
+---
+title: IPs and pools
+description: The addresses the instance sends from, their warm-up and their reputation.
+---
+
+## Pools
+
+One section per pool, with the sources that sent through it and its
+24-hour sent count. Each address shows its PTR and either its 24-hour
+sent count and deferral rate, its warm-up day, its pause or its
+provisioning step. The header counts the addresses whose PTR needs a
+fix. An empty pool offers Delete.
+
+## Add an IP
+
+**Add IP** asks only for the pool. The instance then:
+
+1. allocates the address ([Amazon EC2](/docs/self-hosting/amazon-ec2/)),
+2. sets its reverse DNS (PTR) to the instance's host name,
+3. adds it to the instance's SPF record, which you publish
+   ([Instance settings](/docs/console/settings/instance/#spf-record)),
+4. checks the blocklists,
+5. starts its warm-up.
+
+The address is provisioning, with these steps, until the warm-up starts.
+Its page opens so you can follow them.
+
+## Adopt, move and pools
+
+- **Adopt IP** brings in an Elastic IP of the Region tagged
+  `afluem=sending`; it joins a pool and keeps its reverse DNS.
+- **Move** makes an address send for another pool from its next message.
+- **New pool** creates an empty pool that Add IP, Adopt IP or Move fills.
+
+## An address
+
+An address opens with its state, an alert while it is paused, the
+provisioning steps or its 24-hour metrics, then:
+
+- **Warm-up**: the progress, today against the daily limit, the end date
+  and the last days.
+- **Reputation and DNS**: the blocklists, the PTR and the HELO name, open
+  when one needs a fix.
+- **Providers**: what each receiving provider did with its mail.
+- **Messages**: the messages sent from it.
+
+## Warm-up
+
+A new address sends a daily limit that grows each day, so receivers
+learn its reputation before it carries full volume. Mail over the limit
+goes out through the other addresses of the pool.
+
+## PTR
+
+Receivers check that the address's reverse DNS returns the HELO name.
+Some defer mail from an address without it. A PTR that does not match
+shows on the address and in [Setup to fix](/docs/console/overview/#setup-to-fix).

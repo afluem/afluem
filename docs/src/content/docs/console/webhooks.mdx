@@ -1,0 +1,41 @@
+---
+title: Webhooks
+description: Endpoints that receive the instance's events, and each delivery to them.
+---
+
+## Endpoints
+
+Each endpoint with its URL, its events, and how it delivered in 24 hours,
+or when and why it was disabled.
+
+## Add an endpoint
+
+**Add endpoint** takes an `https` URL and the events, `message.*` by
+default. The signing secret shows once; keep it to verify each request.
+The URL cannot point to localhost or a private network unless the
+instance allows it (`AFLUEM_WEBHOOK_ALLOW_PRIVATE`). An instance holds at
+most 20 endpoints.
+
+## Signatures
+
+Each request is signed as Standard Webhooks specifies. The endpoint's
+settings show the signature header as the instance sends it. Check the
+signature with the secret before you trust the payload.
+
+## Deliveries and retries
+
+An endpoint opens with its deliveries of the last 24 hours, filtered by
+status: when, the answer, how long it took and the try. A delivery shows
+each try, the request as sent and the response as received.
+
+A failed delivery is tried again 2 minutes, 30 minutes, 6 hours and 24
+hours after the event; a `Retry-After` header can push a try later. The
+fifth failure disables the endpoint.
+
+## Disable, enable and redeliver
+
+- **Disable** turns an endpoint off: events are not sent and its pending
+  tries stop.
+- **Enable** turns it on again. Fix the receiver first.
+- **Redeliver now** adds one try outside the schedule. A disabled endpoint
+  refuses it.

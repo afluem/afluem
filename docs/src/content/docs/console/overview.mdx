@@ -1,0 +1,73 @@
+---
+title: Overview
+description: Whether mail is leaving now, what to set up, and what to fix.
+---
+
+The Overview answers one question first: is mail leaving? It refreshes
+every 30 seconds.
+
+## Set up sending
+
+A new instance shows only the steps to its first email, beside links to
+these docs:
+
+1. **Instance**: its host name and the certificate. Without
+   `AFLUEM_HOSTNAME` the instance has no name; set it and restart
+   ([Configuration](/docs/self-hosting/configuration/)).
+2. **Sending address**: an IP the instance sends from. Add it on
+   [IPs and pools](/docs/console/ips/#add-an-ip); while it provisions,
+   the step shows the instance at work.
+3. **SPF of the instance**: the TXT record `_spf.<host name>` that lists
+   every sending address. Publish it as
+   [Instance settings](/docs/console/settings/instance/#spf-record) shows it.
+4. **Sending domain**: the domain in the From of your mail. Add it on
+   [Domains](/docs/console/domains/#add-a-domain) and publish its records.
+5. **API key**: for `POST /v1/emails` and SMTP on port 587
+   ([API keys](/docs/console/settings/api-keys/)).
+6. **First email**: Send test from the console, then from your code.
+
+Each step is done, at work, to fix or to do, and the next one to act on
+carries the primary button. Send test appears once the other five are
+done. Once the instance sent an email, the steps leave the page.
+
+## Mail status
+
+The line at the top reads one of:
+
+- **All clear.** Mail leaves as it arrives.
+- **Mail is leaving.** Something waits, and the line says what and for how
+  long.
+- **Mail is leaving, except to** a list of providers: those providers
+  defer or are paused. Each one follows as an alert that opens its queue.
+
+## Metrics and volume
+
+Sent, Delivered, Deferred and Returned over the window, each opening its
+tab of [Metrics](/docs/console/metrics/), and the volume by hour below
+them.
+
+## Setup to fix
+
+What loses bounces, events or reputation until it is fixed. Each row
+opens where it is fixed:
+
+- **A domain record** that does not match, such as the Return-Path CNAME
+  or a missing DMARC record: open the domain and publish what it shows.
+- **An address without a matching PTR**: open the IP; reverse DNS must
+  return the HELO name.
+- **A webhook endpoint** turned off after failed tries: open it to see
+  why, fix the receiver, then enable it.
+- **A provider connection**, such as an Amazon SES account in the
+  sandbox: open its settings page.
+
+## Providers
+
+Each receiving provider (Gmail, Microsoft 365, Outlook.com, Yahoo and
+the rest) with what waits for it and whether its queue moves. A row opens
+its queue in [Queues](/docs/console/queues/).
+
+## Replies and sources
+
+**Why mail waits or returns** (Replies) lists the reply codes other than
+2xx over the window, with the accepted count in the line above. **Sources** lists each API key or sender with its delivered
+and returned shares; a row opens its messages.

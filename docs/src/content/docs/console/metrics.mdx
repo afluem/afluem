@@ -1,0 +1,25 @@
+---
+title: Metrics
+description: Sent, delivered, deferred and returned over a range, broken down.
+---
+
+Each metric is a tab: Sent, Delivered, Deferred and Returned.
+
+## Range and filters
+
+The range is a window, or whole UTC days picked on the calendar, within
+the last 7 days. The filters are provider, sending domain, source and IP
+pool. The range, the filters, the comparison and the breakdown are in the
+URL. A range that ends now refreshes until you pause it.
+
+## Breakdown
+
+The "By" menu splits the metric by a dimension. A row adds its value as
+a filter. Messages opens the list of [Messages](/docs/console/messages/)
+with the same range and filters.
+
+## Deferred
+
+Deferred counts the deferrals over the range. What waits now is in
+[Queues](/docs/console/queues/); a provider that defers shows as an alert
+that opens its queue.

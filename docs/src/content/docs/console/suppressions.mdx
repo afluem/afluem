@@ -1,0 +1,39 @@
+---
+title: Suppressions
+description: The addresses the instance does not send to, and why.
+---
+
+## The list
+
+The records that stop mail to an address, newest first, each with its
+topic, when it was added and its reason. Search by address; the reason
+menu filters by one reason and counts each.
+
+## Reasons
+
+| Reason | Added when |
+|---|---|
+| Hard bounce | The receiving server answered that the address does not exist |
+| Soft bounce | The address kept failing for a temporary reason, such as a full mailbox |
+| Complaint | The recipient marked a message as spam |
+| Unsubscribed | The recipient used the one-click unsubscribe |
+| Added by hand | Someone added the address with Add address |
+
+A record stops all mail, or only marketing. Transactional mail ignores a
+record that stops only marketing.
+
+## An address
+
+An address opens with its state, how many messages it got in 7 days,
+and whether a transactional and a marketing message would go out now.
+Each record shows its evidence in a sentence, such as the status code of
+the bounce, the message that caused it, its source, when it was added and
+when it expires.
+
+## Add and remove
+
+**Add address** adds a manual record, for all mail or for marketing.
+**Remove** revokes the address's active records on that topic; they stay
+as evidence. The dialog names the mail that will be sent again. Remove a
+bounce only when you know the address works again: sending to it costs
+reputation.

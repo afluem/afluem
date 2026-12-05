@@ -1,0 +1,31 @@
+---
+title: TLS reports
+description: Whether senders reach your inbound over TLS, from the TLS reports they send.
+---
+
+Senders that support TLS reporting (RFC 8460) send a daily report of the
+TLS sessions they opened to the instance's inbound. The instance
+receives them on `tlsrpt@` and shows them here.
+
+## Failures
+
+A failure leads as an alert: what failed, on which host, who reported it,
+and whether the MTA-STS mode let the senders deliver anyway. In
+`testing`, they deliver; in `enforce`, they do not. Fix the cause, such as
+an expired certificate, from [Instance settings](/docs/console/settings/instance/#mta-sts).
+
+## MTA-STS in testing
+
+Without failures, a policy in `testing` says when to move it to
+`enforce`: once the reports show no failures for long enough.
+
+## Sessions, reporters and failures
+
+The sessions over the window, the share that succeeded, the failures and
+their types, and the MTA-STS mode. **Reporters** lists each organization
+with its sessions, failures and newest report. **Failures by type** has
+one row per result type and host, with the sessions, the sending IP and
+the last day. Every report is listed behind a disclosure.
+
+The window is 7 days by default, or 30. Without reports, the page shows
+how they start.

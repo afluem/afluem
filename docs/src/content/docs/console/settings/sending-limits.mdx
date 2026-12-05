@@ -1,0 +1,32 @@
+---
+title: Sending limits
+description: How fast the instance sends, per receiving provider and per API key.
+sidebar:
+  label: Sending limits
+---
+
+The page is read only: the limits come from the instance's
+[configuration](/docs/self-hosting/configuration/).
+
+## Rate
+
+The messages per second the instance sends at most
+(`AFLUEM_SEND_MX_RATE`, 0 for no limit), against the rate of the last
+minute.
+
+## Connections
+
+How many sessions one worker opens at once, and how many send now.
+
+## Limits by provider
+
+The known mailbox providers, and any other receiving domain that is
+backing off or has a session, each with its connections, its sessions,
+its messages of the last minute and its backoff. A provider backs off
+when it answers that the instance sends too fast; its reply shows beside
+it, and mail to it slows until the backoff ends.
+
+## Limits by source
+
+Each API key with an hourly limit, against its messages of the last
+hour. Set a key's limit on [API keys](/docs/console/settings/api-keys/#hourly-limit).

@@ -118,7 +118,10 @@ function spfStep({ settings, pools }: SetupInput): SetupStep {
     title: "Publish the instance's SPF record",
     detail: `TXT ${spf.host}`,
     actions: hasAddress
-      ? [{ kind: "link", label: "Instance settings", href: INSTANCE_SETTINGS_PATH }]
+      ? [
+          { kind: "link", label: "Instance settings", href: INSTANCE_SETTINGS_PATH },
+          { kind: "link", label: "SPF record", href: DOCS.spfRecord, external: true },
+        ]
       : [],
   };
 }
@@ -144,7 +147,10 @@ function domainStep({ domains }: SetupInput): SetupStep {
       state: "fix",
       title: `Publish the records of ${waiting.name}`,
       detail: waiting.status === "pending" ? "Not checked yet" : "A record does not match",
-      actions: [{ kind: "link", label: `Open ${waiting.name}`, href: domainPath(waiting.id) }],
+      actions: [
+        { kind: "link", label: `Open ${waiting.name}`, href: domainPath(waiting.id) },
+        { kind: "link", label: "Domain records", href: DOCS.domainRecords, external: true },
+      ],
     };
   }
   return {
@@ -152,7 +158,10 @@ function domainStep({ domains }: SetupInput): SetupStep {
     state: "todo",
     title: "Add a sending domain",
     detail: "The domain in the From of your mail, or a subdomain such as news.example.com",
-    actions: [{ kind: "link", label: "Domains", href: DOMAINS_PATH }],
+    actions: [
+      { kind: "link", label: "Domains", href: DOMAINS_PATH },
+      { kind: "link", label: "Domain records", href: DOCS.domainRecords, external: true },
+    ],
   };
 }
 
@@ -174,7 +183,10 @@ function keyStep({ keys }: SetupInput): SetupStep {
     state: "todo",
     title: "Create an API key",
     detail: "For POST /v1/emails and SMTP on port 587",
-    actions: [{ kind: "link", label: "API keys", href: API_KEYS_SETTINGS_PATH }],
+    actions: [
+      { kind: "link", label: "API keys", href: API_KEYS_SETTINGS_PATH },
+      { kind: "link", label: "Create a key", href: DOCS.createKey, external: true },
+    ],
   };
 }
 

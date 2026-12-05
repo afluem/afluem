@@ -1,0 +1,74 @@
+---
+title: The console
+description: How the console is laid out, and what every page shares.
+---
+
+The console is served by the instance on its public port, at `/`. Every
+page of it links to its own page of these docs from the bar at the
+bottom of the screen.
+
+## Layout
+
+The sidebar holds three groups:
+
+- **Now**: [Overview](/docs/console/overview/), [Messages](/docs/console/messages/)
+  and [Queues](/docs/console/queues/), what happens at this moment.
+- **Delivery**: [Metrics](/docs/console/metrics/), [DMARC](/docs/console/dmarc/),
+  [TLS reports](/docs/console/tls-reports/) and [Reports](/docs/console/reports/),
+  how delivery behaved over time.
+- **Setup**: [Domains](/docs/console/domains/), [IPs and pools](/docs/console/ips/),
+  [Suppressions](/docs/console/suppressions/) and [Webhooks](/docs/console/webhooks/),
+  what the instance sends with.
+
+Below them, the instance card shows the host name, the version, each
+listener, the queue and the database size. The queue turns to a warning
+once the oldest message has waited 3 hours.
+
+Settings (`G` then `S`) replaces the sidebar with its own pages:
+[Instance](/docs/console/settings/instance/),
+[Sending limits](/docs/console/settings/sending-limits/),
+[Providers](/docs/console/settings/providers/),
+[API keys](/docs/console/settings/api-keys/) and
+[Sign up](/docs/console/settings/sign-up/). Back to app, or `Esc`, returns
+to the last page you were on.
+
+## Keyboard
+
+| Keys | What they do |
+|---|---|
+| `Cmd K` | Opens the command menu: every page, and these docs |
+| `G` then a letter | Opens a page; the command menu shows each letter |
+| `C` | Opens Send test |
+| `J` and `K` | Move through the rows of a list, or to the next and previous record |
+| `Space` | Opens the focused message beside the list |
+| `.` | Shows the API requests behind the page |
+| `Esc` | Closes a panel or a dialog, and leaves Settings |
+
+## API requests behind a page
+
+The code button in the header of every Infrastructure page, or `.`, lists
+the `/v1` requests that page reads and writes, with the filters of the
+URL applied. Each one is a `curl` command against the instance with the
+key in `$AFLUEM_API_KEY`, so what you see can be scripted.
+
+## Live pages
+
+Overview, Queues, a provider's queue and Metrics refresh on their own.
+The state beside the header says when they last refreshed; its button
+pauses the refresh, so a number stays still while you read it.
+
+## Send a test
+
+Send test, on the Overview or under `C`, sends one message from the
+instance and shows the SMTP session it had with the receiving server.
+
+- **To**: any address; after `@` it offers the instance's domains.
+- **From**: postmaster at the instance's host name, or at a sending domain
+  that is not pending.
+- **IP pool**: the pool to send from. A pool with no address ready to send
+  is refused.
+
+While it sends, the dialog shows each stage of the session; then the
+outcome, the message it made, how long it took and the receipt of the
+session. A test that is deferred stays in the queue like any other
+message.

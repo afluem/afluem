@@ -1,0 +1,43 @@
+---
+title: Providers
+description: Provider accounts, such as Amazon SES, the instance reads events from.
+sidebar:
+  label: Providers
+---
+
+A provider connection lets the instance read the events of mail you send
+through another provider, such as Amazon SES, and show it beside its own.
+
+## Connections
+
+One row per region of each connection: its mode, production or sandbox,
+its health, the lag of its event queue and its last event.
+
+## Account health
+
+Per region, the 24-hour quota, the maximum send rate, and the bounce
+and complaint rates. A provider can pause an account whose rates stay
+high.
+
+## Connect a provider
+
+**Connect a provider** (or `C`) opens one page, step by step:
+
+1. **Provider and mode**: the provider, and the mode. **Observe** reads
+   events and account health and changes nothing in the account; **Send
+   through Afluem** opens after Observe passes its checks.
+2. **Access**: the instance gives an external ID and its principal; grant
+   them with the Terraform, CloudFormation or manual tab, then **Verify
+   access**. A failed check blocks the next step.
+3. **Discovery**: the identities and configuration sets of each region.
+4. **Event stream**: the instance sets up the stream and waits for the
+   first event.
+
+See [Amazon SES](/docs/self-hosting/amazon-ses/) for what each step grants.
+
+## A connection
+
+A connection shows its regions, its event stream, its permission checks
+(**Verify now** runs them again), what it can do, and Send through
+Afluem, disabled with its reason. **Disconnect** asks for the account ID
+before it removes the connection.

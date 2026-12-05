@@ -1,0 +1,35 @@
+---
+title: Queues
+description: What waits for each receiving provider, and how to retry or hold it.
+---
+
+The sidebar count is the number of messages waiting now.
+
+## Providers
+
+One row per receiving provider: what waits, how long the oldest has
+waited, its state and its rate against its limit.
+
+| State | Meaning |
+|---|---|
+| Clear | Nothing waits |
+| Waiting | Messages wait for their next try |
+| Paused | The instance holds all mail to this provider |
+
+The age matrix below counts what waits by provider and by age.
+
+## A provider's queue
+
+A provider opens its queue: an alert while it is paused, the findings
+about it, the counts, the 4xx replies of the last 24 hours, and the
+deferred messages with their tries, last reply and next try.
+
+## Retry, pause and resume
+
+- **Retry now** moves the next try of every waiting message to now. Use
+  it once the cause of the deferrals is fixed. A paused provider refuses
+  it.
+- **Pause** holds all mail to the provider; nothing tries until you
+  resume. Use it while a provider rejects your mail and every try costs
+  reputation.
+- **Resume** releases it.

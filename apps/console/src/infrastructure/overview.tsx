@@ -30,6 +30,7 @@ import {
   STATS_WINDOWS,
   type StatsWindow,
 } from "../api/index.ts";
+import { DOCS } from "../docs.ts";
 import {
   deliveryStatsQuery,
   findingsQuery,
@@ -326,7 +327,14 @@ export function Overview({ window, onWindowChange }: OverviewProps) {
       </Card>
       <Section
         title="Setup to fix"
-        description="What loses bounces, events or reputation until it is fixed."
+        description={
+          <>
+            What loses bounces, events or reputation until it is fixed.{" "}
+            <a className="af-link" href={DOCS.setupToFix} target="_blank" rel="noreferrer">
+              How each is fixed
+            </a>
+          </>
+        }
         aria-busy={findings.isPending}
       >
         {findings.data && setup.length === 0 ? (

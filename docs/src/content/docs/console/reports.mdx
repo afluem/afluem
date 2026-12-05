@@ -1,0 +1,39 @@
+---
+title: Reports
+description: Custom reports over every counter the instance keeps.
+---
+
+## The list
+
+Reports in three groups: **Built in**, **Shared with the instance** and
+**Yours**, each with its description, author and last change.
+
+## Build a report
+
+A report runs again on every change to its definition, the bar under the
+header:
+
+- **Dataset**: what is counted, such as deliveries.
+- **Metrics**: at least one.
+- **Split**: up to two dimensions.
+- **Time**: the total, or a granularity the dataset counts by.
+- **Filters**: a chip per dimension; its values are those in the range,
+  ranked by the charted metric.
+- **Compare**: with the previous period.
+
+The range is in the header: a window, or whole UTC days within the 395
+days the counters keep.
+
+## The chart and the table
+
+With a granularity, the chart draws the metric over time: the largest
+value of the first dimension, and the next three named at their ends.
+Without one, it ranks the rows. The table follows, each metric with its
+change against the period before.
+
+## Save, share and export
+
+**Save** keeps an editable report's definition, and **Save report** a new
+one. The more menu holds Details (name, description and sharing), Save as
+copy, Export CSV and Delete, which asks first. A report you cannot change
+offers Save as copy.

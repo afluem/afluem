@@ -601,6 +601,8 @@ tools without shell activation; call tools directly only inside
   `just build` and the image copy `docs/dist` into `internal/docsite/dist`,
   embedded in the binary; `internal/docsite` serves it under `/docs/` on
   the public port, so every instance serves the docs of its version.
+  `src/content/docs/console/` has one page per console page, its
+  sections as headings the console links to by anchor.
   The image's binary carries `cap_net_bind_service` (`setcap` in the
   build stage), so the nonroot user binds ports 587 and 80 on the host's
   network; dropping every capability makes its exec fail. `compose.yaml`
@@ -754,10 +756,16 @@ entries): Now (Overview, Messages, Queues), Delivery (Metrics, DMARC under `A`) 
 action, on the Overview and under `C`. Its foot (`instance-health.tsx`,
 from `/v1/instance`) shows the host name, version, each listener, the
 queue (warn once the oldest message waited 3 hours) and the database
-size, under a Docs link. Every link to the documentation comes from
-`DOCS` in `src/docs.ts`, under the instance's own `/docs/` (Vite forwards
-`/docs` to the API in development); the command menu lists them under
-Docs.
+size. Every page ends with `DocsFooter` (`src/docs-footer.tsx`), which
+prints and links its docs page (`/docs/console/<page>`) in a new tab,
+in the app and in Settings. Every link to the documentation comes from
+`src/docs.ts`, under the instance's own `/docs/` (Vite forwards `/docs`
+to the API in development): `DOCS` for pages and anchors, `PAGE_DOCS`
+for the docs page of each sidebar and Settings page id. `docs.test.ts`
+fails when a page in `CONSOLE_PAGES` (`src/router.tsx`) has no entry, or
+when a link names a docs page or heading anchor that the MDX under
+`docs/src/content/docs/` lacks; a new page needs its docs page. The
+command menu lists the main ones under Docs.
 
 A link to the page on screen (a tab, a filter) and a page's own search
 change keep the scroll (`splitHref` and `resetScroll: false` in
@@ -791,10 +799,11 @@ a deferral or a return; airmail never draws data.
   steps to the first email (the instance's name and certificate, a
   sending address, the instance's SPF record, a sending domain, an API
   key, the first email), each done, the instance's work (a provisioning
-  address), a fix or to do, with the action that does it; the first
+  address), a fix or to do, with the action that does it and, for the SPF record,
+  the domain and the key, the docs section after it; the first
   email has Send test only once the rest is done, and the first step with
   an action takes the primary button. The Docs card beside it links the
-  quickstart, sending from code and over SMTP, MCP and the API
+  quickstart, the Set up sending section, sending from code and over SMTP, MCP and the API
   reference. While a step other than the first email is left, the page
   holds only these two; while only the first email is left they open
   the page; once it is sent they leave. A `StatusLine` opens
@@ -803,7 +812,8 @@ a deferral or a return; airmail never draws data.
   findings about receiving providers and the paused queues, with what
   waits and for how long. A finding about a receiving provider follows
   as an alert that opens its queue. Each metric opens its tab of Metrics;
-  the Volume chart follows. The other findings are Setup to fix, a
+  the Volume chart follows. The other findings are Setup to fix (its
+  description links how each is fixed in the docs), a
   `LinkList` whose rows open where each is fixed: a domain, an IP, a
   webhook endpoint, a provider connection's settings page (subject type
   `connection`); it warns about an endpoint only while failed tries keep
