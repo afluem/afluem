@@ -1,2 +1,0 @@
-request-property-enum-value-removed WARN
-response-required-property-removed WARN
