@@ -23,6 +23,52 @@ export type ReportWindow = NonNullable<ReportQuery["window"]>;
 
 export const REPORT_WINDOWS: ReportWindow[] = ["24h", "7d", "30d", "90d", "365d"];
 
+export const WINDOW_LABEL: Record<ReportWindow, string> = {
+  "1h": "Last hour",
+  "24h": "Last 24 hours",
+  "7d": "Last 7 days",
+  "30d": "Last 30 days",
+  "90d": "Last 90 days",
+  "365d": "Last 365 days",
+};
+
+const DAY = 86_400_000;
+const WINDOW_MS: Record<ReportWindow, number> = {
+  "1h": 3_600_000,
+  "24h": DAY,
+  "7d": 7 * DAY,
+  "30d": 30 * DAY,
+  "90d": 90 * DAY,
+  "365d": 365 * DAY,
+};
+const minute = (time: number) => new Date(time).toISOString().slice(0, 16).replace("T", " ");
+
+/** The windows as the range picker lists them, each with the days it covers for its calendar. */
+export const reportPresets = (now: number) =>
+  REPORT_WINDOWS.map((w) => ({
+    value: w,
+    label: WINDOW_LABEL[w],
+    range: { from: minute(now - WINDOW_MS[w]), to: minute(now) },
+  }));
+
+/** The counters a report reads are kept 396 days (AFLUEM_REPORTS_RETENTION), so a picked range starts within the last 395. */
+export function reportPickable(now: number) {
+  const first = Math.ceil((now - 395 * DAY) / DAY) * DAY;
+  return {
+    min: new Date(first).toISOString().slice(0, 10),
+    max: new Date(now).toISOString().slice(0, 10),
+  };
+}
+
+/** A window that ends now, or a fixed range from its start to its end. */
+export function setRange(
+  def: ReportQuery,
+  range: { window: ReportWindow } | { start: string; end: string },
+): ReportQuery {
+  const { window: _w, start: _s, end: _e, ...rest } = def;
+  return { ...rest, ...range };
+}
+
 export const GRANULARITIES: { value: Granularity; label: string }[] = [
   { value: "5m", label: "5 minutes" },
   { value: "hour", label: "Hour" },
@@ -70,24 +116,40 @@ export function changeDataset(def: ReportQuery, ds: ReportDataset): ReportQuery 
   return next;
 }
 
-/** Adds or removes a metric; the last one stays. */
-export function toggleMetric(def: ReportQuery, metric: string, on: boolean): ReportQuery {
-  const metrics = on
-    ? [...def.metrics.filter((m) => m !== metric), metric]
-    : def.metrics.filter((m) => m !== metric);
-  if (metrics.length === 0) return def;
-  const next = { ...def, metrics };
-  if (def.sort && !metrics.includes(def.sort.metric)) delete next.sort;
+/** Sets the metrics in the order picked; the last one stays. */
+export function setMetrics(def: ReportQuery, metrics: string[]): ReportQuery {
+  const unique = metrics.filter((m, i) => metrics.indexOf(m) === i);
+  if (unique.length === 0) return def;
+  const next = { ...def, metrics: unique };
+  if (def.sort && !unique.includes(def.sort.metric)) delete next.sort;
   return next;
 }
 
-/** Sets the dimension at index, or clears it with an empty name. */
-export function setDimension(def: ReportQuery, index: number, name: string): ReportQuery {
-  const dims = [...(def.dimensions ?? [])];
-  if (name === "") dims.splice(index, 1);
-  else dims[index] = name;
-  const unique = dims.filter((d, i) => d !== "" && dims.indexOf(d) === i).slice(0, MAX_DIMENSIONS);
-  return { ...def, dimensions: unique };
+/** Sets the dimensions in the order picked: a third one picked takes the place of the second. */
+export function setDimensions(def: ReportQuery, dims: string[]): ReportQuery {
+  const unique = dims.filter((d, i) => d !== "" && dims.indexOf(d) === i);
+  const kept =
+    unique.length > MAX_DIMENSIONS
+      ? [...unique.slice(0, MAX_DIMENSIONS - 1), unique.at(-1) as string]
+      : unique;
+  return { ...def, dimensions: kept };
+}
+
+/** Sets the values a dimension keeps; none removes its filter. */
+export function setFilter(def: ReportQuery, dimension: string, values: string[]): ReportQuery {
+  if (values.length === 0) return removeFilter(def, dimension);
+  const unique = [...new Set(values)].slice(0, MAX_FILTER_VALUES);
+  return { ...def, filters: { ...(def.filters ?? {}), [dimension]: unique } };
+}
+
+export function setGranularity(def: ReportQuery, granularity: Granularity | ""): ReportQuery {
+  const { granularity: _, ...rest } = def;
+  return granularity === "" ? rest : { ...rest, granularity };
+}
+
+export function setCompare(def: ReportQuery, on: boolean): ReportQuery {
+  const { compare: _, ...rest } = def;
+  return on ? { ...rest, compare: "previous_period" } : rest;
 }
 
 export function removeFilter(def: ReportQuery, dimension: string): ReportQuery {
@@ -136,12 +198,17 @@ export function formatValue(unit: ReportField["unit"], v: number | null | undefi
 export interface ReportColumn {
   id: string;
   header: string;
-  kind: "time" | "dimension" | "metric" | "previous";
+  kind: "time" | "dimension" | "metric";
   unit?: ReportField["unit"];
+  better?: ReportField["better"];
   name: string;
 }
 
 const fieldOf = (fields: ReportField[], name: string) => fields.find((f) => f.name === name);
+
+/** What a person reads for a metric or dimension: its catalog label, else the name made readable. */
+export const labelOf = (ds: ReportDataset | undefined, name: string) =>
+  fieldOf([...(ds?.metrics ?? []), ...(ds?.dimensions ?? [])], name)?.label ?? headerOf(name);
 
 /** A header from a field name: delivered_rate reads Delivered rate. */
 export const headerOf = (name: string) => {
@@ -149,37 +216,28 @@ export const headerOf = (name: string) => {
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
 
-/** The columns of a result: the time with a granularity, each dimension, each metric and, with the previous period, each metric before. */
+/** The columns of a result: the time with a granularity, each dimension and each metric. */
 export function reportColumns(
   def: ReportQuery,
   ds: ReportDataset | undefined,
-  result: ReportResult,
+  result: Pick<ReportResult, "granularity">,
 ) {
   const cols: ReportColumn[] = [];
   if (result.granularity)
     cols.push({ id: "time", header: "Time, UTC", kind: "time", name: "time" });
   for (const d of def.dimensions ?? []) {
-    cols.push({ id: `d:${d}`, header: headerOf(d), kind: "dimension", name: d });
+    cols.push({ id: `d:${d}`, header: labelOf(ds, d), kind: "dimension", name: d });
   }
   for (const m of def.metrics) {
+    const field = fieldOf(ds?.metrics ?? [], m);
     cols.push({
       id: `m:${m}`,
-      header: headerOf(m),
+      header: labelOf(ds, m),
       kind: "metric",
       name: m,
-      unit: fieldOf(ds?.metrics ?? [], m)?.unit,
+      unit: field?.unit,
+      better: field?.better,
     });
-  }
-  if (result.previous_totals) {
-    for (const m of def.metrics) {
-      cols.push({
-        id: `p:${m}`,
-        header: `${headerOf(m)}, before`,
-        kind: "previous",
-        name: m,
-        unit: fieldOf(ds?.metrics ?? [], m)?.unit,
-      });
-    }
   }
   return cols;
 }
@@ -199,9 +257,17 @@ export function cellText(col: ReportColumn, row: ReportRow, granularity?: Granul
       return row.other ? "Other" : (row.dimensions[col.name]?.label ?? "none");
     case "metric":
       return formatValue(col.unit, row.values[col.name]);
-    case "previous":
-      return formatValue(col.unit, row.previous?.[col.name]);
   }
+}
+
+/** The change of a metric cell against the same row in the period before, as `Delta` takes it. */
+export function cellChange(col: ReportColumn, row: ReportRow) {
+  if (col.kind !== "metric" || !row.previous) return null;
+  const unit = col.unit === "ratio" ? "pt" : "%";
+  const value = change(row.values[col.name] ?? null, row.previous[col.name] ?? null, unit);
+  if (value === null) return null;
+  const better = col.better === "higher" ? "up" : col.better === "lower" ? "down" : undefined;
+  return { value, unit, better } as const;
 }
 
 export const rowKey = (row: ReportRow, index: number) =>
@@ -237,29 +303,17 @@ export const KIND_LABEL: Record<ReportKind, string> = {
 
 export const MAX_FILTER_VALUES = 100;
 
-/** Adds the values typed for a dimension, split at commas and spaces, to its filter. */
-export function addFilter(def: ReportQuery, dimension: string, text: string): ReportQuery {
-  const typed = text
-    .split(/[\s,]+/)
-    .map((v) => v.trim())
-    .filter((v) => v !== "");
-  const current = def.filters?.[dimension] ?? [];
-  const values = [...new Set([...current, ...typed])].slice(0, MAX_FILTER_VALUES);
-  if (values.length === 0) return def;
-  return { ...def, filters: { ...(def.filters ?? {}), [dimension]: values } };
-}
-
-export type ChartTone = "airmail" | "ok" | "warn" | "fail" | "neutral";
-
-/** The tones of the dimension values a chart draws, largest first; the rest are left out. */
-export const SERIES_TONES: ChartTone[] = ["airmail", "ok", "warn", "fail"];
+/** How many values of a dimension a chart over time draws, largest first; the rest are left out. */
+export const SPLIT_LINES = 4;
 
 export interface ReportSeries {
   id: string;
   label: string;
-  tone: ChartTone;
+  tone: "neutral";
   values: (number | null)[];
   previous?: boolean;
+  /** A value beside the largest one, drawn thin under it. */
+  context?: boolean;
 }
 
 export type ReportChart =
@@ -280,7 +334,8 @@ const seriesLabel = (row: ReportRow, dim: string | undefined) =>
 
 /**
  * The chart of one metric: over time when the report has a granularity, one
- * line per value of its first dimension (the largest SERIES_TONES of them,
+ * line per value of its first dimension (the largest SPLIT_LINES of them,
+ * the largest as the line and the others as context under it,
  * other left out); by value of the first dimension otherwise. A report with
  * neither has its totals only.
  */
@@ -299,7 +354,7 @@ export function reportChart(def: ReportQuery, result: ReportResult, metric: stri
     }
     const top = [...totals.entries()]
       .sort((a, b) => b[1].sum - a[1].sum)
-      .slice(0, dim ? SERIES_TONES.length : 1);
+      .slice(0, dim ? SPLIT_LINES : 1);
     const at = (k: string, previous: boolean) =>
       buckets.map((b) => {
         const rows = result.rows.filter((r) => (r.time ?? "") === b && seriesKey(r, dim) === k);
@@ -312,7 +367,8 @@ export function reportChart(def: ReportQuery, result: ReportResult, metric: stri
     const series: ReportSeries[] = top.map(([k, t], i) => ({
       id: k,
       label: t.label,
-      tone: SERIES_TONES[i] ?? "neutral",
+      tone: "neutral",
+      ...(i > 0 ? { context: true } : {}),
       values: at(k, false),
     }));
     if (compare && top.length === 1 && top[0]) {
@@ -363,10 +419,13 @@ export function totalChange(
   now: ReportValues | undefined,
   before: ReportValues | undefined,
   metric: string,
-): { value: number; unit: "pt" | "%" } | null {
-  const unit = fieldOf(ds?.metrics ?? [], metric)?.unit === "ratio" ? "pt" : "%";
+): { value: number; unit: "pt" | "%"; better?: "up" | "down" } | null {
+  const field = fieldOf(ds?.metrics ?? [], metric);
+  const unit = field?.unit === "ratio" ? "pt" : "%";
   const value = change(now?.[metric] ?? null, before?.[metric] ?? null, unit);
-  return value === null ? null : { value, unit };
+  if (value === null) return null;
+  const better = field?.better === "higher" ? "up" : field?.better === "lower" ? "down" : undefined;
+  return better ? { value, unit, better } : { value, unit };
 }
 
 /** The line under a report: what it shows, and who changed it last and when. */
@@ -402,3 +461,55 @@ export const REPORT_GROUPS: {
     empty: "The reports you save for yourself appear here.",
   },
 ];
+
+export interface RankedRow {
+  key: string;
+  label: string;
+  value: number;
+  previous?: number;
+  display: string;
+  change: ReturnType<typeof cellChange>;
+}
+
+/**
+ * The rows of a report without time as ranked bars of one metric: each row its dimension
+ * values, filled against the largest row, or against 100% for a rate.
+ */
+export function rankedRows(
+  def: ReportQuery,
+  ds: ReportDataset | undefined,
+  result: ReportResult,
+  metric: string,
+): RankedRow[] {
+  const dims = def.dimensions ?? [];
+  if (result.granularity || dims.length === 0) return [];
+  const field = fieldOf(ds?.metrics ?? [], metric);
+  const col: ReportColumn = {
+    id: metric,
+    header: "",
+    kind: "metric",
+    name: metric,
+    unit: field?.unit,
+    better: field?.better,
+  };
+  const scale =
+    field?.unit === "ratio"
+      ? 1
+      : Math.max(
+          0,
+          ...result.rows.flatMap((r) => [r.values[metric] ?? 0, r.previous?.[metric] ?? 0]),
+        );
+  const share = (v: number | null | undefined) =>
+    scale > 0 && v !== null && v !== undefined ? Math.min(1, v / scale) : 0;
+  return result.rows.map((r, i) => {
+    const before = r.previous?.[metric];
+    return {
+      key: rowKey(r, i),
+      label: r.other ? "Other" : dims.map((d) => r.dimensions[d]?.label ?? "none").join(", "),
+      value: share(r.values[metric]),
+      ...(before === undefined || before === null ? {} : { previous: share(before) }),
+      display: formatValue(field?.unit, r.values[metric]),
+      change: cellChange(col, r),
+    };
+  });
+}

@@ -141,7 +141,7 @@ export function Delivered({ search, onSearchChange }: MetricPageProps) {
           report={report.data}
           metric="delivered_rate"
           label="Delivered"
-          tone="airmail"
+          tone="neutral"
           scale={100}
           format={(v) => `${v.toFixed(1)}%`}
           compare={compare}

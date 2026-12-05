@@ -410,7 +410,7 @@ export function MetricChart({
   report?: MetricsReport;
   metric: string;
   label: string;
-  tone: "airmail" | "warn" | "fail";
+  tone: "neutral" | "warn" | "fail";
   format: (v: number) => string;
   scale?: number;
   compare: boolean;

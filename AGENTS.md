@@ -766,6 +766,13 @@ holds the pause for the metric pages). `#root` in `index.html` carries
 `max-[999px]:[&_.af-content]:m-0`: design system 0.15.0 keeps the old
 panel's 8px margin on `.af-content` under 1000px, which scrolls the page
 sideways on a phone; remove the utility once the design system drops it.
+`ds-interim.ts` holds two such classes until the next design system
+release: `RANKED_NEUTRAL` (on every `RankedBars`: neutral bars on a
+narrower track, where 0.15.1 fills airmail on a 120px track) and
+`DEFINITION_STACK` (on `DefinitionBar`: two items to a row under 600px);
+pass `tone` and drop both once the release has them. Charts draw data in
+the design system's neutral ink, and the status colors only for what is
+a deferral or a return; airmail never draws data.
 
 - Overview: reads `/v1/stats/delivery`, `/v1/stats/sources`,
   `/v1/stats/queue`, `/v1/stats/replies` and `/v1/findings`, live every
@@ -924,25 +931,38 @@ sideways on a phone; remove the utility once the design system drops it.
   with the instance, Yours; `REPORT_GROUPS`) with each report's
   description, author and last change (`reportLine`), and
   `/infrastructure/reports/<id>` (`new` for a new one), which runs the
-  definition on each change and shows it as Metrics does: each metric's
-  total and change against the period before as a `Metric` that picks
-  the chart (`heroValue`, `totalChange`), the picked metric in
-  `MetricHero` with its chart, then the rows. The chart (`reportChart`)
-  draws that metric: over time with a granularity, one line per value
-  of the first dimension (the largest four, `other` left out) or the
-  total, with the period before as a ghost line when there is one line;
-  neutral bars by value of the first dimension without a granularity,
-  the period before only in the change, never stacked on the bars;
-  none with neither. The
-  Definition panel picks the dataset (keeping the metrics, dimensions and
-  filters the new one has, `changeDataset`), metrics, up to two
-  dimensions, the granularity a dataset counts by (`granularitiesOf`
-  repeats the server's finest slot per dataset), the window and the
-  previous period; each filter is a removable chip, and Add filter takes a
-  dimension and values split at commas and spaces (`addFilter`). Save changes
-  an editable report's definition, Details its name, description and
-  sharing, Save as copy and Save report create one, Delete asks first,
-  Export CSV links to `/v1/reports/<id>/export` when `apiSource` is
+  definition on each change. The definition is the design system's
+  `DefinitionBar` under the header, each `DefinitionItem` naming its
+  choice with the catalog's labels
+  (`labelOf`): the dataset (keeping the metrics, dimensions and filters
+  the new one has, `changeDataset`), the metrics (an `OptionPicker` by
+  the catalog's groups, at least one, `setMetrics`), the split (up to
+  two dimensions, a third taking the second's place, `setDimensions`),
+  the time (Total or a granularity the dataset counts by;
+  `granularitiesOf` repeats the server's finest slot per dataset), the
+  filters and the comparison with the previous period. A filter is a
+  chip whose values come from an `OptionPicker` of the dimension's values
+  in the range under the other filters, ranked by the charted metric
+  (`setFilter`; none removes it); "+ Filter" offers the dimensions not
+  filtered yet. The range is the platform's `RangePicker` in the header:
+  the windows of `reportPresets`, or whole UTC days within the 395 days
+  the counters keep (`reportPickable`, `setRange`). With several metrics,
+  each metric's total and change is a `Metric` that picks the chart;
+  with one, `MetricHero` holds it. The chart (`reportChart`) draws that
+  metric over time with a granularity: the total, or the largest value
+  of the first dimension as the neutral line and the next three as
+  `context` lines named at their ends (`other` left out), with the
+  period before as a ghost line when there is one line; without a
+  granularity it is `RankedBars` of each row (`rankedRows`: both
+  dimensions named, filled against the largest row or against 100% for a
+  rate, the period before marked); none with neither. The rows follow in
+  a table whose metric cells carry their change against the period
+  before (`cellChange`, colored by the catalog's `better`). Save changes
+  an editable report's definition; the more menu holds Details (name,
+  description and sharing), Save as copy, Export CSV and Delete, which
+  asks first; a report the user cannot change offers Save as copy, a new
+  one Save report. Export CSV links to `/v1/reports/<id>/export` when
+  `apiSource` is
   `server`. The mock (`api/mock/reports.ts`) copies the server's catalog
   and checks and keeps saved reports in memory; `deliveries` counts the
   messages of the log of `mock/engine.ts` with `measure` and `keyOf` of

@@ -1,10 +1,11 @@
 import {
   Alert,
-  BarChart,
   Button,
-  Checkbox,
+  Card,
   type Column,
   DataTable,
+  DefinitionBar,
+  DefinitionItem,
   Delta,
   Dialog,
   EmptyState,
@@ -12,14 +13,15 @@ import {
   FilterChip,
   Input,
   Legend,
+  Menu,
   Metric,
   MetricHero,
   Metrics,
+  OptionPicker,
   PageHeader,
-  Panel,
-  PanelSection,
+  RangePicker,
+  RankedBars,
   Segmented,
-  Select,
   Switch,
   TimeSeriesChart,
   Toolbar,
@@ -31,7 +33,7 @@ import {
   CloudOff,
   Copy,
   Download,
-  Plus,
+  Ellipsis,
   Save,
   Settings2,
   Trash2,
@@ -41,6 +43,7 @@ import {
   ApiError,
   api,
   apiSource,
+  type ReportCatalog,
   type ReportDataset,
   type ReportQuery,
   type ReportResult,
@@ -52,9 +55,11 @@ import { useTitle } from "../title.ts";
 import { ApiRequestButton } from "./api-request.tsx";
 import { read, segment, write } from "./api-requests.ts";
 import { failure } from "./copy.ts";
+import { DEFINITION_STACK, RANKED_NEUTRAL } from "./ds-interim.ts";
+import { fromFormTime, toFormTime } from "./metric-model.ts";
 import {
-  addFilter,
   bucketText,
+  cellChange,
   cellText,
   changeDataset,
   DEFAULT_DEFINITION,
@@ -63,22 +68,28 @@ import {
   formatValue,
   type Granularity,
   granularitiesOf,
-  headerOf,
   heroValue,
   KIND_LABEL,
   kindOf,
+  labelOf,
   MAX_DIMENSIONS,
   NEW_REPORT,
-  REPORT_WINDOWS,
   REPORTS_PATH,
   type ReportWindow,
+  rankedRows,
   removeFilter,
   reportChart,
   reportColumns,
+  reportPickable,
+  reportPresets,
   rowKey,
   sameDefinition,
-  setDimension,
-  toggleMetric,
+  setCompare,
+  setDimensions,
+  setFilter,
+  setGranularity,
+  setMetrics,
+  setRange,
   totalChange,
   totalText,
 } from "./reports-model.ts";
@@ -173,7 +184,17 @@ function SaveDialog({ open, onOpenChange, ...form }: SaveDialogProps) {
   );
 }
 
-function DeleteReport({ report, onRemoved }: { report: SavedReport; onRemoved: () => void }) {
+function DeleteDialog({
+  report,
+  open,
+  onOpenChange,
+  onRemoved,
+}: {
+  report: SavedReport;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onRemoved: () => void;
+}) {
   const queryClient = useQueryClient();
   const toast = useToast();
   const remove = useMutation({
@@ -187,11 +208,7 @@ function DeleteReport({ report, onRemoved }: { report: SavedReport; onRemoved: (
       toast.add({ kind: "fail", title: "The report was not deleted.", description: error.message }),
   });
   return (
-    <Dialog.Root>
-      <Dialog.Trigger render={<Button variant="ghost" loading={remove.isPending} />}>
-        <Trash2 size={16} aria-hidden />
-        Delete
-      </Dialog.Trigger>
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Popup>
         <Dialog.Body>
           <Dialog.Title>{`Delete ${report.name}?`}</Dialog.Title>
@@ -212,73 +229,144 @@ function DeleteReport({ report, onRemoved }: { report: SavedReport; onRemoved: (
   );
 }
 
-function AddFilter({
+const listed = (labels: string[]) =>
+  labels.length <= 2 ? labels.join(", ") : `${labels[0]} and ${labels.length - 1} more`;
+
+const UNIT_HINT = { ratio: "%", seconds: "s", count: "" } as const;
+
+function DatasetMenu({
+  catalog,
   ds,
-  onAdd,
+  onChange,
 }: {
+  catalog: ReportCatalog | undefined;
   ds: ReportDataset | undefined;
-  onAdd: (dimension: string, values: string) => void;
+  onChange: (ds: ReportDataset) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const [dimension, setDimension] = useState("");
-  const [values, setValues] = useState("");
-  const dims = ds?.dimensions ?? [];
-  const chosen = dims.find((d) => d.name === dimension) ?? dims[0];
   return (
-    <Dialog.Root
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (next) {
-          setDimension(dims[0]?.name ?? "");
-          setValues("");
-        }
-      }}
-    >
-      <Dialog.Trigger render={<Button variant="ghost" size="sm" disabled={dims.length === 0} />}>
-        <Plus size={16} aria-hidden />
-        Add filter
-      </Dialog.Trigger>
-      <Dialog.Popup>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (chosen) onAdd(chosen.name, values);
-            setOpen(false);
+    <Menu.Root>
+      <Menu.Trigger render={<DefinitionItem label="Dataset" value={ds?.label ?? "-"} />} />
+      <Menu.Popup align="start">
+        <Menu.RadioGroup
+          value={ds?.name ?? ""}
+          onValueChange={(name: string) => {
+            const next = datasetOf(catalog, name);
+            if (next) onChange(next);
           }}
         >
-          <Dialog.Body className="af-form">
-            <Dialog.Title>Add filter</Dialog.Title>
-            <Field label="Dimension">
-              <Select
-                value={chosen?.name ?? ""}
-                onChange={(event) => setDimension(event.currentTarget.value)}
-              >
-                {dims.map((d) => (
-                  <option key={d.name} value={d.name}>
-                    {d.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Values" help={chosen?.description}>
-              <Input
-                required
-                mono
-                value={values}
-                onChange={(event) => setValues(event.currentTarget.value)}
-              />
-            </Field>
-          </Dialog.Body>
-          <Dialog.Footer>
-            <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
-            <Button variant="primary" type="submit">
-              Add filter
-            </Button>
-          </Dialog.Footer>
-        </form>
-      </Dialog.Popup>
-    </Dialog.Root>
+          {(catalog?.data ?? []).map((d) => (
+            <Menu.RadioItem key={d.name} value={d.name}>
+              <Menu.ItemText label={d.label} description={d.description} />
+            </Menu.RadioItem>
+          ))}
+        </Menu.RadioGroup>
+      </Menu.Popup>
+    </Menu.Root>
+  );
+}
+
+function GranularityMenu({
+  dataset,
+  value,
+  onChange,
+}: {
+  dataset: string;
+  value: Granularity | undefined;
+  onChange: (g: Granularity | "") => void;
+}) {
+  const options = granularitiesOf(dataset);
+  const current = options.find((g) => g.value === value);
+  const text = current ? `By ${current.label.toLowerCase()}` : "Total";
+  return (
+    <Menu.Root>
+      <Menu.Trigger render={<DefinitionItem label="Time" value={text} />} />
+      <Menu.Popup align="start">
+        <Menu.RadioGroup
+          value={value ?? ""}
+          onValueChange={(next: string) => onChange(next as Granularity | "")}
+        >
+          <Menu.RadioItem value="">
+            <Menu.ItemText label="Total" description="One row per value, for the whole range" />
+          </Menu.RadioItem>
+          {options.map((g) => (
+            <Menu.RadioItem key={g.value} value={g.value}>
+              {`By ${g.label.toLowerCase()}`}
+            </Menu.RadioItem>
+          ))}
+        </Menu.RadioGroup>
+      </Menu.Popup>
+    </Menu.Root>
+  );
+}
+
+/** The values a filter can keep: the dimension's values in the range, the largest first, under the other filters. */
+function useFilterValues(definition: ReportQuery, dimension: string, metric: string) {
+  const {
+    granularity: _g,
+    compare: _c,
+    sort: _s,
+    limit: _l,
+    ...rest
+  } = removeFilter(definition, dimension);
+  return useQuery(
+    reportRunQuery({ ...rest, metrics: [metric], dimensions: [dimension], limit: 50 }),
+  );
+}
+
+function FilterPicker({
+  definition,
+  ds,
+  dimension,
+  metric,
+  pending,
+  onChange,
+  onCancel,
+}: {
+  definition: ReportQuery;
+  ds: ReportDataset | undefined;
+  dimension: string;
+  metric: string;
+  pending?: boolean;
+  onChange: (values: string[]) => void;
+  onCancel: () => void;
+}) {
+  const values = useFilterValues(definition, dimension, metric);
+  const chosen = definition.filters?.[dimension] ?? [];
+  const unit = ds?.metrics.find((m) => m.name === metric)?.unit;
+  const found = (values.data?.rows ?? [])
+    .filter((r) => !r.other)
+    .map((r) => ({
+      value: r.dimensions[dimension]?.key ?? "",
+      label: r.dimensions[dimension]?.label ?? "",
+      hint: formatValue(unit, r.values[metric]),
+    }));
+  const options = [
+    ...chosen.filter((v) => !found.some((o) => o.value === v)).map((v) => ({ value: v, label: v })),
+    ...found,
+  ];
+  const label = labelOf(ds, dimension);
+  const picker = (trigger: React.ReactElement) => (
+    <OptionPicker
+      label={label}
+      trigger={trigger}
+      options={options}
+      value={chosen}
+      onValueChange={onChange}
+      hintLabel={labelOf(ds, metric)}
+      defaultOpen={pending}
+    />
+  );
+  return (
+    <FilterChip
+      label={label}
+      value={
+        chosen.length === 0
+          ? "any"
+          : listed(chosen.map((v) => options.find((o) => o.value === v)?.label ?? v))
+      }
+      onRemove={() => (chosen.length === 0 ? onCancel() : onChange([]))}
+      edit={picker}
+    />
   );
 }
 
@@ -297,51 +385,59 @@ function ReportChartView({
   if (!chart || result.rows.length === 0) return null;
   const unit = ds?.metrics.find((m) => m.name === metric)?.unit;
   const format = (v: number) => formatValue(unit, v);
-  const legend = (
-    <Legend
-      series={chart.series.map((s) => ({
-        id: s.id,
-        label: s.label,
-        tone: s.tone,
-        mark: s.previous
-          ? ("dash" as const)
-          : chart.kind === "bar"
-            ? ("bar" as const)
-            : ("line" as const),
-      }))}
-    />
-  );
+  const name = labelOf(ds, metric);
+  const split = chart.series.some((s) => s.context);
+  const legend =
+    chart.series.length > 1 && !split ? (
+      <Legend
+        series={chart.series.map((s) => ({
+          id: s.id,
+          label: s.label,
+          tone: s.tone,
+          mark: s.previous ? ("dash" as const) : ("line" as const),
+        }))}
+      />
+    ) : null;
   if (chart.kind === "bar") {
+    const by = (definition.dimensions ?? []).map((d) => labelOf(ds, d).toLowerCase()).join(" and ");
     return (
-      <>
-        {legend}
-        <BarChart
-          label={`${headerOf(metric)} by ${definition.dimensions?.[0] ?? ""}`}
-          series={chart.series.map((s) => ({
-            id: s.id,
-            label: s.label,
-            tone: s.tone,
-            mark: s.previous ? ("dash" as const) : ("bar" as const),
-          }))}
-          data={chart.bars}
-          format={format}
-        />
-      </>
+      <RankedBars
+        className={RANKED_NEUTRAL}
+        label={`${name} by ${by}`}
+        head={{
+          label: (definition.dimensions ?? []).map((d) => labelOf(ds, d)).join(", "),
+          value: name,
+        }}
+        rows={rankedRows(definition, ds, result, metric).map((r) => ({
+          label: r.label,
+          value: r.value,
+          previous: r.previous,
+          display: r.display,
+          delta: r.change ? (
+            <Delta value={r.change.value} unit={r.change.unit} better={r.change.better} quiet />
+          ) : undefined,
+        }))}
+      />
     );
   }
   return (
     <>
       {legend}
       <TimeSeriesChart
-        label={`${headerOf(metric)} per ${result.granularity ?? "slot"}`}
+        label={`${name} per ${result.granularity ?? "slot"}`}
         buckets={chart.buckets.map((b) => bucketText(b, result.granularity))}
         series={chart.series.map((s) => ({
           id: s.id,
           label: s.label,
           tone: s.tone,
           values: s.values,
-          ...(s.previous ? { variant: "ghost" as const } : {}),
+          ...(s.previous
+            ? { variant: "ghost" as const }
+            : s.context
+              ? { variant: "context" as const }
+              : {}),
         }))}
+        endLabels={split}
         format={format}
         every={Math.max(1, Math.round(chart.buckets.length / 6))}
       />
@@ -363,15 +459,16 @@ export const reportRequests = (id: string, report?: SavedReport, changed = true)
   ];
 };
 
-/** A report: its definition, built from the catalog, and the rows it answers now. */
+/** A report: its definition as a line of menus over the numbers it answers now. */
 export function ReportPage({ id, onSaved, onRemoved }: ReportPageProps) {
   const isNew = id === NEW_REPORT;
   const catalog = useQuery(reportCatalogQuery());
   const saved = useQuery({ ...reportQuery(id), enabled: !isNew });
   const report = saved.data;
   const [definition, setDefinition] = useState<ReportQuery>(DEFAULT_DEFINITION);
-  const [dialog, setDialog] = useState<"create" | "details" | null>(null);
+  const [dialog, setDialog] = useState<"create" | "details" | "delete" | null>(null);
   const [chartMetric, setChartMetric] = useState("");
+  const [adding, setAdding] = useState("");
   const queryClient = useQueryClient();
   const toast = useToast();
 
@@ -433,7 +530,10 @@ export function ReportPage({ id, onSaved, onRemoved }: ReportPageProps) {
     );
   }
 
-  const set = (next: ReportQuery) => setDefinition(next);
+  const set = (next: ReportQuery) => {
+    if (adding && !next.filters?.[adding]) setAdding("");
+    setDefinition(next);
+  };
   const charted = definition.metrics.includes(chartMetric)
     ? chartMetric
     : (definition.metrics[0] ?? "");
@@ -441,62 +541,108 @@ export function ReportPage({ id, onSaved, onRemoved }: ReportPageProps) {
   const heroChange = result
     ? totalChange(ds, result.totals, result.previous_totals, charted)
     : null;
-  const columns = result ? reportColumns(definition, ds, result) : [];
+  const columns = reportColumns(definition, ds, result ?? {});
   const tableColumns: Column<ReportRow & { index: number }>[] = columns.map((c) => ({
     id: c.id,
     header: c.header,
     mono: c.kind !== "dimension",
-    align: c.kind === "metric" || c.kind === "previous" ? "end" : "start",
-    cell: (row) => cellText(c, row, result?.granularity),
+    align: c.kind === "metric" ? "end" : "start",
+    cell: (row) => {
+      const text = cellText(c, row, result?.granularity);
+      const d = cellChange(c, row);
+      return d ? (
+        <span className="inline-flex items-baseline justify-end gap-2">
+          {text}
+          <Delta value={d.value} unit={d.unit} better={d.better} quiet />
+        </span>
+      ) : (
+        text
+      );
+    },
   }));
   const rows = (result?.rows ?? []).map((r, index) => ({ ...r, index }));
   const dims = definition.dimensions ?? [];
-  const granularities = granularitiesOf(definition.dataset);
+  const filtered = Object.keys(definition.filters ?? {});
+  const unfiltered = (ds?.dimensions ?? []).filter(
+    (d) => !filtered.includes(d.name) && d.name !== adding,
+  );
+  const now = Date.now();
+  const chart = result ? (
+    reportChart(definition, result, charted) && result.rows.length > 0 ? (
+      <ReportChartView definition={definition} ds={ds} result={result} metric={charted} />
+    ) : (
+      <EmptyState
+        icon={<ChartNoAxesColumn size={16} aria-hidden />}
+        title={
+          result.rows.length === 0
+            ? "Nothing counted in this range."
+            : "Split by a dimension or count by time to chart it."
+        }
+      />
+    )
+  ) : null;
+  const custom = definition.start && definition.end;
 
   const copyDetails: Details = report
     ? { name: `${report.name} (copy)`, description: report.description, shared: false }
     : NO_DETAILS;
+  const exportable = report && !report.builtin && apiSource() === "server";
+  const save = () => update.mutate({ definition });
 
-  const actions = (
-    <>
-      <ApiRequestButton requests={reportRequests(id, report, changed)} />
-      {report?.editable ? <DeleteReport report={report} onRemoved={onRemoved} /> : null}
-      {report && !report.builtin && apiSource() === "server" ? (
-        <Button variant="ghost" render={<a href={exportHref(report.id)} download />}>
-          <Download size={16} aria-hidden />
-          Export CSV
-        </Button>
-      ) : null}
-      {report?.editable ? (
-        <Button variant="ghost" onClick={() => setDialog("details")}>
-          <Settings2 size={16} aria-hidden />
-          Details
-        </Button>
-      ) : null}
-      {report && !isNew ? (
-        <Button onClick={() => setDialog("create")}>
-          <Copy size={16} aria-hidden />
-          Save as copy
-        </Button>
-      ) : null}
-      {report?.editable ? (
-        <Button
-          variant="primary"
-          disabled={!changed}
-          loading={update.isPending}
-          onClick={() => update.mutate({ definition })}
-        >
-          <Save size={16} aria-hidden />
-          Save
-        </Button>
-      ) : isNew ? (
-        <Button variant="primary" onClick={() => setDialog("create")}>
-          <Save size={16} aria-hidden />
-          Save report
-        </Button>
-      ) : null}
-    </>
-  );
+  const more =
+    report?.editable || exportable ? (
+      <Menu.Root>
+        <Menu.Trigger render={<Button variant="ghost" aria-label="More actions" />}>
+          <Ellipsis size={16} aria-hidden />
+        </Menu.Trigger>
+        <Menu.Popup align="end">
+          {report?.editable ? (
+            <>
+              <Menu.Item onClick={() => setDialog("details")}>
+                <Settings2 size={16} aria-hidden />
+                Details
+              </Menu.Item>
+              <Menu.Item onClick={() => setDialog("create")}>
+                <Copy size={16} aria-hidden />
+                Save as copy
+              </Menu.Item>
+            </>
+          ) : null}
+          {exportable ? (
+            <Menu.Item render={<a href={exportHref(report.id)} download />}>
+              <Download size={16} aria-hidden />
+              Export CSV
+            </Menu.Item>
+          ) : null}
+          {report?.editable ? (
+            <>
+              <Menu.Separator />
+              <Menu.Item variant="danger" onClick={() => setDialog("delete")}>
+                <Trash2 size={16} aria-hidden />
+                Delete
+              </Menu.Item>
+            </>
+          ) : null}
+        </Menu.Popup>
+      </Menu.Root>
+    ) : null;
+
+  const primary = report?.editable ? (
+    <Button variant="primary" disabled={!changed} loading={update.isPending} onClick={save}>
+      <Save size={16} aria-hidden />
+      Save
+    </Button>
+  ) : report ? (
+    <Button onClick={() => setDialog("create")}>
+      <Copy size={16} aria-hidden />
+      Save as copy
+    </Button>
+  ) : isNew ? (
+    <Button variant="primary" onClick={() => setDialog("create")}>
+      <Save size={16} aria-hidden />
+      Save report
+    </Button>
+  ) : null;
 
   return (
     <>
@@ -512,7 +658,7 @@ export function ReportPage({ id, onSaved, onRemoved }: ReportPageProps) {
               variant="primary"
               disabled={!changed}
               loading={update.isPending}
-              onClick={() => update.mutate({ definition })}
+              onClick={save}
             >
               Save
             </Button>
@@ -522,185 +668,188 @@ export function ReportPage({ id, onSaved, onRemoved }: ReportPageProps) {
             </Button>
           ) : undefined
         }
-        actions={actions}
-      />
-      <div className="af-split">
-        <div className="af-stack">
-          <Toolbar
-            end={
-              <Segmented
-                label="Range"
-                value={definition.window ?? "7d"}
-                onValueChange={(window: ReportWindow) => {
-                  const { start: _s, end: _e, ...rest } = definition;
-                  set({ ...rest, window });
-                }}
-                options={REPORT_WINDOWS.map((value) => ({ value, label: value }))}
-              />
-            }
-          >
-            {Object.entries(definition.filters ?? {}).map(([d, values]) => (
-              <FilterChip
-                key={d}
-                label={d}
-                value={values.join(" or ")}
-                onRemove={() => set(removeFilter(definition, d))}
-              />
-            ))}
-            <AddFilter ds={ds} onAdd={(d, values) => set(addFilter(definition, d, values))} />
-          </Toolbar>
-          {run.isError ? (
-            <Alert tone="fail" title="The report did not run.">
-              {run.error.message}
-            </Alert>
-          ) : null}
-          <Metrics
-            aria-busy={!result || run.isPlaceholderData}
-            columns={Math.min(Math.max(definition.metrics.length, 1), 5)}
-          >
-            {definition.metrics.map((m) => {
-              const d = result ? totalChange(ds, result.totals, result.previous_totals, m) : null;
-              return (
-                <Metric
-                  key={m}
-                  label={headerOf(m)}
-                  value={result ? heroValue(ds, result.totals, m).value : "-"}
-                  unit={result ? heroValue(ds, result.totals, m).unit : undefined}
-                  detail={d ? <Delta value={d.value} unit={d.unit} /> : "\u00a0"}
-                  onSelect={() => setChartMetric(m)}
-                  selected={m === charted}
-                />
-              );
-            })}
-          </Metrics>
-          {result ? (
-            <MetricHero
-              label={headerOf(charted)}
-              value={heroValue(ds, result.totals, charted).value}
-              unit={heroValue(ds, result.totals, charted).unit}
-              change={
-                heroChange ? (
-                  <>
-                    <Delta value={heroChange.value} unit={heroChange.unit} />
-                    {`from ${totalText(ds, result.previous_totals, charted)}`}
-                  </>
-                ) : undefined
+        actions={
+          <>
+            <ApiRequestButton requests={reportRequests(id, report, changed)} />
+            <RangePicker
+              presets={reportPresets(now)}
+              value={custom ? "custom" : ((definition.window ?? "7d") as ReportWindow)}
+              min={reportPickable(now).min}
+              max={reportPickable(now).max}
+              range={
+                custom
+                  ? {
+                      from: toFormTime(definition.start ?? ""),
+                      to: toFormTime(definition.end ?? ""),
+                    }
+                  : undefined
               }
-              aria-busy={run.isPlaceholderData}
-            >
-              {reportChart(definition, result, charted) && result.rows.length > 0 ? (
-                <ReportChartView definition={definition} ds={ds} result={result} metric={charted} />
-              ) : (
-                <EmptyState
-                  icon={<ChartNoAxesColumn size={16} aria-hidden />}
-                  title={
-                    result.rows.length === 0
-                      ? "Nothing counted in this range."
-                      : "Split by a dimension or a time slot to chart it."
-                  }
-                />
-              )}
-            </MetricHero>
-          ) : null}
-          <DataTable
-            label="Report rows"
-            columns={tableColumns}
-            rows={rows}
-            rowKey={(r) => rowKey(r, r.index)}
-            pending={run.isFetching}
-            empty={
-              result && result.rows.length === 0 ? (
-                <EmptyState
-                  icon={<CloudOff size={16} aria-hidden />}
-                  title="Nothing counted in this range."
-                />
-              ) : undefined
-            }
-          />
-        </div>
-        <Panel label="Definition">
-          <PanelSection title="Dataset">
-            <Field label="Dataset" help={ds?.description}>
-              <Select
-                value={definition.dataset}
-                onChange={(event) => {
-                  const next = datasetOf(catalog.data, event.currentTarget.value);
-                  if (next) set(changeDataset(definition, next));
-                }}
-              >
-                {(catalog.data?.data ?? []).map((d) => (
-                  <option key={d.name} value={d.name}>
-                    {d.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          </PanelSection>
-          <PanelSection title="Metrics">
-            {(ds?.metrics ?? []).map((m) => (
-              <Checkbox
-                key={m.name}
-                label={m.name}
-                hint={m.description}
-                checked={definition.metrics.includes(m.name)}
-                disabled={definition.metrics.length === 1 && definition.metrics[0] === m.name}
-                onChange={(event) =>
-                  set(toggleMetric(definition, m.name, event.currentTarget.checked))
-                }
-              />
-            ))}
-          </PanelSection>
-          <PanelSection title="Split by">
-            {Array.from({ length: Math.min(dims.length + 1, MAX_DIMENSIONS) }, (_, i) => (
-              <Field
-                key={dims[i] ?? `new-${i}`}
-                label={i === 0 ? "First dimension" : "Second dimension"}
-              >
-                <Select
-                  value={dims[i] ?? ""}
-                  onChange={(event) => set(setDimension(definition, i, event.currentTarget.value))}
-                >
-                  <option value="">None</option>
-                  {(ds?.dimensions ?? [])
-                    .filter((d) => d.name === dims[i] || !dims.includes(d.name))
-                    .map((d) => (
-                      <option key={d.name} value={d.name}>
-                        {d.name}
-                      </option>
-                    ))}
-                </Select>
-              </Field>
-            ))}
-          </PanelSection>
-          <PanelSection title="Time">
-            <Field label="Granularity">
-              <Select
-                value={definition.granularity ?? ""}
-                onChange={(event) => {
-                  const { granularity: _, ...rest } = definition;
-                  const value = event.currentTarget.value as Granularity | "";
-                  set(value === "" ? rest : { ...rest, granularity: value });
-                }}
-              >
-                <option value="">None</option>
-                {granularities.map((g) => (
-                  <option key={g.value} value={g.value}>
-                    {g.label}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Switch
-              label="Compare with the period before"
-              checked={definition.compare === "previous_period"}
-              onCheckedChange={(on) => {
-                const { compare: _, ...rest } = definition;
-                set(on ? { ...rest, compare: "previous_period" } : rest);
-              }}
+              onValueChange={(window) => set(setRange(definition, { window }))}
+              onRangeChange={(next) =>
+                set(
+                  setRange(definition, {
+                    start: fromFormTime(next.from),
+                    end: fromFormTime(next.to),
+                  }),
+                )
+              }
             />
-          </PanelSection>
-        </Panel>
-      </div>
+            {more}
+            {primary}
+          </>
+        }
+      />
+      <Toolbar
+        end={
+          <Segmented
+            label="Compare"
+            value={definition.compare === "previous_period" ? "on" : "off"}
+            onValueChange={(v) => set(setCompare(definition, v === "on"))}
+            options={[
+              { value: "on", label: "Previous period" },
+              { value: "off", label: "Off" },
+            ]}
+          />
+        }
+      >
+        <DefinitionBar label="Report definition" className={DEFINITION_STACK}>
+          <DatasetMenu
+            catalog={catalog.data}
+            ds={ds}
+            onChange={(next) => set(changeDataset(definition, next))}
+          />
+          <OptionPicker
+            label="Metrics"
+            trigger={
+              <DefinitionItem
+                label="Metrics"
+                value={listed(definition.metrics.map((m) => labelOf(ds, m)))}
+              />
+            }
+            options={(ds?.metrics ?? []).map((m) => ({
+              value: m.name,
+              label: m.label,
+              group: m.group,
+              hint: m.unit ? UNIT_HINT[m.unit] : undefined,
+            }))}
+            value={definition.metrics}
+            min={1}
+            onValueChange={(next) => set(setMetrics(definition, next))}
+          />
+          <OptionPicker
+            label="Split by"
+            trigger={
+              <DefinitionItem
+                label="Split by"
+                value={dims.length > 0 ? listed(dims.map((d) => labelOf(ds, d))) : "None"}
+              />
+            }
+            options={(ds?.dimensions ?? []).map((d) => ({ value: d.name, label: d.label }))}
+            value={dims}
+            hintLabel={`Up to ${MAX_DIMENSIONS}`}
+            onValueChange={(next) => set(setDimensions(definition, next))}
+          />
+          <GranularityMenu
+            dataset={definition.dataset}
+            value={definition.granularity}
+            onChange={(g) => set(setGranularity(definition, g))}
+          />
+        </DefinitionBar>
+        {(adding && !filtered.includes(adding) ? [...filtered, adding] : filtered).map((d) => (
+          <FilterPicker
+            key={d}
+            definition={definition}
+            ds={ds}
+            dimension={d}
+            metric={charted}
+            pending={d === adding}
+            onChange={(values) => set(setFilter(definition, d, values))}
+            onCancel={() => setAdding("")}
+          />
+        ))}
+        {unfiltered.length > 0 ? (
+          <Menu.Root>
+            <Menu.Trigger render={<FilterChip label="Filter" />} />
+            <Menu.Popup align="start">
+              {unfiltered.map((d) => (
+                <Menu.Item key={d.name} onClick={() => setAdding(d.name)}>
+                  {d.label}
+                </Menu.Item>
+              ))}
+            </Menu.Popup>
+          </Menu.Root>
+        ) : null}
+      </Toolbar>
+      {run.isError ? (
+        <Alert tone="fail" title="The report did not run.">
+          {run.error.message}
+        </Alert>
+      ) : null}
+      {definition.metrics.length > 1 ? (
+        <Metrics
+          aria-busy={!result || run.isPlaceholderData}
+          columns={Math.min(definition.metrics.length, 5)}
+        >
+          {definition.metrics.map((m) => {
+            const d = result ? totalChange(ds, result.totals, result.previous_totals, m) : null;
+            const hero = result ? heroValue(ds, result.totals, m) : { value: "-" };
+            return (
+              <Metric
+                key={m}
+                label={labelOf(ds, m)}
+                value={hero.value}
+                unit={hero.unit}
+                detail={d ? <Delta value={d.value} unit={d.unit} better={d.better} /> : " "}
+                onSelect={() => setChartMetric(m)}
+                selected={m === charted}
+              />
+            );
+          })}
+        </Metrics>
+      ) : null}
+      {result && definition.metrics.length === 1 ? (
+        <MetricHero
+          label={labelOf(ds, charted)}
+          value={heroValue(ds, result.totals, charted).value}
+          unit={heroValue(ds, result.totals, charted).unit}
+          change={
+            heroChange ? (
+              <>
+                <Delta value={heroChange.value} unit={heroChange.unit} better={heroChange.better} />
+                {`from ${totalText(ds, result.previous_totals, charted)}`}
+              </>
+            ) : undefined
+          }
+          aria-busy={run.isPlaceholderData}
+        >
+          {chart}
+        </MetricHero>
+      ) : result ? (
+        <Card padded aria-busy={run.isPlaceholderData}>
+          {chart}
+        </Card>
+      ) : null}
+      <Card
+        title="Rows"
+        aside={result ? <p>{`${rows.length} ${rows.length === 1 ? "row" : "rows"}`}</p> : undefined}
+      >
+        <DataTable
+          bare
+          label="Report rows"
+          columns={tableColumns}
+          rows={rows}
+          rowKey={(r) => rowKey(r, r.index)}
+          pending={run.isFetching}
+          empty={
+            result && result.rows.length === 0 ? (
+              <EmptyState
+                icon={<CloudOff size={16} aria-hidden />}
+                title="Nothing counted in this range."
+              />
+            ) : undefined
+          }
+        />
+      </Card>
       <SaveDialog
         open={dialog === "create"}
         onOpenChange={(open) => {
@@ -715,16 +864,24 @@ export function ReportPage({ id, onSaved, onRemoved }: ReportPageProps) {
         onSubmit={(d) => create.mutate(d)}
       />
       {report?.editable ? (
-        <SaveDialog
-          open={dialog === "details"}
-          onOpenChange={(open) => setDialog(open ? "details" : null)}
-          title="Report details"
-          submit="Save details"
-          initial={{ name: report.name, description: report.description, shared: report.shared }}
-          pending={update.isPending}
-          error={update.error}
-          onSubmit={(d) => update.mutate(d)}
-        />
+        <>
+          <SaveDialog
+            open={dialog === "details"}
+            onOpenChange={(open) => setDialog(open ? "details" : null)}
+            title="Report details"
+            submit="Save details"
+            initial={{ name: report.name, description: report.description, shared: report.shared }}
+            pending={update.isPending}
+            error={update.error}
+            onSubmit={(d) => update.mutate(d)}
+          />
+          <DeleteDialog
+            report={report}
+            open={dialog === "delete"}
+            onOpenChange={(open) => setDialog(open ? "delete" : null)}
+            onRemoved={onRemoved}
+          />
+        </>
       ) : null}
     </>
   );

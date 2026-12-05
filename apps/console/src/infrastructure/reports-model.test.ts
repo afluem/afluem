@@ -2,18 +2,22 @@ import { expect, test } from "vitest";
 import type { ReportQuery, ReportResult, ReportRow, SavedReport } from "../api/index.ts";
 import { CATALOG } from "../api/mock/reports.ts";
 import {
-  addFilter,
+  cellChange,
   cellText,
   changeDataset,
   granularitiesOf,
   heroValue,
+  rankedRows,
   removeFilter,
   reportChart,
   reportColumns,
   reportLine,
+  reportPickable,
   sameDefinition,
-  setDimension,
-  toggleMetric,
+  setDimensions,
+  setFilter,
+  setMetrics,
+  setRange,
   totalChange,
 } from "./reports-model.ts";
 
@@ -53,22 +57,41 @@ test("a dataset keeps what it also has and counts no finer than it can", () => {
   expect(granularitiesOf("ips").map((g) => g.value)).toEqual(["hour", "day", "week", "month"]);
 });
 
-test("metrics keep at least one; dimensions at most two, without repeats", () => {
+test("metrics keep at least one; dimensions at most two, a third taking the second's place", () => {
   const def: ReportQuery = {
     dataset: "deliveries",
     metrics: ["sent"],
     sort: { metric: "sent", order: "desc" },
   };
-  expect(toggleMetric(def, "sent", false)).toBe(def);
-  expect(toggleMetric(def, "delivered", true).metrics).toEqual(["sent", "delivered"]);
-  expect(toggleMetric({ ...def, metrics: ["sent", "delivered"] }, "sent", false)).toEqual({
+  expect(setMetrics(def, [])).toBe(def);
+  expect(setMetrics(def, ["sent", "delivered"]).metrics).toEqual(["sent", "delivered"]);
+  expect(setMetrics({ ...def, metrics: ["sent", "delivered"] }, ["delivered"])).toEqual({
     dataset: "deliveries",
     metrics: ["delivered"],
   });
-  const two = setDimension(setDimension(def, 0, "provider"), 1, "source");
+  const two = setDimensions(def, ["provider", "source"]);
   expect(two.dimensions).toEqual(["provider", "source"]);
-  expect(setDimension(two, 1, "provider").dimensions).toEqual(["provider"]);
-  expect(setDimension(two, 0, "").dimensions).toEqual(["source"]);
+  expect(setDimensions(two, ["provider", "source", "ip_pool"]).dimensions).toEqual([
+    "provider",
+    "ip_pool",
+  ]);
+  expect(setDimensions(two, ["source"]).dimensions).toEqual(["source"]);
+});
+
+test("a range is a window that ends now or fixed days within the counters kept", () => {
+  const def: ReportQuery = { dataset: "deliveries", metrics: ["sent"], window: "7d" };
+  const fixed = setRange(def, { start: "2026-11-01T00:00:00Z", end: "2026-11-08T00:00:00Z" });
+  expect(fixed).toEqual({
+    dataset: "deliveries",
+    metrics: ["sent"],
+    start: "2026-11-01T00:00:00Z",
+    end: "2026-11-08T00:00:00Z",
+  });
+  expect(setRange(fixed, { window: "90d" })).toEqual({ ...def, window: "90d" });
+  expect(reportPickable(Date.parse("2026-12-05T10:00:00Z"))).toEqual({
+    min: "2025-11-06",
+    max: "2026-12-05",
+  });
 });
 
 test("a filter goes, and defaults spelled or left out are the same definition", () => {
@@ -107,10 +130,7 @@ test("columns and cells follow the definition and each metric's unit", () => {
     "Provider",
     "Sent",
     "Delivered rate",
-    "Latency p95",
-    "Sent, before",
-    "Delivered rate, before",
-    "Latency p95, before",
+    "Time to deliver, p95",
   ]);
   const [gmail, other] = result.rows;
   if (!gmail || !other) throw new Error("rows");
@@ -120,25 +140,29 @@ test("columns and cells follow the definition and each metric's unit", () => {
     "1,200",
     "98.1%",
     "4.3 s",
-    "1,000",
-    "-",
-    "-",
+  ]);
+  expect(cols.map((c) => cellChange(c, gmail))).toEqual([
+    null,
+    null,
+    { value: 20, unit: "%", better: undefined },
+    null,
+    null,
   ]);
   const provider = cols[1];
   if (!provider) throw new Error("columns");
   expect(cellText(provider, other)).toBe("Other");
 });
 
-test("typed filter values split at commas and spaces, without repeats", () => {
+test("filter values are picked without repeats, and none removes the filter", () => {
   const def: ReportQuery = {
     dataset: "deliveries",
     metrics: ["sent"],
     filters: { provider: ["gmail"] },
   };
-  expect(addFilter(def, "provider", "yahoo, gmail  outlook").filters).toEqual({
-    provider: ["gmail", "yahoo", "outlook"],
+  expect(setFilter(def, "provider", ["gmail", "yahoo", "gmail"]).filters).toEqual({
+    provider: ["gmail", "yahoo"],
   });
-  expect(addFilter(def, "source", " , ")).toBe(def);
+  expect(setFilter(def, "provider", [])).toEqual({ dataset: "deliveries", metrics: ["sent"] });
 });
 
 const row = (time: string, key: string, sent: number, previous?: number): ReportRow => ({
@@ -174,8 +198,8 @@ test("over time, one line per value of the first dimension, largest first, other
     metric: "sent",
     buckets: ["2026-11-28T00:00:00Z", "2026-11-29T00:00:00Z"],
     series: [
-      { id: "yahoo", label: "YAHOO", tone: "airmail", values: [9, 8] },
-      { id: "gmail", label: "GMAIL", tone: "ok", values: [5, null] },
+      { id: "yahoo", label: "YAHOO", tone: "neutral", values: [9, 8] },
+      { id: "gmail", label: "GMAIL", tone: "neutral", values: [5, null], context: true },
     ],
   });
 });
@@ -268,4 +292,38 @@ test("bars carry only the current period, so the period before is not stacked on
   );
   expect(chart).toMatchObject({ kind: "bar", bars: [{ values: [5] }] });
   expect(chart?.series.map((s) => [s.id, s.tone])).toEqual([["now", "neutral"]]);
+});
+
+test("ranked rows fill against the largest row, a rate against 100%, with both dimensions named", () => {
+  const def: ReportQuery = {
+    dataset: "deliveries",
+    metrics: ["sent"],
+    dimensions: ["provider", "source"],
+  };
+  const result: ReportResult = {
+    start: "",
+    end: "",
+    totals: {},
+    previous_totals: {},
+    rows: [
+      {
+        dimensions: {
+          provider: { key: "gmail", label: "Gmail" },
+          source: { key: "k1", label: "Billing" },
+        },
+        other: false,
+        values: { sent: 200, delivered_rate: 0.5 },
+        previous: { sent: 100 },
+      },
+      { dimensions: {}, other: true, values: { sent: 50 } },
+    ],
+  };
+  const sent = rankedRows(def, dataset("deliveries"), result, "sent");
+  expect(sent.map((r) => [r.label, r.value, r.previous, r.display])).toEqual([
+    ["Gmail, Billing", 1, 0.5, "200"],
+    ["Other", 0.25, undefined, "50"],
+  ]);
+  expect(sent[0]?.change).toEqual({ value: 100, unit: "%", better: undefined });
+  expect(rankedRows(def, dataset("deliveries"), result, "delivered_rate")[0]?.value).toBe(0.5);
+  expect(rankedRows({ ...def, dimensions: [] }, dataset("deliveries"), result, "sent")).toEqual([]);
 });
