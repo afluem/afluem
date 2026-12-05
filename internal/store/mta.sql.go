@@ -50,11 +50,6 @@ WITH busy AS (
                 AND h.until > $2::timestamptz
         )
         AND NOT EXISTS (
-            SELECT 1 FROM mta_backoffs b
-            WHERE b.provider = CASE WHEN mta_queue.mailbox = 'other' THEN mta_queue.recipient_domain ELSE mta_queue.mailbox END
-                AND b.until > $2::timestamptz AND b.next_send_at > $2::timestamptz
-        )
-        AND NOT EXISTS (
             SELECT 1 FROM busy JOIN addresses a ON a.pool_id = busy.pool_id
             WHERE busy.pool_id = mta_queue.pool_id
                 AND busy.dest = CASE WHEN mta_queue.mailbox = 'other' THEN mta_queue.recipient_domain ELSE mta_queue.mailbox END
@@ -435,42 +430,6 @@ func (q *Queries) InsertMTASession(ctx context.Context, arg InsertMTASessionPara
 		arg.Transcript,
 	)
 	return err
-}
-
-const listActiveBackoffs = `-- name: ListActiveBackoffs :many
-SELECT provider, mailbox, messages_per_minute, since, changed_at, until, next_send_at, reply_code, reply_enhanced, reply_text, remote_mta FROM mta_backoffs WHERE until > $1::timestamptz ORDER BY provider
-`
-
-func (q *Queries) ListActiveBackoffs(ctx context.Context, now pgtype.Timestamptz) ([]MtaBackoff, error) {
-	rows, err := q.db.Query(ctx, listActiveBackoffs, now)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []MtaBackoff
-	for rows.Next() {
-		var i MtaBackoff
-		if err := rows.Scan(
-			&i.Provider,
-			&i.Mailbox,
-			&i.MessagesPerMinute,
-			&i.Since,
-			&i.ChangedAt,
-			&i.Until,
-			&i.NextSendAt,
-			&i.ReplyCode,
-			&i.ReplyEnhanced,
-			&i.ReplyText,
-			&i.RemoteMta,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const listMTASessions = `-- name: ListMTASessions :many

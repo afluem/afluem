@@ -40,11 +40,11 @@ test("Instance enforces the MTA-STS policy only after a confirmation, and shows 
   ).toBeTruthy();
 });
 
-test("Sending limits marks the provider that is backing off", async () => {
+test("Sending limits shows each provider's sessions without a backoff column", async () => {
   wrap(<SendingLimitsPage />);
   const table = screen.getByRole("table", { name: "Limits by provider" });
   const row = (await within(table).findByText("Microsoft 365")).closest("tr");
-  expect(row?.textContent).toContain("Backing off, 2/min");
-  expect(row?.textContent).toContain("421 4.7.28");
-  expect(within(table).getAllByText("Normal")).toHaveLength(6);
+  expect(row?.textContent).toMatch(/\d+ of \d+/);
+  expect(within(table).queryByText("Status")).toBeNull();
+  expect(within(table).queryByText("Reply")).toBeNull();
 });

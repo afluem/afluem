@@ -1128,10 +1128,9 @@ paths:
       summary: Show the sending limits and how much of each is in use
       description: >-
         The instance-wide rate and session limits, the limits per
-        receiving provider with any backoff a provider asked for, and the
-        hourly limit of each active API key, each with its use now.
-        Providers are the known mailbox providers, and any other
-        recipient domain while it backs off or has sessions open.
+        receiving provider, and the hourly limit of each active API key,
+        each with its use now. Providers are the known mailbox providers,
+        and any other recipient domain while it has sessions open.
       tags: [Settings]
       responses:
         "200":
@@ -4526,19 +4525,6 @@ components:
           type: integer
         sent_last_minute:
           type: integer
-        backoff:
-          type: object
-          description: Present while the provider asked the instance to slow down.
-          required: [messages_per_minute, since, reply]
-          properties:
-            messages_per_minute:
-              type: integer
-              description: The rate it sends at until the backoff ends.
-            since:
-              type: string
-              format: date-time
-            reply:
-              $ref: "#/components/schemas/Reply"
     SourceLimit:
       type: object
       required: [source, sent_last_hour]

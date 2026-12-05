@@ -45,11 +45,6 @@ WITH busy AS (
                 AND h.until > sqlc.arg(now)::timestamptz
         )
         AND NOT EXISTS (
-            SELECT 1 FROM mta_backoffs b
-            WHERE b.provider = CASE WHEN mta_queue.mailbox = 'other' THEN mta_queue.recipient_domain ELSE mta_queue.mailbox END
-                AND b.until > sqlc.arg(now)::timestamptz AND b.next_send_at > sqlc.arg(now)::timestamptz
-        )
-        AND NOT EXISTS (
             SELECT 1 FROM busy JOIN addresses a ON a.pool_id = busy.pool_id
             WHERE busy.pool_id = mta_queue.pool_id
                 AND busy.dest = CASE WHEN mta_queue.mailbox = 'other' THEN mta_queue.recipient_domain ELSE mta_queue.mailbox END
@@ -158,9 +153,6 @@ ORDER BY s.pool_id, s.source_type, name, s.source_id;
 -- name: WaitMTAQueue :exec
 UPDATE mta_queue SET state = 'queued', attempts = attempts - 1, next_attempt_at = sqlc.arg(next_attempt_at), last_error = sqlc.arg(last_error)
 WHERE id = $1;
-
--- name: ListActiveBackoffs :many
-SELECT * FROM mta_backoffs WHERE until > sqlc.arg(now)::timestamptz ORDER BY provider;
 
 -- name: TakeSendTokens :one
 WITH cur AS (

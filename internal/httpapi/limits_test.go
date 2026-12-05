@@ -42,10 +42,6 @@ func TestSendingLimits(t *testing.T) {
 		FROM provider_connections c, (VALUES (1, 'delivered', 'x@gmail.com', '10 seconds'), (2, 'deferred', 'y@googlemail.com', '20 seconds'),
 			(3, 'bounced', 'z@omega.example', '30 seconds'), (4, 'delivered', 'w@gmail.com', '2 minutes'), (5, 'accepted', 'v@gmail.com', '1 second')) v(n, t, r, a)
 		WHERE c.provider = 'afluem'`)
-	exec(`INSERT INTO mta_backoffs VALUES ('outlook', 'outlook', 30, now() - interval '5 minutes', now(), now() + interval '20 minutes', now(), 421, '4.7.650', 'slow down', 'outlook-com.olc.protection.outlook.com'),
-		('zeta.example', 'other', 60, now(), now(), now() + interval '30 minutes', now(), 451, '4.7.28', 'slow down', 'mx.zeta.example'),
-		('beta.example', 'other', 60, now(), now(), now() + interval '30 minutes', now(), 451, '4.7.28', 'slow down', 'mx.beta.example'),
-		('yahoo', 'yahoo', 60, now() - interval '2 hours', now(), now() - interval '1 minute', now(), 421, '4.7.0', 'old', 'mx.yahoo.com')`)
 
 	exec(`INSERT INTO provider_connections (provider, account_id, region, external_id, queue_url)
 		VALUES ('ses', '123456789012', 'us-east-1', 'ext', 'https://sqs.us-east-1.amazonaws.com/123456789012/q')`)
@@ -61,22 +57,18 @@ func TestSendingLimits(t *testing.T) {
 	for _, p := range l.Providers {
 		ids = append(ids, p.Provider.Id)
 	}
-	if got := fmt.Sprint(ids); got != "[gmail outlook yahoo icloud proton beta.example omega.example zeta.example]" {
+	if got := fmt.Sprint(ids); got != "[gmail outlook yahoo icloud proton omega.example]" {
 		t.Fatalf("providers %s", got)
 	}
-	gmail, outlook, yahoo, acme, zeta := l.Providers[0], l.Providers[1], l.Providers[2], l.Providers[6], l.Providers[7]
-	if gmail.Provider.Label != "Gmail" || gmail.Connections != 8 || gmail.ConnectionsInUse != 2 || gmail.SentLastMinute != 2 || gmail.Backoff != nil || gmail.MessagesPerMinute != nil {
+	gmail, yahoo, acme := l.Providers[0], l.Providers[2], l.Providers[5]
+	if gmail.Provider.Label != "Gmail" || gmail.Connections != 8 || gmail.ConnectionsInUse != 2 || gmail.SentLastMinute != 2 || gmail.MessagesPerMinute != nil {
 		t.Fatalf("gmail %+v", gmail)
 	}
-	if outlook.Backoff == nil || outlook.Backoff.MessagesPerMinute != 30 || time.Since(outlook.Backoff.Since) < 4*time.Minute || outlook.Backoff.Reply.Code != 421 ||
-		outlook.Backoff.Reply.EnhancedCode == nil || *outlook.Backoff.Reply.EnhancedCode != "4.7.650" || outlook.Backoff.Reply.Category == nil || *outlook.Backoff.Reply.Category != ReplyCategoryRateLimited {
-		t.Fatalf("outlook %+v", outlook)
+	if yahoo.ConnectionsInUse != 0 {
+		t.Fatalf("yahoo %+v", yahoo)
 	}
-	if yahoo.Backoff != nil || yahoo.ConnectionsInUse != 0 {
-		t.Fatalf("an ended backoff shows: %+v", yahoo)
-	}
-	if acme.Provider.Label != "omega.example" || acme.Connections != 5 || acme.ConnectionsInUse != 1 || acme.SentLastMinute != 1 || zeta.Backoff == nil || zeta.ConnectionsInUse != 0 {
-		t.Fatalf("other domains %+v %+v", acme, zeta)
+	if acme.Provider.Label != "omega.example" || acme.Connections != 5 || acme.ConnectionsInUse != 1 || acme.SentLastMinute != 1 {
+		t.Fatalf("other domains %+v", acme)
 	}
 	if len(l.Sources) != 2 || l.Sources[0].Source.Id != s.key.Id || l.Sources[0].Source.Type != SourceTypeApiKey || l.Sources[0].Source.Name != "billing" ||
 		l.Sources[0].MessagesPerHour == nil || *l.Sources[0].MessagesPerHour != 500 || l.Sources[0].SentLastHour != 4 ||

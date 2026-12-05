@@ -3101,14 +3101,6 @@ type ProviderKind string
 
 // ProviderLimit defines model for ProviderLimit.
 type ProviderLimit struct {
-	// Backoff Present while the provider asked the instance to slow down.
-	Backoff *struct {
-		// MessagesPerMinute The rate it sends at until the backoff ends.
-		MessagesPerMinute int       `json:"messages_per_minute"`
-		Reply             Reply     `json:"reply"`
-		Since             time.Time `json:"since"`
-	} `json:"backoff,omitempty"`
-
 	// Connections The most sessions open at once from one sending address to it.
 	Connections      int `json:"connections"`
 	ConnectionsInUse int `json:"connections_in_use"`

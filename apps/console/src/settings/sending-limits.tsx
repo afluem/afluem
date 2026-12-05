@@ -6,16 +6,13 @@ import {
   KeyValue,
   PageHeader,
   Progress,
-  Status,
   Toolbar,
 } from "@afluem/react";
 import { useQuery } from "@tanstack/react-query";
 import { CloudOff } from "lucide-react";
 import type { ProviderLimit, SourceLimit } from "../api/index.ts";
 import { failure, SOURCE_TYPE_LABEL } from "../infrastructure/copy.ts";
-import { stamp } from "../infrastructure/messages-model.ts";
 import { formatCount } from "../infrastructure/metric-model.ts";
-import { replyCode } from "../infrastructure/overview-model.ts";
 import { dash, placeholder } from "../infrastructure/placeholder.tsx";
 import { sendingLimitsQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
@@ -45,30 +42,6 @@ const PROVIDER_COLUMNS: Column<ProviderLimit>[] = [
     align: "end",
     mono: true,
     cell: (p) => formatCount(p.sent_last_minute),
-  },
-  {
-    id: "status",
-    header: "Status",
-    width: 190,
-    cell: (p) =>
-      p.backoff ? (
-        <Status status="warn">{`Backing off, ${p.backoff.messages_per_minute}/min`}</Status>
-      ) : (
-        <Status status="ok">Normal</Status>
-      ),
-  },
-  {
-    id: "since",
-    header: "Since, UTC",
-    width: 150,
-    mono: true,
-    cell: (p) => (p.backoff ? stamp(p.backoff.since) : dash),
-  },
-  {
-    id: "reply",
-    header: "Reply",
-    mono: true,
-    cell: (p) => (p.backoff ? replyCode(p.backoff.reply) : dash),
   },
 ];
 

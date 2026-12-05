@@ -1,15 +1,7 @@
 import { runtimeConfig } from "../../runtime.ts";
 import { ApiError } from "../errors.ts";
 import type { InstanceMtaSts, InstanceSettings, MtaStsMode, SendingLimits } from "../types.ts";
-import {
-  INCIDENT_SECONDS,
-  M365,
-  PROVIDERS,
-  QUEUE_LIFETIME,
-  R,
-  REPLIES,
-  SOURCES,
-} from "./catalog.ts";
+import { PROVIDERS, QUEUE_LIFETIME, SOURCES } from "./catalog.ts";
 import type { Log } from "./engine.ts";
 import { spfAddresses } from "./ip-pools.ts";
 import { iso } from "./wire.ts";
@@ -94,7 +86,6 @@ export function sendingLimits(log: Log): SendingLimits {
     if (age < 60) byProvider[log.provider[i] ?? 0] = (byProvider[log.provider[i] ?? 0] ?? 0) + 1;
     if (age < 60) lastMinute += 1;
   }
-  const throttled = REPLIES[R.rateLimited];
   const providers = PROVIDERS.map((p, k) => {
     const connections = CONNECTIONS[p.id] ?? 10;
     const sent = byProvider[k] ?? 0;
@@ -104,19 +95,6 @@ export function sendingLimits(log: Log): SendingLimits {
       ...(p.limitPerMinute ? { messages_per_minute: p.limitPerMinute } : {}),
       connections_in_use: Math.min(connections, Math.ceil(sent / 2)),
       sent_last_minute: sent,
-      ...(k === M365 && throttled
-        ? {
-            backoff: {
-              messages_per_minute: Math.max(1, Math.floor((p.limitPerMinute ?? 4) / 2)),
-              since: iso(log.now - INCIDENT_SECONDS),
-              reply: {
-                code: throttled.code,
-                enhanced_code: throttled.enhanced,
-                ...(throttled.category ? { category: throttled.category } : {}),
-              },
-            },
-          }
-        : {}),
     };
   });
   return {

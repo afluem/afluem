@@ -398,8 +398,7 @@ tools without shell activation; call tools directly only inside
   ("a stale claim's deferral"). `Deliverer.Destination` is carrier's
   `Engine.Destination`: nil refuses non-public MX addresses
   (`carrier.PublicOnly`); tests on 127.0.0.1 set
-  `carriertest.AnyDestination`. `mta_backoffs`
-  is no longer written; the sending limits endpoint still reads it.
+  `carriertest.AnyDestination`.
 - `internal/suppressions`: the suppression records of the instance
   (`suppression_records`, tenant `default`) behind the
   `github.com/afluem/suppression` `List`: `Store` meets the library's
@@ -627,8 +626,9 @@ tools without shell activation; call tools directly only inside
   in a later release.
   The tables `sends` and `outbox`, `messages.outbox_id` and the send
   columns of `provider_connections` (`smtp_*`, `ses_configuration_set`,
-  `bounce_domain`, `send_*`, `max_send_rate`), all of `00003`, are no
-  longer read or written and go in a later release.
+  `bounce_domain`, `send_*`, `max_send_rate`), all of `00003`, and the
+  table `mta_backoffs` (`00034`) are no longer read or written and go in
+  a later release.
 - A console page is designed contract first. Its operations go into
   `api/openapi.yaml` with `x-stability-level: alpha`, which the
   `api-breaking` gate skips, so the contract can still change; the Go
@@ -1079,9 +1079,8 @@ outside it.
   worker, `connections_in_use` the `mta_queue` rows in `sending`,
   `rate_last_minute` the own MTA's non-accepted events of the last minute
   over 60; providers are the five known mailboxes and any other recipient
-  domain with an active `mta_backoffs` row or a session, sorted after them,
-  each with `Connections`, its sessions, its events of the last minute and
-  the backoff with its reply (category `rate_limited`); sources are the
+  domain with a session, sorted after them, each with `Connections`, its
+  sessions and its events of the last minute; sources are the
   active API keys with `messages_per_hour` and their messages of the last
   hour).
 - API keys (`settings/api-keys.tsx`, `/settings/api-keys`, from

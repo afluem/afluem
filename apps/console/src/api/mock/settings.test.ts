@@ -15,13 +15,6 @@ test("the instance lists its listeners, certificate and queue", () => {
   expect(instanceSettings(log, true).latest_version).toBe("v0.2.0");
 });
 
-test("Microsoft 365 is backing off with the reply that asked for it", () => {
-  const { providers } = sendingLimits(log);
-  const m365 = providers.find((p) => p.provider.id === "microsoft_365");
-  expect(m365?.backoff).toMatchObject({ messages_per_minute: 2, reply: { code: 421 } });
-  expect(providers.filter((p) => p.backoff)).toHaveLength(1);
-});
-
 test("what is in use never passes its limit", () => {
   const l = sendingLimits(log);
   for (const p of l.providers) expect(p.connections_in_use).toBeLessThanOrEqual(p.connections);

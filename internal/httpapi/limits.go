@@ -7,8 +7,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/afluem/bounce"
-
 	"github.com/afluem/afluem/internal/delivery"
 	"github.com/afluem/afluem/internal/mta"
 	"github.com/afluem/afluem/internal/store"
@@ -30,10 +28,6 @@ func (s Server) GetSendingLimits(ctx context.Context, _ GetSendingLimitsRequestO
 	sent, err := q.DeliveredSinceByDomain(ctx, ts(now.Add(-time.Minute)))
 	if err != nil {
 		return nil, fmt.Errorf("sending limits: sent: %w", err)
-	}
-	backoffs, err := q.ListActiveBackoffs(ctx, ts(now))
-	if err != nil {
-		return nil, fmt.Errorf("sending limits: backoffs: %w", err)
 	}
 	keys, err := q.APIKeySendsSince(ctx, ts(now.Add(-time.Hour)))
 	if err != nil {
@@ -64,14 +58,6 @@ func (s Server) GetSendingLimits(ctx context.Context, _ GetSendingLimitsRequestO
 		provider(r.Provider, r.Mailbox).ConnectionsInUse += int(r.Sessions)
 		out.Instance.ConnectionsInUse += int(r.Sessions)
 	}
-	for _, b := range backoffs {
-		p := provider(b.Provider, b.Mailbox)
-		p.Backoff = &struct {
-			MessagesPerMinute int       `json:"messages_per_minute"`
-			Reply             Reply     `json:"reply"`
-			Since             time.Time `json:"since"`
-		}{MessagesPerMinute: int(b.MessagesPerMinute), Since: b.Since.Time.UTC(), Reply: backoffReply(b)}
-	}
 	total := 0
 	for _, r := range sent {
 		total += int(r.Sent)
@@ -95,12 +81,4 @@ func (s Server) GetSendingLimits(ctx context.Context, _ GetSendingLimitsRequestO
 		out.Sources = append(out.Sources, src)
 	}
 	return out, nil
-}
-
-func backoffReply(b store.MtaBackoff) Reply {
-	r := Reply{Code: int(b.ReplyCode), Category: new(ReplyCategory(bounce.CategoryRateLimited))}
-	if b.ReplyEnhanced != "" {
-		r.EnhancedCode = new(b.ReplyEnhanced)
-	}
-	return r
 }

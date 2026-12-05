@@ -750,7 +750,7 @@ export interface paths {
         };
         /**
          * Show the sending limits and how much of each is in use
-         * @description The instance-wide rate and session limits, the limits per receiving provider with any backoff a provider asked for, and the hourly limit of each active API key, each with its use now. Providers are the known mailbox providers, and any other recipient domain while it backs off or has sessions open.
+         * @description The instance-wide rate and session limits, the limits per receiving provider, and the hourly limit of each active API key, each with its use now. Providers are the known mailbox providers, and any other recipient domain while it has sessions open.
          */
         get: operations["getSendingLimits"];
         put?: never;
@@ -2743,14 +2743,6 @@ export interface components {
             messages_per_minute?: number;
             connections_in_use: number;
             sent_last_minute: number;
-            /** @description Present while the provider asked the instance to slow down. */
-            backoff?: {
-                /** @description The rate it sends at until the backoff ends. */
-                messages_per_minute: number;
-                /** Format: date-time */
-                since: string;
-                reply: components["schemas"]["Reply"];
-            };
         };
         SourceLimit: {
             source: components["schemas"]["Source"];
