@@ -3,6 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { ChartNoAxesColumn, CloudOff, Plus } from "lucide-react";
 import { reportsQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
+import { ApiRequestButton } from "./api-request.tsx";
+import { read, write } from "./api-requests.ts";
 import { failure } from "./copy.ts";
 import { formatCount } from "./metric-model.ts";
 import { kindOf, NEW_REPORT, REPORT_GROUPS, reportLine, reportPath } from "./reports-model.ts";
@@ -25,10 +27,13 @@ export function Reports() {
             : " "
         }
         actions={
-          <Button variant="primary" render={<a href={reportPath(NEW_REPORT)} />}>
-            <Plus size={16} aria-hidden />
-            New report
-          </Button>
+          <>
+            <ApiRequestButton requests={[read("/v1/reports"), write("POST", "/v1/reports")]} />
+            <Button variant="primary" render={<a href={reportPath(NEW_REPORT)} />}>
+              <Plus size={16} aria-hidden />
+              New report
+            </Button>
+          </>
         }
       />
       {reports.isError && !data ? (

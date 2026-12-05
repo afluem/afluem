@@ -24,6 +24,8 @@ import { useState } from "react";
 import { ApiError, api, type IpDetail } from "../api/index.ts";
 import { findingsQuery, ipQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
+import { ApiRequestButton } from "./api-request.tsx";
+import { read, segment, write } from "./api-requests.ts";
 import { failure } from "./copy.ts";
 import { MoveIp, PauseIp, ResumeIp } from "./ip-actions.tsx";
 import { IpStatus } from "./ips.tsx";
@@ -31,6 +33,7 @@ import { IPS_PATH, STEP, warmupEnds } from "./ips-model.ts";
 import { listHref, stamp } from "./messages-model.ts";
 import { formatCount, formatPercent } from "./metric-model.ts";
 import { placeholder } from "./placeholder.tsx";
+import { when } from "./when.tsx";
 
 type ProviderRow = IpDetail["providers"][number];
 type WarmupDay = NonNullable<IpDetail["warmup_days"]>[number];
@@ -53,7 +56,7 @@ const stepItem = (s: Step, d: IpDetail): TimelineItem => ({
   status: s.state === "done" ? "ok" : s.state === "running" ? "waiting" : "pending",
   title: STEP[s.step],
   detail: stepDetail(s, d),
-  time: s.finished_at ? s.finished_at.slice(11, 19) : undefined,
+  time: s.finished_at ? when(s.finished_at, s.finished_at.slice(11, 19)) : undefined,
 });
 
 const total = (r: ProviderRow) => r.delivered + r.deferred + r.returned;
@@ -207,6 +210,20 @@ function blocklistStatus(d: IpDetail) {
   );
 }
 
+/** What an IP's page reads, then what its actions write. */
+export const ipRequests = (address: string, d?: IpDetail) => {
+  const at = `/v1/ips/${segment(address)}`;
+  return [
+    read(at),
+    read("/v1/findings"),
+    ...(d && d.state !== "provisioning"
+      ? [write("POST", `${at}/${d.paused ? "resume" : "pause"}`)]
+      : []),
+    write("POST", `${at}/move`),
+    ...(d && replaceable(d) ? [write("POST", `${at}/replace`)] : []),
+  ];
+};
+
 /** One sending address: its warm-up, its reputation and DNS, and what each provider did with its mail. */
 export function IpPage({
   address,
@@ -236,7 +253,12 @@ export function IpPage({
     const notFound = ip.error instanceof ApiError && ip.error.status === 404;
     return (
       <>
-        <PageHeader back={back} title={address} mono />
+        <PageHeader
+          back={back}
+          title={address}
+          mono
+          actions={<ApiRequestButton requests={ipRequests(address)} />}
+        />
         <EmptyState
           icon={<CloudOff size={16} aria-hidden />}
           title={notFound ? "This IP is not on this instance." : "The IP did not load."}
@@ -260,6 +282,7 @@ export function IpPage({
         back={back}
         title={address}
         mono
+        sticky
         status={d ? <IpStatus ip={d} /> : null}
         description={
           d
@@ -272,6 +295,7 @@ export function IpPage({
         }
         actions={
           <>
+            <ApiRequestButton requests={ipRequests(address, d)} />
             {d && replaceable(d) ? <ReplaceIp d={d} onReplaced={onReplaced} /> : null}
             {d ? <MoveIp ip={d} pool={d.pool.id} /> : null}
             {d && !provisioning ? d.paused ? <ResumeIp ip={d} /> : <PauseIp ip={d} /> : null}
@@ -397,11 +421,12 @@ export function IpPage({
                         label: "PTR",
                         value: d.ptr ?? "Nothing for this address",
                         mono: Boolean(d.ptr),
+                        copy: Boolean(d.ptr),
                       },
-                      { label: "HELO", value: d.helo, mono: true },
+                      { label: "HELO", value: d.helo, mono: true, copy: true },
                       ...(d.ptr_state === "matches" || provisioning
                         ? []
-                        : [{ label: "Set PTR to", value: d.helo, mono: true }]),
+                        : [{ label: "Set PTR to", value: d.helo, mono: true, copy: true }]),
                     ]}
                   />
                 ),

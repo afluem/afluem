@@ -80,3 +80,29 @@ test("asks for a provider before any is connected", async () => {
   );
   expect(screen.queryByRole("list", { name: "Sources" })).toBeNull();
 });
+
+test("a sentence answers whether mail leaves before any number", async () => {
+  renderOverview();
+  expect(await screen.findByText("Mail is leaving, except to Microsoft 365.")).toBeTruthy();
+  expect(screen.getByText(/^\d[\d,]* messages? waits?, the oldest for /)).toBeTruthy();
+  const providers = await screen.findByRole("list", { name: "Providers" });
+  expect(within(providers).getByText("Microsoft 365").closest("a")?.getAttribute("href")).toBe(
+    "/infrastructure/queues/microsoft_365",
+  );
+  expect(
+    within(providers)
+      .getByRole("link", { name: /All queues/ })
+      .getAttribute("href"),
+  ).toBe("/infrastructure/queues");
+});
+
+test("the live state pauses and resumes the updates", async () => {
+  renderOverview();
+  const live = await screen.findByRole("button", { name: /^Live, updated / });
+  expect(live.getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(live);
+  const paused = await screen.findByRole("button", { name: /^Paused, \d\d:\d\d:\d\d$/ });
+  expect(paused.getAttribute("aria-pressed")).toBe("false");
+  fireEvent.click(paused);
+  expect(await screen.findByRole("button", { name: /^Live, updated / })).toBeTruthy();
+});

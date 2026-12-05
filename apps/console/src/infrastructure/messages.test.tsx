@@ -118,3 +118,46 @@ test("a window without mail says so", async () => {
   renderMessages({ window: "1h" }, "empty");
   expect(await screen.findByText("No mail in this window.")).toBeTruthy();
 });
+
+test("Space opens the focused row beside the list, J and K carry it, Escape closes it", async () => {
+  renderMessages({ window: "24h", status: ["returned"] });
+  await screen.findByText(/^25 of /);
+  const peek = () => screen.queryByRole("complementary", { name: "Message preview" });
+  expect(peek()).toBeNull();
+  fireEvent.keyDown(document.body, { key: "j" });
+  const first = bodyRows()[0] as HTMLElement;
+  fireEvent.keyDown(first, { key: " " });
+  const open = await screen.findByRole("complementary", { name: "Message preview" });
+  const id = first.getAttribute("href")?.split("/").at(-1)?.split("?")[0] ?? "";
+  expect(within(open).getByRole("button", { name: id })).toBeTruthy();
+  expect(within(open).getByRole("link", { name: "Open" }).getAttribute("href")).toBe(
+    first.getAttribute("href"),
+  );
+  expect(first.getAttribute("aria-current")).toBe("true");
+  fireEvent.keyDown(document.body, { key: "j" });
+  const second = bodyRows()[1] as HTMLElement;
+  await waitFor(() => expect(second.getAttribute("aria-current")).toBe("true"));
+  expect(within(open).getByRole("link", { name: "Open" }).getAttribute("href")).toBe(
+    second.getAttribute("href"),
+  );
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  await waitFor(() => expect(peek()).toBeNull());
+});
+
+test("a search marks where it matched in each row", async () => {
+  renderMessages({ window: "24h", q: "example" });
+  await screen.findByText(/ messages match in the last 24h$/);
+  const marks = bodyRows()[0]?.querySelectorAll("mark") ?? [];
+  expect([...marks].map((m) => m.textContent?.toLowerCase())).toContain("example");
+});
+
+test("the API request is the list with the filters of the URL", async () => {
+  renderMessages({ window: "24h", status: ["deferred", "returned"], q: "acme" });
+  fireEvent.keyDown(document.body, { key: "." });
+  const sheet = await screen.findByRole("dialog", { name: "API request" });
+  const path =
+    "/v1/messages?window=24h&q=acme&status=deferred&status=returned&sort=-created_at&limit=25";
+  expect(within(sheet).getByText(`GET ${path}`)).toBeTruthy();
+  expect(sheet.textContent).toContain(`${window.location.origin}${path}`);
+  expect(sheet.textContent).toContain("Authorization: Bearer $AFLUEM_API_KEY");
+});

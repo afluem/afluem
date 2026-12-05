@@ -25,6 +25,8 @@ import { journeyPath } from "../messaging/journeys-model.ts";
 import { newsletterPath } from "../messaging/messaging-model.ts";
 import { messageQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
+import { ApiRequestButton } from "./api-request.tsx";
+import { read, segment } from "./api-requests.ts";
 import { failure, namedByPeople, REPLY_CATEGORY_LABEL, SOURCE_TYPE_LABEL } from "./copy.ts";
 import {
   listHref,
@@ -41,6 +43,7 @@ import { replyCode } from "./overview-model.ts";
 import { dash } from "./placeholder.tsx";
 import { queuePath } from "./queues.tsx";
 import { observedName, SourceText } from "./source.tsx";
+import { when } from "./when.tsx";
 
 export interface MessageProps {
   id: string;
@@ -85,25 +88,25 @@ function timeline(m: MessageDetail): TimelineItem[] {
       ) : (
         m.message_id
       ),
-      time: stamp(m.created_at),
+      time: when(m.created_at),
     },
     {
       id: "queued",
       status: m.status === "deferred" ? "waiting" : "ok",
       title: `Queued for ${m.provider.label}`,
       detail: `Pool ${m.ip_pool}, IP ${m.ip}`,
-      time: stamp(m.created_at),
+      time: when(m.created_at),
     },
     ...m.sessions.map((s) => ({
       id: `attempt-${s.number}`,
       status: sessionTone(s),
       title: sessionTitle(s),
       detail: `${s.reply_text}${s.next_attempt_at ? `. Next try at ${stamp(s.next_attempt_at)}.` : ""}`,
-      time: stamp(s.started_at),
+      time: when(s.started_at),
     })),
   ];
   if (m.status === "delivered") {
-    items.push({ id: "end", status: "ok", title: "Delivered", time: stamp(m.finished_at) });
+    items.push({ id: "end", status: "ok", title: "Delivered", time: when(m.finished_at) });
   } else if (m.status === "returned") {
     const cause = m.last_reply?.category;
     items.push({
@@ -111,7 +114,7 @@ function timeline(m: MessageDetail): TimelineItem[] {
       status: "fail",
       title: cause === "expired" ? "Returned: queue lifetime ran out" : "Returned",
       detail: cause && cause !== "expired" ? REPLY_CATEGORY_LABEL[cause] : undefined,
-      time: stamp(m.finished_at),
+      time: when(m.finished_at),
     });
   } else {
     items.push({
@@ -119,7 +122,7 @@ function timeline(m: MessageDetail): TimelineItem[] {
       status: "pending",
       title: "Next attempt",
       detail: `Returned if not delivered by ${stamp(m.expires_at)}`,
-      time: stamp(m.next_attempt_at),
+      time: when(m.next_attempt_at),
     });
   }
   return items;
@@ -152,9 +155,9 @@ function Facts({ m }: { m: MessageDetail }) {
       <Card title="Message" padded>
         <KeyValue
           items={[
-            { label: "Id", value: m.id, mono: true },
-            { label: "From", value: m.from },
-            { label: "To", value: m.to },
+            { label: "Id", value: m.id, mono: true, copy: true },
+            { label: "From", value: m.from, copy: true },
+            { label: "To", value: m.to, copy: true },
             {
               label: "Size",
               value:
@@ -183,10 +186,20 @@ function Facts({ m }: { m: MessageDetail }) {
               label: "Provider",
               value: <a href={queuePath(m.provider.id)}>{m.provider.label}</a>,
             },
-            { label: "MX", value: last?.mx ?? "-", mono: true },
-            { label: "IP", value: m.ip ? `${m.ip}, ${m.ip_pool}` : "-", mono: true },
+            { label: "MX", value: last?.mx ?? "-", mono: true, copy: Boolean(last?.mx) },
+            {
+              label: "IP",
+              value: m.ip ? `${m.ip}, ${m.ip_pool}` : "-",
+              mono: true,
+              copy: m.ip ?? false,
+            },
             { label: "TLS", value: last?.tls ?? "None", mono: true },
-            { label: "DKIM", value: m.dkim_domain ? `d=${m.dkim_domain}` : "-", mono: true },
+            {
+              label: "DKIM",
+              value: m.dkim_domain ? `d=${m.dkim_domain}` : "-",
+              mono: true,
+              copy: m.dkim_domain ?? false,
+            },
           ]}
         />
       </Card>
@@ -198,7 +211,7 @@ function Facts({ m }: { m: MessageDetail }) {
 function Numbers({ m }: { m?: MessageDetail }) {
   const n = m?.sessions.length ?? 0;
   const last = m?.sessions.at(-1);
-  const at = (iso?: string) => (iso ? stamp(iso).slice(6) : "-");
+  const at = (iso?: string) => when(iso, iso ? stamp(iso).slice(6) : undefined);
   const day = (iso?: string) => (iso ? `${stamp(iso).slice(0, 5)}, UTC` : "\u00a0");
   const end =
     m?.status === "deferred"
@@ -270,13 +283,16 @@ export function Message({ id, tab, search, onNavigate }: MessageProps) {
   useTitle(`${m?.to ?? "Message"}`);
 
   const back = { label: "Messages", href: listHref(search) };
+  const requestButton = (
+    <ApiRequestButton requests={[read(`/v1/messages/${segment(id)}`, listQuery(search))]} />
+  );
   const issue = m ? messageIssue(m) : undefined;
 
   if (message.isError && !m) {
     const notFound = message.error instanceof ApiError && message.error.status === 404;
     return (
       <>
-        <PageHeader back={back} title={id} mono />
+        <PageHeader back={back} title={id} mono actions={requestButton} />
         <EmptyState
           icon={<CloudOff size={16} aria-hidden />}
           title={
@@ -298,6 +314,7 @@ export function Message({ id, tab, search, onNavigate }: MessageProps) {
       <PageHeader
         back={back}
         title={m?.to ?? "-"}
+        sticky
         status={
           m ? (
             <Status
@@ -311,6 +328,7 @@ export function Message({ id, tab, search, onNavigate }: MessageProps) {
         description={m ? m.subject || "(no subject)" : "\u00a0"}
         actions={
           <>
+            {requestButton}
             {neighbors ? (
               <span className="af-mono af-muted">{`${formatCount(neighbors.position)}${neighbors.capped && neighbors.position > neighbors.total ? "+" : ""} of ${formatCount(neighbors.total)}${neighbors.capped ? "+" : ""}`}</span>
             ) : null}

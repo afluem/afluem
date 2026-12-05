@@ -14,6 +14,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Inbox } from "lucide-react";
 import type { MetricName, MetricsReport } from "../api/index.ts";
 import { metricsQuery } from "../queries.ts";
+import { read } from "./api-requests.ts";
 import {
   change,
   filtersOf,
@@ -27,6 +28,7 @@ import {
   deltaCell,
   MetricPage,
   type MetricPageProps,
+  reportQuery,
   SENT_COLUMN,
   series,
   trendCell,
@@ -176,6 +178,7 @@ export function Sent({ search, onSearchChange }: MetricPageProps) {
       onSearchChange={onSearchChange}
       error={report.error}
       updatedAt={report.dataUpdatedAt || undefined}
+      requests={[read("/v1/stats/metrics", reportQuery(search, METRICS))]}
     >
       <MetricHero
         label="Sent"

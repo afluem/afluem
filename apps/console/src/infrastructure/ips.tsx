@@ -5,6 +5,8 @@ import type { ReactNode } from "react";
 import type { IpAddress, IpPool } from "../api/index.ts";
 import { ipPoolsQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
+import { ApiRequestButton } from "./api-request.tsx";
+import { read, write } from "./api-requests.ts";
 import { failure } from "./copy.ts";
 import { DeletePool, NewPool } from "./ip-actions.tsx";
 import { deletable, ipLine, ipPath, ipState, ipsSummary, poolLine } from "./ips-model.ts";
@@ -74,6 +76,7 @@ export function Ips({ onAdded }: { onAdded?: (address: string) => void } = {}) {
         description={data ? ipsSummary(data) : " "}
         actions={
           <>
+            <ApiRequestButton requests={[read("/v1/ip-pools"), write("POST", "/v1/ip-pools")]} />
             <NewPool />
             <AdoptIp onAdopted={onAdded} />
             <AddIp onAdded={onAdded} />

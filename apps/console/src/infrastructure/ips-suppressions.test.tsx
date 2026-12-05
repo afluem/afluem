@@ -148,7 +148,8 @@ test("a suppressed address links from its row and says what the next message doe
   expect(row?.textContent).toMatch(/Marketing, added \d\d-\d\d \d\d:\d\d UTC/);
   cleanup();
   wrap(<SuppressionPage recipient={href.split("/").at(-1) ?? ""} />);
-  expect(await screen.findByText("Marketing only")).toBeTruthy();
+  const title = screen.getByRole("heading", { level: 1 });
+  expect(await within(title).findByText("Marketing only")).toBeTruthy();
   expect(screen.getByText("Sent")).toBeTruthy();
   expect(screen.getByText("Not sent")).toBeTruthy();
   expect(screen.getByText("The recipient used the one-click unsubscribe link.")).toBeTruthy();

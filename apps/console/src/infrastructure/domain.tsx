@@ -1,7 +1,6 @@
 import {
   Alert,
   Button,
-  CopyButton,
   DisclosureList,
   EmptyState,
   KeyValue,
@@ -19,6 +18,8 @@ import { ApiError, api, type DnsRecordCheck, type DomainDetail } from "../api/in
 import { domainQuery, domainsQuery, metricsQuery } from "../queries.ts";
 import { stringifySearch } from "../search.ts";
 import { useTitle } from "../title.ts";
+import { ApiRequestButton } from "./api-request.tsx";
+import { read, segment, write } from "./api-requests.ts";
 import { failure } from "./copy.ts";
 import { dmarcHref } from "./dmarc-model.ts";
 import {
@@ -32,8 +33,16 @@ import {
 } from "./domains-model.ts";
 import { MESSAGES_PATH } from "./messages-model.ts";
 import { formatCount, formatPercent, metricPath, value } from "./metric-model.ts";
+import { when } from "./when.tsx";
 
-const time = (iso?: string) => (iso ? `${iso.slice(11, 19)} UTC` : "");
+const STATS = { window: "24h", metrics: ["sent", "delivered_rate", "returned_rate"] } as const;
+
+/** What a domain's page reads, then what its check writes. */
+export const domainRequests = (id: string, name?: string) => [
+  read(`/v1/domains/${segment(id)}`),
+  ...(name ? [read("/v1/stats/metrics", { ...STATS, sending_domain: name })] : []),
+  write("POST", `/v1/domains/${segment(id)}/check`),
+];
 
 function checkLines(d: DomainDetail): ReceiptLine[] {
   return (d.last_check?.queries ?? []).flatMap((q) => {
@@ -68,24 +77,16 @@ function recordStatus(r: DnsRecordCheck) {
   return <Status status={r.severity}>{RECORD_WORD[r.state]}</Status>;
 }
 
-function copyable(value: string, label: string) {
-  return (
-    <span className="flex min-w-0 items-center gap-2">
-      <code className="whitespace-normal break-all">{value}</code>
-      <CopyButton value={value} label={label} />
-    </span>
-  );
-}
+const long = (value: string) => <span className="whitespace-normal break-all">{value}</span>;
 
 function recordFacts(r: DnsRecordCheck) {
-  const name = RECORD_LABEL[r.kind];
   return (
     <KeyValue
       wide
       items={[
         { label: "Type", value: r.type, mono: true },
-        { label: "Host", value: copyable(r.host, `Copy ${name} host`), mono: true },
-        { label: "Value", value: copyable(r.expected, `Copy ${name} value`), mono: true },
+        { label: "Host", value: long(r.host), mono: true, copy: r.host },
+        { label: "Value", value: long(r.expected), mono: true, copy: r.expected },
         ...(r.state === "mismatch" && r.found
           ? [{ label: "Found", value: <span className="text-fail">{r.found}</span>, mono: true }]
           : []),
@@ -104,10 +105,7 @@ export function DomainPage({ id }: { id: string }) {
   const d = domain.data;
   const filter = d ? { sending_domain: [d.name] } : undefined;
   const stats = useQuery({
-    ...metricsQuery(
-      { window: "24h", metrics: ["sent", "delivered_rate", "returned_rate"], ...filter },
-      true,
-    ),
+    ...metricsQuery({ ...STATS, metrics: [...STATS.metrics], ...filter }, true),
     enabled: Boolean(d),
   });
   const check = useMutation({
@@ -124,7 +122,12 @@ export function DomainPage({ id }: { id: string }) {
     const missing = domain.error instanceof ApiError && domain.error.status === 404;
     return (
       <>
-        <PageHeader back={{ label: "Domains", href: DOMAINS_PATH }} title={id} mono />
+        <PageHeader
+          back={{ label: "Domains", href: DOMAINS_PATH }}
+          title={id}
+          mono
+          actions={<ApiRequestButton requests={domainRequests(id)} />}
+        />
         <EmptyState
           icon={<CloudOff size={16} aria-hidden />}
           title={missing ? "This domain is not on this instance." : "The domain did not load."}
@@ -148,6 +151,18 @@ export function DomainPage({ id }: { id: string }) {
         back={{ label: "Domains", href: DOMAINS_PATH }}
         title={d?.name ?? id}
         mono
+        sticky
+        stickyAction={
+          <Button
+            size="sm"
+            variant="primary"
+            loading={check.isPending}
+            onClick={() => check.mutate()}
+            disabled={!d}
+          >
+            Check DNS now
+          </Button>
+        }
         status={
           d ? (
             <Status
@@ -159,10 +174,19 @@ export function DomainPage({ id }: { id: string }) {
           ) : null
         }
         description={
-          d ? (d.checked_at ? `Checked ${time(d.checked_at)}` : "Not checked yet") : "\u00a0"
+          d ? (
+            d.checked_at ? (
+              <>Checked {when(d.checked_at, `${d.checked_at.slice(11, 19)} UTC`)}</>
+            ) : (
+              "Not checked yet"
+            )
+          ) : (
+            "\u00a0"
+          )
         }
         actions={
           <>
+            <ApiRequestButton requests={domainRequests(id, d?.name)} />
             <Button render={<a href={dmarcHref({ domain: id })} />}>
               DMARC
               <ArrowRight size={16} aria-hidden />

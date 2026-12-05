@@ -1,6 +1,7 @@
 import {
   Button,
   EmptyState,
+  Highlight,
   LinkList,
   ListSearch,
   LoadMore,
@@ -13,8 +14,10 @@ import {
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Ban, ChevronDown, CloudOff, Search } from "lucide-react";
 import type { Suppression, SuppressionReason } from "../api/index.ts";
-import { suppressionsQuery, useWantedPages } from "../queries.ts";
+import { PAGE_SIZE, suppressionsQuery, useWantedPages } from "../queries.ts";
 import { useTitle } from "../title.ts";
+import { ApiRequestButton } from "./api-request.tsx";
+import { read, write } from "./api-requests.ts";
 import { failure } from "./copy.ts";
 import { stamp } from "./messages-model.ts";
 import { formatCount } from "./metric-model.ts";
@@ -60,6 +63,12 @@ const recordsLine = (n: number) =>
     ? "\u00a0"
     : `${formatCount(n)} ${n === 1 ? "record stops" : "records stop"} mail to an address`;
 
+/** What the list reads with the search and reason of the URL, then what Add address writes. */
+export const suppressionsRequests = (search: SuppressionsSearch) => [
+  read("/v1/suppressions", { q: search.q, reason: search.reason, limit: PAGE_SIZE }),
+  write("POST", "/v1/suppressions"),
+];
+
 /** The addresses mail does not go to, why, and since when; each opens to its records. */
 export function Suppressions({ search, onSearchChange }: SuppressionsProps) {
   const wanted = search.page ?? 1;
@@ -78,7 +87,12 @@ export function Suppressions({ search, onSearchChange }: SuppressionsProps) {
       crumbs="Infrastructure"
       title="Suppressions"
       description={counts ? recordsLine(counts.all) : "\u00a0"}
-      actions={<AddSuppression />}
+      actions={
+        <>
+          <ApiRequestButton requests={suppressionsRequests(search)} />
+          <AddSuppression />
+        </>
+      }
     />
   );
 
@@ -153,10 +167,11 @@ export function Suppressions({ search, onSearchChange }: SuppressionsProps) {
         <LinkList
           label="Suppressions"
           aria-busy={!data || isPlaceholderData}
+          navigation
           rows={rows.map((s) => ({
             id: `${s.recipient}|${s.topic}`,
             href: suppressionPath(s.recipient),
-            title: s.recipient,
+            title: <Highlight text={s.recipient} query={search.q} />,
             detail: addedLine(s),
             end: <ReasonStatus reason={s.reason} />,
           }))}

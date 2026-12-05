@@ -1,7 +1,10 @@
+import type { StatusKind } from "@afluem/react";
 import type {
   DeliveryBucket,
   DeliveryStats,
+  Finding,
   OutcomeCounts,
+  QueueSnapshot,
   ReplyStats,
   SourceStats,
   StatsWindow,
@@ -145,4 +148,48 @@ export function sourceLine(s: SourceStats): string {
   const kind = SOURCE_TYPE_LABEL[s.source.type];
   if (s.sent === 0) return kind;
   return `${kind}, ${formatRate(rate(s.delivered, s.sent))}% delivered, ${formatRate(rate(s.returned, s.sent))}% returned`;
+}
+
+/** "A", "A and B", "A, B and C". */
+function names(list: string[]) {
+  if (list.length <= 1) return list.join("");
+  return `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`;
+}
+
+export interface MailStatus {
+  status: StatusKind;
+  title: string;
+  detail: string;
+}
+
+/**
+ * The sentence at the top of the overview: whether mail leaves, except to the providers that
+ * defer it or are paused, and what waits in the queue.
+ */
+export function mailStatus(findings: Finding[], queue: QueueSnapshot): MailStatus {
+  const deferring = findings.filter((f) => f.subject.type === "provider");
+  const named = new Set(deferring.map((f) => f.subject.id));
+  const paused = queue.providers
+    .filter((row) => row.paused_at && !named.has(row.provider.id))
+    .map((row) => row.provider.label);
+  const detail =
+    queue.total === 0
+      ? "Nothing is waiting."
+      : `${formatCount(queue.total)} ${queue.total === 1 ? "message waits" : "messages wait"}, the oldest for ${formatAge(queue.oldest_seconds)}.`;
+  if (deferring.length === 0 && paused.length === 0) {
+    return queue.total === 0
+      ? { status: "ok", title: "All clear.", detail: "Mail leaves as it arrives." }
+      : { status: "ok", title: "Mail is leaving.", detail };
+  }
+  const except = deferring.length
+    ? `, except to ${names(deferring.map((f) => f.subject.name))}`
+    : "";
+  const hold = paused.length
+    ? `; ${names(paused)} ${paused.length === 1 ? "is" : "are"} paused`
+    : "";
+  return {
+    status: deferring.some((f) => f.severity === "fail") ? "fail" : "warn",
+    title: `Mail is leaving${except}${hold}.`,
+    detail,
+  };
 }

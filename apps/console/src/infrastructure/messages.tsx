@@ -2,30 +2,36 @@ import {
   Button,
   EmptyState,
   FilterChip,
+  Highlight,
+  KeyValue,
   LinkList,
   ListSearch,
   LoadMore,
   Menu,
   PageHeader,
+  Peek,
   Segmented,
   Status,
+  Timestamp,
   Toolbar,
 } from "@afluem/react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Clock, CloudOff, Inbox, RefreshCw, Search } from "lucide-react";
-import { useRef } from "react";
+import { useState } from "react";
 import { MESSAGE_STATUSES, type Message, STATS_WINDOWS, type StatsWindow } from "../api/index.ts";
 import {
   journeyQuery,
   messagesQuery,
   metricsQuery,
   newsletterQuery,
+  PAGE_SIZE,
   sourceStatsQuery,
   useWantedPages,
 } from "../queries.ts";
 import { useTitle } from "../title.ts";
+import { ApiRequestButton } from "./api-request.tsx";
+import { read } from "./api-requests.ts";
 import { failure } from "./copy.ts";
-import { useListKeys } from "./list-keys.ts";
 import {
   changeMessagesSearch,
   fullTime,
@@ -36,6 +42,7 @@ import {
   messageTime,
   STATUS_KIND,
   STATUS_WORD,
+  stamp,
 } from "./messages-model.ts";
 import { replyCode } from "./overview-model.ts";
 
@@ -59,16 +66,71 @@ function MessageEnd({ m, window }: { m: Message; window: StatsWindow }) {
   );
 }
 
-function MessageLine({ m, window }: { m: Message; window: StatsWindow }) {
+function MessageLine({ m, window, q }: { m: Message; window: StatsWindow; q?: string }) {
   const code = m.status !== "delivered" && m.last_reply ? replyCode(m.last_reply) : undefined;
   return (
     <>
       <span className="af-mono mr-2 sm:hidden">{messageTime(m.created_at, window)}</span>
-      {m.subject || "(no subject)"}
+      <Highlight text={m.subject || "(no subject)"} query={q} />
       {code ? <span className="af-mono ml-2 text-ink">{code}</span> : null}
     </>
   );
 }
+
+/** A message beside the list, opened with Space on its row: who, what, how it went and when. */
+function MessagePeek({ m, href, onClose }: { m?: Message; href: string; onClose: () => void }) {
+  return (
+    <Peek
+      open={Boolean(m)}
+      aria-label="Message preview"
+      title={m?.to ?? ""}
+      description={m ? m.subject || "(no subject)" : undefined}
+      onClose={onClose}
+      footer={
+        <>
+          <span>J and K move, Esc closes</span>
+          <Button size="sm" variant="primary" render={<a href={href} />}>
+            Open
+          </Button>
+        </>
+      }
+    >
+      {m ? (
+        <>
+          <Status
+            status={STATUS_KIND[m.status]}
+            icon={m.status === "deferred" ? <Clock size={14} aria-hidden /> : undefined}
+          >
+            {STATUS_WORD[m.status]}
+          </Status>
+          <KeyValue
+            wide
+            items={[
+              { label: "Id", value: m.id, mono: true, copy: true },
+              {
+                label: "Accepted",
+                value: <Timestamp value={m.created_at}>{`${stamp(m.created_at)} UTC`}</Timestamp>,
+                mono: true,
+              },
+              {
+                label: "Last reply",
+                value: m.last_reply ? replyCode(m.last_reply) : "-",
+                mono: true,
+              },
+              { label: "Provider", value: m.provider.label },
+              ...(m.source ? [{ label: "Source", value: m.source.name }] : []),
+            ]}
+          />
+        </>
+      ) : null}
+    </Peek>
+  );
+}
+
+/** What the list reads: its first page, with the filters of the URL. */
+export const messagesRequests = (search: MessagesSearch) => [
+  read("/v1/messages", { ...listQuery(search), limit: PAGE_SIZE }),
+];
 
 export interface MessagesProps {
   search: MessagesSearch;
@@ -108,8 +170,8 @@ export function Messages({ search, onSearchChange }: MessagesProps) {
   const { data, isPlaceholderData } = list;
   const { rows, total, more } = useWantedPages(list, wanted);
 
-  const box = useRef<HTMLDivElement>(null);
-  useListKeys(box);
+  const [peeked, setPeeked] = useState<string>();
+  const peekedRow = rows.find((m) => m.id === peeked);
 
   useTitle("Messages");
 
@@ -120,6 +182,7 @@ export function Messages({ search, onSearchChange }: MessagesProps) {
     <PageHeader
       crumbs="Infrastructure"
       title="Messages"
+      actions={<ApiRequestButton requests={messagesRequests(search)} />}
       description={
         data
           ? messagesCount(total, more.totalCapped ?? false, {
@@ -298,15 +361,18 @@ export function Messages({ search, onSearchChange }: MessagesProps) {
           <EmptyState icon={<Inbox size={16} aria-hidden />} title="No mail in this window." />
         )
       ) : (
-        <div ref={box}>
+        <>
           <LinkList
             label="Messages"
             aria-busy={!data || isPlaceholderData}
+            navigation
+            onPeek={setPeeked}
+            peeked={peekedRow ? peeked : undefined}
             rows={rows.map((m) => ({
               id: m.id,
               href: messageHref(m.id, search),
-              title: m.to,
-              detail: <MessageLine m={m} window={shown} />,
+              title: <Highlight text={m.to} query={q} />,
+              detail: <MessageLine m={m} window={shown} q={q} />,
               end: <MessageEnd m={m} window={shown} />,
             }))}
             footer={
@@ -315,7 +381,12 @@ export function Messages({ search, onSearchChange }: MessagesProps) {
               ) : undefined
             }
           />
-        </div>
+          <MessagePeek
+            m={peekedRow}
+            href={peekedRow ? messageHref(peekedRow.id, search) : ""}
+            onClose={() => setPeeked(undefined)}
+          />
+        </>
       )}
     </>
   );

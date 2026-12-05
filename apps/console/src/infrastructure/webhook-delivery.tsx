@@ -23,9 +23,22 @@ import {
 } from "../api/index.ts";
 import { webhookDeliveryQuery, webhookQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
+import { ApiRequestButton } from "./api-request.tsx";
+import { read, segment, write } from "./api-requests.ts";
 import { failure } from "./copy.ts";
 import { MESSAGES_PATH, stamp } from "./messages-model.ts";
 import { DELIVERY_STATUS, duration, hostOf, webhookPath } from "./webhooks-model.ts";
+import { when } from "./when.tsx";
+
+/** What a delivery's page reads, then what Redeliver now writes. */
+export const deliveryRequests = (id: string, deliveryId: string) => {
+  const at = `/v1/webhooks/${segment(id)}`;
+  return [
+    read(`${at}/deliveries/${segment(deliveryId)}`),
+    read(at),
+    write("POST", `${at}/deliveries/${segment(deliveryId)}/redeliver`),
+  ];
+};
 
 const ERROR_WORD: Record<NonNullable<WebhookAttempt["error"]>, string> = {
   timeout: "no response",
@@ -47,7 +60,7 @@ function attemptItem(a: WebhookAttempt, next?: string): TimelineItem {
     status,
     title: `Attempt ${a.number}: ${code ?? (a.error ? ERROR_WORD[a.error] : "-")}`,
     detail: `${a.redelivered ? "Redelivered. " : ""}${what}${next ? ` Next try at ${stamp(next)}.` : ""}`,
-    time: time(a.started_at),
+    time: when(a.started_at, time(a.started_at)),
   };
 }
 
@@ -64,7 +77,7 @@ function timeline(d: WebhookDeliveryDetail): TimelineItem[] {
       status: "pending",
       title: `Attempt ${d.attempts + 1}`,
       detail: `Failed if not delivered by ${stamp(d.expires_at)}`,
-      time: time(d.next_attempt_at).slice(0, 8),
+      time: when(d.next_attempt_at, time(d.next_attempt_at).slice(0, 8)),
     });
   }
   return items;
@@ -113,7 +126,12 @@ export function WebhookDeliveryPage({ id, deliveryId }: WebhookDeliveryPageProps
     const notFound = delivery.error instanceof ApiError && delivery.error.status === 404;
     return (
       <>
-        <PageHeader back={{ label: "Endpoint", href: webhookPath(id) }} title={deliveryId} mono />
+        <PageHeader
+          back={{ label: "Endpoint", href: webhookPath(id) }}
+          title={deliveryId}
+          mono
+          actions={<ApiRequestButton requests={deliveryRequests(id, deliveryId)} />}
+        />
         <EmptyState
           icon={<CloudOff size={16} aria-hidden />}
           title={
@@ -137,16 +155,31 @@ export function WebhookDeliveryPage({ id, deliveryId }: WebhookDeliveryPageProps
         back={{ label: d ? hostOf(d.endpoint) : "Endpoint", href: webhookPath(id) }}
         title={d?.event_type ?? "-"}
         mono
-        actions={
+        sticky
+        stickyAction={
           <Button
+            size="sm"
             variant="primary"
             onClick={() => redeliver.mutate()}
             loading={redeliver.isPending}
             disabled={!d || !hook.data || off}
           >
-            <RefreshCw size={16} aria-hidden />
             Redeliver now
           </Button>
+        }
+        actions={
+          <>
+            <ApiRequestButton requests={deliveryRequests(id, deliveryId)} />
+            <Button
+              variant="primary"
+              onClick={() => redeliver.mutate()}
+              loading={redeliver.isPending}
+              disabled={!d || !hook.data || off}
+            >
+              <RefreshCw size={16} aria-hidden />
+              Redeliver now
+            </Button>
+          </>
         }
       />
       {!d ? (
@@ -190,8 +223,8 @@ export function WebhookDeliveryPage({ id, deliveryId }: WebhookDeliveryPageProps
               <KeyValue
                 wide
                 items={[
-                  { label: "Id", value: d.id, mono: true },
-                  { label: "Event", value: d.event_id, mono: true },
+                  { label: "Id", value: d.id, mono: true, copy: true },
+                  { label: "Event", value: d.event_id, mono: true, copy: true },
                   ...(d.message_id
                     ? [
                         {
@@ -223,8 +256,8 @@ export function WebhookDeliveryPage({ id, deliveryId }: WebhookDeliveryPageProps
                 wide
                 items={[
                   { label: "Attempt", value: `${d.attempts} of ${d.max_attempts}`, mono: true },
-                  { label: "Next try", value: stamp(d.next_attempt_at), mono: true },
-                  { label: "Gives up", value: stamp(d.expires_at), mono: true },
+                  { label: "Next try", value: when(d.next_attempt_at), mono: true },
+                  { label: "Gives up", value: when(d.expires_at), mono: true },
                 ]}
               />
             </PanelSection>

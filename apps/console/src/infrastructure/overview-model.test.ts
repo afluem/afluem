@@ -1,9 +1,10 @@
 import { expect, test } from "vitest";
-import type { DeliveryStats } from "../api/index.ts";
+import type { DeliveryStats, Finding, QueueSnapshot } from "../api/index.ts";
 import {
   bucketLabel,
   countChange,
   formatAge,
+  mailStatus,
   metrics,
   rateChange,
   replyCause,
@@ -103,4 +104,85 @@ test("a source names its kind and the shares it delivered and returned", () => {
   });
   expect(sourceLine(src(1000))).toBe("SMTP credential, 98.7% delivered, 0.8% returned");
   expect(sourceLine(src(0))).toBe("SMTP credential");
+});
+
+const queue = (total: number, rows: Partial<QueueSnapshot["providers"][number]>[] = []) =>
+  ({
+    as_of: "2026-11-30T14:37:12Z",
+    total,
+    never_attempted: 0,
+    retrying: total,
+    oldest_seconds: total ? 15_420 : 0,
+    expiring_24h: 0,
+    age_buckets: [],
+    providers: rows.map((r, k) => ({
+      provider: { id: `p${k}`, label: `Provider ${k}` },
+      total: 1,
+      counts: [1],
+      rate_per_minute: 0,
+      ...r,
+    })),
+  }) as QueueSnapshot;
+
+const deferring = (id: string, name: string, severity: "warn" | "fail" = "warn"): Finding => ({
+  id: `fnd_${id}`,
+  severity,
+  code: "provider_deferring",
+  title: `${name} is deferring`,
+  detail: "",
+  subject: { type: "provider", id, name },
+  since: "2026-11-30T12:00:00Z",
+});
+
+test("the sentence says all clear when nothing waits and no provider defers", () => {
+  expect(mailStatus([], queue(0))).toEqual({
+    status: "ok",
+    title: "All clear.",
+    detail: "Mail leaves as it arrives.",
+  });
+});
+
+test("the sentence says mail is leaving with what waits when no provider defers", () => {
+  expect(mailStatus([], queue(3))).toEqual({
+    status: "ok",
+    title: "Mail is leaving.",
+    detail: "3 messages wait, the oldest for 4h 17m.",
+  });
+});
+
+test("the sentence names the providers that defer, and a setup finding does not count", () => {
+  const setup = {
+    ...deferring("dom_01", "example.com"),
+    subject: { type: "domain", id: "dom_01", name: "example.com" },
+  };
+  expect(mailStatus([deferring("microsoft_365", "Microsoft 365"), setup], queue(24))).toEqual({
+    status: "warn",
+    title: "Mail is leaving, except to Microsoft 365.",
+    detail: "24 messages wait, the oldest for 4h 17m.",
+  });
+  expect(
+    mailStatus(
+      [deferring("microsoft_365", "Microsoft 365"), deferring("yahoo", "Yahoo", "fail")],
+      queue(1),
+    ),
+  ).toMatchObject({
+    status: "fail",
+    title: "Mail is leaving, except to Microsoft 365 and Yahoo.",
+    detail: "1 message waits, the oldest for 4h 17m.",
+  });
+});
+
+test("the sentence names a paused queue once, beside the providers that defer", () => {
+  const paused = queue(5, [
+    { provider: { id: "gmail", label: "Gmail" }, paused_at: "2026-11-30T14:00:00Z" },
+    {
+      provider: { id: "microsoft_365", label: "Microsoft 365" },
+      paused_at: "2026-11-30T14:00:00Z",
+    },
+  ]);
+  expect(mailStatus([], paused).title).toBe("Mail is leaving; Gmail and Microsoft 365 are paused.");
+  expect(mailStatus([deferring("microsoft_365", "Microsoft 365")], paused)).toMatchObject({
+    status: "warn",
+    title: "Mail is leaving, except to Microsoft 365; Gmail is paused.",
+  });
 });

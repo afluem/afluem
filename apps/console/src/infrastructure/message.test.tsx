@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { logAt } from "../api/mock/engine.ts";
 import { listMessages } from "../api/mock/messages.ts";
@@ -28,7 +28,28 @@ test("shows the steps of a message, its session and its facts", async () => {
   expect(await screen.findByText(`2 of ${list().total}`)).toBeTruthy();
   expect(screen.getByText("Accepted from API key", { exact: false })).toBeTruthy();
   expect(screen.getByRole("heading", { level: 2, name: "Sessions" })).toBeTruthy();
-  expect(screen.getByText(id, { selector: "dd" })).toBeTruthy();
+  expect(screen.getByText(id, { selector: "dd span" })).toBeTruthy();
+});
+
+test("the id of a message copies itself", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  const id = list().data[1]?.id ?? "";
+  renderMessage(id, search);
+  await screen.findByText(/2 of/);
+  fireEvent.click(screen.getByRole("button", { name: id }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith(id));
+  expect(await screen.findByText("Copied")).toBeTruthy();
+});
+
+test("the API request is the message with the list it was opened from", async () => {
+  const id = list().data[1]?.id ?? "";
+  renderMessage(id, search);
+  await screen.findByText(/2 of/);
+  fireEvent.keyDown(document.body, { key: "." });
+  expect(
+    await screen.findByText(`GET /v1/messages/${id}?window=24h&status=returned&sort=-created_at`),
+  ).toBeTruthy();
 });
 
 test("J and K open the next and previous message of the same list", async () => {

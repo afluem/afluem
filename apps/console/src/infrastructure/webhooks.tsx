@@ -17,6 +17,8 @@ import { useRef, useState } from "react";
 import { api, type WebhookCreate, type WebhookCreated } from "../api/index.ts";
 import { webhooksQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
+import { ApiRequestButton } from "./api-request.tsx";
+import { read, write } from "./api-requests.ts";
 import { failure } from "./copy.ts";
 import { SIGNATURE_HEADER, webhookLine, webhookPath, webhooksSummary } from "./webhooks-model.ts";
 
@@ -146,7 +148,12 @@ export function Webhooks() {
         description={
           data && data.length > 0 ? webhooksSummary(data.map((w) => w.status)) : "\u00a0"
         }
-        actions={<CreateWebhook />}
+        actions={
+          <>
+            <ApiRequestButton requests={[read("/v1/webhooks"), write("POST", "/v1/webhooks")]} />
+            <CreateWebhook />
+          </>
+        }
       />
       {hooks.isError && !data ? (
         <EmptyState
@@ -164,6 +171,7 @@ export function Webhooks() {
         <LinkList
           label="Webhooks"
           aria-busy={!data}
+          navigation
           rows={(data ?? []).map((w) => ({
             id: w.id,
             href: webhookPath(w.id),

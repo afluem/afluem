@@ -3,13 +3,13 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, CircleCheck } from "lucide-react";
 import type { MetricName } from "../api/index.ts";
 import { findingsQuery, queueQuery, replyQuery } from "../queries.ts";
+import { read } from "./api-requests.ts";
 import { REPLY_CATEGORY_LABEL } from "./copy.ts";
 import {
   change,
   filtersOf,
   formatCount,
   formatPercent,
-  isLive,
   previousLabel,
   rangeQuery,
   value,
@@ -20,8 +20,10 @@ import {
   MetricChart,
   MetricPage,
   type MetricPageProps,
+  reportQuery,
   SENT_COLUMN,
   trendCell,
+  useMetricLive,
   useMetricReport,
 } from "./metric-page.tsx";
 import { formatAge, replyCode } from "./overview-model.ts";
@@ -41,16 +43,18 @@ const lastAt = (iso?: string) => (iso ? iso.slice(11, 16) : "-");
 
 export function Deferred({ search, onSearchChange }: MetricPageProps) {
   const compare = search.compare !== "off";
-  const live = isLive(search);
+  const live = useMetricLive(search);
   const filters = filtersOf(search);
   const report = useMetricReport(search, METRICS);
-  const queue = useQuery(queueQuery(filters));
-  const replies = useQuery(
-    replyQuery(
-      { ...rangeQuery(search), ...filters, class: "deferred", samples: 1, limit: 5 },
-      live,
-    ),
-  );
+  const queue = useQuery(queueQuery(filters, live));
+  const replyFilter = {
+    ...rangeQuery(search),
+    ...filters,
+    class: "deferred" as const,
+    samples: 1,
+    limit: 5,
+  };
+  const replies = useQuery(replyQuery(replyFilter, live));
   const findings = useQuery(findingsQuery());
   const t = report.data?.totals;
   const p = report.data?.previous;
@@ -65,6 +69,12 @@ export function Deferred({ search, onSearchChange }: MetricPageProps) {
       onSearchChange={onSearchChange}
       error={report.error}
       updatedAt={report.dataUpdatedAt || undefined}
+      requests={[
+        read("/v1/stats/metrics", reportQuery(search, METRICS)),
+        read("/v1/stats/queue", filters),
+        read("/v1/stats/replies", replyFilter),
+        read("/v1/findings"),
+      ]}
     >
       {providerFindings.map((f) => (
         <Alert

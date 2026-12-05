@@ -10,6 +10,7 @@ import {
   EmptyState,
   Legend,
   LinkList,
+  LiveState,
   Metric,
   Metrics,
   PageHeader,
@@ -17,6 +18,7 @@ import {
   Segmented,
   Sparkline,
   Status,
+  StatusLine,
 } from "@afluem/react";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, CircleCheck, CloudOff, Inbox, RefreshCw, Server } from "lucide-react";
@@ -33,15 +35,19 @@ import {
   deliveryStatsQuery,
   findingsQuery,
   instanceQuery,
+  queueQuery,
   replyStatsQuery,
   sourceStatsQuery,
 } from "../queries.ts";
 import { stringifySearch } from "../search.ts";
 import { CONNECT_PROVIDER_PATH, providerPath } from "../settings/providers-model.ts";
 import { useTitle } from "../title.ts";
+import { ApiRequestButton } from "./api-request.tsx";
+import { read, write } from "./api-requests.ts";
 import { BUCKET_LABEL, failure, namedByPeople, WINDOW_LABEL } from "./copy.ts";
 import { domainPath } from "./domains-model.ts";
 import { ipPath } from "./ips-model.ts";
+import { clockOf, liveState, useHeld, useLivePause } from "./live.ts";
 import { MESSAGES_PATH } from "./messages-model.ts";
 import { formatCount, metricPath } from "./metric-model.ts";
 import {
@@ -49,13 +55,15 @@ import {
   bucketLabel,
   bucketTitle,
   type MetricModel,
+  mailStatus,
   metrics,
   replyCause,
   replyCode,
   sourceLine,
 } from "./overview-model.ts";
 import { placeholder } from "./placeholder.tsx";
-import { queuePath } from "./queues.tsx";
+import { QUEUES_PATH, QueueStatus, queuePath } from "./queues.tsx";
+import { providerLine } from "./queues-model.ts";
 import { SendTestButton, SendTestDialog } from "./send-test.tsx";
 import { webhookPath } from "./webhooks-model.ts";
 
@@ -124,23 +132,39 @@ export interface OverviewProps {
   onWindowChange: (window: StatsWindow) => void;
 }
 
+/** What the overview reads, then what it writes. */
+export const overviewRequests = (window: StatsWindow) => [
+  read("/v1/stats/delivery", { window }),
+  read("/v1/stats/sources", { window, limit: 10 }),
+  read("/v1/stats/replies", { window, limit: 5 }),
+  read("/v1/findings"),
+  read("/v1/stats/queue"),
+  write("POST", "/v1/test-sends"),
+];
+
 export function Overview({ window, onWindowChange }: OverviewProps) {
   const queryClient = useQueryClient();
   const [testing, setTesting] = useState(false);
   const [view, setView] = useState<"replies" | "sources">("replies");
   const [allSources, setAllSources] = useState(false);
-  const [delivery, sources, replies, findings] = useQueries({
+  const { paused, toggle, resume } = useLivePause();
+  const live = !paused;
+  const [delivery, sources, replies, findings, queue] = useQueries({
     queries: [
-      deliveryStatsQuery(window),
-      sourceStatsQuery(window),
-      replyStatsQuery(window),
-      findingsQuery(),
+      deliveryStatsQuery(window, live),
+      sourceStatsQuery(window, live),
+      replyStatsQuery(window, live),
+      findingsQuery(live),
+      queueQuery({}, live),
     ],
   });
   const providers = useQuery(anyProviderQuery());
   const all = [delivery, sources, replies, findings];
   const failed = all.find((q) => q.isError && q.data === undefined)?.error;
   const refreshing = all.some((q) => q.isFetching) && all.every((q) => q.data !== undefined);
+  const updatedAt = delivery.dataUpdatedAt;
+  const findingData = findings.data;
+  const snapshot = useHeld(queue.data, paused);
 
   useTitle("Overview");
 
@@ -162,11 +186,13 @@ export function Overview({ window, onWindowChange }: OverviewProps) {
   }
 
   const refresh = () => {
+    resume();
     for (const query of [
       deliveryStatsQuery(window),
       sourceStatsQuery(window),
       replyStatsQuery(window),
       findingsQuery(),
+      queueQuery({}),
       instanceQuery(),
     ]) {
       void queryClient.invalidateQueries({ queryKey: query.queryKey });
@@ -181,12 +207,21 @@ export function Overview({ window, onWindowChange }: OverviewProps) {
         description={`${WINDOW_LABEL[window]}, times in UTC.`}
         actions={
           <>
+            <ApiRequestButton requests={overviewRequests(window)} />
             <Segmented
               label="Range"
               value={window}
               onValueChange={onWindowChange}
               options={STATS_WINDOWS.map((value) => ({ value, label: value }))}
             />
+            {updatedAt ? (
+              <LiveState
+                state={liveState(paused, all.find((q) => q.isError)?.error)}
+                at={clockOf(updatedAt)}
+                updatedAt={updatedAt}
+                onToggle={toggle}
+              />
+            ) : null}
             <Button onClick={refresh} loading={refreshing}>
               <RefreshCw size={16} aria-hidden />
               Refresh
@@ -220,7 +255,9 @@ export function Overview({ window, onWindowChange }: OverviewProps) {
 
   const stale = (q: { isPlaceholderData: boolean; isPending: boolean }) =>
     q.isPlaceholderData || q.isPending;
-  const findingList = findings.data?.data ?? [];
+  const findingList = findingData?.data ?? [];
+  const status = findingData && snapshot ? mailStatus(findingList, snapshot) : undefined;
+  const queueRows = snapshot?.providers ?? [];
   const delivering = findingList.filter((f) => f.subject.type === "provider");
   const setup = findingList.filter((f) => f.subject.type !== "provider");
   const linked = setup.filter((f) => findingHref(f));
@@ -235,6 +272,9 @@ export function Overview({ window, onWindowChange }: OverviewProps) {
   return (
     <>
       {header}
+      {status ? (
+        <StatusLine status={status.status} title={status.title} detail={status.detail} />
+      ) : null}
       {delivering.map((f) => (
         <Alert
           key={f.id}
@@ -328,6 +368,38 @@ export function Overview({ window, onWindowChange }: OverviewProps) {
               />
             ) : null}
           </>
+        )}
+      </Section>
+      <Section
+        title="Providers"
+        description="What waits for each receiving provider, and whether its queue moves."
+        aria-busy={queue.isPending}
+      >
+        {snapshot && queueRows.length === 0 ? (
+          <EmptyState
+            icon={<CircleCheck size={16} aria-hidden />}
+            title="Nothing is waiting."
+            description="New mail goes out as it arrives."
+          />
+        ) : (
+          <LinkList
+            label="Providers"
+            rows={queueRows.map((row) => ({
+              id: row.provider.id,
+              href: queuePath(row.provider.id),
+              title: row.provider.label,
+              detail: providerLine(row, snapshot?.age_buckets ?? []),
+              end: <QueueStatus row={row} />,
+            }))}
+            footer={
+              snapshot ? (
+                <Button size="sm" variant="ghost" render={<a href={QUEUES_PATH} />}>
+                  All queues
+                  <ArrowRight size={16} aria-hidden />
+                </Button>
+              ) : undefined
+            }
+          />
         )}
       </Section>
       <Section

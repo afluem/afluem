@@ -1,4 +1,5 @@
 import {
+  type ApiRequest,
   Button,
   Card,
   type ChartReference,
@@ -30,11 +31,13 @@ import {
   Inbox,
   Send,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { createContext, type ReactNode, useContext, useState } from "react";
 import type { MetricName, MetricRow, MetricsReport } from "../api/index.ts";
 import { metricsQuery } from "../queries.ts";
 import { stringifySearch } from "../search.ts";
 import { useTitle } from "../title.ts";
+import { ApiRequestButton } from "./api-request.tsx";
+import { read } from "./api-requests.ts";
 import { failure } from "./copy.ts";
 import {
   axisEvery,
@@ -62,6 +65,27 @@ import {
   value,
 } from "./metric-model.ts";
 import { placeholder } from "./placeholder.tsx";
+
+const MetricLive = createContext<{ paused: boolean; toggle: () => void }>({
+  paused: false,
+  toggle: () => {},
+});
+
+/** Holds whether the person paused the live updates of a metric page. */
+export function MetricLiveProvider({ children }: { children: ReactNode }) {
+  const [paused, setPaused] = useState(false);
+  return (
+    <MetricLive.Provider value={{ paused, toggle: () => setPaused((p) => !p) }}>
+      {children}
+    </MetricLive.Provider>
+  );
+}
+
+/** Whether the queries of a metric page refresh: the range ends now and the page is not paused. */
+export function useMetricLive(search: MetricSearch) {
+  const { paused } = useContext(MetricLive);
+  return isLive(search) && !paused;
+}
 
 export interface MetricPageProps {
   search: MetricSearch;
@@ -217,27 +241,27 @@ export function MetricPage({
   status,
   error,
   updatedAt,
+  requests = [],
   children,
 }: MetricPageProps & {
   page: MetricPageId;
   status?: "delivered" | "deferred" | "returned";
   error?: unknown;
   updatedAt?: number;
+  /** What the page reads besides the four tabs. */
+  requests?: ApiRequest[];
   children: ReactNode;
 }) {
   const live = isLive(search);
+  const pause = useContext(MetricLive);
   const title = METRIC_PAGES.find((p) => p.id === page)?.label ?? "";
-  const tabs = useQuery(
-    metricsQuery(
-      {
-        ...rangeQuery(search),
-        ...filtersOf(search),
-        metrics: TAB_METRICS,
-        compare: "previous_period",
-      },
-      live,
-    ),
-  );
+  const tabQuery = {
+    ...rangeQuery(search),
+    ...filtersOf(search),
+    metrics: TAB_METRICS,
+    compare: "previous_period" as const,
+  };
+  const tabs = useQuery(metricsQuery(tabQuery, live && !pause.paused));
 
   useTitle(`${title}`);
 
@@ -255,14 +279,17 @@ export function MetricPage({
         description={rangeLabel(search)}
         actions={
           <>
+            <ApiRequestButton requests={[read("/v1/stats/metrics", tabQuery), ...requests]} />
             {updatedAt ? (
               <LiveState
-                state={error ? "stale" : live ? "live" : "paused"}
+                state={error ? "stale" : live && !pause.paused ? "live" : "paused"}
                 at={
                   live || error
                     ? time(updatedAt)
                     : `${range?.from.slice(5)} to ${range?.to.slice(5)}`
                 }
+                updatedAt={live ? updatedAt : undefined}
+                onToggle={live ? pause.toggle : undefined}
               />
             ) : null}
             <RangePicker
@@ -482,18 +509,16 @@ export const SENT_COLUMN: BreakdownColumn = {
   cell: (r) => formatCount(value(r.values, "sent")),
 };
 
+/** The query of a page's own report: its metrics over the range, with the filters. */
+export const reportQuery = (search: MetricSearch, metrics: MetricName[]) => ({
+  ...rangeQuery(search),
+  ...filtersOf(search),
+  metrics,
+  compare: search.compare !== "off" ? ("previous_period" as const) : ("none" as const),
+});
+
 export function useMetricReport(search: MetricSearch, metrics: MetricName[]) {
-  return useQuery(
-    metricsQuery(
-      {
-        ...rangeQuery(search),
-        ...filtersOf(search),
-        metrics,
-        compare: search.compare !== "off" ? "previous_period" : "none",
-      },
-      isLive(search),
-    ),
-  );
+  return useQuery(metricsQuery(reportQuery(search, metrics), useMetricLive(search)));
 }
 
 /** The breakdown of a page by one dimension: each row filters the page, the rest is in Other. */
@@ -524,7 +549,7 @@ export function Breakdown({
         trend_points: 12,
         limit: 10,
       },
-      isLive(search),
+      useMetricLive(search),
     ),
   );
   const label = FILTERS.find((f) => f.key === by)?.label ?? "";

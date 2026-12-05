@@ -61,7 +61,17 @@ test("Check DNS now runs a check and shows its time", async () => {
   expect(await screen.findByText("Not checked yet")).toBeTruthy();
   vi.setSystemTime(new Date("2026-11-30T14:40:00Z"));
   fireEvent.click(screen.getByRole("button", { name: "Check DNS now" }));
-  expect(await screen.findByText("Checked 14:40:00 UTC")).toBeTruthy();
+  const at = await screen.findByText("14:40:00 UTC", { selector: "time" });
+  expect(at.getAttribute("dateTime")).toBe("2026-11-30T14:40:00Z");
+  expect(at.closest("p")?.textContent).toBe("Checked 14:40:00 UTC");
+});
+
+test("the host and value of a record copy themselves", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  wrap(<DomainPage id="dom_04" />);
+  fireEvent.click(await screen.findByRole("button", { name: "afl1._domainkey" }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith("afl1._domainkey"));
 });
 
 test("an unknown domain says so", async () => {

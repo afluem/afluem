@@ -35,6 +35,8 @@ import {
   domainsQuery,
 } from "../queries.ts";
 import { useTitle } from "../title.ts";
+import { ApiRequestButton } from "./api-request.tsx";
+import { read } from "./api-requests.ts";
 import { failure } from "./copy.ts";
 import {
   CLASS_HELP,
@@ -275,6 +277,13 @@ export function Dmarc({ search, onSearchChange }: DmarcProps) {
       description={`${WINDOW_LABEL[window]} of aggregate reports, by the day each report ends, in UTC.`}
       actions={
         <>
+          <ApiRequestButton
+            requests={[
+              read("/v1/dmarc/sources", { ...query, limit: 500 }),
+              read("/v1/dmarc/series", query),
+              read("/v1/dmarc/reports", { ...query, limit: 500 }),
+            ]}
+          />
           <Menu.Root>
             <Menu.Trigger render={<Button />}>
               {search.domain ? domainName(search.domain) : "All domains"}

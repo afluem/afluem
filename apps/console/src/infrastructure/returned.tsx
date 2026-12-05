@@ -11,13 +11,13 @@ import { useQuery } from "@tanstack/react-query";
 import { CircleCheck } from "lucide-react";
 import type { MetricName, ReplyStats } from "../api/index.ts";
 import { replyQuery } from "../queries.ts";
+import { read } from "./api-requests.ts";
 import { REPLY_CATEGORY_LABEL } from "./copy.ts";
 import {
   change,
   filtersOf,
   formatCount,
   formatPercent,
-  isLive,
   previousLabel,
   rangeQuery,
   value,
@@ -28,8 +28,10 @@ import {
   MetricChart,
   MetricPage,
   type MetricPageProps,
+  reportQuery,
   SENT_COLUMN,
   trendCell,
+  useMetricLive,
   useMetricReport,
 } from "./metric-page.tsx";
 import { replyCode } from "./overview-model.ts";
@@ -87,15 +89,17 @@ const CAUSE_COLUMNS: Column<ReplyStats>[] = [
 
 export function Returned({ search, onSearchChange }: MetricPageProps) {
   const compare = search.compare !== "off";
-  const live = isLive(search);
+  const live = useMetricLive(search);
   const filters = filtersOf(search);
   const report = useMetricReport(search, METRICS);
-  const causes = useQuery(
-    replyQuery(
-      { ...rangeQuery(search), ...filters, class: "returned", samples: 1, limit: 10 },
-      live,
-    ),
-  );
+  const causeFilter = {
+    ...rangeQuery(search),
+    ...filters,
+    class: "returned" as const,
+    samples: 1,
+    limit: 10,
+  };
+  const causes = useQuery(replyQuery(causeFilter, live));
   const t = report.data?.totals;
   const p = report.data?.previous;
   const d = change(value(t, "returned_rate"), value(p, "returned_rate"), "pt");
@@ -108,6 +112,10 @@ export function Returned({ search, onSearchChange }: MetricPageProps) {
       onSearchChange={onSearchChange}
       error={report.error}
       updatedAt={report.dataUpdatedAt || undefined}
+      requests={[
+        read("/v1/stats/metrics", reportQuery(search, METRICS)),
+        read("/v1/stats/replies", causeFilter),
+      ]}
     >
       <MetricHero
         label="Returned"

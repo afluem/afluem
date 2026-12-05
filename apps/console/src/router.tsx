@@ -50,6 +50,7 @@ import {
   metricPath,
   parseMetricSearch,
 } from "./infrastructure/metric-model.ts";
+import { MetricLiveProvider } from "./infrastructure/metric-page.tsx";
 import { Overview } from "./infrastructure/overview.tsx";
 import { QueuePage } from "./infrastructure/queue.tsx";
 import { QUEUES_PATH, Queues } from "./infrastructure/queues.tsx";
@@ -597,10 +598,14 @@ const metricRoutes = (Object.keys(METRIC_COMPONENTS) as MetricPageId[]).map((id)
       const scenario = scenarioOf(raw);
       const Page = METRIC_COMPONENTS[id];
       return (
-        <Page
-          search={parseMetricSearch(raw)}
-          onSearchChange={(next) => navigate({ search: { ...next, scenario }, resetScroll: false })}
-        />
+        <MetricLiveProvider>
+          <Page
+            search={parseMetricSearch(raw)}
+            onSearchChange={(next) =>
+              navigate({ search: { ...next, scenario }, resetScroll: false })
+            }
+          />
+        </MetricLiveProvider>
       );
     },
   });

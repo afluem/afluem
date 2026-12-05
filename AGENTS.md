@@ -746,16 +746,42 @@ A link to the page on screen (a tab, a filter) and a page's own search
 change keep the scroll (`splitHref` and `resetScroll: false` in
 `src/router.tsx`); a link to another page starts at the top.
 
-- Overview: reads `/v1/stats/metrics`, `/v1/stats/queue`,
-  `/v1/stats/replies` and `/v1/findings`; while `/v1/providers` lists no
-  connection it holds only "No provider connected yet." and Connect a
-  provider. A finding about a receiving provider leads the page as an
-  alert that opens its queue. Each metric opens its tab of Metrics; the
-  Volume chart follows. The other findings are Setup to fix, a
+Every Infrastructure page shows its work: the code button in its header
+and the `.` key (`ApiRequestButton` in `api-request.tsx`) open the design
+system's `RequestSheet` with the `/v1` requests behind the view, the
+filters of the URL applied, as `curl` against the console's origin with
+the key in `AFLUEM_API_KEY`; each page builds its list with `read` and
+`write` (`api-requests.ts`) from the same query objects its queries
+send, reads first, then what its actions write. A record page sets
+`sticky` on `PageHeader` with its primary action as `stickyAction`, copies
+its ids, hosts, addresses and DNS values (`copy` on `KeyValue`) and prints
+times through `when` (`when.tsx`, the design system's `Timestamp`: UTC,
+with the full date, local time and age on hover). The main list of a
+list page takes J and K (`LinkList` `navigation`). The live pages
+(Overview, Queues, a provider's queue, Metrics) show `LiveState` with
+`updatedAt` from the query's `dataUpdatedAt`, and its button pauses the
+refetch (`useLivePause` in `live.ts`; `useHeld` keeps a snapshot the
+sidebar still refreshes, such as `/v1/stats/queue`; `MetricLiveProvider`
+holds the pause for the metric pages). `#root` in `index.html` carries
+`max-[999px]:[&_.af-content]:m-0`: design system 0.15.0 keeps the old
+panel's 8px margin on `.af-content` under 1000px, which scrolls the page
+sideways on a phone; remove the utility once the design system drops it.
+
+- Overview: reads `/v1/stats/delivery`, `/v1/stats/sources`,
+  `/v1/stats/queue`, `/v1/stats/replies` and `/v1/findings`, live every
+  30 seconds; while `/v1/providers` lists no connection it holds only "No
+  provider connected yet." and Connect a provider. A `StatusLine` opens
+  the page: `mailStatus` in `overview-model.ts` says "All clear.", "Mail
+  is leaving." or "Mail is leaving, except to <providers>." from the
+  findings about receiving providers and the paused queues, with what
+  waits and for how long. A finding about a receiving provider follows
+  as an alert that opens its queue. Each metric opens its tab of Metrics;
+  the Volume chart follows. The other findings are Setup to fix, a
   `LinkList` whose rows open where each is fixed: a domain, an IP, a
   webhook endpoint, a provider connection's settings page (subject type
   `connection`); it warns about an endpoint only while failed tries keep
-  it off. Last, Replies (the codes other than 2xx, with the accepted
+  it off. Then Providers, each receiving provider's queue state from
+  `/v1/stats/queue` opening its queue, with All queues. Last, Replies (the codes other than 2xx, with the accepted
   count in the line above) or Sources (a `LinkList` of each source with
   its kind and delivered and returned shares, `sourceLine`, opening its
   messages).
@@ -765,7 +791,8 @@ change keep the scroll (`splitHref` and `resetScroll: false` in
   UTC days picked on the calendar of `RangePicker`, within the last 7 days
   the API takes), the filters (provider, sending domain, source, IP pool),
   the comparison and the breakdown dimension (picked in the "By" menu of
-  Breakdown) live in the URL (`metric-model.ts`)
+  Breakdown) live in the URL; a range that ends now refreshes until its
+  `LiveState` pauses it (`useMetricLive`) (`metric-model.ts`)
   with the names the API takes, and Messages opens with the same range and
   filters. A breakdown row adds its value as a filter. On Deferred, a
   finding about a receiving provider shows as an alert that opens its
@@ -773,9 +800,12 @@ change keep the scroll (`splitHref` and `resetScroll: false` in
   deferrals over the range; what waits now is Queues.
 - Messages (`messages.tsx`): a `LinkList` of recipients, each with its
   subject, the reply of a message not delivered, its status and time,
-  under a count of the list (`messagesCount`); J and K move through the
-  rows (`useListKeys` in `list-keys.ts`, the `LinkList` counterpart of
-  the design system's `useRowNavigation`). A row opens the message
+  under a count of the list (`messagesCount`), the search marked in each
+  row (`Highlight`); J and K move through the rows (`LinkList`
+  `navigation`) and Space opens the focused one in a `Peek` beside the
+  list (`MessagePeek`: recipient, subject, status, id to copy, accepted
+  time, last reply, provider, source and Open), which J and K carry along
+  and Escape closes. A row opens the message
   (`message.tsx`, `/infrastructure/messages/<id>` and `/headers`, from
   `/v1/messages/{id}`): an alert for a deferred or returned message
   (`messageIssue`; a deferred one links its provider's queue,
@@ -828,7 +858,7 @@ change keep the scroll (`splitHref` and `resetScroll: false` in
   paused, its findings, counts, the 4xx replies of the last 24 hours,
   ages, and a `LinkList` of the deferred messages with their tries, last
   reply and next try, each opening the message within that list (J and K
-  move through them). Retry now (`/v1/queues/{provider}/retry`) moves the next try of
+  move through them). Both pause their live refresh from `LiveState`. Retry now (`/v1/queues/{provider}/retry`) moves the next try of
   each to now; Pause and Resume (`/pause`, `/resume`) hold and release the
   provider. A paused provider has no next try, refuses Retry now and shows
   as paused in Queues. The three actions are served: they act on the

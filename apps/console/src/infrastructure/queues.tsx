@@ -17,7 +17,10 @@ import { ArrowRight, CircleCheck, Clock, CloudOff, Pause } from "lucide-react";
 import type { QueueProviderRow } from "../api/index.ts";
 import { findingsQuery, queueQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
+import { ApiRequestButton } from "./api-request.tsx";
+import { read } from "./api-requests.ts";
 import { failure } from "./copy.ts";
+import { liveState, useHeld, useLivePause } from "./live.ts";
 import { MESSAGES_PATH } from "./messages-model.ts";
 import { formatCount } from "./metric-model.ts";
 import { formatAge } from "./overview-model.ts";
@@ -64,10 +67,15 @@ function Rate({ row }: { row: QueueProviderRow }) {
 }
 
 /** What waits in the queue now: how much, how old, for which provider, and how fast it may go out. */
+/** What the queues page reads. */
+export const queuesRequests = () => [read("/v1/stats/queue"), read("/v1/findings")];
+
 export function Queues() {
-  const queue = useQuery(queueQuery({}));
+  const live = useLivePause();
+  const queue = useQuery(queueQuery({}, !live.paused));
   const findings = useQuery(findingsQuery());
-  const q = queue.data;
+  const q = useHeld(queue.data, live.paused);
+  const updatedAt = useHeld(queue.dataUpdatedAt, live.paused);
   const providerFindings = (findings.data?.data ?? []).filter((f) => f.subject.type === "provider");
   const providers = q?.providers ?? [];
   const waiting = providers.filter((row) => row.total > 0);
@@ -82,7 +90,15 @@ export function Queues() {
       description={q ? queueSummary(q.total, waiting.length) : "\u00a0"}
       actions={
         <>
-          {q ? <LiveState state={queue.error ? "stale" : "live"} at={time(q.as_of)} /> : null}
+          <ApiRequestButton requests={queuesRequests()} />
+          {q ? (
+            <LiveState
+              state={liveState(live.paused, queue.error)}
+              at={time(q.as_of)}
+              updatedAt={updatedAt}
+              onToggle={live.toggle}
+            />
+          ) : null}
           <Button render={<a href={`${MESSAGES_PATH}?window=7d&status=deferred`} />}>
             Deferred messages
             <ArrowRight size={16} aria-hidden />
@@ -154,6 +170,7 @@ export function Queues() {
           <LinkList
             label="Providers"
             aria-busy={!q}
+            navigation
             rows={providers.map((row) => ({
               id: row.provider.id,
               href: queuePath(row.provider.id),

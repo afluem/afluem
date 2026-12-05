@@ -1,5 +1,6 @@
 import { Card, Delta, MetricHero, ShareBar } from "@afluem/react";
 import type { MetricName } from "../api/index.ts";
+import { read } from "./api-requests.ts";
 import {
   change,
   formatCount,
@@ -14,6 +15,7 @@ import {
   MetricChart,
   MetricPage,
   type MetricPageProps,
+  reportQuery,
   SENT_COLUMN,
   trendCell,
   useMetricReport,
@@ -102,6 +104,7 @@ export function Delivered({ search, onSearchChange }: MetricPageProps) {
       onSearchChange={onSearchChange}
       error={report.error}
       updatedAt={report.dataUpdatedAt || undefined}
+      requests={[read("/v1/stats/metrics", reportQuery(search, METRICS))]}
     >
       <MetricHero
         label="Delivered"

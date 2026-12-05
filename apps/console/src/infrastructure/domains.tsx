@@ -3,6 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Clock, CloudOff, Globe } from "lucide-react";
 import { domainsQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
+import { ApiRequestButton } from "./api-request.tsx";
+import { read, write } from "./api-requests.ts";
 import { failure } from "./copy.ts";
 import { DOMAIN_STATUS, domainPath, domainsSummary } from "./domains-model.ts";
 import { AddDomain } from "./setup-actions.tsx";
@@ -20,7 +22,12 @@ export function Domains({ onAdded }: { onAdded?: (id: string) => void } = {}) {
         crumbs="Infrastructure"
         title="Domains"
         description={data ? domainsSummary(data.map((d) => d.status)) : " "}
-        actions={<AddDomain onAdded={onAdded} />}
+        actions={
+          <>
+            <ApiRequestButton requests={[read("/v1/domains"), write("POST", "/v1/domains")]} />
+            <AddDomain onAdded={onAdded} />
+          </>
+        }
       />
       {domains.isError && !data ? (
         <EmptyState
@@ -38,6 +45,7 @@ export function Domains({ onAdded }: { onAdded?: (id: string) => void } = {}) {
         <LinkList
           label="Domains"
           aria-busy={!data}
+          navigation
           rows={(data ?? []).map((d) => ({
             id: d.id,
             href: domainPath(d.id),

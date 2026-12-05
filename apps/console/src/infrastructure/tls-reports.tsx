@@ -14,6 +14,8 @@ import { CircleCheck, CloudOff, Lock, Mail } from "lucide-react";
 import { DMARC_WINDOWS } from "../api/index.ts";
 import { tlsReportsQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
+import { ApiRequestButton } from "./api-request.tsx";
+import { read } from "./api-requests.ts";
 import { failure } from "./copy.ts";
 import { share } from "./dmarc-model.ts";
 import { formatCount, formatPercent } from "./metric-model.ts";
@@ -72,6 +74,7 @@ export function TlsReports({ search, onSearchChange }: TlsReportsProps) {
       crumbs="Infrastructure"
       title="TLS reports"
       count={data ? formatCount(data.length) : undefined}
+      actions={<ApiRequestButton requests={[read("/v1/tlsrpt/reports", { window, limit: 500 })]} />}
     />
   );
 

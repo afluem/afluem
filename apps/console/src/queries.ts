@@ -45,6 +45,9 @@ const key = (...parts: unknown[]) => [...parts, { scenario: currentScenario() ??
 
 export const PAGE_SIZE = 25;
 
+const LIVE = 30_000;
+const PROVISIONING = 2_000;
+
 const pages = <P extends { has_more: boolean; next_cursor?: string }>(
   queryKey: unknown[],
   fetch: (cursor: string | undefined) => Promise<P>,
@@ -96,38 +99,42 @@ export const instanceQuery = () =>
     refetchInterval: 30_000,
   });
 
-export const deliveryStatsQuery = (window: StatsWindow) =>
+export const deliveryStatsQuery = (window: StatsWindow, live = false) =>
   queryOptions({
     queryKey: key("stats", "delivery", window),
     queryFn: () => api.getDeliveryStats(window),
     placeholderData: keepPreviousData,
+    refetchInterval: live ? LIVE : false,
   });
 
-export const sourceStatsQuery = (window: StatsWindow) =>
+export const sourceStatsQuery = (window: StatsWindow, live = false) =>
   queryOptions({
     queryKey: key("stats", "sources", window),
     queryFn: () => api.listSourceStats(window, 10),
     placeholderData: keepPreviousData,
+    refetchInterval: live ? LIVE : false,
   });
 
-export const replyStatsQuery = (window: StatsWindow) =>
+export const replyStatsQuery = (window: StatsWindow, live = false) =>
   queryOptions({
     queryKey: key("stats", "replies", window),
     queryFn: () => api.listReplyStats({ window, limit: 5 }),
     placeholderData: keepPreviousData,
+    refetchInterval: live ? LIVE : false,
   });
 
-export const findingsQuery = () =>
-  queryOptions({ queryKey: key("findings"), queryFn: () => api.listFindings() });
+export const findingsQuery = (live = false) =>
+  queryOptions({
+    queryKey: key("findings"),
+    queryFn: () => api.listFindings(),
+    refetchInterval: live ? LIVE : false,
+  });
 
 /** The pages of one list of messages; the page in the URL decides how many are fetched. */
 export const messagesQuery = (filter: Omit<ListMessagesQuery, "cursor" | "limit">) =>
   pages(key("messages", filter), (cursor) =>
     api.listMessages({ ...filter, limit: PAGE_SIZE, cursor }),
   );
-
-const LIVE = 30_000;
-const PROVISIONING = 2_000;
 
 export const metricsQuery = (query: StatsMetricsQuery, live: boolean) =>
   queryOptions({
@@ -137,12 +144,12 @@ export const metricsQuery = (query: StatsMetricsQuery, live: boolean) =>
     refetchInterval: live ? LIVE : false,
   });
 
-export const queueQuery = (query: StatsQueueQuery) =>
+export const queueQuery = (query: StatsQueueQuery, live = true) =>
   queryOptions({
     queryKey: key("stats", "queue", query),
     queryFn: () => api.getStatsQueue(query),
     placeholderData: keepPreviousData,
-    refetchInterval: LIVE,
+    refetchInterval: live ? LIVE : false,
   });
 
 export const replyQuery = (query: ListReplyStatsQuery, live: boolean) =>
@@ -250,12 +257,13 @@ export const sendingLimitsQuery = () =>
   });
 
 /** The 4xx replies of one provider over the last 24 hours, the most frequent first. */
-export const queueRepliesQuery = (provider: string) =>
+export const QUEUE_REPLIES = { window: "24h", class: "deferred", limit: 10 } as const;
+
+export const queueRepliesQuery = (provider: string, live = true) =>
   queryOptions({
     queryKey: key("stats", "replies", "queue", provider),
-    queryFn: () =>
-      api.listReplyStats({ window: "24h", class: "deferred", provider: [provider], limit: 10 }),
-    refetchInterval: LIVE,
+    queryFn: () => api.listReplyStats({ ...QUEUE_REPLIES, provider: [provider] }),
+    refetchInterval: live ? LIVE : false,
   });
 
 export const discoveredIpsQuery = () =>

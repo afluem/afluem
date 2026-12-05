@@ -12,16 +12,25 @@ import {
   Metrics,
   PageHeader,
   Section,
+  Timestamp,
   useToast,
 } from "@afluem/react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, CircleCheck, CloudOff, Inbox, Pause, Play, RefreshCw } from "lucide-react";
-import { useRef } from "react";
 import { api, type ReplyStats } from "../api/index.ts";
-import { findingsQuery, messagesQuery, queueQuery, queueRepliesQuery } from "../queries.ts";
+import {
+  findingsQuery,
+  messagesQuery,
+  PAGE_SIZE,
+  QUEUE_REPLIES,
+  queueQuery,
+  queueRepliesQuery,
+} from "../queries.ts";
 import { useTitle } from "../title.ts";
+import { ApiRequestButton } from "./api-request.tsx";
+import { read, segment, write } from "./api-requests.ts";
 import { failure } from "./copy.ts";
-import { useListKeys } from "./list-keys.ts";
+import { liveState, useLivePause } from "./live.ts";
 import { listHref, type MessagesSearch, messageHref, stamp } from "./messages-model.ts";
 import { formatCount } from "./metric-model.ts";
 import { formatAge, replyCause, replyCode } from "./overview-model.ts";
@@ -47,18 +56,32 @@ const REPLY_COLUMNS: Column<ReplyStats>[] = [
     width: 150,
     align: "end",
     mono: true,
-    cell: (r) => stamp(r.last_seen_at),
+    cell: (r) =>
+      r.last_seen_at ? <Timestamp value={r.last_seen_at}>{stamp(r.last_seen_at)}</Timestamp> : "-",
   },
+];
+
+const WAITING: MessagesSearch = { window: "7d", status: ["deferred"] };
+
+/** What a provider's queue page reads, then what its actions write. */
+export const queueRequests = (provider: string, paused: boolean) => [
+  read("/v1/stats/queue", { provider }),
+  read("/v1/stats/replies", { ...QUEUE_REPLIES, provider }),
+  read("/v1/messages", { ...WAITING, provider, limit: PAGE_SIZE }),
+  read("/v1/findings"),
+  write("POST", `/v1/queues/${segment(provider)}/retry`),
+  write("POST", `/v1/queues/${segment(provider)}/${paused ? "resume" : "pause"}`),
 ];
 
 const time = (iso: string) => iso.slice(11, 19);
 
 /** One provider's part of the queue: how much waits, how long, what it answers, and each message. */
 export function QueuePage({ provider }: { provider: string }) {
-  const queue = useQuery(queueQuery({ provider: [provider] }));
-  const replies = useQuery(queueRepliesQuery(provider));
+  const live = useLivePause();
+  const queue = useQuery(queueQuery({ provider: [provider] }, !live.paused));
+  const replies = useQuery(queueRepliesQuery(provider, !live.paused));
   const findings = useQuery(findingsQuery());
-  const list: MessagesSearch = { window: "7d", status: ["deferred"], provider: [provider] };
+  const list: MessagesSearch = { ...WAITING, provider: [provider] };
   const messages = useInfiniteQuery(messagesQuery(list));
   const q = queue.data;
   const row = q?.providers.find((p) => p.provider.id === provider);
@@ -102,15 +125,17 @@ export function QueuePage({ provider }: { provider: string }) {
 
   useTitle(`${label} - Queues`);
 
-  const box = useRef<HTMLDivElement>(null);
-  useListKeys(box);
   const back = { label: "Queues", href: QUEUES_PATH };
 
   if ((queue.isError && !q) || (q && !row)) {
     const notFound = Boolean(q && !row);
     return (
       <>
-        <PageHeader back={back} title={label} />
+        <PageHeader
+          back={back}
+          title={label}
+          actions={<ApiRequestButton requests={queueRequests(provider, false)} />}
+        />
         <EmptyState
           icon={<CloudOff size={16} aria-hidden />}
           title={
@@ -134,12 +159,34 @@ export function QueuePage({ provider }: { provider: string }) {
       <PageHeader
         back={back}
         title={label}
+        sticky
         status={row ? <QueueStatus row={row} /> : null}
         description={
-          q ? <LiveState state={queue.error ? "stale" : "live"} at={time(q.as_of)} /> : "\u00a0"
+          q ? (
+            <LiveState
+              state={liveState(live.paused, queue.error)}
+              at={time(q.as_of)}
+              updatedAt={queue.dataUpdatedAt}
+              onToggle={live.toggle}
+            />
+          ) : (
+            "\u00a0"
+          )
+        }
+        stickyAction={
+          <Button
+            size="sm"
+            variant="primary"
+            onClick={() => retry.mutate()}
+            loading={retry.isPending}
+            disabled={!row || paused || row.total === 0}
+          >
+            Retry now
+          </Button>
         }
         actions={
           <>
+            <ApiRequestButton requests={queueRequests(provider, paused)} />
             <Button render={<a href={listHref(list)} />}>
               Messages
               <ArrowRight size={16} aria-hidden />
@@ -235,37 +282,36 @@ export function QueuePage({ provider }: { provider: string }) {
         {page && waiting.length === 0 ? (
           <EmptyState icon={<CircleCheck size={16} aria-hidden />} title="Nothing is waiting." />
         ) : (
-          <div ref={box}>
-            <LinkList
-              label={`Messages waiting for ${label}`}
-              aria-busy={!page}
-              rows={waiting.map((m) => ({
-                id: m.id,
-                href: messageHref(m.id, list),
-                title: m.to,
-                detail: (
-                  <>
-                    <SourceText m={m} />
-                    {`, ${waitingLine(m)}`}
-                  </>
-                ),
-                end: <span className="af-mono text-ink-muted">{nextTry(m)}</span>,
-              }))}
-              footer={
-                page && page.total > 0 ? (
-                  <span className="flex w-full items-center justify-between gap-4">
-                    <span className="af-mono text-ink-muted">{`${formatCount(waiting.length)} of ${formatCount(page.total)}`}</span>
-                    {page.total > waiting.length ? (
-                      <Button size="sm" render={<a href={listHref(list)} />}>
-                        {`All ${formatCount(page.total)} in Messages`}
-                        <ArrowRight size={16} aria-hidden />
-                      </Button>
-                    ) : null}
-                  </span>
-                ) : undefined
-              }
-            />
-          </div>
+          <LinkList
+            label={`Messages waiting for ${label}`}
+            aria-busy={!page}
+            navigation
+            rows={waiting.map((m) => ({
+              id: m.id,
+              href: messageHref(m.id, list),
+              title: m.to,
+              detail: (
+                <>
+                  <SourceText m={m} />
+                  {`, ${waitingLine(m)}`}
+                </>
+              ),
+              end: <span className="af-mono text-ink-muted">{nextTry(m)}</span>,
+            }))}
+            footer={
+              page && page.total > 0 ? (
+                <span className="flex w-full items-center justify-between gap-4">
+                  <span className="af-mono text-ink-muted">{`${formatCount(waiting.length)} of ${formatCount(page.total)}`}</span>
+                  {page.total > waiting.length ? (
+                    <Button size="sm" render={<a href={listHref(list)} />}>
+                      {`All ${formatCount(page.total)} in Messages`}
+                      <ArrowRight size={16} aria-hidden />
+                    </Button>
+                  ) : null}
+                </span>
+              ) : undefined
+            }
+          />
         )}
       </Section>
     </>

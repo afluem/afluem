@@ -11,14 +11,27 @@ import {
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ArrowRight, CloudOff } from "lucide-react";
 import { ApiError, type Suppression, type SuppressionDetail } from "../api/index.ts";
-import { messagesQuery, suppressionQuery } from "../queries.ts";
+import { messagesQuery, PAGE_SIZE, suppressionQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
+import { ApiRequestButton } from "./api-request.tsx";
+import { apiPath, read, segment, write } from "./api-requests.ts";
 import { failure, namedByPeople } from "./copy.ts";
 import { listHref, type MessagesSearch, messageHref, stamp } from "./messages-model.ts";
 import { formatCount } from "./metric-model.ts";
 import { RemoveSuppression } from "./suppression-actions.tsx";
 import { ReasonStatus } from "./suppressions.tsx";
 import { evidenceText, SUPPRESSIONS_PATH, topicLabel } from "./suppressions-model.ts";
+import { when } from "./when.tsx";
+
+/** What an address's page reads, then what removing each of its records writes. */
+export const suppressionRequests = (recipient: string, d?: SuppressionDetail) => {
+  const at = `/v1/suppressions/${segment(recipient)}`;
+  return [
+    read(at),
+    read("/v1/messages", { window: "7d", q: recipient, limit: PAGE_SIZE }),
+    ...(d?.records ?? []).map((r) => write("DELETE", apiPath(at, { topic: r.topic }))),
+  ];
+};
 
 /** Whether a message of each kind would go out now, and until when it would not. */
 function nextMessage(d: SuppressionDetail) {
@@ -77,7 +90,11 @@ export function SuppressionPage({ recipient }: { recipient: string }) {
     const notFound = detail.error instanceof ApiError && detail.error.status === 404;
     return (
       <>
-        <PageHeader back={back} title={recipient} />
+        <PageHeader
+          back={back}
+          title={recipient}
+          actions={<ApiRequestButton requests={suppressionRequests(recipient)} />}
+        />
         <EmptyState
           icon={<CloudOff size={16} aria-hidden />}
           title={notFound ? "This address is not suppressed." : "The address did not load."}
@@ -114,10 +131,10 @@ export function SuppressionPage({ recipient }: { recipient: string }) {
           },
         ]
       : []),
-    { label: "Added", value: `${stamp(r.created_at)} UTC`, mono: true },
+    { label: "Added", value: when(r.created_at, `${stamp(r.created_at)} UTC`), mono: true },
     {
       label: "Expires",
-      value: r.expires_at ? `${stamp(r.expires_at)} UTC` : "Never",
+      value: r.expires_at ? when(r.expires_at, `${stamp(r.expires_at)} UTC`) : "Never",
       mono: Boolean(r.expires_at),
     },
   ];
@@ -127,6 +144,7 @@ export function SuppressionPage({ recipient }: { recipient: string }) {
       <PageHeader
         back={back}
         title={recipient}
+        sticky
         status={d ? overall(d) : null}
         description={
           sent === undefined
@@ -136,10 +154,13 @@ export function SuppressionPage({ recipient }: { recipient: string }) {
               : `${formatCount(sent)} ${sent === 1 ? "message" : "messages"} to this address in 7 days`
         }
         actions={
-          <Button render={<a href={listHref(list)} />}>
-            Messages
-            <ArrowRight size={16} aria-hidden />
-          </Button>
+          <>
+            <ApiRequestButton requests={suppressionRequests(recipient, d)} />
+            <Button render={<a href={listHref(list)} />}>
+              Messages
+              <ArrowRight size={16} aria-hidden />
+            </Button>
+          </>
         }
       />
       <Section

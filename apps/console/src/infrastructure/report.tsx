@@ -49,6 +49,8 @@ import {
 } from "../api/index.ts";
 import { reportCatalogQuery, reportQuery, reportRunQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
+import { ApiRequestButton } from "./api-request.tsx";
+import { read, segment, write } from "./api-requests.ts";
 import { failure } from "./copy.ts";
 import {
   addFilter,
@@ -349,6 +351,18 @@ function ReportChartView({
 
 const NO_DETAILS: Details = { name: "", description: "", shared: false };
 
+/** What a report's page reads, then what its actions write: a saved report runs by its id, a changed one by its definition. */
+export const reportRequests = (id: string, report?: SavedReport, changed = true) => {
+  const at = `/v1/reports/${segment(id)}`;
+  return [
+    read("/v1/reports/catalog"),
+    ...(report ? [read(at)] : []),
+    report && !changed ? write("POST", `${at}/run`) : write("POST", "/v1/reports/query"),
+    ...(report?.editable ? [write("PATCH", at), write("DELETE", at)] : []),
+    ...(report ? [] : [write("POST", "/v1/reports")]),
+  ];
+};
+
 /** A report: its definition, built from the catalog, and the rows it answers now. */
 export function ReportPage({ id, onSaved, onRemoved }: ReportPageProps) {
   const isNew = id === NEW_REPORT;
@@ -399,7 +413,12 @@ export function ReportPage({ id, onSaved, onRemoved }: ReportPageProps) {
     const notFound = saved.error instanceof ApiError && saved.error.status === 404;
     return (
       <>
-        <PageHeader back={{ label: "Reports", href: REPORTS_PATH }} title={id} mono />
+        <PageHeader
+          back={{ label: "Reports", href: REPORTS_PATH }}
+          title={id}
+          mono
+          actions={<ApiRequestButton requests={reportRequests(id)} />}
+        />
         <EmptyState
           icon={<CloudOff size={16} aria-hidden />}
           title={notFound ? "This report is not on this instance." : "The report did not load."}
@@ -440,6 +459,7 @@ export function ReportPage({ id, onSaved, onRemoved }: ReportPageProps) {
 
   const actions = (
     <>
+      <ApiRequestButton requests={reportRequests(id, report, changed)} />
       {report?.editable ? <DeleteReport report={report} onRemoved={onRemoved} /> : null}
       {report && !report.builtin && apiSource() === "server" ? (
         <Button variant="ghost" render={<a href={exportHref(report.id)} download />}>
@@ -484,6 +504,24 @@ export function ReportPage({ id, onSaved, onRemoved }: ReportPageProps) {
         back={{ label: "Reports", href: REPORTS_PATH }}
         title={report?.name ?? (isNew ? "New report" : "-")}
         count={report ? KIND_LABEL[kindOf(report)] : undefined}
+        sticky
+        stickyAction={
+          report?.editable ? (
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={!changed}
+              loading={update.isPending}
+              onClick={() => update.mutate({ definition })}
+            >
+              Save
+            </Button>
+          ) : isNew ? (
+            <Button size="sm" variant="primary" onClick={() => setDialog("create")}>
+              Save report
+            </Button>
+          ) : undefined
+        }
         actions={actions}
       />
       <div className="af-split">

@@ -17,8 +17,10 @@ import {
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CloudOff, Pause, Play, RefreshCw, Trash2, Webhook as WebhookIcon } from "lucide-react";
 import { ApiError, api, type WebhookDeliveryStatus } from "../api/index.ts";
-import { useWantedPages, webhookDeliveriesQuery, webhookQuery } from "../queries.ts";
+import { PAGE_SIZE, useWantedPages, webhookDeliveriesQuery, webhookQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
+import { ApiRequestButton } from "./api-request.tsx";
+import { read, segment, write } from "./api-requests.ts";
 import { failure } from "./copy.ts";
 import { stamp } from "./messages-model.ts";
 import { formatCount, formatPercent } from "./metric-model.ts";
@@ -35,6 +37,18 @@ import {
   SIGNATURE_HEADER,
   WEBHOOKS_PATH,
 } from "./webhooks-model.ts";
+import { when } from "./when.tsx";
+
+/** What an endpoint's page reads with the status of the URL, then what its actions write. */
+export const webhookRequests = (id: string, search: DeliveriesSearch, enabled?: boolean) => {
+  const at = `/v1/webhooks/${segment(id)}`;
+  return [
+    read(at),
+    read(`${at}/deliveries`, { status: search.status, limit: PAGE_SIZE }),
+    ...(enabled === undefined ? [] : [write("POST", `${at}/${enabled ? "disable" : "enable"}`)]),
+    write("DELETE", at),
+  ];
+};
 
 export interface WebhookPageProps {
   id: string;
@@ -123,7 +137,12 @@ export function WebhookPage({ id, search, onSearchChange, onRemoved }: WebhookPa
     const notFound = hook.error instanceof ApiError && hook.error.status === 404;
     return (
       <>
-        <PageHeader back={{ label: "Webhooks", href: WEBHOOKS_PATH }} title={id} mono />
+        <PageHeader
+          back={{ label: "Webhooks", href: WEBHOOKS_PATH }}
+          title={id}
+          mono
+          actions={<ApiRequestButton requests={webhookRequests(id, search)} />}
+        />
         <EmptyState
           icon={<CloudOff size={16} aria-hidden />}
           title={notFound ? "This webhook is not on this instance." : "The webhook did not load."}
@@ -155,6 +174,19 @@ export function WebhookPage({ id, search, onSearchChange, onRemoved }: WebhookPa
         back={{ label: "Webhooks", href: WEBHOOKS_PATH }}
         title={w?.url ?? id}
         mono
+        sticky
+        stickyAction={
+          w ? (
+            <Button
+              size="sm"
+              variant={w.status === "enabled" ? undefined : "primary"}
+              onClick={() => toggle.mutate(w.status === "enabled")}
+              loading={toggle.isPending}
+            >
+              {w.status === "enabled" ? "Disable" : "Enable"}
+            </Button>
+          ) : undefined
+        }
         status={
           w ? (
             w.status === "enabled" ? (
@@ -164,10 +196,11 @@ export function WebhookPage({ id, search, onSearchChange, onRemoved }: WebhookPa
             )
           ) : null
         }
-        description={w ? `Added ${stamped(w.created_at)}` : "\u00a0"}
+        description={w ? <>Added {when(w.created_at, stamped(w.created_at))}</> : "\u00a0"}
         actions={
           w ? (
             <>
+              <ApiRequestButton requests={webhookRequests(id, search, w.status === "enabled")} />
               <DeleteWebhook id={id} url={w.url} onRemoved={onRemoved} />
               <Button
                 variant={w.status === "enabled" ? undefined : "primary"}
@@ -208,7 +241,11 @@ export function WebhookPage({ id, search, onSearchChange, onRemoved }: WebhookPa
         />
         <Metric
           label="Last delivery"
-          value={w?.last_delivery_at ? stamp(w.last_delivery_at).slice(0, 11) : "-"}
+          value={
+            w?.last_delivery_at
+              ? when(w.last_delivery_at, stamp(w.last_delivery_at).slice(0, 11))
+              : "-"
+          }
           unit={w?.last_delivery_at ? "UTC" : undefined}
         />
       </Metrics>
@@ -240,6 +277,7 @@ export function WebhookPage({ id, search, onSearchChange, onRemoved }: WebhookPa
           <LinkList
             label="Deliveries"
             aria-busy={!data || isPlaceholderData}
+            navigation
             rows={rows.map((d) => ({
               id: d.id,
               href: deliveryPath(id, d.id),
@@ -263,9 +301,11 @@ export function WebhookPage({ id, search, onSearchChange, onRemoved }: WebhookPa
         <KeyValue
           wide
           items={[
+            { label: "Id", value: id, mono: true, copy: true },
+            { label: "URL", value: w?.url ?? "-", mono: true, copy: Boolean(w) },
             { label: "Events", value: w ? eventsLine(w.events) : "-" },
             { label: "Secret", value: w?.secret_hint ?? "-", mono: true },
-            { label: "Signature", value: SIGNATURE_HEADER, mono: true },
+            { label: "Signature", value: SIGNATURE_HEADER, mono: true, copy: true },
             {
               label: "Retries",
               value: w
