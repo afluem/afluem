@@ -34,7 +34,6 @@ func TestCompactionMovesOldBucketsIntoHoursAndDropsExpiredRows(t *testing.T) {
 		VALUES ($1, 'gmail', 'example.com', 421, '4.7.0', 'rate_limited', $2, $3, 1, $1)`
 	exec(reply, old, 0, 2)
 	exec(reply, old.Add(5*time.Minute), 3, 6)
-	exec(`INSERT INTO source_rollups (bucket, source_type, source_id, shard, sent) VALUES ($1, 'api_key', 'key_1', 0, 1), ($2, 'api_key', 'key_1', 0, 1)`, old, recent)
 	exec(`INSERT INTO delivery_rollups_hourly (hour, mailbox, sending_domain, source_type, source_id, ip_pool, sent) VALUES ($1, 'gmail', 'example.com', '', '', '', 9)`, now.Add(-40*24*time.Hour))
 
 	if _, err := c.Once(t.Context()); err != nil {
@@ -78,9 +77,6 @@ func TestCompactionMovesOldBucketsIntoHoursAndDropsExpiredRows(t *testing.T) {
 	}
 	if n := count(`SELECT count(*) FROM reply_rollups`); n != 0 {
 		t.Errorf("%d old reply rows left", n)
-	}
-	if n := count(`SELECT count(*) FROM source_rollups`); n != 1 {
-		t.Errorf("%d source rows left, want the recent one", n)
 	}
 
 	exec(delivery, old.Add(20*time.Minute), 2, 2)

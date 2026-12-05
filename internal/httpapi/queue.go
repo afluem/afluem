@@ -29,9 +29,10 @@ var queueAges = []QueueAgeBucket{
 }
 
 // GetStatsQueue answers what waits now: messages a provider deferred,
-// which the provider retries, and outbox rows the instance has not sent
-// yet. Expiring counts only the outbox, whose lifetime is the instance's
-// own; a provider's retry lifetime is its own and not known here.
+// which the provider retries, and mta_queue rows the instance has not
+// delivered yet. Expiring counts only mta_queue, whose lifetime is the
+// instance's own; a provider's retry lifetime is its own and not known
+// here.
 func (s Server) GetStatsQueue(ctx context.Context, req GetStatsQueueRequestObject) (GetStatsQueueResponseObject, error) {
 	p := req.Params
 	now := time.Now().UTC()

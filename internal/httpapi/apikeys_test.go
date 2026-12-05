@@ -33,10 +33,6 @@ func TestAPIKeys(t *testing.T) {
 	if other.Prefix == created.Prefix || other.Key == created.Key {
 		t.Fatal("two keys share a prefix or a secret")
 	}
-	var permission string
-	if err := pool.QueryRow(t.Context(), `SELECT permission FROM api_keys WHERE id = $1`, other.Id).Scan(&permission); err != nil || permission != "sending_access" {
-		t.Fatalf("a key asked with full_access is stored %q %v, want sending_access", permission, err)
-	}
 
 	rec := httptestRecord(a, http.MethodGet, "/v1/api-keys")
 	if strings.Contains(rec, created.Key[len(created.Prefix):]) {

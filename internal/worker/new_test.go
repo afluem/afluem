@@ -103,7 +103,7 @@ func TestNewReadsActiveConnections(t *testing.T) {
 	if _, err := pool.Exec(ctx, "INSERT INTO provider_connections (provider, account_id, region, external_id, queue_url, mode) VALUES ('ses', '123456789012', 'us-east-1', 'x', 'q', 'relay')"); err == nil {
 		t.Error("stored a connection in a mode other than observe or send")
 	}
-	if _, err := pool.Exec(ctx, "INSERT INTO provider_connections (provider, account_id, region, external_id, queue_url, mode, smtp_host) VALUES ('smtp', '', '', '', '', 'send', 'relay.example.com')"); err != nil {
+	if _, err := pool.Exec(ctx, "INSERT INTO provider_connections (provider, account_id, region, external_id, queue_url, mode) VALUES ('smtp', '', '', '', '', 'send')"); err != nil {
 		t.Fatal(err)
 	}
 	if conns, err := s.List(ctx); err != nil || len(conns) != 1 {

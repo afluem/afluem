@@ -14,7 +14,7 @@ import (
 func TestCreateChecksTheName(t *testing.T) {
 	q := store.New(connectiontest.Database(t))
 	k, key, err := apikeys.Create(t.Context(), q, "  agent ", time.Now())
-	if err != nil || k.Name != "agent" || k.Permission != "sending_access" || !strings.HasPrefix(key, k.Prefix+"_") {
+	if err != nil || k.Name != "agent" || !strings.HasPrefix(key, k.Prefix+"_") {
 		t.Fatalf("%+v %q %v", k, key, err)
 	}
 	for _, name := range []string{"", "   ", strings.Repeat("x", 65)} {

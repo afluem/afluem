@@ -25,7 +25,6 @@ type ApiKey struct {
 	LastUsedAt      pgtype.Timestamptz
 	RevokedAt       pgtype.Timestamptz
 	MessagesPerHour *int32
-	Permission      string
 }
 
 type DeliveryEvent struct {
@@ -294,7 +293,6 @@ type Message struct {
 	External          bool
 	FirstEventAt      pgtype.Timestamptz
 	LastEventAt       pgtype.Timestamptz
-	OutboxID          pgtype.UUID
 	FromAddress       *string
 	Subject           *string
 	HeaderMessageID   *string
@@ -314,20 +312,6 @@ type Message struct {
 	SourceType        *string
 	SourceID          *string
 	IpPoolID          pgtype.UUID
-}
-
-type MtaBackoff struct {
-	Provider          string
-	Mailbox           string
-	MessagesPerMinute int32
-	Since             pgtype.Timestamptz
-	ChangedAt         pgtype.Timestamptz
-	Until             pgtype.Timestamptz
-	NextSendAt        pgtype.Timestamptz
-	ReplyCode         int32
-	ReplyEnhanced     string
-	ReplyText         string
-	RemoteMta         string
 }
 
 type MtaDomainHold struct {
@@ -434,27 +418,6 @@ type OauthToken struct {
 	UsedAt    pgtype.Timestamptz
 }
 
-type Outbox struct {
-	ID                pgtype.UUID
-	ConnectionID      pgtype.UUID
-	SendID            pgtype.UUID
-	Recipient         string
-	Merge             []byte
-	UnsubscribeUrl    *string
-	Headers           []byte
-	State             string
-	Attempts          int32
-	NextAttemptAt     pgtype.Timestamptz
-	ClaimedAt         pgtype.Timestamptz
-	LastReplyCode     *int32
-	LastReplyEnhanced *string
-	LastReplyText     *string
-	LastError         *string
-	ProviderMessageID *string
-	CreatedAt         pgtype.Timestamptz
-	FinishedAt        pgtype.Timestamptz
-}
-
 type PoolSource struct {
 	PoolID     pgtype.UUID
 	SourceType string
@@ -472,28 +435,16 @@ type ProviderCheckRun struct {
 }
 
 type ProviderConnection struct {
-	ID                  pgtype.UUID
-	Provider            string
-	AccountID           *string
-	Region              *string
-	RoleArn             *string
-	ExternalID          *string
-	QueueUrl            *string
-	Mode                string
-	CreatedAt           pgtype.Timestamptz
-	DisconnectedAt      pgtype.Timestamptz
-	SmtpHost            *string
-	SmtpPort            *int32
-	SmtpUsername        *string
-	SmtpPasswordFile    *string
-	SesConfigurationSet *string
-	BounceDomain        *string
-	SendRate            *float64
-	MaxSendRate         *float64
-	SendTokens          *float64
-	SendTokensAt        pgtype.Timestamptz
-	SendPausedAt        pgtype.Timestamptz
-	SendPausedReason    *string
+	ID             pgtype.UUID
+	Provider       string
+	AccountID      *string
+	Region         *string
+	RoleArn        *string
+	ExternalID     *string
+	QueueUrl       *string
+	Mode           string
+	CreatedAt      pgtype.Timestamptz
+	DisconnectedAt pgtype.Timestamptz
 }
 
 type ProviderRegionHealth struct {
@@ -574,22 +525,6 @@ type SavedReport struct {
 	UpdatedAt   pgtype.Timestamptz
 }
 
-type Send struct {
-	ID           pgtype.UUID
-	Key          string
-	ConnectionID pgtype.UUID
-	Version      int32
-	Subject      string
-	Html         string
-	Text         string
-	FromAddress  string
-	ReplyTo      *string
-	Topic        *string
-	ScheduledAt  pgtype.Timestamptz
-	LocalTime    bool
-	CreatedAt    pgtype.Timestamptz
-}
-
 type Session struct {
 	TokenHash  []byte
 	UserID     pgtype.UUID
@@ -617,26 +552,6 @@ type SignupSetting struct {
 	Singleton bool
 	Sender    string
 	UpdatedAt pgtype.Timestamptz
-}
-
-type SourceRollup struct {
-	Bucket     pgtype.Timestamptz
-	SourceType string
-	SourceID   string
-	Sent       int64
-	Delivered  int64
-	Deferred   int64
-	Returned   int64
-	Shard      int16
-}
-
-type Suppression struct {
-	ID        pgtype.UUID
-	Address   string
-	Reason    string
-	Evidence  string
-	CreatedAt pgtype.Timestamptz
-	LiftedAt  pgtype.Timestamptz
 }
 
 type SuppressionRecord struct {

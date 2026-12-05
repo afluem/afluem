@@ -124,9 +124,6 @@ func (c *Compactor) Once(ctx context.Context) (int64, error) {
 	if err != nil {
 		return moved, fmt.Errorf("rollups: copy closed hours: %w", err)
 	}
-	if _, err := q.DeleteOldSourceRollups(ctx, recent); err != nil {
-		return moved, fmt.Errorf("rollups: delete old source rows: %w", err)
-	}
 	expired := ts(now.Add(-c.Retention).Truncate(time.Hour))
 	for name, del := range map[string]func(context.Context, pgtype.Timestamptz) (int64, error){
 		"hourly delivery": q.DeleteOldHourlyRollups,

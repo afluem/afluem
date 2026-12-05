@@ -14,7 +14,7 @@ import (
 const createProviderConnection = `-- name: CreateProviderConnection :one
 INSERT INTO provider_connections (provider, account_id, region, role_arn, external_id, queue_url)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, provider, account_id, region, role_arn, external_id, queue_url, mode, created_at, disconnected_at, smtp_host, smtp_port, smtp_username, smtp_password_file, ses_configuration_set, bounce_domain, send_rate, max_send_rate, send_tokens, send_tokens_at, send_paused_at, send_paused_reason
+RETURNING id, provider, account_id, region, role_arn, external_id, queue_url, mode, created_at, disconnected_at
 `
 
 type CreateProviderConnectionParams struct {
@@ -47,18 +47,6 @@ func (q *Queries) CreateProviderConnection(ctx context.Context, arg CreateProvid
 		&i.Mode,
 		&i.CreatedAt,
 		&i.DisconnectedAt,
-		&i.SmtpHost,
-		&i.SmtpPort,
-		&i.SmtpUsername,
-		&i.SmtpPasswordFile,
-		&i.SesConfigurationSet,
-		&i.BounceDomain,
-		&i.SendRate,
-		&i.MaxSendRate,
-		&i.SendTokens,
-		&i.SendTokensAt,
-		&i.SendPausedAt,
-		&i.SendPausedReason,
 	)
 	return i, err
 }
@@ -140,7 +128,7 @@ func (q *Queries) FillMessageMail(ctx context.Context, arg FillMessageMailParams
 }
 
 const getMessage = `-- name: GetMessage :one
-SELECT id, connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at, outbox_id, from_address, subject, header_message_id, sent_at, headers, region, identity, configuration_set, mailbox, sending_domain, last_reply_code, last_reply_enhanced, last_reply_category, last_reply_at, created_at, search_text, source_type, source_id, ip_pool_id FROM messages
+SELECT id, connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at, from_address, subject, header_message_id, sent_at, headers, region, identity, configuration_set, mailbox, sending_domain, last_reply_code, last_reply_enhanced, last_reply_category, last_reply_at, created_at, search_text, source_type, source_id, ip_pool_id FROM messages
 WHERE connection_id = $1 AND provider_message_id = $2 AND recipient = $3
 `
 
@@ -162,7 +150,6 @@ func (q *Queries) GetMessage(ctx context.Context, arg GetMessageParams) (Message
 		&i.External,
 		&i.FirstEventAt,
 		&i.LastEventAt,
-		&i.OutboxID,
 		&i.FromAddress,
 		&i.Subject,
 		&i.HeaderMessageID,
@@ -187,7 +174,7 @@ func (q *Queries) GetMessage(ctx context.Context, arg GetMessageParams) (Message
 }
 
 const getMessageForUpdate = `-- name: GetMessageForUpdate :one
-SELECT id, connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at, outbox_id, from_address, subject, header_message_id, sent_at, headers, region, identity, configuration_set, mailbox, sending_domain, last_reply_code, last_reply_enhanced, last_reply_category, last_reply_at, created_at, search_text, source_type, source_id, ip_pool_id FROM messages
+SELECT id, connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at, from_address, subject, header_message_id, sent_at, headers, region, identity, configuration_set, mailbox, sending_domain, last_reply_code, last_reply_enhanced, last_reply_category, last_reply_at, created_at, search_text, source_type, source_id, ip_pool_id FROM messages
 WHERE connection_id = $1 AND provider_message_id = $2 AND recipient = $3
 FOR UPDATE
 `
@@ -210,7 +197,6 @@ func (q *Queries) GetMessageForUpdate(ctx context.Context, arg GetMessageForUpda
 		&i.External,
 		&i.FirstEventAt,
 		&i.LastEventAt,
-		&i.OutboxID,
 		&i.FromAddress,
 		&i.Subject,
 		&i.HeaderMessageID,
@@ -342,7 +328,7 @@ func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) (i
 }
 
 const listActiveProviderConnections = `-- name: ListActiveProviderConnections :many
-SELECT id, provider, account_id, region, role_arn, external_id, queue_url, mode, created_at, disconnected_at, smtp_host, smtp_port, smtp_username, smtp_password_file, ses_configuration_set, bounce_domain, send_rate, max_send_rate, send_tokens, send_tokens_at, send_paused_at, send_paused_reason FROM provider_connections
+SELECT id, provider, account_id, region, role_arn, external_id, queue_url, mode, created_at, disconnected_at FROM provider_connections
 WHERE disconnected_at IS NULL AND provider <> 'afluem'
 ORDER BY created_at, id
 `
@@ -367,18 +353,6 @@ func (q *Queries) ListActiveProviderConnections(ctx context.Context) ([]Provider
 			&i.Mode,
 			&i.CreatedAt,
 			&i.DisconnectedAt,
-			&i.SmtpHost,
-			&i.SmtpPort,
-			&i.SmtpUsername,
-			&i.SmtpPasswordFile,
-			&i.SesConfigurationSet,
-			&i.BounceDomain,
-			&i.SendRate,
-			&i.MaxSendRate,
-			&i.SendTokens,
-			&i.SendTokensAt,
-			&i.SendPausedAt,
-			&i.SendPausedReason,
 		); err != nil {
 			return nil, err
 		}

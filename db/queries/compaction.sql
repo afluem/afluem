@@ -152,9 +152,6 @@ ON CONFLICT (hour, mailbox, sending_domain, code, enhanced, category) DO UPDATE 
     deferred_first = h.deferred_first + EXCLUDED.deferred_first,
     last_seen_at = greatest(h.last_seen_at, EXCLUDED.last_seen_at);
 
--- name: DeleteOldSourceRollups :execrows
-DELETE FROM source_rollups WHERE bucket < sqlc.arg(before)::timestamptz;
-
 -- name: DeleteOldHourlyRollups :execrows
 DELETE FROM delivery_rollups_hourly WHERE hour < sqlc.arg(before)::timestamptz;
 

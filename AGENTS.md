@@ -91,10 +91,8 @@ tools without shell activation; call tools directly only inside
   enhanced code and category; on a bounce, ingest checks for an earlier
   deferral of the message with the same category (`deferred_first`), and
   a deferral that arrives after its bounce adds it then, so the count does
-  not depend on the order SQS delivers. `source_rollups` is no longer
-  written or read (the sources come from `delivery_rollups`); the
-  compactor still deletes its rows older than `Recent`, and the table
-  goes in a later release.
+  not depend on the order SQS delivers. The sources come from
+  `delivery_rollups`.
   Both tables split each key into 16 `shard` rows,
   `pg_backend_pid() % 16`, so concurrent transactions on one hot key (one
   sending domain, one API key) do not wait on each other's row lock; one
@@ -111,7 +109,7 @@ tools without shell activation; call tools directly only inside
   the upsert, so a row is counted once and a late write to a moved hour
   is added by the next pass), and hourly
   and `ip_rollups` rows older than `AFLUEM_REPORTS_RETENTION` (396 days)
-  are deleted, as are `source_rollups` rows older than `Recent`. Each
+  are deleted. Each
   pass also copies the closed hours of the last `Refresh` (48h) of
   delivery rows into hourly rows with `final = false`
   (`CopyDeliveryRollups`, replacing the earlier copy) and sets
@@ -406,8 +404,7 @@ tools without shell activation; call tools directly only inside
   store contract (`storetest`), and `New` takes a pool or a transaction,
   so ingest records a hard bounce or a complaint on `*` in the event's
   transaction and, when the event is the fact the record holds, sets its
-  `message_id` (a column the library does not write). The `suppressions` table of `00002` is no longer read or
-  written and goes in a later release.
+  `message_id` (a column the library does not write).
 - `internal/listeners`: `Beat` records an SMTP listener in `listeners`
   at start and every interval; `Stale` (90s) is when
   `/v1/settings/instance` shows it stopped.
@@ -672,13 +669,12 @@ tools without shell activation; call tools directly only inside
   A new file takes the next number. Each one must keep the previous
   release working, because old pods keep serving while the new version
   migrates: add columns and tables, backfill, and remove the old ones only
-  in a later release.
-  The tables `sends` and `outbox`, `messages.outbox_id` and the send
-  columns of `provider_connections` (`smtp_*`, `ses_configuration_set`,
-  `bounce_domain`, `send_*`, `max_send_rate`), all of `00003`, and the
-  table `mta_backoffs` (`00034`) and the column `api_keys.permission`
-  (`00038`; `00063` set every key to `sending_access`) are no longer read
-  or written and go in a later release.
+  in a later release. Before the first release no pod runs an older
+  version, so a migration may drop what the code no longer uses at once:
+  `00064` dropped `sends`, `outbox`, `messages.outbox_id`, the send
+  columns of `provider_connections`, `mta_backoffs`, `suppressions`,
+  `source_rollups` and `api_keys.permission`. From the first release
+  on, the rule above holds.
 - A console page is designed contract first. Its operations go into
   `api/openapi.yaml` with `x-stability-level: alpha`, which the
   `api-breaking` gate skips, so the contract can still change; the Go
