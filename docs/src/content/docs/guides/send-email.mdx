@@ -232,7 +232,8 @@ with the same key and the same body answers the first answer again, with
 
 The same key with a different body answers 422, so a key is never reused
 for another message. Every error is a problem document (RFC 9457) whose
-`detail` says what to change.
+`detail` says what to change; [Errors](/docs/guides/errors/) has each
+status.
 
 ## Limits
 

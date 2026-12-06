@@ -350,9 +350,14 @@ function RecentFailures() {
     <Card
       title="Failed requests, last 24h"
       aside={
-        <a className="af-link" href={all}>
-          {failures.data ? `All ${failures.data.total.toLocaleString("en-US")}` : "All"}
-        </a>
+        <span className="flex gap-3">
+          <a className="af-link" href={DOCS.errors} target="_blank" rel="noreferrer">
+            Errors
+          </a>
+          <a className="af-link" href={all}>
+            {failures.data ? `All ${failures.data.total.toLocaleString("en-US")}` : "All"}
+          </a>
+        </span>
       }
     >
       {failures.data && rows.length === 0 ? (

@@ -1,0 +1,101 @@
+---
+title: Errors
+description: The problem document every error answers, each status of the API, and which ones to retry.
+---
+
+Every error of `/v1` answers a problem document (RFC 9457) with
+`Content-Type: application/problem+json`:
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Entity",
+  "status": 422,
+  "detail": "every recipient is suppressed: ana@example.org (hard_bounce)",
+  "instance": "/v1/emails"
+}
+```
+
+- `status` repeats the HTTP status, and `title` is its name.
+- `detail` says what to change, in a sentence meant for a person; log
+  it, but do not branch on its text, which can change between versions.
+- `instance` is the path of the request.
+- `type` is `about:blank` for every error, so the status is what code
+  branches on.
+
+## Statuses of a send
+
+These are the answers of `POST /v1/emails`, the operation an API key
+calls.
+
+- 400: the body is not valid: a field is missing or malformed, `to`
+  holds more than 50 addresses, a header is not allowed, or
+  `Idempotency-Key` is longer than 256 characters. Fix the request;
+  `detail` names the field.
+- 401: no `Authorization: Bearer` header, a value that is not a whole
+  key, a wrong secret, or a revoked key; the answer carries
+  `WWW-Authenticate: Bearer`. Check `AFLUEM_API_KEY` and the key under
+  Settings > API keys.
+- 409: another request with the same `Idempotency-Key` is still running.
+  Retry after a second; once the first request has queued, the retry
+  answers its answer.
+- 413: the composed message is larger than 10 MiB. Send less, or link
+  to large files.
+- 422: the request is valid but cannot be sent: the From domain is not
+  a sending domain, the IP pool does not exist, every recipient is
+  suppressed, or the `Idempotency-Key` was used with another body. Fix
+  the domain, the pool or the recipients; use a new key for another
+  message.
+- 429: the key's `messages_per_hour` would be passed, and nothing was
+  queued; the answer carries `Retry-After` in seconds. Wait that long,
+  then retry.
+- 500: the instance failed; the answer has no `detail`, and the
+  instance's log has the error. Retry with the same `Idempotency-Key`.
+- 503: the instance cannot sign, because `AFLUEM_SECRET_KEY` is not set.
+  The operator sets it; retrying changes nothing until then.
+
+A timeout or a dropped connection leaves the outcome unknown. Retry with
+the same `Idempotency-Key`: a request that was queued answers its first
+answer and queues nothing again.
+
+## Retry
+
+| Answer | Retry? |
+| --- | --- |
+| No answer, 500 | Yes, with the same `Idempotency-Key`, backing off: 1, 2, 4 seconds and so on. |
+| 409 | Yes, after a second. |
+| 429 | Yes, after `Retry-After` seconds. |
+| 503 | Only after the operator sets `AFLUEM_SECRET_KEY`. |
+| 400, 401, 413, 422 | No: the same request gets the same answer. |
+
+## The rest of the API
+
+Every other `/v1` operation is the console's: it takes the session
+cookie of a signed-in person, not an API key. Its errors add:
+
+| Status | Why |
+| --- | --- |
+| 401 | `sign in to use the API`: no session, or it expired. Log in answers 401 when the email or the password is wrong. |
+| 403 | A request that changes something came from another origin than the instance's `AFLUEM_PUBLIC_URL`, or the person is not allowed, such as a change only the admin makes. |
+| 404 | The id names nothing, such as a domain that was deleted. A path the API does not have also answers 404, with no `detail`. |
+| 405 | The path exists, but not with that method; no `detail`. |
+| 429 | Too many failed logins; the answer says when to try again. |
+| 502 | A test send reached no receiving server; `detail` says why. |
+| 503 | The operation needs something the instance lacks, such as `AFLUEM_SECRET_KEY` for webhooks and test sends, or Amazon EC2 to add an address. |
+
+An API key sent to these operations answers 401: a key only sends.
+
+## MCP tools
+
+An MCP tool that fails answers 200 with `isError: true`, as the protocol
+asks; its text is the `detail` the same operation answers on `/v1`, or a
+fixed sentence for a 500. The request log records it
+with the status the same operation answers on `/v1`, such as 404 for a
+domain that does not exist.
+
+## Find a failed request
+
+Developers > Logs lists every request with its status, source and actor,
+and keeps the request and the answer, with secrets redacted. Filter by
+4xx or 5xx and by the API key to find a failure; a 500 there has the
+time to look up in the instance's log.

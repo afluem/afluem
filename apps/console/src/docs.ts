@@ -14,6 +14,7 @@ export const DOCS = {
   configuration: doc("self-hosting/configuration"),
   amazonEc2: doc("self-hosting/amazon-ec2"),
   apiReference: doc("api-reference"),
+  errors: doc("guides/errors"),
   console: doc("console"),
   setUpSending: doc("console/overview", "set-up-sending"),
   setupToFix: doc("console/overview", "setup-to-fix"),
