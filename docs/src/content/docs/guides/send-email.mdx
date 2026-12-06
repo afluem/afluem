@@ -1,0 +1,242 @@
+---
+title: Send email with the API
+description: POST /v1/emails from curl, Node, Python and Go, with retries that never send twice.
+---
+
+import { Tabs, TabItem } from "@astrojs/starlight/components";
+
+`POST /v1/emails` queues a message and answers before it is delivered.
+It takes an API key from Settings > API keys as `Authorization: Bearer`;
+the key sends mail and nothing else. Sending needs a sending domain whose
+records are published (Domains) and `AFLUEM_SECRET_KEY`, which seals the
+domain's DKIM key.
+
+## Send
+
+Keep the key in an environment variable, not in code. Every example
+sends the same message and sets an `Idempotency-Key`, so a retry after a
+timeout does not send it twice.
+
+<Tabs syncKey="lang">
+<TabItem label="curl">
+
+```bash
+curl https://mail.example.com/v1/emails \
+  -H "Authorization: Bearer $AFLUEM_API_KEY" \
+  -H "Idempotency-Key: order-1042-receipt" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "from": "Acme <billing@example.com>",
+    "to": ["ana@example.org"],
+    "subject": "Your receipt",
+    "text": "Order 1042 is paid.",
+    "html": "<p>Order 1042 is paid.</p>"
+  }'
+```
+
+</TabItem>
+<TabItem label="Node">
+
+```js
+const res = await fetch("https://mail.example.com/v1/emails", {
+  method: "POST",
+  headers: {
+    Authorization: `Bearer ${process.env.AFLUEM_API_KEY}`,
+    "Idempotency-Key": "order-1042-receipt",
+    "Content-Type": "application/json",
+  },
+  body: JSON.stringify({
+    from: "Acme <billing@example.com>",
+    to: ["ana@example.org"],
+    subject: "Your receipt",
+    text: "Order 1042 is paid.",
+    html: "<p>Order 1042 is paid.</p>",
+  }),
+});
+if (!res.ok) {
+  const problem = await res.json();
+  throw new Error(`${res.status}: ${problem.detail ?? problem.title}`);
+}
+const { data, suppressed } = await res.json();
+console.log(data.map((m) => m.id), suppressed);
+```
+
+</TabItem>
+<TabItem label="Python">
+
+```python
+import json
+import os
+import urllib.error
+import urllib.request
+
+body = {
+    "from": "Acme <billing@example.com>",
+    "to": ["ana@example.org"],
+    "subject": "Your receipt",
+    "text": "Order 1042 is paid.",
+    "html": "<p>Order 1042 is paid.</p>",
+}
+req = urllib.request.Request(
+    "https://mail.example.com/v1/emails",
+    data=json.dumps(body).encode(),
+    method="POST",
+    headers={
+        "Authorization": f"Bearer {os.environ['AFLUEM_API_KEY']}",
+        "Idempotency-Key": "order-1042-receipt",
+        "Content-Type": "application/json",
+    },
+)
+try:
+    with urllib.request.urlopen(req, timeout=30) as res:
+        queued = json.load(res)
+except urllib.error.HTTPError as err:
+    problem = json.load(err)
+    raise RuntimeError(f"{err.code}: {problem.get('detail', problem['title'])}")
+print([m["id"] for m in queued["data"]], queued["suppressed"])
+```
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"time"
+)
+
+func main() {
+	body, err := json.Marshal(map[string]any{
+		"from":    "Acme <billing@example.com>",
+		"to":      []string{"ana@example.org"},
+		"subject": "Your receipt",
+		"text":    "Order 1042 is paid.",
+		"html":    "<p>Order 1042 is paid.</p>",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	req, err := http.NewRequest(http.MethodPost, "https://mail.example.com/v1/emails", bytes.NewReader(body))
+	if err != nil {
+		log.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+os.Getenv("AFLUEM_API_KEY"))
+	req.Header.Set("Idempotency-Key", "order-1042-receipt")
+	req.Header.Set("Content-Type", "application/json")
+	res, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusAccepted {
+		var problem struct{ Title, Detail string }
+		_ = json.NewDecoder(res.Body).Decode(&problem)
+		log.Fatalf("%d: %s %s", res.StatusCode, problem.Title, problem.Detail)
+	}
+	var queued struct {
+		Data       []struct{ ID, To string }
+		Suppressed []struct{ To, Reason string }
+	}
+	if err := json.NewDecoder(res.Body).Decode(&queued); err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(queued.Data, queued.Suppressed)
+}
+```
+
+</TabItem>
+</Tabs>
+
+## The request
+
+Required:
+
+- `from`: an address or `Name <address>`. Its domain is a sending
+  domain of the instance, or a subdomain of one.
+- `to`: 1 to 50 addresses, all named in the To header. Each one is
+  queued as its own message, with its own status.
+- `subject`: one line, up to 998 characters.
+- `text` or `html`, or both: both send `multipart/alternative`.
+
+Optional:
+
+- `reply_to`: where replies go.
+- `headers`: only `X-` headers, `List-Unsubscribe` and
+  `List-Unsubscribe-Post`.
+- `category`: `transactional` (the default) or `marketing`; see
+  [suppressed recipients](#suppressed-recipients).
+- `topic`: a name such as `billing`, so an unsubscribe from that topic
+  stops it.
+- `ip_pool`: the IP pool to send through; the default pool when absent.
+
+A message is at most 10 MiB once composed. The
+[API reference](/docs/api-reference/) has the full schema.
+
+## The answer
+
+202 means queued, not delivered:
+
+```json
+{
+  "data": [
+    {
+      "id": "0b9e4c2a-7d1f-4e8a-9c3b-5f6a7d8e9f01",
+      "to": "ana@example.org"
+    }
+  ],
+  "suppressed": []
+}
+```
+
+- `data` has one message per recipient that was queued; each id opens
+  the message under Messages, with every delivery attempt and reply.
+- `suppressed` lists the recipients left out, each with the reason of
+  the record that stopped it.
+
+Delivery happens after the answer, and the key cannot read a message
+back. To learn the outcome in code, subscribe a
+[webhook](/docs/console/webhooks/) to `message.delivered`,
+`message.deferred`, `message.returned`, `message.complained` and
+`message.unsubscribed`.
+
+## Suppressed recipients
+
+A recipient with a suppression record is left out, and the others are
+still sent. When every recipient is suppressed, nothing is queued and the
+answer is 422. `category` decides which records apply: `transactional`
+ignores records that stop only marketing mail, and `marketing` respects
+them; records that stop all mail apply to both. `topic` matches records
+for that topic only. The records are under
+[Suppressions](/docs/console/suppressions/).
+
+## Retry without sending twice
+
+Set `Idempotency-Key` to a value unique to the send, such as the order
+and the kind of message, up to 256 characters. For 24 hours, a request
+with the same key and the same body answers the first answer again, with
+`Idempotent-Replayed: true`, and queues nothing.
+
+| Answer | Retry? |
+| --- | --- |
+| No answer, timeout, 500, 503 | Yes, with the same `Idempotency-Key`. |
+| 409 | Yes, after a second: the first request with that key is still running. |
+| 429 | Yes, after `Retry-After` seconds: the key's `messages_per_hour` would be passed, and nothing was queued. |
+| 400, 401, 413, 422 | No: change the request or the key first. |
+
+The same key with a different body answers 422, so a key is never reused
+for another message. Every error is a problem document (RFC 9457) whose
+`detail` says what to change.
+
+## Limits
+
+A key can carry `messages_per_hour` (Settings > API keys), counted by
+recipient over the last hour; a request that would pass it answers 429
+and queues none of its recipients. The instance-wide limits are under
+[Settings > Sending limits](/docs/console/settings/sending-limits/).

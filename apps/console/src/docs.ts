@@ -8,7 +8,7 @@ const doc = (page: string, anchor?: string) =>
 export const DOCS = {
   home: doc(""),
   quickstart: doc("quickstart"),
-  sendEmail: doc("quickstart", "send-an-email"),
+  sendEmail: doc("guides/send-email"),
   smtp: doc("quickstart", "take-mail-over-smtp"),
   mcp: doc("quickstart", "connect-a-coding-agent"),
   configuration: doc("self-hosting/configuration"),

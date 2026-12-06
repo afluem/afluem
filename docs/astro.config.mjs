@@ -25,6 +25,7 @@ export default defineConfig({
       ],
       sidebar: [
         { label: "Get started", items: ["index", "quickstart"] },
+        { label: "Guides", items: ["guides/send-email"] },
         {
           label: "Self-hosting",
           items: [

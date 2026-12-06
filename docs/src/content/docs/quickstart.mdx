@@ -104,7 +104,8 @@ curl -s localhost:8080/v1/emails \
 The answer, 202, lists one message id per recipient and the recipients
 a suppression record left out. A retry with the same `Idempotency-Key`
 within 24 hours answers the same ids, with `Idempotent-Replayed: true`,
-and queues nothing.
+and queues nothing. [Send email with the API](/docs/guides/send-email/)
+has the fields, examples in Node, Python and Go, and when to retry.
 
 ## Connect a coding agent
 

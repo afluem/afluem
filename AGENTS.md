@@ -656,7 +656,10 @@ tools without shell activation; call tools directly only inside
   embedded in the binary; `internal/docsite` serves it under `/docs/` on
   the public port, so every instance serves the docs of its version.
   `src/content/docs/console/` has one page per console page, its
-  sections as headings the console links to by anchor.
+  sections as headings the console links to by anchor;
+  `src/content/docs/guides/` has the integration guides (sending with
+  the API), whose code examples use only each language's standard
+  library.
   The image's binary carries `cap_net_bind_service` (`setcap` in the
   build stage), so the nonroot user binds ports 587 and 80 on the host's
   network; dropping every capability makes its exec fail. `compose.yaml`
