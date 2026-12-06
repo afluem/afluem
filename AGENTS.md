@@ -657,9 +657,10 @@ tools without shell activation; call tools directly only inside
   the public port, so every instance serves the docs of its version.
   `src/content/docs/console/` has one page per console page, its
   sections as headings the console links to by anchor;
-  `src/content/docs/guides/` has the integration guides (sending with
-  the API), whose code examples use only each language's standard
-  library.
+  `src/content/docs/guides/` has the integration guides (send with the
+  API, send over SMTP, errors); code examples use only each language's
+  standard library, and frameworks (Nodemailer, Django, Rails) appear
+  as their settings.
   The image's binary carries `cap_net_bind_service` (`setcap` in the
   build stage), so the nonroot user binds ports 587 and 80 on the host's
   network; dropping every capability makes its exec fail. `compose.yaml`

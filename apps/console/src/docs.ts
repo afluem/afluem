@@ -9,7 +9,7 @@ export const DOCS = {
   home: doc(""),
   quickstart: doc("quickstart"),
   sendEmail: doc("guides/send-email"),
-  smtp: doc("quickstart", "take-mail-over-smtp"),
+  smtp: doc("guides/smtp"),
   mcp: doc("quickstart", "connect-a-coding-agent"),
   configuration: doc("self-hosting/configuration"),
   amazonEc2: doc("self-hosting/amazon-ec2"),

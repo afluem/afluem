@@ -1,0 +1,179 @@
+---
+title: Send over SMTP
+description: Point an application that speaks SMTP at port 587, with an API key as the password, and read the replies it gets.
+---
+
+import { Tabs, TabItem } from "@astrojs/starlight/components";
+
+An application that already sends through an SMTP server sends through
+the instance by changing its settings. The instance takes the message as
+written, signs it with the From domain's DKIM key and queues it, as
+[`POST /v1/emails`](/docs/guides/send-email/) does.
+
+| Setting | Value |
+| --- | --- |
+| Host | The instance's `AFLUEM_HOSTNAME`, such as `mail.example.com` |
+| Port | 587 |
+| Security | STARTTLS, TLS 1.2 or later |
+| Username | Any value; `afluem` reads well in logs |
+| Password | An API key from Settings > API keys |
+| Mechanism | PLAIN or LOGIN |
+
+Port 587 answers only when the instance runs the `submission` role
+([Quickstart](/docs/quickstart/#take-mail-over-smtp)). There is no
+implicit TLS on 465: a client set to SSL/TLS on connect fails, so set it
+to STARTTLS. AUTH is offered only after STARTTLS.
+
+## Settings
+
+Keep the key in an environment variable, as each example does.
+
+<Tabs syncKey="smtp">
+<TabItem label="Nodemailer">
+
+```js
+import nodemailer from "nodemailer";
+
+const transport = nodemailer.createTransport({
+  host: "mail.example.com",
+  port: 587,
+  secure: false,
+  requireTLS: true,
+  auth: { user: "afluem", pass: process.env.AFLUEM_API_KEY },
+});
+
+await transport.sendMail({
+  from: "Acme <billing@example.com>",
+  to: "ana@example.org",
+  subject: "Your receipt",
+  text: "Order 1042 is paid.",
+});
+```
+
+`secure: false` with `requireTLS: true` is STARTTLS on 587.
+
+</TabItem>
+<TabItem label="Django">
+
+```python
+import os
+
+EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+EMAIL_HOST = "mail.example.com"
+EMAIL_PORT = 587
+EMAIL_USE_TLS = True
+EMAIL_HOST_USER = "afluem"
+EMAIL_HOST_PASSWORD = os.environ["AFLUEM_API_KEY"]
+DEFAULT_FROM_EMAIL = "Acme <billing@example.com>"
+```
+
+`EMAIL_USE_TLS` is STARTTLS; leave `EMAIL_USE_SSL` off.
+
+</TabItem>
+<TabItem label="Rails">
+
+```ruby
+config.action_mailer.delivery_method = :smtp
+config.action_mailer.smtp_settings = {
+  address: "mail.example.com",
+  port: 587,
+  user_name: "afluem",
+  password: ENV.fetch("AFLUEM_API_KEY"),
+  authentication: :plain,
+  enable_starttls: true
+}
+```
+
+</TabItem>
+<TabItem label="Python">
+
+```python
+import os
+import smtplib
+from email.message import EmailMessage
+
+msg = EmailMessage()
+msg["From"] = "Acme <billing@example.com>"
+msg["To"] = "ana@example.org"
+msg["Subject"] = "Your receipt"
+msg.set_content("Order 1042 is paid.")
+
+with smtplib.SMTP("mail.example.com", 587, timeout=30) as smtp:
+    smtp.starttls()
+    smtp.login("afluem", os.environ["AFLUEM_API_KEY"])
+    refused = smtp.send_message(msg)
+print("refused:", refused)
+```
+
+`send_message` raises when every recipient is refused, and returns the
+refused ones when only some are.
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+package main
+
+import (
+	"log"
+	"net/smtp"
+	"os"
+)
+
+func main() {
+	msg := []byte("From: Acme <billing@example.com>\r\n" +
+		"To: ana@example.org\r\n" +
+		"Subject: Your receipt\r\n" +
+		"\r\n" +
+		"Order 1042 is paid.\r\n")
+	auth := smtp.PlainAuth("", "afluem", os.Getenv("AFLUEM_API_KEY"), "mail.example.com")
+	err := smtp.SendMail("mail.example.com:587", auth, "billing@example.com", []string{"ana@example.org"}, msg)
+	if err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+`SendMail` sends STARTTLS when the server offers it, and `PlainAuth`
+refuses to send the key without TLS.
+
+</TabItem>
+</Tabs>
+
+## What the instance checks
+
+- The From header picks the sending domain and its DKIM key; the domain
+  must be a verified sending domain. MAIL FROM is not checked.
+- A message is at most 10 MiB and 50 recipients.
+- SMTP sends transactional mail: a recipient suppressed on all mail is
+  refused, and records that stop only marketing mail or one topic do not
+  apply. Use `POST /v1/emails` to send with `category` or `topic`.
+- Mail goes through the default IP pool.
+- A message counts against the key's `messages_per_hour`, as on the API,
+  and records the key as its source.
+
+## Replies
+
+- `250` after DATA: the message is queued; it shows under Messages.
+- `530 5.7.0`: MAIL before AUTH. Authenticate after STARTTLS.
+- `535 5.7.8`: the key is wrong or revoked, also in a session that
+  authenticated before the revocation. Use an active key.
+- `550 5.7.1` at RCPT: the recipient is suppressed, and the reply names
+  the reason. The other recipients are still sent; remove the recipient,
+  or the record under Suppressions.
+- `452 4.5.3` at RCPT: the message already has 50 recipients. Send the
+  rest in another message.
+- `550 5.7.1` after DATA: the From domain is not a verified sending
+  domain. Send from a verified one.
+- `550 5.6.0`: a carriage return not followed by a line feed. Send CRLF
+  line endings.
+- `552 5.3.4`: the message is larger than 10 MiB.
+- `451 4.7.1`: the key's hourly limit would be passed; the reply says
+  how many seconds to wait before a retry.
+- `451 4.3.0`: the instance failed for a moment. Retry; most clients and
+  queues do.
+
+A 4xx reply is temporary and a 5xx one is final, so a mail queue such as
+Postfix or a framework's retry treats them as it should. Each DATA, a
+failed AUTH, a MAIL before AUTH and a transaction that a refused RCPT
+ended show under Developers > Logs, with the session and the reply.
