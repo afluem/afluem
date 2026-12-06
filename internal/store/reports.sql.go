@@ -744,6 +744,102 @@ func (q *Queries) ReportSourceNames(ctx context.Context, ids []string) ([]Report
 	return items, nil
 }
 
+const requestReport = `-- name: RequestReport :many
+SELECT date_bin(make_interval(secs => $1::float8), bucket, $2::timestamptz)::timestamptz AS slot,
+    (CASE WHEN $3::boolean THEN source ELSE '' END)::text AS source,
+    (CASE WHEN $4::boolean THEN operation ELSE '' END)::text AS operation,
+    (CASE WHEN $5::boolean THEN status ELSE 0 END)::integer AS status,
+    (CASE WHEN $6::boolean THEN actor_id ELSE '' END)::text AS actor_id,
+    (CASE WHEN $6::boolean THEN max(actor_name) ELSE '' END)::text AS actor_name,
+    sum(requests)::bigint AS requests,
+    coalesce(sum(requests) FILTER (WHERE status < 400), 0)::bigint AS succeeded,
+    coalesce(sum(requests) FILTER (WHERE status >= 400 AND status < 500), 0)::bigint AS client_errors,
+    coalesce(sum(requests) FILTER (WHERE status >= 500), 0)::bigint AS server_errors,
+    sum(duration_ms)::bigint AS duration_ms
+FROM request_rollups
+WHERE bucket >= $2::timestamptz AND bucket < $7::timestamptz
+    AND (cardinality($8::text[]) = 0 OR source = ANY($8::text[]))
+    AND (cardinality($9::text[]) = 0 OR operation = ANY($9::text[]))
+    AND ((cardinality($10::int[]) = 0 AND cardinality($11::int[]) = 0)
+        OR status = ANY($10::int[]) OR status / 100 = ANY($11::int[]))
+    AND (cardinality($12::text[]) = 0 OR actor_id = ANY($12::text[]))
+GROUP BY 1, 2, 3, 4, 5
+`
+
+type RequestReportParams struct {
+	SlotSeconds   float64
+	RangeFrom     pgtype.Timestamptz
+	BySource      bool
+	ByOperation   bool
+	ByStatus      bool
+	ByActor       bool
+	RangeTo       pgtype.Timestamptz
+	Sources       []string
+	Operations    []string
+	Statuses      []int32
+	StatusClasses []int32
+	Actors        []string
+}
+
+type RequestReportRow struct {
+	Slot         pgtype.Timestamptz
+	Source       string
+	Operation    string
+	Status       int32
+	ActorID      string
+	ActorName    string
+	Requests     int64
+	Succeeded    int64
+	ClientErrors int64
+	ServerErrors int64
+	DurationMs   int64
+}
+
+func (q *Queries) RequestReport(ctx context.Context, arg RequestReportParams) ([]RequestReportRow, error) {
+	rows, err := q.db.Query(ctx, requestReport,
+		arg.SlotSeconds,
+		arg.RangeFrom,
+		arg.BySource,
+		arg.ByOperation,
+		arg.ByStatus,
+		arg.ByActor,
+		arg.RangeTo,
+		arg.Sources,
+		arg.Operations,
+		arg.Statuses,
+		arg.StatusClasses,
+		arg.Actors,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RequestReportRow
+	for rows.Next() {
+		var i RequestReportRow
+		if err := rows.Scan(
+			&i.Slot,
+			&i.Source,
+			&i.Operation,
+			&i.Status,
+			&i.ActorID,
+			&i.ActorName,
+			&i.Requests,
+			&i.Succeeded,
+			&i.ClientErrors,
+			&i.ServerErrors,
+			&i.DurationMs,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const tLSReport = `-- name: TLSReport :many
 SELECT date_bin(make_interval(secs => $1::float8), r.end_at - interval '1 second', $2::timestamptz)::timestamptz AS slot,
     (CASE WHEN $3::boolean THEN r.org_name ELSE '' END)::text AS reporter,

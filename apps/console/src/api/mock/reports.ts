@@ -549,6 +549,85 @@ export const CATALOG: ReportCatalog = {
         },
       ],
     },
+    {
+      name: "requests",
+      label: "Requests",
+      description:
+        "Requests the instance answered, from the request log, counted every 5 minutes: /v1 with an API key or a console session, MCP tool calls and SMTP submissions. The counters stay AFLUEM_REPORTS_RETENTION, longer than the log itself.",
+      granularities: ["5m", "hour", "day", "week", "month"],
+      dimensions: [
+        {
+          name: "request_source",
+          label: "Request source",
+          description: "Where the request came from: api_key, console, mcp or smtp.",
+        },
+        {
+          name: "operation",
+          label: "Operation",
+          description: "API operation, MCP tool or SMTP command, such as sendEmail.",
+        },
+        {
+          name: "status",
+          label: "Status",
+          description:
+            "HTTP status or SMTP reply code, such as 429; a filter also takes a class, such as 4xx.",
+        },
+        {
+          name: "actor",
+          label: "Actor",
+          description:
+            "API key, user or MCP client that made the request; empty when it did not authenticate.",
+        },
+      ],
+      metrics: [
+        {
+          name: "requests",
+          label: "Requests",
+          description: "Requests answered.",
+          unit: "count",
+          group: "Volume",
+        },
+        {
+          name: "succeeded",
+          label: "Succeeded",
+          description: "Requests answered with a 2xx or 3xx status, or an SMTP 2xx or 3xx reply.",
+          unit: "count",
+          group: "Volume",
+        },
+        {
+          name: "client_errors",
+          label: "Client errors",
+          description: "Requests refused with a 4xx status or reply.",
+          unit: "count",
+          group: "Volume",
+          better: "lower",
+        },
+        {
+          name: "server_errors",
+          label: "Server errors",
+          description: "Requests that failed with a 5xx status or reply.",
+          unit: "count",
+          group: "Volume",
+          better: "lower",
+        },
+        {
+          name: "success_rate",
+          label: "Success rate",
+          description: "Succeeded divided by requests.",
+          unit: "ratio",
+          group: "Rates",
+          better: "higher",
+        },
+        {
+          name: "duration_avg",
+          label: "Average duration",
+          description: "Mean time from the request to the answer.",
+          unit: "seconds",
+          group: "Duration",
+          better: "lower",
+        },
+      ],
+    },
   ],
 };
 
@@ -640,6 +719,27 @@ const VALUES: Record<string, Value[]> = {
   policy_type: [
     { key: "sts", label: "sts" },
     { key: "no-policy-found", label: "no-policy-found" },
+  ],
+  request_source: [
+    { key: "api_key", label: "api_key" },
+    { key: "smtp", label: "smtp" },
+    { key: "console", label: "console" },
+    { key: "mcp", label: "mcp" },
+  ],
+  operation: [
+    { key: "sendEmail", label: "sendEmail" },
+    { key: "DATA", label: "DATA" },
+    { key: "list_domains", label: "list_domains" },
+  ],
+  status: [
+    { key: "202", label: "202" },
+    { key: "429", label: "429" },
+    { key: "535", label: "535" },
+  ],
+  actor: [
+    { key: "key_01", label: "prod-billing" },
+    { key: "mcp_03", label: "Claude Code" },
+    { key: "usr_01", label: "ana@example.com" },
   ],
 };
 

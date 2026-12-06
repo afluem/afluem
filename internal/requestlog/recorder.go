@@ -8,13 +8,15 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/afluem/afluem/internal/store"
 )
 
-// Recorder writes entries in batches, off the path of the request. When
+// Recorder writes entries in batches, off the path of the request, with
+// their 5-minute counters in the same transaction. When
 // its buffer is full it drops the entry and counts it, so a slow database
 // never slows an answer.
 type Recorder struct {
@@ -112,9 +114,62 @@ func (r *Recorder) write(ctx context.Context, batch []Entry) {
 	for _, e := range batch {
 		rows = append(rows, row(e))
 	}
-	if _, err := store.New(r.Pool).InsertRequestLogs(ctx, rows); err != nil {
+	err := pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		if _, err := q.InsertRequestLogs(ctx, rows); err != nil {
+			return err
+		}
+		return q.AddRequestRollups(ctx, rollupsOf(batch))
+	})
+	if err != nil {
 		r.Log.WarnContext(ctx, "request log write failed, entries dropped", "entries", len(batch), "error", err)
 	}
+}
+
+// Bucket is the width of the request counters that reports read.
+const Bucket = 5 * time.Minute
+
+type rollupKey struct {
+	bucket                                time.Time
+	source, operation, actorType, actorID string
+	status                                int
+}
+
+// rollupsOf sums batch by 5-minute bucket, source, operation, status and
+// actor, so one statement adds each counter once.
+func rollupsOf(batch []Entry) store.AddRequestRollupsParams {
+	type sum struct {
+		name               string
+		requests, duration int64
+	}
+	sums := map[rollupKey]*sum{}
+	var order []rollupKey
+	for _, e := range batch {
+		k := rollupKey{e.At.UTC().Truncate(Bucket), e.Source, e.Operation, e.Actor.Type, e.Actor.ID, min(max(e.Status, 0), 999)}
+		s, ok := sums[k]
+		if !ok {
+			s = &sum{}
+			sums[k] = s
+			order = append(order, k)
+		}
+		s.name = e.Actor.Name
+		s.requests++
+		s.duration += max(e.Duration.Milliseconds(), 0)
+	}
+	var p store.AddRequestRollupsParams
+	for _, k := range order {
+		s := sums[k]
+		p.Buckets = append(p.Buckets, pgtype.Timestamptz{Time: k.bucket, Valid: true})
+		p.Sources = append(p.Sources, k.source)
+		p.Operations = append(p.Operations, k.operation)
+		p.Statuses = append(p.Statuses, int32(k.status)) //nolint:gosec // G115: the status is clamped to 0..999
+		p.ActorTypes = append(p.ActorTypes, k.actorType)
+		p.ActorIds = append(p.ActorIds, k.actorID)
+		p.ActorNames = append(p.ActorNames, s.name)
+		p.RequestCounts = append(p.RequestCounts, s.requests)
+		p.Durations = append(p.Durations, s.duration)
+	}
+	return p
 }
 
 func row(e Entry) store.InsertRequestLogsParams {

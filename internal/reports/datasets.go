@@ -22,6 +22,7 @@ const (
 	IPs        = "ips"
 	DMARC      = "dmarc"
 	TLSReports = "tls_reports"
+	Requests   = "requests"
 )
 
 // Dimensions of the replies and ips datasets.
@@ -37,7 +38,36 @@ const (
 	DimensionSPF          = "spf"
 	DimensionPolicyDomain = "policy_domain"
 	DimensionPolicyType   = "policy_type"
+	DimensionReqSource    = "request_source"
+	DimensionOperation    = "operation"
+	DimensionStatus       = "status"
+	DimensionActor        = "actor"
 )
+
+// GroupDuration is the group of the request durations.
+const GroupDuration = "Duration"
+
+var requestDataset = Dataset{
+	Name:  Requests,
+	Label: "Requests",
+	Description: "Requests the instance answered, from the request log, counted every 5 minutes: " +
+		"/v1 with an API key or a console session, MCP tool calls and SMTP submissions. " +
+		"The counters stay AFLUEM_REPORTS_RETENTION, longer than the log itself.",
+	Dimensions: []Field{
+		dimension(DimensionReqSource, "Request source", "Where the request came from: api_key, console, mcp or smtp."),
+		dimension(DimensionOperation, "Operation", "API operation, MCP tool or SMTP command, such as sendEmail."),
+		dimension(DimensionStatus, "Status", "HTTP status or SMTP reply code, such as 429; a filter also takes a class, such as 4xx."),
+		dimension(DimensionActor, "Actor", "API key, user or MCP client that made the request; empty when it did not authenticate."),
+	},
+	Metrics: []Field{
+		metric("requests", "Requests", GroupVolume, UnitCount, BetterNone, "Requests answered."),
+		metric("succeeded", "Succeeded", GroupVolume, UnitCount, BetterNone, "Requests answered with a 2xx or 3xx status, or an SMTP 2xx or 3xx reply."),
+		metric("client_errors", "Client errors", GroupVolume, UnitCount, BetterLower, "Requests refused with a 4xx status or reply."),
+		metric("server_errors", "Server errors", GroupVolume, UnitCount, BetterLower, "Requests that failed with a 5xx status or reply."),
+		metric("success_rate", "Success rate", GroupRates, UnitRatio, BetterHigher, "Succeeded divided by requests."),
+		metric("duration_avg", "Average duration", GroupDuration, UnitSeconds, BetterLower, "Mean time from the request to the answer."),
+	},
+}
 
 const reportTime = "A report counts at the last second it covers, so a daily report counts on its day."
 
@@ -158,6 +188,8 @@ func values(ds string, a acc, metrics []string) map[string]*float64 {
 		attempts = c["messages"]
 	case TLSReports:
 		attempts = c["successful"] + c["failed"]
+	case Requests:
+		attempts = c["requests"]
 	}
 	ratio := func(n int64) *float64 {
 		if attempts == 0 {
@@ -174,6 +206,15 @@ func values(ds string, a acc, metrics []string) map[string]*float64 {
 			out[m] = &v
 		case "delivered_rate", "deferred_rate", "returned_rate", "passed_rate", "failed_rate":
 			out[m] = ratio(c[strings.TrimSuffix(m, "_rate")])
+		case "success_rate":
+			out[m] = ratio(c["succeeded"])
+		case "duration_avg":
+			if attempts > 0 {
+				v := float64(c["duration_ms"]) / float64(attempts) / 1000
+				out[m] = &v
+			} else {
+				out[m] = nil
+			}
 		default:
 			v := float64(c[m])
 			out[m] = &v
@@ -193,6 +234,8 @@ func (r *Runner) sums(ctx context.Context, ds string, q Query) ([]Sum, error) {
 		return r.dmarcSums(ctx, q)
 	case TLSReports:
 		return r.tlsSums(ctx, q)
+	case Requests:
+		return r.requestSums(ctx, q)
 	}
 	return r.Sums(ctx, q)
 }
@@ -356,6 +399,60 @@ func (r *Runner) tlsSums(ctx context.Context, q Query) ([]Sum, error) {
 			Slot:   row.Slot.Time.UTC(),
 			Key:    Key{Reporter: row.Reporter, PolicyDomain: row.PolicyDomain, PolicyType: row.PolicyType},
 			Counts: map[string]int64{"successful": row.Successful, "failed": row.Failed},
+		}
+	}
+	return out, nil
+}
+
+// statusFilter splits status filters into codes and classes such as 4xx.
+func statusFilter(values []string, what string, low, high int64) (codes, classes []int32, err error) {
+	codes, classes = []int32{}, []int32{}
+	for _, c := range values {
+		if len(c) == 3 && c[0] >= '1' && c[0] <= '5' && strings.ToLower(c[1:]) == "xx" {
+			classes = append(classes, int32(c[0]-'0'))
+			continue
+		}
+		n, perr := strconv.ParseInt(c, 10, 32)
+		if perr != nil || n < low || n > high {
+			return nil, nil, invalid("%s %q is not a code such as 429, or a class such as 4xx", what, c)
+		}
+		codes = append(codes, int32(n))
+	}
+	return codes, classes, nil
+}
+
+// requestSums reads the 5-minute request counters of q.
+func (r *Runner) requestSums(ctx context.Context, q Query) ([]Sum, error) {
+	codes, classes, err := statusFilter(q.Filters[DimensionStatus], "status", 100, 599)
+	if err != nil {
+		return nil, err
+	}
+	by := func(d string) bool { return slices.Contains(q.Dimensions, d) }
+	var rows []store.RequestReportRow
+	err = r.read(ctx, func(tq *store.Queries) error {
+		var err error
+		rows, err = tq.RequestReport(ctx, store.RequestReportParams{
+			SlotSeconds: q.Slot.Seconds(), RangeFrom: ts(q.From), RangeTo: ts(q.To),
+			BySource: by(DimensionReqSource), ByOperation: by(DimensionOperation), ByStatus: by(DimensionStatus), ByActor: by(DimensionActor),
+			Sources: list(q.Filters[DimensionReqSource], false), Operations: list(q.Filters[DimensionOperation], false),
+			Statuses: codes, StatusClasses: classes, Actors: list(q.Filters[DimensionActor], false),
+		})
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Sum, len(rows))
+	for i, row := range rows {
+		status := ""
+		if row.Status != 0 {
+			status = strconv.Itoa(int(row.Status))
+		}
+		out[i] = Sum{
+			Slot: row.Slot.Time.UTC(),
+			Key:  Key{ReqSource: row.Source, Operation: row.Operation, Status: status, ActorID: row.ActorID, ActorName: row.ActorName},
+			Counts: map[string]int64{"requests": row.Requests, "succeeded": row.Succeeded, "client_errors": row.ClientErrors,
+				"server_errors": row.ServerErrors, "duration_ms": row.DurationMs},
 		}
 	}
 	return out, nil

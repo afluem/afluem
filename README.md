@@ -107,7 +107,8 @@ receiving server's last answer.
 - **Custom reports**: delivery metrics by up to two of mailbox provider,
   sending domain, API key and IP pool, replies by code, enhanced code and
   category, outcomes by sending address, and received DMARC and TLS
-  reports by reporter, source and policy, by 5 minutes up to month,
+  reports by reporter, source and policy, and requests by source,
+  operation, status and actor, by 5 minutes up to month,
   with the previous period, over `AFLUEM_REPORTS_RETENTION` (13 months by
   default), through `POST /v1/reports/query`. Saved reports, private or
   shared with the instance, five built-in ones, CSV export, the MCP

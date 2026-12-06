@@ -122,6 +122,18 @@ func (q *Queries) DeleteOldIPRollups(ctx context.Context, before pgtype.Timestam
 	return result.RowsAffected(), nil
 }
 
+const deleteOldRequestRollups = `-- name: DeleteOldRequestRollups :execrows
+DELETE FROM request_rollups WHERE bucket < $1::timestamptz
+`
+
+func (q *Queries) DeleteOldRequestRollups(ctx context.Context, before pgtype.Timestamptz) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteOldRequestRollups, before)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getDeliveryHourlyUntil = `-- name: GetDeliveryHourlyUntil :one
 SELECT coalesce((SELECT delivery_hourly_until FROM rollup_state), '-infinity'::timestamptz)::timestamptz AS until
 `

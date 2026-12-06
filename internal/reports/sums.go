@@ -22,6 +22,8 @@ type Key struct {
 	Code, Enhanced, Category, IP                 string
 	Reporter, SourceIP, Disposition, DKIM, SPF   string
 	PolicyDomain, PolicyType                     string
+	ReqSource, Operation, Status                 string
+	ActorID, ActorName                           string
 }
 
 // Sum is the counters of one slot and key: Group for deliveries, Counts
@@ -263,6 +265,14 @@ func (n Names) Value(dim string, k Key) Value {
 		v = Value{Key: k.PolicyDomain, Label: k.PolicyDomain}
 	case DimensionPolicyType:
 		v = Value{Key: k.PolicyType, Label: k.PolicyType}
+	case DimensionReqSource:
+		v = Value{Key: k.ReqSource, Label: k.ReqSource}
+	case DimensionOperation:
+		v = Value{Key: k.Operation, Label: k.Operation}
+	case DimensionStatus:
+		v = Value{Key: k.Status, Label: k.Status}
+	case DimensionActor:
+		v = Value{Key: k.ActorID, Label: k.ActorName}
 	}
 	if v.Key == "" {
 		v.Label = "none"

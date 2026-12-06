@@ -28,8 +28,8 @@ const moveSpan = 24 * time.Hour
 
 // Compactor keeps the hourly delivery rows current for every closed hour,
 // moves 5-minute delivery and reply rows older than Recent into hourly
-// rows, deletes source rows older than Recent, and deletes hourly and IP
-// rows older than Retention.
+// rows, deletes source rows older than Recent, and deletes hourly, IP and
+// request rows older than Retention.
 type Compactor struct {
 	Pool      *pgxpool.Pool
 	Log       *slog.Logger
@@ -129,6 +129,7 @@ func (c *Compactor) Once(ctx context.Context) (int64, error) {
 		"hourly delivery": q.DeleteOldHourlyRollups,
 		"hourly reply":    q.DeleteOldHourlyReplyRollups,
 		"IP":              q.DeleteOldIPRollups,
+		"request":         q.DeleteOldRequestRollups,
 	} {
 		if _, err := del(ctx, expired); err != nil {
 			return moved, fmt.Errorf("rollups: delete old %s rows: %w", name, err)

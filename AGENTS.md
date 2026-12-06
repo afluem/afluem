@@ -159,7 +159,14 @@ tools without shell activation; call tools directly only inside
   `tls_reports` (`TLSReport` over `tlsrpt_received_policies`) by
   reporter, policy domain and type. The two report datasets count by
   day only (`Dataset.slot`) and place a report at `end_at - 1s`, within
-  the range by its end as `/v1/dmarc` and `/v1/tlsrpt` do). Every
+  the range by its end as `/v1/dmarc` and `/v1/tlsrpt` do); `requests`
+  (`RequestReport` over `request_rollups`, 5-minute counters that the
+  request log's `Recorder` adds in the transaction of each batch and the
+  compactor deletes after `AFLUEM_REPORTS_RETENTION`) by
+  `request_source`, `operation`, `status` (a filter also takes a class
+  such as 4xx) and `actor` (keyed by id, labelled by name), metrics
+  requests, succeeded, client and server errors, success rate and
+  average duration. Every
   dataset and field has a `Label` for people; a metric also has its
   unit, the `Group` a picker lists it under and `Better` (higher, lower
   or none), which colors its change; `Dataset.Granularities` lists the

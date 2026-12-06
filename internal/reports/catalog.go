@@ -97,7 +97,7 @@ func Catalog() []Dataset {
 			dimension(DimensionPool, "IP pool", "IP pool the message was sent from; empty for mail Afluem did not queue."),
 		},
 		Metrics: deliveryMetrics,
-	}, replyDataset, ipDataset, dmarcDataset, tlsDataset}
+	}, replyDataset, ipDataset, dmarcDataset, tlsDataset, requestDataset}
 }
 
 // Granularities lists the time splits the dataset takes, finest first.

@@ -13,7 +13,7 @@ func TestReportsAnswerTheCatalogAndAQuery(t *testing.T) {
 	a := newAPI(t, pool)
 	var catalog ReportCatalog
 	a.do(http.MethodGet, "/v1/reports/catalog", "", http.StatusOK, &catalog)
-	if len(catalog.Data) != 5 || catalog.Data[0].Name != "deliveries" || catalog.Data[1].Name != "replies" || catalog.Data[4].Name != "tls_reports" || len(catalog.Data[0].Dimensions) != 4 || catalog.Data[0].Metrics[0].Unit == nil {
+	if len(catalog.Data) != 6 || catalog.Data[0].Name != "deliveries" || catalog.Data[1].Name != "replies" || catalog.Data[4].Name != "tls_reports" || len(catalog.Data[0].Dimensions) != 4 || catalog.Data[0].Metrics[0].Unit == nil {
 		t.Fatalf("catalog %+v", catalog)
 	}
 	deliveries, dmarc := catalog.Data[0], catalog.Data[3]

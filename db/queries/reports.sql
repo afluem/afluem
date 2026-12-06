@@ -200,3 +200,24 @@ WHERE r.end_at > sqlc.arg(range_from)::timestamptz AND r.end_at <= sqlc.arg(rang
     AND (cardinality(sqlc.arg(policy_domains)::text[]) = 0 OR p.policy_domain = ANY(sqlc.arg(policy_domains)::text[]))
     AND (cardinality(sqlc.arg(policy_types)::text[]) = 0 OR p.policy_type = ANY(sqlc.arg(policy_types)::text[]))
 GROUP BY 1, 2, 3, 4;
+
+-- name: RequestReport :many
+SELECT date_bin(make_interval(secs => sqlc.arg(slot_seconds)::float8), bucket, sqlc.arg(range_from)::timestamptz)::timestamptz AS slot,
+    (CASE WHEN sqlc.arg(by_source)::boolean THEN source ELSE '' END)::text AS source,
+    (CASE WHEN sqlc.arg(by_operation)::boolean THEN operation ELSE '' END)::text AS operation,
+    (CASE WHEN sqlc.arg(by_status)::boolean THEN status ELSE 0 END)::integer AS status,
+    (CASE WHEN sqlc.arg(by_actor)::boolean THEN actor_id ELSE '' END)::text AS actor_id,
+    (CASE WHEN sqlc.arg(by_actor)::boolean THEN max(actor_name) ELSE '' END)::text AS actor_name,
+    sum(requests)::bigint AS requests,
+    coalesce(sum(requests) FILTER (WHERE status < 400), 0)::bigint AS succeeded,
+    coalesce(sum(requests) FILTER (WHERE status >= 400 AND status < 500), 0)::bigint AS client_errors,
+    coalesce(sum(requests) FILTER (WHERE status >= 500), 0)::bigint AS server_errors,
+    sum(duration_ms)::bigint AS duration_ms
+FROM request_rollups
+WHERE bucket >= sqlc.arg(range_from)::timestamptz AND bucket < sqlc.arg(range_to)::timestamptz
+    AND (cardinality(sqlc.arg(sources)::text[]) = 0 OR source = ANY(sqlc.arg(sources)::text[]))
+    AND (cardinality(sqlc.arg(operations)::text[]) = 0 OR operation = ANY(sqlc.arg(operations)::text[]))
+    AND ((cardinality(sqlc.arg(statuses)::int[]) = 0 AND cardinality(sqlc.arg(status_classes)::int[]) = 0)
+        OR status = ANY(sqlc.arg(statuses)::int[]) OR status / 100 = ANY(sqlc.arg(status_classes)::int[]))
+    AND (cardinality(sqlc.arg(actors)::text[]) = 0 OR actor_id = ANY(sqlc.arg(actors)::text[]))
+GROUP BY 1, 2, 3, 4, 5;

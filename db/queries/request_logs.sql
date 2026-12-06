@@ -41,3 +41,13 @@ SELECT count(*) FROM (
 
 -- name: GetRequestLog :one
 SELECT * FROM request_logs WHERE at = $1 AND id = $2;
+
+-- name: AddRequestRollups :exec
+INSERT INTO request_rollups (bucket, source, operation, status, actor_type, actor_id, actor_name, requests, duration_ms)
+SELECT unnest(sqlc.arg(buckets)::timestamptz[]), unnest(sqlc.arg(sources)::text[]), unnest(sqlc.arg(operations)::text[]),
+    unnest(sqlc.arg(statuses)::int[]), unnest(sqlc.arg(actor_types)::text[]), unnest(sqlc.arg(actor_ids)::text[]),
+    unnest(sqlc.arg(actor_names)::text[]), unnest(sqlc.arg(request_counts)::bigint[]), unnest(sqlc.arg(durations)::bigint[])
+ON CONFLICT (bucket, source, operation, status, actor_type, actor_id) DO UPDATE
+SET requests = request_rollups.requests + excluded.requests,
+    duration_ms = request_rollups.duration_ms + excluded.duration_ms,
+    actor_name = excluded.actor_name;

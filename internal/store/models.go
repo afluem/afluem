@@ -534,6 +534,18 @@ type RequestLog struct {
 	ResponseTruncated bool
 }
 
+type RequestRollup struct {
+	Bucket     pgtype.Timestamptz
+	Source     string
+	Operation  string
+	Status     int32
+	ActorType  string
+	ActorID    string
+	ActorName  string
+	Requests   int64
+	DurationMs int64
+}
+
 type RollupState struct {
 	Singleton           bool
 	DeliveryHourlyUntil pgtype.Timestamptz

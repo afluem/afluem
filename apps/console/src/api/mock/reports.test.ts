@@ -2,6 +2,7 @@ import { beforeEach, expect, test } from "vitest";
 import { ApiError } from "../errors.ts";
 import { logAt, select } from "./engine.ts";
 import {
+  checkDefinition,
   createReport,
   deleteReport,
   listReports,
@@ -96,4 +97,24 @@ test("deliveries count the messages of the log, as the metric pages do", () => {
     log,
   );
   expect(daily.rows.reduce((n, row) => n + (row.values.sent ?? 0), 0)).toBe(daily.totals.sent);
+});
+
+test("the requests dataset splits by source and counts by 5 minutes", () => {
+  const res = queryReport(
+    {
+      dataset: "requests",
+      metrics: ["requests", "success_rate"],
+      dimensions: ["request_source"],
+      window: "24h",
+    },
+    Date.parse("2026-11-30T14:37:12Z"),
+    false,
+  );
+  expect(res.rows.map((r) => r.dimensions.request_source?.key)).toEqual(
+    expect.arrayContaining(["api_key", "smtp", "console", "mcp"]),
+  );
+  expect(
+    checkDefinition({ dataset: "requests", metrics: ["requests"], granularity: "5m", window: "1h" })
+      .name,
+  ).toBe("requests");
 });

@@ -11,6 +11,44 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addRequestRollups = `-- name: AddRequestRollups :exec
+INSERT INTO request_rollups (bucket, source, operation, status, actor_type, actor_id, actor_name, requests, duration_ms)
+SELECT unnest($1::timestamptz[]), unnest($2::text[]), unnest($3::text[]),
+    unnest($4::int[]), unnest($5::text[]), unnest($6::text[]),
+    unnest($7::text[]), unnest($8::bigint[]), unnest($9::bigint[])
+ON CONFLICT (bucket, source, operation, status, actor_type, actor_id) DO UPDATE
+SET requests = request_rollups.requests + excluded.requests,
+    duration_ms = request_rollups.duration_ms + excluded.duration_ms,
+    actor_name = excluded.actor_name
+`
+
+type AddRequestRollupsParams struct {
+	Buckets       []pgtype.Timestamptz
+	Sources       []string
+	Operations    []string
+	Statuses      []int32
+	ActorTypes    []string
+	ActorIds      []string
+	ActorNames    []string
+	RequestCounts []int64
+	Durations     []int64
+}
+
+func (q *Queries) AddRequestRollups(ctx context.Context, arg AddRequestRollupsParams) error {
+	_, err := q.db.Exec(ctx, addRequestRollups,
+		arg.Buckets,
+		arg.Sources,
+		arg.Operations,
+		arg.Statuses,
+		arg.ActorTypes,
+		arg.ActorIds,
+		arg.ActorNames,
+		arg.RequestCounts,
+		arg.Durations,
+	)
+	return err
+}
+
 const countRequestLogs = `-- name: CountRequestLogs :one
 SELECT count(*) FROM (
     SELECT 1 FROM request_logs

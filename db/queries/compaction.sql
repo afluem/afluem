@@ -160,3 +160,6 @@ DELETE FROM reply_rollups_hourly WHERE hour < sqlc.arg(before)::timestamptz;
 
 -- name: DeleteOldIPRollups :execrows
 DELETE FROM ip_rollups WHERE hour < sqlc.arg(before)::timestamptz;
+
+-- name: DeleteOldRequestRollups :execrows
+DELETE FROM request_rollups WHERE bucket < sqlc.arg(before)::timestamptz;

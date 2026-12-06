@@ -482,6 +482,11 @@ the partitions from yesterday to two days ahead every hour and drops a
 day once all of it is older than `AFLUEM_REQUEST_LOG_RETENTION` (21
 days by default). Bodies are compressed with lz4.
 
+The same transaction adds each batch to 5-minute counters
+(`request_rollups`) by source, operation, status and actor, which the
+`requests` dataset of custom reports reads. The counters stay
+`AFLUEM_REPORTS_RETENTION`, so reports reach further back than the log.
+
 ## Console and telemetry
 
 The console is a React app compiled into the binary. The values it needs

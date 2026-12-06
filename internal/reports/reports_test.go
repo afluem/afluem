@@ -13,6 +13,7 @@ import (
 
 	"github.com/afluem/afluem/internal/connection/connectiontest"
 	"github.com/afluem/afluem/internal/reports"
+	"github.com/afluem/afluem/internal/requestlog"
 	"github.com/afluem/afluem/internal/rollups"
 )
 
@@ -408,5 +409,54 @@ func TestDMARCAndTLSReportsCountOnTheDayTheyCover(t *testing.T) {
 	var bad reports.Invalid
 	if !errors.As(err, &bad) {
 		t.Errorf("hour slots of a daily dataset: %v, want Invalid", err)
+	}
+}
+
+func TestRequestsCountTheRequestLog(t *testing.T) {
+	s := seed(t)
+	parts := &requestlog.Partitions{Pool: s.pool, Log: slog.New(slog.DiscardHandler), Retention: 21 * 24 * time.Hour, Now: func() time.Time { return now }}
+	if err := parts.Once(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	rec := requestlog.NewRecorder(s.pool, slog.New(slog.DiscardHandler), 16)
+	billing := requestlog.Actor{Type: requestlog.ActorAPIKey, ID: "k1", Name: "billing"}
+	claude := requestlog.Actor{Type: requestlog.ActorMCPClient, ID: "g1", Name: "Claude Code", OnBehalfOf: "ana@example.com"}
+	for i, e := range []requestlog.Entry{
+		{Source: requestlog.SourceAPIKey, Operation: "sendEmail", Status: 202, Duration: 100 * time.Millisecond, Actor: billing},
+		{Source: requestlog.SourceAPIKey, Operation: "sendEmail", Status: 202, Duration: 300 * time.Millisecond, Actor: billing},
+		{Source: requestlog.SourceAPIKey, Operation: "sendEmail", Status: 429, Duration: 20 * time.Millisecond, Actor: billing},
+		{Source: requestlog.SourceMCP, Operation: "list_domains", Status: 200, Duration: 80 * time.Millisecond, Actor: claude},
+		{Source: requestlog.SourceSMTP, Operation: "AUTH", Status: 535, Duration: 500 * time.Millisecond},
+	} {
+		e.At = now.Add(-time.Hour - time.Duration(i)*time.Second)
+		e.ID, e.Method, e.Path = requestlog.NewID(e.At), "POST", "/v1/emails"
+		rec.Record(e)
+	}
+	rec.Flush(t.Context())
+	res, err := s.runner.Run(t.Context(), reports.Definition{
+		Dataset: reports.Requests, Metrics: []string{"requests", "succeeded", "client_errors", "server_errors", "success_rate", "duration_avg"},
+		Dimensions: []string{"request_source", "actor"}, Window: "24h",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !near(res.Totals["requests"], 5) || !near(res.Totals["succeeded"], 3) || !near(res.Totals["client_errors"], 1) ||
+		!near(res.Totals["server_errors"], 1) || !near(res.Totals["success_rate"], 0.6) || !near(res.Totals["duration_avg"], 0.2) || len(res.Rows) != 3 {
+		t.Fatalf("totals %v rows %+v", res.Totals, res.Rows)
+	}
+	if r := res.Rows[0]; r.Dimensions["actor"] != (reports.Value{Key: "k1", Label: "billing"}) || r.Dimensions["request_source"].Key != "api_key" || !near(r.Values["requests"], 3) {
+		t.Fatalf("first row %+v", r)
+	}
+	res, err = s.runner.Run(t.Context(), reports.Definition{
+		Dataset: reports.Requests, Metrics: []string{"requests"}, Dimensions: []string{"status"}, Window: "24h",
+		Filters: map[string][]string{"status": {"4xx", "535"}},
+	})
+	if err != nil || !near(res.Totals["requests"], 2) || len(res.Rows) != 2 {
+		t.Fatalf("status filter: %v %+v", err, res)
+	}
+	_, err = s.runner.Run(t.Context(), reports.Definition{Dataset: reports.Requests, Metrics: []string{"requests"}, Window: "24h", Filters: map[string][]string{"status": {"9xx"}}})
+	var bad reports.Invalid
+	if !errors.As(err, &bad) {
+		t.Errorf("a status that is not a code: %v, want Invalid", err)
 	}
 }
