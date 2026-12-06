@@ -36,9 +36,10 @@ const (
 	MaxBodyLimit = 1 << 20
 )
 
-// Actor is who made a request.
+// Actor is who made a request. An MCP client is its OAuth client, so a
+// new authorization stays the same actor; Grant is the grant it used.
 type Actor struct {
-	Type, ID, Name, OnBehalfOf string
+	Type, ID, Name, OnBehalfOf, Grant string
 }
 
 // Entry is one request as the log keeps it.
@@ -105,6 +106,7 @@ type Note struct {
 	actor     Actor
 	messages  []string
 	skip      bool
+	status    int
 }
 
 // WithNote returns ctx carrying n.
@@ -149,6 +151,17 @@ func (n *Note) SetActor(a Actor) {
 	n.actor = a
 }
 
+// SetStatus replaces the status recorded, for an answer whose HTTP status
+// does not say it failed, such as an MCP tool error.
+func (n *Note) SetStatus(status int) {
+	if n == nil {
+		return
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.status = status
+}
+
 // AddMessages records messages the request queued.
 func (n *Note) AddMessages(ids ...string) {
 	if n == nil {
@@ -179,6 +192,9 @@ func (n *Note) apply(e *Entry) bool {
 		e.Operation = n.operation
 	}
 	e.Actor = n.actor
+	if n.status != 0 {
+		e.Status = n.status
+	}
 	e.MessageIDs = append(e.MessageIDs, n.messages...)
 	return !n.skip
 }

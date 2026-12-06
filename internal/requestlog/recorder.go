@@ -191,6 +191,7 @@ func row(e Entry) store.InsertRequestLogsParams {
 		Ip: e.IP, UserAgent: e.UserAgent, Query: e.Query, MessageIds: nonNilSlice(e.MessageIDs),
 		RequestHeaders: reqHeaders, RequestBody: text(e.RequestBody), RequestTruncated: e.RequestCut,
 		ResponseHeaders: respHeaders, ResponseBody: text(e.ResponseBody), ResponseTruncated: e.ResponseCut,
+		GrantID: e.Actor.Grant,
 	}
 }
 

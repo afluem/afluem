@@ -81,7 +81,9 @@ tools without shell activation; call tools directly only inside
 - `internal/requestlog`: the request log. `Capture` wraps `/v1` and
   `/mcp`; handlers fill the request's `Note` (`requestlog.NoteOf(ctx)`):
   `authenticate` sets the source `api_key` and the key, `sessions` the
-  user, `verifyAccess` the MCP client and its person, `noting` the
+  user, `verifyAccess` the MCP client (keyed by client id, grant in
+  `Actor.Grant`) and its person, `toolError` the `/v1` status of a failed
+  tool (`Note.SetStatus`), `noting` the
   operation (and `Skip` for the log's own reads), `SendEmail` the
   messages. `internal/submission` records SMTP itself (`session.record`):
   each `DATA`, a failed `AUTH`, a `MAIL` before `AUTH`, and a transaction

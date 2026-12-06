@@ -2,11 +2,11 @@
 INSERT INTO request_logs (
     id, at, source, method, path, operation, status, duration_ms,
     actor_type, actor_id, actor_name, on_behalf_of, ip, user_agent, query, message_ids,
-    request_headers, request_body, request_truncated, response_headers, response_body, response_truncated
+    request_headers, request_body, request_truncated, response_headers, response_body, response_truncated, grant_id
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8,
     $9, $10, $11, $12, $13, $14, $15, $16,
-    $17, $18, $19, $20, $21, $22
+    $17, $18, $19, $20, $21, $22, $23
 );
 
 -- name: ListRequestLogs :many

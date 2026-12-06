@@ -31,6 +31,18 @@ func TestRequestLog(t *testing.T) {
 		t.Fatal(err)
 	}
 	call(t, cs, "list_domains", map[string]any{})
+	if _, failed := call(t, cs, "get_domain", map[string]any{"id": "dom_missing"}); !failed {
+		t.Fatal("get_domain of a missing domain did not fail")
+	}
+	_ = cs.Close()
+	if _, err := m.a.pool.Exec(t.Context(), `UPDATE oauth_grants SET revoked_at = now()`); err != nil {
+		t.Fatal(err)
+	}
+	cs, err = m.connect(regrant(t, m.a))
+	if err != nil {
+		t.Fatal(err)
+	}
+	call(t, cs, "list_domains", map[string]any{})
 	_ = cs.Close()
 	var list RequestLogList
 	m.a.do(http.MethodGet, "/v1/request-logs?window=1h", "", http.StatusOK, &list)
@@ -86,12 +98,23 @@ func TestRequestLog(t *testing.T) {
 	}
 
 	tools := find("source=mcp&q=list_domains")
-	if len(tools.Data) != 1 || tools.Data[0].Actor == nil || tools.Data[0].Actor.Type != RequestLogActorTypeMcpClient ||
+	if len(tools.Data) != 2 || tools.Data[0].Actor == nil || tools.Data[0].Actor.Type != RequestLogActorTypeMcpClient ||
 		tools.Data[0].Actor.Name != "Test" || tools.Data[0].Actor.OnBehalfOf == nil || string(*tools.Data[0].Actor.OnBehalfOf) != "ana@example.com" {
 		t.Fatalf("mcp: %+v", tools.Data)
 	}
 	if all := find("source=mcp"); all.Total < 2 {
 		t.Fatalf("mcp requests: %d, want initialize and the tool call", all.Total)
+	}
+	if lists := find("source=mcp&q=list_domains&actor=cli_test"); lists.Total != 2 {
+		t.Fatalf("one client over two grants: %d calls of the actor, want 2", lists.Total)
+	}
+	m.a.do(http.MethodGet, "/v1/request-logs/"+tools.Data[0].Id, "", http.StatusOK, &detail)
+	if detail.Actor == nil || detail.Actor.Id != "cli_test" || detail.Actor.GrantId == nil || *detail.Actor.GrantId == "" {
+		t.Fatalf("mcp actor: %+v", detail.Actor)
+	}
+	missing := find("source=mcp&status=4xx&q=get_domain")
+	if len(missing.Data) != 1 || missing.Data[0].Status != http.StatusNotFound {
+		t.Fatalf("a failed tool: %+v, want 404 as on /v1", missing.Data)
 	}
 	if own := find("q=request-logs"); own.Total != 0 {
 		t.Fatalf("the log lists its own reads: %+v", own.Data)

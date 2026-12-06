@@ -4085,6 +4085,12 @@ components:
           type: string
           format: email
           description: For an MCP client, the person who authorized it.
+        grant_id:
+          type: string
+          description: >-
+            For an MCP client, the OAuth grant the request used. The id is
+            the client's, so a new authorization stays the same actor with
+            a new grant.
     RequestLog:
       type: object
       required: [id, at, source, method, path, status, duration_ms]
@@ -4113,7 +4119,10 @@ components:
           examples: [sendEmail]
         status:
           type: integer
-          description: The HTTP status, or the SMTP reply code.
+          description: >-
+            The HTTP status, or the SMTP reply code. An MCP tool that fails
+            answers 200 with isError; the log keeps the status the same
+            operation answers on /v1, such as 404.
           examples: [202]
         duration_ms:
           type: integer

@@ -569,6 +569,9 @@ export function RequestLogPage({ id, search }: RequestLogPageProps) {
                     ...(r.actor.on_behalf_of
                       ? [{ label: "For", value: r.actor.on_behalf_of }]
                       : []),
+                    ...(r.actor.grant_id
+                      ? [{ label: "Grant", value: r.actor.grant_id, mono: true }]
+                      : []),
                     {
                       label: "Requests",
                       value: (

@@ -68,7 +68,7 @@ func (q *Queries) DeleteStaleOAuthClients(ctx context.Context, before pgtype.Tim
 }
 
 const getOAuthAccess = `-- name: GetOAuthAccess :one
-SELECT g.id AS grant_id, g.scope, t.expires_at, c.name AS client_name, u.id, u.email, u.name, u.role, u.password_hash, u.failed_logins, u.failed_since, u.created_at
+SELECT g.id AS grant_id, g.scope, t.expires_at, c.id AS client_id, c.name AS client_name, u.id, u.email, u.name, u.role, u.password_hash, u.failed_logins, u.failed_since, u.created_at
 FROM oauth_tokens t
 JOIN oauth_grants g ON g.id = t.grant_id
 JOIN oauth_clients c ON c.id = g.client_id
@@ -80,6 +80,7 @@ type GetOAuthAccessRow struct {
 	GrantID    pgtype.UUID
 	Scope      string
 	ExpiresAt  pgtype.Timestamptz
+	ClientID   string
 	ClientName string
 	User       User
 }
@@ -91,6 +92,7 @@ func (q *Queries) GetOAuthAccess(ctx context.Context, tokenHash []byte) (GetOAut
 		&i.GrantID,
 		&i.Scope,
 		&i.ExpiresAt,
+		&i.ClientID,
 		&i.ClientName,
 		&i.User.ID,
 		&i.User.Email,

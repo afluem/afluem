@@ -54,8 +54,13 @@ Secrets never reach the log: the `Authorization`, `Cookie` and
 `[redacted]`.
 
 The side panel names the actor: the API key, the user, or the MCP client
-with the person who authorized it, with a link to all its requests. A
-request that queued mail links to each message.
+with the person who authorized it and the grant it used, with a link to
+all its requests. An MCP client stays one actor when it is authorized
+again. A request that queued mail links to each message.
+
+An MCP tool that fails answers 200 with an error in its body; the log
+shows the status the same operation answers on `/v1`, such as 404 for a
+domain that does not exist, so it appears under 4xx.
 
 ## Retention
 

@@ -60,6 +60,22 @@ INSERT INTO oauth_tokens (token_hash, grant_id, kind, expires_at) SELECT $1, g.i
 	return token
 }
 
+// regrant authorizes cli_test again for ana@example.com and answers the
+// new grant's access token.
+func regrant(t *testing.T, a *api) string {
+	t.Helper()
+	token := AccessTokenPrefix + strings.Repeat("U", 43)
+	if _, err := a.pool.Exec(t.Context(), `
+WITH g AS (
+  INSERT INTO oauth_grants (client_id, user_id, scope, created_at)
+  SELECT 'cli_test', u.id, 'mcp', now() FROM users u WHERE u.email = 'ana@example.com' RETURNING id
+)
+INSERT INTO oauth_tokens (token_hash, grant_id, kind, expires_at) SELECT $1, g.id, 'access', $2 FROM g`, authpkg.TokenHash(token), time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	return token
+}
+
 // send queues an email through POST /v1/emails with key.
 func (m *mcpServer) send(key, body string) EmailQueued {
 	m.t.Helper()

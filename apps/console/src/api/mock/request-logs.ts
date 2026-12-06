@@ -31,15 +31,17 @@ const ANA = { type: "user" as const, id: "usr_01", name: "ana@example.com" };
 const TIAGO = { type: "user" as const, id: "usr_02", name: "tiago.ferraz@example.com" };
 const CLAUDE_CODE = {
   type: "mcp_client" as const,
-  id: "mcp_03",
+  id: "cli_7Kq2mXo9TbR4vWc1nZy8aD",
   name: "Claude Code",
   on_behalf_of: "ana@example.com",
+  grant_id: "4f1c9a2e-8b3d-4e6f-9a1b-2c3d4e5f6a7b",
 };
 const CURSOR = {
   type: "mcp_client" as const,
-  id: "mcp_02",
+  id: "cli_3Fh8sLp2QwE6yUa0rTn5bG",
   name: "Cursor",
   on_behalf_of: "tiago.ferraz@example.com",
+  grant_id: "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b",
 };
 const keyActor = (id: string) => {
   const source = SOURCES.find((s) => s.id === id);

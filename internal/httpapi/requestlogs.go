@@ -137,6 +137,7 @@ func requestLogOf(r store.RequestLog) RequestLog {
 		if r.OnBehalfOf != "" {
 			out.Actor.OnBehalfOf = new(openapi_types.Email(r.OnBehalfOf))
 		}
+		out.Actor.GrantId = optional(r.GrantID)
 	}
 	if len(r.MessageIds) > 0 {
 		out.MessageIds = &r.MessageIds

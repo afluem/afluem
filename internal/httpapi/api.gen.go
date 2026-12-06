@@ -3616,7 +3616,7 @@ type RequestLog struct {
 	// Source api_key is /v1 with an API key, console a console session, mcp a tool call over OAuth, smtp a submission on port 587.
 	Source RequestLogSource `json:"source"`
 
-	// Status The HTTP status, or the SMTP reply code.
+	// Status The HTTP status, or the SMTP reply code. An MCP tool that fails answers 200 with isError; the log keeps the status the same operation answers on /v1, such as 404.
 	//
 	// Examples: 202
 	Status    int     `json:"status"`
@@ -3625,7 +3625,9 @@ type RequestLog struct {
 
 // RequestLogActor defines model for RequestLogActor.
 type RequestLogActor struct {
-	Id string `json:"id"`
+	// GrantId For an MCP client, the OAuth grant the request used. The id is the client's, so a new authorization stays the same actor with a new grant.
+	GrantId *string `json:"grant_id,omitempty"`
+	Id      string  `json:"id"`
 
 	// Name The key's name, the user's email or the client's name.
 	//
@@ -3689,7 +3691,7 @@ type RequestLogDetail struct {
 	// Source api_key is /v1 with an API key, console a console session, mcp a tool call over OAuth, smtp a submission on port 587.
 	Source RequestLogSource `json:"source"`
 
-	// Status The HTTP status, or the SMTP reply code.
+	// Status The HTTP status, or the SMTP reply code. An MCP tool that fails answers 200 with isError; the log keeps the status the same operation answers on /v1, such as 404.
 	//
 	// Examples: 202
 	Status    int     `json:"status"`

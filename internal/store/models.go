@@ -532,6 +532,7 @@ type RequestLog struct {
 	ResponseHeaders   []byte
 	ResponseBody      *string
 	ResponseTruncated bool
+	GrantID           string
 }
 
 type RequestRollup struct {

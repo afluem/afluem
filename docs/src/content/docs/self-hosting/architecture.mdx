@@ -470,6 +470,10 @@ the headers and the start of each body, up to
 `Cookie` and `Set-Cookie` headers, password, code, token, secret and key
 fields, and the code, state and token query parameters are stored as
 `[redacted]`. Reading the log and MCP notifications are not recorded.
+An MCP actor is the OAuth client (`cli_` id) with the grant it used in
+`grant_id`, so authorizing it again keeps one actor. An MCP tool error
+answers 200 with `isError`; the entry keeps the status the operation
+answers on `/v1` (404, 400, 429 or 500).
 An SMTP entry is a `DATA` (with the messages it queued), a failed
 `AUTH`, a `MAIL` before `AUTH`, or a transaction that a refused `RCPT`
 ended without `DATA`; its body is the session with the `AUTH`

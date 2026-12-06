@@ -2510,6 +2510,8 @@ export interface components {
              * @description For an MCP client, the person who authorized it.
              */
             on_behalf_of?: string;
+            /** @description For an MCP client, the OAuth grant the request used. The id is the client's, so a new authorization stays the same actor with a new grant. */
+            grant_id?: string;
         };
         RequestLog: {
             id: string;
@@ -2535,7 +2537,7 @@ export interface components {
              */
             operation?: string;
             /**
-             * @description The HTTP status, or the SMTP reply code.
+             * @description The HTTP status, or the SMTP reply code. An MCP tool that fails answers 200 with isError; the log keeps the status the same operation answers on /v1, such as 404.
              * @example 202
              */
             status: number;

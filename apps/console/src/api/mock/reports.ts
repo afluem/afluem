@@ -738,7 +738,7 @@ const VALUES: Record<string, Value[]> = {
   ],
   actor: [
     { key: "key_01", label: "prod-billing" },
-    { key: "mcp_03", label: "Claude Code" },
+    { key: "cli_7Kq2mXo9TbR4vWc1nZy8aD", label: "Claude Code" },
     { key: "usr_01", label: "ana@example.com" },
   ],
 };

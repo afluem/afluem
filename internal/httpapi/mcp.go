@@ -102,7 +102,7 @@ func (s Server) verifyAccess(ctx context.Context, token string, now time.Time) (
 	if err := q.TouchOAuthGrant(ctx, store.TouchOAuthGrantParams{ID: row.GrantID, At: ts(now)}); err != nil {
 		return nil, fmt.Errorf("mcp: %w", err)
 	}
-	requestlog.NoteOf(ctx).SetActor(requestlog.Actor{Type: requestlog.ActorMCPClient, ID: row.GrantID.String(), Name: row.ClientName, OnBehalfOf: row.User.Email})
+	requestlog.NoteOf(ctx).SetActor(requestlog.Actor{Type: requestlog.ActorMCPClient, ID: row.ClientID, Name: row.ClientName, OnBehalfOf: row.User.Email, Grant: row.GrantID.String()})
 	return &auth.TokenInfo{Scopes: strings.Fields(row.Scope), UserID: row.User.ID.String(), Expiration: row.ExpiresAt.Time, Extra: map[string]any{"user": row.User}}, nil
 }
 
@@ -124,25 +124,31 @@ func tool[In any](m *mcp.Server, log *slog.Logger, name, description string, hin
 		}
 		out, err := call(ctx, in)
 		if err != nil {
-			return toolError(err, name, log), nil, nil
+			return toolError(ctx, err, name, log), nil, nil
 		}
 		body, err := json.Marshal(bodyOf(out))
 		if err != nil {
-			return toolError(err, name, log), nil, nil
+			return toolError(ctx, err, name, log), nil, nil
 		}
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(body)}}}, nil, nil
 	})
 }
 
-func toolError(err error, name string, log *slog.Logger) *mcp.CallToolResult {
-	text := ""
-	switch {
-	case errors.As(err, new(badRequest)), errors.As(err, new(problem)), errors.As(err, new(tooMany)):
-		text = err.Error()
-	default:
+// toolError answers a failed tool and records the status the operation
+// answers on /v1, since the MCP answer itself is 200.
+func toolError(ctx context.Context, err error, name string, log *slog.Logger) *mcp.CallToolResult {
+	text, status := err.Error(), http.StatusInternalServerError
+	if p, ok := errors.AsType[problem](err); ok {
+		status = p.status
+	} else if _, ok := errors.AsType[tooMany](err); ok {
+		status = http.StatusTooManyRequests
+	} else if _, ok := errors.AsType[badRequest](err); ok {
+		status = http.StatusBadRequest
+	} else {
 		log.Error("mcp: tool failed", "tool", name, "error", err)
 		text = "the instance failed to answer; its log has the error"
 	}
+	requestlog.NoteOf(ctx).SetStatus(status)
 	return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: text}}}
 }
 

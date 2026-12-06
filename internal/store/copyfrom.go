@@ -51,6 +51,7 @@ func (r iteratorForInsertRequestLogs) Values() ([]interface{}, error) {
 		r.rows[0].ResponseHeaders,
 		r.rows[0].ResponseBody,
 		r.rows[0].ResponseTruncated,
+		r.rows[0].GrantID,
 	}, nil
 }
 
@@ -59,5 +60,5 @@ func (r iteratorForInsertRequestLogs) Err() error {
 }
 
 func (q *Queries) InsertRequestLogs(ctx context.Context, arg []InsertRequestLogsParams) (int64, error) {
-	return q.db.CopyFrom(ctx, []string{"request_logs"}, []string{"id", "at", "source", "method", "path", "operation", "status", "duration_ms", "actor_type", "actor_id", "actor_name", "on_behalf_of", "ip", "user_agent", "query", "message_ids", "request_headers", "request_body", "request_truncated", "response_headers", "response_body", "response_truncated"}, &iteratorForInsertRequestLogs{rows: arg})
+	return q.db.CopyFrom(ctx, []string{"request_logs"}, []string{"id", "at", "source", "method", "path", "operation", "status", "duration_ms", "actor_type", "actor_id", "actor_name", "on_behalf_of", "ip", "user_agent", "query", "message_ids", "request_headers", "request_body", "request_truncated", "response_headers", "response_body", "response_truncated", "grant_id"}, &iteratorForInsertRequestLogs{rows: arg})
 }
