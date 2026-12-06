@@ -24,7 +24,10 @@ type Recorder struct {
 	Log      *slog.Logger
 	Batch    int
 	Interval time.Duration
-	Now      func() time.Time
+	// BodyLimit is the most of each body kept, 0 none; clamped to 0 and
+	// MaxBodyLimit.
+	BodyLimit int
+	Now       func() time.Time
 
 	entries chan Entry
 	dropped atomic.Int64
@@ -32,7 +35,12 @@ type Recorder struct {
 
 // NewRecorder returns a recorder that buffers up to size entries.
 func NewRecorder(pool *pgxpool.Pool, log *slog.Logger, size int) *Recorder {
-	return &Recorder{Pool: pool, Log: log, Batch: 500, Interval: time.Second, Now: time.Now, entries: make(chan Entry, size)}
+	return &Recorder{Pool: pool, Log: log, Batch: 500, Interval: time.Second, Now: time.Now, BodyLimit: BodyLimit, entries: make(chan Entry, size)}
+}
+
+// Limit is the most of each body r keeps.
+func (r *Recorder) Limit() int {
+	return min(max(r.BodyLimit, 0), MaxBodyLimit)
 }
 
 func (r *Recorder) now() time.Time {

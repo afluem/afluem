@@ -85,7 +85,9 @@ tools without shell activation; call tools directly only inside
   operation (and `Skip` for the log's own reads), `SendEmail` the
   messages. `internal/submission` records SMTP itself (`session.record`):
   each `DATA`, a failed `AUTH`, a `MAIL` before `AUTH`, and a transaction
-  a refused `RCPT` abandoned. Bodies keep 16 KiB; `RequestBody`, `ResponseBody`, `Query`,
+  a refused `RCPT` abandoned. Bodies keep `Recorder.Limit()` bytes
+  (`AFLUEM_REQUEST_LOG_BODY_LIMIT`, 16 KiB by default, 0 none; SMTP cuts
+  the whole transcript); `RequestBody`, `ResponseBody`, `Query`,
   `Headers` and `SMTPSession` redact secrets. `Recorder` writes batches
   with `COPY` and drops when its buffer is full; `Partitions` keeps one
   `request_logs` partition per UTC day and drops days older than

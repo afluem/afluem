@@ -45,8 +45,9 @@ For SMTP it shows the session (`EHLO`, `STARTTLS`, `AUTH` with the
 credentials redacted, `MAIL`, `RCPT`, then the start of the message)
 and the reply. SMTP is logged once per transaction: each `DATA`, an
 `AUTH` that failed, a `MAIL` before `AUTH`, and a transaction that a
-refused `RCPT` ended without `DATA`. A body longer than 16 KiB is
-cut, and the title says so.
+refused `RCPT` ended without `DATA`. A body longer than
+`AFLUEM_REQUEST_LOG_BODY_LIMIT` (16 KiB by default) is cut, and the
+title says so; with 0 the log keeps headers and metadata only.
 
 Secrets never reach the log: the `Authorization`, `Cookie` and
 `Set-Cookie` headers, passwords, codes, API keys and OAuth tokens show as

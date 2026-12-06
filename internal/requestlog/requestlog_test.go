@@ -60,7 +60,7 @@ func TestCapture(t *testing.T) {
 	if h := http.NotFoundHandler(); Capture(nil, SourceConsole, h) == nil {
 		t.Fatal("nil recorder")
 	}
-	rec := &Recorder{entries: make(chan Entry, 4), Now: time.Now}
+	rec := &Recorder{entries: make(chan Entry, 4), Now: time.Now, BodyLimit: BodyLimit}
 	big := strings.Repeat("x", BodyLimit+10)
 	h := Capture(rec, SourceConsole, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
@@ -141,5 +141,31 @@ JOIN pg_class parent ON parent.oid = i.inhparent WHERE parent.relname = 'request
 	got := names()
 	if slices.Contains(got, "request_logs_20261205") || slices.Contains(got, "request_logs_20261206") || !slices.Contains(got, "request_logs_20261207") || !slices.Contains(got, "request_logs_20261229") {
 		t.Fatalf("after 23 days: %v", got)
+	}
+}
+
+func TestCaptureKeepsBodiesUpToTheLimit(t *testing.T) {
+	for _, tc := range []struct {
+		limit, want int
+		cut         bool
+	}{
+		{limit: 0, want: 0, cut: true},
+		{limit: 5, want: 5, cut: true},
+		{limit: 64, want: 11, cut: false},
+		{limit: MaxBodyLimit + 1, want: 11, cut: false},
+		{limit: -1, want: 0, cut: true},
+	} {
+		rec := &Recorder{entries: make(chan Entry, 1), Now: time.Now, BodyLimit: tc.limit}
+		h := Capture(rec, SourceAPIKey, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			b, _ := io.ReadAll(r.Body)
+			_, _ = w.Write(b)
+		}))
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/v1/emails", strings.NewReader(`{"to":"ab"}`)))
+		e := <-rec.entries
+		if w.Body.String() != `{"to":"ab"}` || len(e.RequestBody) != tc.want || len(e.ResponseBody) != tc.want ||
+			e.RequestCut != tc.cut || e.ResponseCut != tc.cut {
+			t.Errorf("limit %d: request %q cut %v, response %q cut %v", tc.limit, e.RequestBody, e.RequestCut, e.ResponseBody, e.ResponseCut)
+		}
 	}
 }

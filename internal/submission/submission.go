@@ -188,15 +188,18 @@ func (s *session) record(started time.Time, op string, lines []string, err error
 		return
 	}
 	status, answer := reply(err)
+	limit := s.s.Requests.Limit()
 	body := strings.Join(lines, "\n")
-	cut := false
 	if data != nil {
 		body += "\nDATA\n"
-		room := max(requestlog.BodyLimit-len(body), 0)
-		if len(data) > room {
-			data, cut = data[:room], true
+		if room := max(limit-len(body), 0); len(data) > room {
+			data = data[:room+1]
 		}
 		body += strings.ReplaceAll(string(data), "\r\n", "\n")
+	}
+	cut := len(body) > limit
+	if cut {
+		body = body[:limit]
 	}
 	e := requestlog.Entry{
 		At: started, Source: requestlog.SourceSMTP, Method: "SMTP", Path: "submission", Operation: op,

@@ -45,6 +45,7 @@ import {
   ACTOR_LABEL,
   actorText,
   changeRequestLogsSearch,
+  cutText,
   DEVELOPERS_PATH,
   durationText,
   requestLogsQuery as listQuery,
@@ -533,13 +534,13 @@ export function RequestLogPage({ id, search }: RequestLogPageProps) {
           <div className="af-stack af-stack--loose">
             <CodeBlock
               className="min-w-0 max-w-full [&_pre]:overflow-x-auto"
-              title={`Request${r.request.body_truncated ? ", body cut at 16 KiB" : ""}`}
+              title={`Request${cutText(r.request)}`}
               code={requestText(r)}
               copy
             />
             <CodeBlock
               className="min-w-0 max-w-full [&_pre]:overflow-x-auto"
-              title={`Response, ${r.status} in ${durationText(r.duration_ms)}${r.response.body_truncated ? ", body cut at 16 KiB" : ""}`}
+              title={`Response, ${r.status} in ${durationText(r.duration_ms)}${cutText(r.response)}`}
               code={responseText(r)}
               copy
             />

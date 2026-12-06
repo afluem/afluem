@@ -109,6 +109,9 @@ func TestLoadSendSettings(t *testing.T) {
 	if err != nil || cfg.SendMXRate != 25 || cfg.SendBatchSize != 10 {
 		t.Fatalf("mx rate %v, batch %d, err %v", cfg.SendMXRate, cfg.SendBatchSize, err)
 	}
+	if cfg, err = Load(env(map[string]string{"AFLUEM_DATABASE_URL": "postgres://u:p@db/afluem", "AFLUEM_SEND_MX_RATE": "0"})); err != nil || cfg.SendMXRate != 0 {
+		t.Fatalf("mx rate 0, no limit: %v, %v", cfg.SendMXRate, err)
+	}
 	_, err = Load(env(map[string]string{
 		"AFLUEM_DATABASE_URL":    "postgres://u:p@db/afluem",
 		"AFLUEM_SEND_BATCH_SIZE": "0",
@@ -234,5 +237,18 @@ func TestReportsRetentionCoversTheFiveMinuteCounters(t *testing.T) {
 	}
 	if _, err := Load(env(map[string]string{"AFLUEM_DATABASE_URL": "postgres://u:p@db/afluem", "AFLUEM_REPORTS_RETENTION": "2160h"})); err != nil {
 		t.Errorf("90 days: %v", err)
+	}
+}
+
+func TestRequestLogBodyLimitIsBetweenZeroAndOneMebibyte(t *testing.T) {
+	cfg, err := Load(env(map[string]string{"AFLUEM_DATABASE_URL": "postgres://u:p@db/afluem"}))
+	if err != nil || cfg.RequestLogBodyLimit != 16384 {
+		t.Fatalf("default limit %d, %v; want 16384", cfg.RequestLogBodyLimit, err)
+	}
+	for v, ok := range map[string]bool{"0": true, "1048576": true, "-1": false, "1048577": false} {
+		_, err := Load(env(map[string]string{"AFLUEM_DATABASE_URL": "postgres://u:p@db/afluem", "AFLUEM_REQUEST_LOG_BODY_LIMIT": v}))
+		if (err == nil) != ok || (err != nil && !strings.Contains(err.Error(), "AFLUEM_REQUEST_LOG_BODY_LIMIT")) {
+			t.Errorf("limit %s: %v", v, err)
+		}
 	}
 }

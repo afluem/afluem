@@ -3645,7 +3645,7 @@ type RequestLogBody struct {
 	// Body The body as text, absent when empty.
 	Body *string `json:"body,omitempty"`
 
-	// BodyTruncated True when the body was longer than 16 KiB and only its start was kept.
+	// BodyTruncated True when the body was longer than the instance's limit (AFLUEM_REQUEST_LOG_BODY_LIMIT, 16 KiB by default) and only its start was kept.
 	BodyTruncated bool              `json:"body_truncated"`
 	Headers       map[string]string `json:"headers"`
 }

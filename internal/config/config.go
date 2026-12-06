@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/afluem/afluem/internal/requestlog"
 	"github.com/afluem/afluem/internal/rollups"
 	"github.com/afluem/afluem/internal/secrets"
 )
@@ -60,6 +61,7 @@ type Config struct {
 	SendSendingTimeout  time.Duration `env:"AFLUEM_SEND_SENDING_TIMEOUT" default:"10m" doc:"How long a message may stay claimed by a worker in the delivery queue before another worker retries it, as after a crash."`
 	ReportsRetention    time.Duration `env:"AFLUEM_REPORTS_RETENTION" default:"9504h" doc:"How long the hourly delivery, reply and IP counters behind reports stay, 396 days (13 months) by default; the 5-minute counters stay 15 days, then become hourly."`
 	RequestLogRetention time.Duration `env:"AFLUEM_REQUEST_LOG_RETENTION" default:"504h" doc:"How long the request log keeps each request to /v1, MCP and SMTP submission, 21 days by default, at least 24h. The log is kept in one partition per UTC day, dropped once the whole day is older, so a request stays up to a day longer."`
+	RequestLogBodyLimit int           `env:"AFLUEM_REQUEST_LOG_BODY_LIMIT" default:"16384" doc:"Most bytes of each request and response body the request log keeps, 16 KiB by default, at most 1048576; 0 keeps headers and metadata only. A longer body is cut and marked as cut."`
 	WarmupSchedule      []int         `env:"AFLUEM_WARMUP_SCHEDULE" default:"50,100,500,1000,5000,10000,20000,40000,70000,100000,150000,250000,400000,600000,1000000,2000000,4000000" doc:"Comma-separated most messages a new sending address may send on each UTC day of its warm-up, from the day it starts; after the last day it sends without a limit. The default is the generic schedule of Twilio SendGrid."`
 }
 
@@ -154,8 +156,8 @@ func set(field reflect.Value, raw string) error {
 		field.SetBool(b)
 	case int:
 		n, err := strconv.Atoi(raw)
-		if err != nil || n <= 0 {
-			return fmt.Errorf("%q is not a whole number above 0", raw)
+		if err != nil || n < 0 {
+			return fmt.Errorf("%q is not a whole number", raw)
 		}
 		field.SetInt(int64(n))
 	case float64:
@@ -224,8 +226,14 @@ func (c Config) validate() []error {
 	if c.RequestLogRetention < 24*time.Hour {
 		errs = append(errs, errors.New("AFLUEM_REQUEST_LOG_RETENTION must be at least 24h"))
 	}
+	if c.RequestLogBodyLimit < 0 || c.RequestLogBodyLimit > requestlog.MaxBodyLimit {
+		errs = append(errs, errors.New("AFLUEM_REQUEST_LOG_BODY_LIMIT must be between 0 and 1048576"))
+	}
 	if c.ReportsRetention < rollups.Recent {
 		errs = append(errs, errors.New("AFLUEM_REPORTS_RETENTION must be at least 360h, the 15 days of 5-minute counters"))
+	}
+	if c.SendBatchSize == 0 {
+		errs = append(errs, errors.New("AFLUEM_SEND_BATCH_SIZE must be above 0"))
 	}
 	if c.SendMXRate < 0 {
 		errs = append(errs, errors.New("AFLUEM_SEND_MX_RATE must be 0 or more"))

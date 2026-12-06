@@ -105,6 +105,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	var partitions *requestlog.Partitions
 	if cfg.Has(config.ModeAPI) || cfg.Has(config.ModeSubmission) {
 		requests = requestlog.NewRecorder(pool, log, 4096)
+		requests.BodyLimit = cfg.RequestLogBodyLimit
 		partitions = &requestlog.Partitions{Pool: pool, Log: log, Retention: cfg.RequestLogRetention, Interval: time.Hour, Now: time.Now}
 		if err := partitions.Once(ctx); err != nil {
 			log.WarnContext(ctx, "request log partitions failed", "error", err)

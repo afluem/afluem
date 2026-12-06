@@ -90,12 +90,14 @@ receiving server's last answer.
   API, with a generated TypeScript client and a breaking-change gate in
   CI. Works today.
 - **API keys**: created and revoked in the console, stored as a hash,
-  shown once, with sending access or full access. Works today.
-- **MCP server**: the same operations as tools for coding agents at
-  `/mcp`, with a full access API key, so an agent can check a domain,
-  read why a message bounced, see what waits in the queue and what
-  needs attention, watch a warm-up, pause a provider or an address,
-  manage suppressions or send. Works today.
+  shown once; a key sends mail only, through `POST /v1/emails` and SMTP
+  submission. Works today.
+- **MCP server**: tools for coding agents at `/mcp`, signed in over
+  OAuth in the browser as the person who connects the client, with no
+  API key. An agent can check or add a domain, read why a message
+  bounced, see what waits in the queue and what needs attention, watch
+  a warm-up, pause the queue or an address, manage suppressions and run
+  reports; it cannot send mail. Works today.
 - **Webhooks**: delivery, deferral, bounce and complaint events, signed
   under Standard Webhooks and retried for 24 hours, with each endpoint's
   delivery log and Redeliver in the console. Works today.

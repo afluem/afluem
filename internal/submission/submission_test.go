@@ -361,3 +361,27 @@ FROM request_logs WHERE source = 'smtp' AND method = 'SMTP' AND path = 'submissi
 		t.Errorf("DATA: %+v", g)
 	}
 }
+
+func TestTheBodyLimitCutsTheSMTPTranscript(t *testing.T) {
+	l := start(t)
+	l.requests.BodyLimit = 20
+	c := l.dial(true)
+	if err := c.Auth(sasl.NewPlainClient("", "afluem", l.token)); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.send(c, "billing@example.com", "a@example.org"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Quit(); err != nil {
+		t.Fatal(err)
+	}
+	l.requests.Flush(t.Context())
+	var body string
+	var cut bool
+	if err := l.pool.QueryRow(t.Context(), `SELECT coalesce(request_body, ''), request_truncated FROM request_logs WHERE source = 'smtp' AND operation = 'DATA'`).Scan(&body, &cut); err != nil {
+		t.Fatal(err)
+	}
+	if body != "EHLO localhost\nSTART" || !cut {
+		t.Errorf("body %q cut %v, want the first 20 bytes, cut", body, cut)
+	}
+}

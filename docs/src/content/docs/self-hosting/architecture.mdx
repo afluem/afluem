@@ -464,7 +464,9 @@ The API process records each request to `/v1` and each MCP request, and
 the submission process each SMTP transaction:
 the source (an API key, a console session or an MCP client), the
 operation or tool, the actor, the status and duration, the address, and
-the headers and the first 16 KiB of each body. The `Authorization`,
+the headers and the start of each body, up to
+`AFLUEM_REQUEST_LOG_BODY_LIMIT` bytes (16 KiB by default, at most 1 MiB;
+0 keeps no body). For SMTP the limit covers the whole session text. The `Authorization`,
 `Cookie` and `Set-Cookie` headers, password, code, token, secret and key
 fields, and the code, state and token query parameters are stored as
 `[redacted]`. Reading the log and MCP notifications are not recorded.

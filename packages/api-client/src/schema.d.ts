@@ -439,7 +439,7 @@ export interface paths {
         };
         /**
          * Show one request with what was sent and answered
-         * @description One request with its headers and body and the response's. Secrets never reach the log: the Authorization, Cookie and Set-Cookie headers, passwords, codes, API keys and OAuth tokens show as [redacted]. A body is kept up to 16 KiB; body_truncated says when it was cut. An SMTP submission shows the envelope and the reply.
+         * @description One request with its headers and body and the response's. Secrets never reach the log: the Authorization, Cookie and Set-Cookie headers, passwords, codes, API keys and OAuth tokens show as [redacted]. A body is kept up to AFLUEM_REQUEST_LOG_BODY_LIMIT bytes (16 KiB by default, 0 keeps none); body_truncated says when it was cut. An SMTP submission shows the envelope and the reply.
          */
         get: operations["getRequestLog"];
         put?: never;
@@ -2554,7 +2554,7 @@ export interface components {
             };
             /** @description The body as text, absent when empty. */
             body?: string;
-            /** @description True when the body was longer than 16 KiB and only its start was kept. */
+            /** @description True when the body was longer than the instance's limit (AFLUEM_REQUEST_LOG_BODY_LIMIT, 16 KiB by default) and only its start was kept. */
             body_truncated: boolean;
         };
         RequestLogDetail: components["schemas"]["RequestLog"] & {

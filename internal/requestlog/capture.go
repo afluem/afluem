@@ -16,11 +16,11 @@ func Capture(rec *Recorder, source string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := rec.now()
 		note := &Note{}
-		in := &capped{}
+		in := &capped{limit: rec.Limit()}
 		if r.Body != nil {
 			r.Body = &teeBody{ReadCloser: r.Body, buf: in}
 		}
-		out := &writer{ResponseWriter: w, status: http.StatusOK}
+		out := &writer{ResponseWriter: w, status: http.StatusOK, body: capped{limit: rec.Limit()}}
 		next.ServeHTTP(out, r.WithContext(WithNote(r.Context(), note)))
 		e := Entry{
 			At:             start,
@@ -59,15 +59,15 @@ func host(addr string) string {
 	return h
 }
 
-// capped keeps the first BodyLimit bytes written to it and whether more
-// came.
+// capped keeps the first limit bytes written to it and whether more came.
 type capped struct {
-	buf bytes.Buffer
-	cut bool
+	buf   bytes.Buffer
+	cut   bool
+	limit int
 }
 
 func (c *capped) Write(p []byte) (int, error) {
-	room := BodyLimit - c.buf.Len()
+	room := c.limit - c.buf.Len()
 	if len(p) > room {
 		c.cut = true
 		p = p[:max(room, 0)]

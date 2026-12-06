@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import {
   actorText,
   changeRequestLogsSearch,
+  cutText,
   durationText,
   parseRequestLogsSearch,
   requestLine,
@@ -124,4 +125,10 @@ test("the exchange prints as HTTP, or as the SMTP session", () => {
   };
   expect(requestText(smtp)).toBe("EHLO a.example");
   expect(responseText(smtp)).toBe("250 2.0.0 queued");
+});
+
+test("a cut body says so, and a body the instance does not keep says that", () => {
+  expect(cutText({ body: "{}", body_truncated: false })).toBe("");
+  expect(cutText({ body: '{"to":', body_truncated: true })).toBe(", body cut");
+  expect(cutText({ body_truncated: true })).toBe(", body not kept");
 });

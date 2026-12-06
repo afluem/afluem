@@ -161,3 +161,9 @@ export function responseText(r: RequestLogDetail) {
     .join("\n")
     .trimEnd();
 }
+
+/** ", body cut" after the title of a cut body; ", body not kept" when the instance keeps none. */
+export function cutText(part: { body?: string | null; body_truncated: boolean }) {
+  if (!part.body_truncated) return "";
+  return part.body ? ", body cut" : ", body not kept";
+}

@@ -29,8 +29,12 @@ const (
 	ActorMCPClient = "mcp_client"
 )
 
-// BodyLimit is the most of a request or response body the log keeps.
-const BodyLimit = 16 << 10
+// BodyLimit is the most of a request or response body the log keeps by
+// default; MaxBodyLimit is the most a recorder takes.
+const (
+	BodyLimit    = 16 << 10
+	MaxBodyLimit = 1 << 20
+)
 
 // Actor is who made a request.
 type Actor struct {
