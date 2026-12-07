@@ -160,7 +160,7 @@ SELECT w.id, $1::bigint, $2::text, $3::uuid,
     ),
     $6::timestamptz, $7::timestamptz, $6::timestamptz
 FROM webhooks w
-WHERE w.disabled_at IS NULL AND w.events && ARRAY['message.*', $2::text]
+WHERE w.disabled_at IS NULL AND w.events && ARRAY['message.*', $2::text] AND w.format = ANY($8::text[])
 ON CONFLICT (webhook_id, event_id) DO NOTHING
 `
 
@@ -172,6 +172,7 @@ type FanOutWebhookEventParams struct {
 	Data       []byte
 	Now        pgtype.Timestamptz
 	ExpiresAt  pgtype.Timestamptz
+	Formats    []string
 }
 
 func (q *Queries) FanOutWebhookEvent(ctx context.Context, arg FanOutWebhookEventParams) (int64, error) {
@@ -183,6 +184,7 @@ func (q *Queries) FanOutWebhookEvent(ctx context.Context, arg FanOutWebhookEvent
 		arg.Data,
 		arg.Now,
 		arg.ExpiresAt,
+		arg.Formats,
 	)
 	if err != nil {
 		return 0, err
@@ -249,7 +251,7 @@ func (q *Queries) GetWebhookDelivery(ctx context.Context, arg GetWebhookDelivery
 }
 
 const getWebhookForDelivery = `-- name: GetWebhookForDelivery :one
-SELECT id, url, events, secret, secret_hint, disabled_at, disabled_reason, created_at FROM webhooks WHERE id = $1
+SELECT id, url, events, secret, secret_hint, disabled_at, disabled_reason, created_at, format FROM webhooks WHERE id = $1
 `
 
 func (q *Queries) GetWebhookForDelivery(ctx context.Context, id pgtype.UUID) (Webhook, error) {
@@ -264,6 +266,7 @@ func (q *Queries) GetWebhookForDelivery(ctx context.Context, id pgtype.UUID) (We
 		&i.DisabledAt,
 		&i.DisabledReason,
 		&i.CreatedAt,
+		&i.Format,
 	)
 	return i, err
 }

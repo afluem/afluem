@@ -658,8 +658,9 @@ paths:
       operationId: createApiKey
       summary: Create an API key
       description: >-
-        Creates a key that sends mail through POST /v1/emails and SMTP
-        submission. The answer holds the whole key once; the instance
+        Creates a key that sends mail through POST /v1/emails, SMTP
+        submission and the provider-compatible APIs under /compat; with
+        permission full_access it also manages domains and API keys there. The answer holds the whole key once; the instance
         keeps only its SHA-256. The signed-in user owns the key: a member
         changes and revokes only their own keys, an admin any key. The
         MCP server at /mcp takes no API key: its clients sign in over
@@ -5033,6 +5034,17 @@ components:
           examples: [billing-service]
         messages_per_hour:
           $ref: "#/components/schemas/MessagesPerHour"
+        permission:
+          $ref: "#/components/schemas/ApiKeyPermission"
+    ApiKeyPermission:
+      type: string
+      enum: [sending_access, full_access]
+      default: sending_access
+      description: >-
+        sending_access only sends mail. full_access also calls the
+        management endpoints of the provider-compatible APIs under
+        /compat, such as domains and API keys, as the person who created
+        the key, with that person's role.
     MessagesPerHour:
       type: integer
       minimum: 1
@@ -5051,7 +5063,7 @@ components:
           description: The most recipients the key may send to in each UTC hour; 0 removes the limit.
     ApiKey:
       type: object
-      required: [id, name, prefix, created_at]
+      required: [id, name, prefix, permission, created_at]
       properties:
         id:
           type: string
@@ -5063,6 +5075,8 @@ components:
           type: string
           description: The start of the key, enough to tell keys apart.
           examples: [afl_k7m2q9xd]
+        permission:
+          $ref: "#/components/schemas/ApiKeyPermission"
         created_at:
           type: string
           format: date-time
@@ -5703,6 +5717,28 @@ components:
           items:
             type: string
             enum: ["message.*", message.delivered, message.deferred, message.returned, message.complained, message.unsubscribed, message.opened, message.clicked]
+        format:
+          $ref: "#/components/schemas/WebhookFormat"
+    WebhookFormat:
+      type: string
+      enum: [afluem, resend, postmark, sendgrid, mailgun]
+      default: afluem
+      description: >-
+        The shape and signature of the requests: afluem is the instance's
+        own payload signed under Standard Webhooks; resend is Resend's
+        event names and payload, signed with svix-id, svix-timestamp and
+        svix-signature, so Resend's verification code works unchanged. A
+        format that has no event for a type refuses it: resend has no
+        message.unsubscribed. postmark is Postmark's records (RecordType
+        Delivery, Bounce, SpamComplaint, Open, Click, SubscriptionChange)
+        with HTTP basic auth, the secret being the user:password; it has
+        no message.deferred. sendgrid is SendGrid's Event Webhook, a JSON
+        array of events, signed with an ECDSA P-256 key in
+        X-Twilio-Email-Event-Webhook-Signature and -Timestamp; the secret
+        is the public verification key. mailgun is Mailgun's event-data
+        (delivered, failed with severity, opened, clicked, unsubscribed,
+        complained) with a signature object in the body, the HMAC-SHA256
+        of timestamp and token under the secret, the signing key.
     WebhookCreated:
       allOf:
         - $ref: "#/components/schemas/Webhook"
@@ -5722,7 +5758,7 @@ components:
       enum: [message.delivered, message.deferred, message.returned, message.complained, message.unsubscribed, message.opened, message.clicked]
     Webhook:
       type: object
-      required: [id, url, status, events, secret_hint, retry, deliveries_24h, created_at]
+      required: [id, url, format, status, events, secret_hint, retry, deliveries_24h, created_at]
       properties:
         id:
           type: string
@@ -5731,6 +5767,8 @@ components:
         url:
           type: string
           format: uri
+        format:
+          $ref: "#/components/schemas/WebhookFormat"
         status:
           type: string
           enum: [enabled, disabled]

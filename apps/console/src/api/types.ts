@@ -2,6 +2,7 @@ import type {
   ApiKey,
   ApiKeyCreated,
   ApiKeyList,
+  ApiKeyRequest,
   ApiKeyUpdate,
   AuthState,
   DeliveryStats,
@@ -99,6 +100,8 @@ export type {
   ApiKey,
   ApiKeyCreated,
   ApiKeyList,
+  ApiKeyPermission,
+  ApiKeyRequest,
   ApiKeyUpdate,
   AuthState,
   CheckStatus,
@@ -258,6 +261,7 @@ export type {
   WebhookDeliveryList,
   WebhookDeliveryStatus,
   WebhookEventType,
+  WebhookFormat,
   WebhookList,
 } from "@afluem/api-client";
 
@@ -296,7 +300,7 @@ export interface Api {
   logOut(): Promise<void>;
   getMe(): Promise<User>;
   listApiKeys(): Promise<ApiKeyList>;
-  createApiKey(name: string, messagesPerHour?: number): Promise<ApiKeyCreated>;
+  createApiKey(request: ApiKeyRequest): Promise<ApiKeyCreated>;
   updateApiKey(id: string, update: ApiKeyUpdate): Promise<ApiKey>;
   revokeApiKey(id: string): Promise<void>;
   listMcpClients(query: ListMcpClientsQuery): Promise<McpClientList>;

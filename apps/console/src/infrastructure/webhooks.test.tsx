@@ -1,7 +1,12 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { logAt } from "../api/mock/engine.ts";
-import { listWebhookDeliveries, listWebhooks, resetWebhooks } from "../api/mock/webhooks.ts";
+import {
+  createWebhook,
+  listWebhookDeliveries,
+  listWebhooks,
+  resetWebhooks,
+} from "../api/mock/webhooks.ts";
 import { fixClock, NOW, wrap } from "../testing.tsx";
 import { WebhookPage } from "./webhook.tsx";
 import { WebhookDeliveryPage } from "./webhook-delivery.tsx";
@@ -151,4 +156,84 @@ test("Remove asks first, then leaves the endpoint's page", async () => {
   expect(listWebhooks(logAt(NOW)).data.map((w) => w.id)).toEqual([
     "00000001-0000-7000-a000-000000000a11",
   ]);
+});
+
+test("Add endpoint takes the Resend format, and the mock refuses an event it does not carry", async () => {
+  wrap(<Webhooks />);
+  fireEvent.click(await screen.findByRole("button", { name: "Add endpoint" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(within(dialog).getByRole("textbox", { name: /URL/ }), {
+    target: { value: "https://hooks.example.com/resend" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Resend" }));
+  expect(dialog.textContent).toContain("svix-* headers");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add endpoint" }));
+  const added = await screen.findByRole("dialog", { name: "Webhook endpoint added" });
+  expect(added.textContent).toContain("resend.webhooks.verify");
+  expect(listWebhooks(logAt(NOW)).data.at(-1)?.format).toBe("resend");
+  expect(() =>
+    createWebhook(logAt(NOW), {
+      url: "https://hooks.example.com/x",
+      events: ["message.unsubscribed"],
+      format: "resend",
+    }),
+  ).toThrow("does not carry message.unsubscribed");
+});
+
+test("Add endpoint takes the Postmark format, and the mock refuses a deferral", async () => {
+  wrap(<Webhooks />);
+  fireEvent.click(await screen.findByRole("button", { name: "Add endpoint" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(within(dialog).getByRole("textbox", { name: /URL/ }), {
+    target: { value: "https://hooks.example.com/postmark" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Postmark" }));
+  expect(dialog.textContent).toContain("HTTP basic auth");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add endpoint" }));
+  const added = await screen.findByRole("dialog", { name: "Webhook endpoint added" });
+  expect(added.textContent).toContain("basic auth credentials");
+  expect(listWebhooks(logAt(NOW)).data.at(-1)?.format).toBe("postmark");
+  expect(() =>
+    createWebhook(logAt(NOW), {
+      url: "https://hooks.example.com/x",
+      events: ["message.deferred"],
+      format: "postmark",
+    }),
+  ).toThrow("does not carry message.deferred");
+});
+
+test("Add endpoint takes the SendGrid format and shows its verification key", async () => {
+  wrap(<Webhooks />);
+  fireEvent.click(await screen.findByRole("button", { name: "Add endpoint" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(within(dialog).getByRole("textbox", { name: /URL/ }), {
+    target: { value: "https://hooks.example.com/sendgrid" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "SendGrid" }));
+  expect(dialog.textContent).toContain("Signed Event Webhook");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add endpoint" }));
+  const added = await screen.findByRole("dialog", { name: "Webhook endpoint added" });
+  expect(added.textContent).toContain("verification key");
+  expect(added.textContent).toContain("MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE");
+  const hook = listWebhooks(logAt(NOW)).data.at(-1);
+  expect(hook?.format).toBe("sendgrid");
+  expect(hook?.secret_hint).not.toContain("whsec_");
+});
+
+test("Add endpoint takes the Mailgun format and shows its signing key", async () => {
+  wrap(<Webhooks />);
+  fireEvent.click(await screen.findByRole("button", { name: "Add endpoint" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(within(dialog).getByRole("textbox", { name: /URL/ }), {
+    target: { value: "https://hooks.example.com/mailgun" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Mailgun" }));
+  expect(dialog.textContent).toContain("signed in the body");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add endpoint" }));
+  const added = await screen.findByRole("dialog", { name: "Webhook endpoint added" });
+  expect(added.textContent).toContain("webhook signing key");
+  expect(added.textContent).not.toContain("whsec_");
+  const hook = listWebhooks(logAt(NOW)).data.at(-1);
+  expect(hook?.format).toBe("mailgun");
+  expect(hook?.secret_hint).toMatch(/^\.\.\.[0-9a-f]{4}$/);
 });

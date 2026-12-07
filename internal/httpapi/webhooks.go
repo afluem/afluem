@@ -5,9 +5,11 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/afluem/afluem/internal/secrets"
+	"github.com/afluem/afluem/internal/store"
 	"github.com/afluem/afluem/internal/webhooks"
 )
 
@@ -18,6 +20,7 @@ func webhookOf(e webhooks.Endpoint) Webhook {
 	out := Webhook{
 		Id:            w.ID.String(),
 		Url:           w.Url,
+		Format:        WebhookFormat(w.Format),
 		Status:        WebhookStatusEnabled,
 		Events:        w.Events,
 		SecretHint:    w.SecretHint,
@@ -104,7 +107,16 @@ func (s Server) CreateWebhook(ctx context.Context, req CreateWebhookRequestObjec
 	if err != nil {
 		return nil, err
 	}
-	w, secret, err := webhooks.Create(ctx, s.pool, s.instance.Secrets, u, events, time.Now())
+	if err := checkEnum(b.Format, "format must be one of "+strings.Join(webhooks.FormatNames(), ", ")); err != nil {
+		return nil, err
+	}
+	w, secret, err := webhooks.Create(ctx, s.pool, s.instance.Secrets, u, events, string(store.Deref(b.Format)), time.Now())
+	if bad, ok := errors.AsType[webhooks.EventFormatError](err); ok {
+		return nil, badRequest(bad.Error() + "; choose the events it carries or message.*")
+	}
+	if errors.Is(err, webhooks.ErrFormat) {
+		return nil, badRequest("format must be one of " + strings.Join(webhooks.FormatNames(), ", "))
+	}
 	if errors.Is(err, secrets.ErrNoKey) {
 		return nil, problem{http.StatusServiceUnavailable, codeSecretKeyMissing, "a webhook needs AFLUEM_SECRET_KEY to keep its signing secret sealed"}
 	}
@@ -113,7 +125,7 @@ func (s Server) CreateWebhook(ctx context.Context, req CreateWebhookRequestObjec
 	}
 	out := webhookOf(webhooks.Endpoint{Webhook: w})
 	return CreateWebhook201JSONResponse{
-		Id: out.Id, Url: out.Url, Status: WebhookCreatedStatus(out.Status), Events: out.Events, SecretHint: out.SecretHint,
+		Id: out.Id, Url: out.Url, Format: out.Format, Status: WebhookCreatedStatus(out.Status), Events: out.Events, SecretHint: out.SecretHint,
 		Retry: out.Retry, Deliveries24h: out.Deliveries24h, CreatedAt: out.CreatedAt, Secret: secret,
 	}, nil
 }

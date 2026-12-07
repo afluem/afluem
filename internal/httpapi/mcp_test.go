@@ -193,7 +193,7 @@ func TestMCPTools(t *testing.T) {
 	}
 	slices.Sort(names)
 	want := []string{"add_domain", "add_suppression", "check_domain", "get_delivery_stats", "get_dmarc_series", "get_domain", "get_instance", "get_ip", "get_message", "get_queue", "get_sending_limits", "get_suppression",
-		"list_dmarc_reports", "list_dmarc_sources", "list_domains", "list_findings", "list_ip_pools", "list_messages", "list_reply_stats", "list_report_fields", "list_reports", "list_source_stats", "list_suppressions", "list_tls_reports",
+		"list_dmarc_reports", "list_dmarc_sources", "list_domains", "list_findings", "list_ip_pools", "list_messages", "list_reply_stats", "list_report_fields", "list_reports", "list_source_stats", "list_suppressions", "list_tls_reports", "list_webhooks",
 		"pause_ip", "pause_queue", "query_report", "remove_suppression", "resume_ip", "resume_queue", "retry_queue", "run_report"}
 	if !slices.Equal(names, want) {
 		t.Fatalf("tools %v", names)

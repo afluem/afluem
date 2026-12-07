@@ -12,6 +12,18 @@ test("the overview names the API, SMTP and MCP endpoints and the recent failures
   expect(screen.getByRole("link", { name: "Overview" })).toBeTruthy();
   expect(screen.getByText(`${window.location.origin}/mcp`)).toBeTruthy();
   expect(screen.getByText("STARTTLS")).toBeTruthy();
+  expect(screen.getByText(`${window.location.origin}/compat/resend`)).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Migrate from Resend" }).getAttribute("href")).toBe(
+    "/docs/guides/migrate-from-resend/",
+  );
+  expect(screen.getByText(`${window.location.origin}/compat/postmark`)).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Migrate from Postmark" }).getAttribute("href")).toBe(
+    "/docs/guides/migrate-from-postmark/",
+  );
+  expect(screen.getByText(`${window.location.origin}/compat/sendgrid`)).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Migrate from SendGrid" }).getAttribute("href")).toBe(
+    "/docs/guides/migrate-from-sendgrid/",
+  );
   const failed = await screen.findByRole("list", { name: "Failed requests" });
   const rows = await within(failed).findAllByRole("link");
   expect(rows.length).toBeGreaterThan(0);

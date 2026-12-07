@@ -93,9 +93,29 @@ Test environment gotchas:
   console hides or disables those actions with `useAdmin`.
 - MCP has no tool that sends mail, and writes only reversible changes;
   a tool calls the `Server` operation of the same name as the person who
-  authorized the client. API keys authenticate only `POST /v1/emails`
-  and SMTP submission; the rest of `/v1` needs a console session, and
-  `/mcp` takes only OAuth access tokens.
+  authorized the client. API keys authenticate `POST /v1/emails`, SMTP
+  submission and `/compat/`; the rest of `/v1` needs a console session,
+  and `/mcp` takes only OAuth access tokens. A key's `permission` is
+  `sending_access` (sends only) or `full_access` (also reads mail and
+  manages domains and keys under `/compat/`, as its creator, with the
+  creator's role).
+- Compatible APIs (`/compat/<provider>/`, edge role): code written for
+  another provider's SDK sends with only its base URL and key changed.
+  Each provider is an `internal/compat/<provider>` package implementing
+  `compat.Provider` and listed in `internal/compat/all.Providers`;
+  `httpapi.Compat` authenticates through the provider's `Credential`
+  before reading the body and logs the request as source `api_key`,
+  operation `<provider>.<op>`. Mail goes only through `sending.Send`, the
+  function `POST /v1/emails` calls, or `sending.SendRaw` for a raw MIME
+  send; a provider adds no send rule of its own. Errors use the provider's shape and statuses; a route Afluem does
+  not serve answers 501 through `compat.NotImplemented`, which links the
+  coverage page. A provider's webhook `Format` registers in
+  `internal/compat/all`; one that signs in the body, as Mailgun's,
+  also implements `webhooks.BodySigner`. Each provider has a file in
+  `compat/conformance/src/<provider>.test.ts` that runs its official SDK
+  at an exact version; `TestOfficialSDKs` fails without it. A coverage
+  change updates `docs/.../guides/compatibility.mdx` and the provider's
+  migrate guide.
 - `internal/httpapi` holds no business rule and no query: a handler
   parses, calls one function of the domain package that owns the data
   (`internal/connection`, `internal/ips`, `internal/auth`,
@@ -106,8 +126,8 @@ Test environment gotchas:
   authenticated, and runs before any body is decoded. Every 401 and 429
   costs a token of `refusedLimit` per `clientip.Key`. The `sessions`
   middleware refuses a cross-origin write.
-- Outbound HTTP to an address a user supplied (webhooks, MTA-STS
-  policies, TLS reports) goes through `webhooks.SafeClient`, which
+- Outbound HTTP to an address a user supplied (webhooks, attachment
+  URLs under `/compat/`, MTA-STS policies, TLS reports) goes through `webhooks.SafeClient`, which
   refuses private addresses at dial time and follows no redirect.
 
 ### Database
@@ -244,6 +264,12 @@ only routes.
   `StrictServerInterface`), MCP (`mcp.go`), the OAuth server for MCP
   (`oauth*.go`), auth and sign up (`auth.go`, `signup.go`, `oauth.go`),
   limits (`guard.go`), one file per resource.
+- `internal/sending`: the one send path (`Compose`, `Send`, `SendRaw`, `FailureOf`)
+  behind `POST /v1/emails` and every compatible API.
+- `internal/compat`: the provider-compatible APIs (`Provider`, `Error`,
+  `Caller`), one subpackage per provider, `compat/all` registering them
+  and their webhook formats, `compat/compattest` starting them over a
+  fresh database. `compat/conformance`: the official SDKs run against it.
 - `internal/queue`, `internal/port`, `internal/mta`, `internal/nodes`,
   `internal/handoff`: the send path (enqueue, claim, build, record,
   expiry; node heartbeats and ownership).

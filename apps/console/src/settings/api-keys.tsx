@@ -18,7 +18,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CloudOff, Plus } from "lucide-react";
 import { useRef, useState } from "react";
-import { type ApiKey, type ApiKeyCreated, api } from "../api/index.ts";
+import { type ApiKey, type ApiKeyCreated, type ApiKeyPermission, api } from "../api/index.ts";
 import { DOCS } from "../docs.ts";
 import { errorText, failure } from "../infrastructure/copy.ts";
 import { stamp } from "../infrastructure/messages-model.ts";
@@ -170,15 +170,22 @@ function CreateApiKey() {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [limit, setLimit] = useState("");
+  const [permission, setPermission] = useState<ApiKeyPermission>("sending_access");
   const [shown, setShown] = useState<ApiKeyCreated | null>(null);
   const first = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
   const create = useMutation({
-    mutationFn: () => api.createApiKey(name, limit ? Number(limit) : undefined),
+    mutationFn: () =>
+      api.createApiKey({
+        name,
+        permission,
+        ...(limit ? { messages_per_hour: Number(limit) } : {}),
+      }),
     onSuccess: (k) => {
       setOpen(false);
       setName("");
       setLimit("");
+      setPermission("sending_access");
       setShown(k);
       return queryClient.invalidateQueries({ queryKey: ["api-keys"] });
     },
@@ -222,6 +229,17 @@ function CreateApiKey() {
                   onChange={(event) => setName(event.currentTarget.value)}
                 />
               </Field>
+              <Field label="Access" help={PERMISSION_HELP[permission]}>
+                <Segmented
+                  label="Access"
+                  value={permission}
+                  onValueChange={(next) => setPermission(next as ApiKeyPermission)}
+                  options={[
+                    { value: "sending_access", label: PERMISSION_LABEL.sending_access },
+                    { value: "full_access", label: PERMISSION_LABEL.full_access },
+                  ]}
+                />
+              </Field>
               <Field
                 label="Messages per hour"
                 help="Optional. Each recipient counts as one; a send past it gets 429."
@@ -257,9 +275,20 @@ function CreateApiKey() {
   );
 }
 
+export const PERMISSION_LABEL: Record<ApiKeyPermission, string> = {
+  sending_access: "Sending",
+  full_access: "Full access",
+};
+
+const PERMISSION_HELP: Record<ApiKeyPermission, string> = {
+  sending_access: "Sends mail through the API, SMTP and the compatible APIs.",
+  full_access: "Also manages domains and API keys through the compatible APIs, with your role.",
+};
+
 const COLUMNS: Column<ApiKey>[] = [
   { id: "name", header: "Name", width: 200, cell: (k) => k.name },
   { id: "prefix", header: "Key", width: 170, mono: true, cell: (k) => `${k.prefix}_...` },
+  { id: "access", header: "Access", width: 120, cell: (k) => PERMISSION_LABEL[k.permission] },
   {
     id: "status",
     header: "Status",

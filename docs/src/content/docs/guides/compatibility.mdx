@@ -1,0 +1,151 @@
+---
+title: Compatible APIs
+description: The provider APIs the instance also serves under /compat/, what each covers, and what answers 501.
+---
+
+Code written for another email provider sends through the instance by
+changing two settings: the SDK's base URL and its API key. The instance
+serves each provider's API under `/compat/<provider>/` on the `edge`
+role, next to `/v1`. Every route sends through the same path as
+[`POST /v1/emails`](/docs/guides/send-email/): the same domain checks,
+suppression list, idempotency, sending limits and queue.
+
+| Provider | Base URL | Key | Guide |
+| --- | --- | --- | --- |
+| Resend | `https://<instance>/compat/resend` | `Authorization: Bearer <key>` | [Migrate from Resend](/docs/guides/migrate-from-resend/) |
+| Postmark | `<instance>/compat/postmark` as the library's host | `X-Postmark-Server-Token: <key>` | [Migrate from Postmark](/docs/guides/migrate-from-postmark/) |
+| SendGrid | `https://<instance>/compat/sendgrid` | `Authorization: Bearer <key>` | [Migrate from SendGrid](/docs/guides/migrate-from-sendgrid/) |
+| Mailgun | `https://<instance>/compat/mailgun` | HTTP Basic, user `api`, the key as password | [Migrate from Mailgun](/docs/guides/migrate-from-mailgun/) |
+
+No provider needs its own host name: each official SDK takes a base URL
+with a path. Postmarker, the community Python library for Postmark,
+drops the path, so it does not reach `/compat/postmark` yet.
+
+## Keys
+
+A compat route takes an Afluem API key, never the provider's key. A
+`sending_access` key, the default, sends and reads nothing else. A
+`full_access` key also reads mail and manages domains and API keys,
+acting as the user who created it: a member reads and creates keys, and
+an admin also adds domains and changes their tracking. Create a
+`full_access` key in Settings > API keys or with
+`{"permission": "full_access"}` on
+[`POST /v1/api-keys`](/docs/api-reference/).
+
+A missing key, a wrong key and a refused request answer in the
+provider's error shape, with its status codes. A source that sends
+wrong keys is refused for a while, as on `/v1`.
+
+## Routes the instance does not serve
+
+A route the instance does not serve answers `501` in the provider's
+error shape, with a message that names this page. Code that only sends
+mail runs unchanged; code that manages contacts, audiences, broadcasts
+or templates keeps its provider for those calls.
+
+## Coverage
+
+### Resend
+
+| Route | Answer |
+| --- | --- |
+| `POST /emails` | Sends. `Idempotency-Key` as on Resend. |
+| `POST /emails/batch` | Sends up to 100 emails; `x-batch-validation: strict` or `permissive`. |
+| `GET /emails/{id}` | The email and its last event; needs a `full_access` key. |
+| `PATCH /emails/{id}`, `POST /emails/{id}/cancel` | 501: the instance does not schedule mail. |
+| `GET /domains`, `GET /domains/{id}` | The instance's domains and their records. |
+| `POST /domains` | Adds a domain; admin only. `region` is ignored. |
+| `PATCH /domains/{id}` | Changes open and click tracking; admin only. |
+| `POST /domains/{id}/verify` | Checks the records again. |
+| `DELETE /domains/{id}` | 501: remove a domain in the console. |
+| `GET /api-keys`, `POST /api-keys`, `DELETE /api-keys/{id}` | Lists, creates and revokes keys, as the key's user. |
+| Every other route | 501. |
+
+`scheduled_at`, `template`, a `custom_return_path` other than `bounce`,
+`tls: enforced` and receiving answer 501. `tags` are checked but not
+stored.
+
+### Postmark
+
+| Route | Answer |
+| --- | --- |
+| `POST /email` | Sends. `MessageStream` names an IP pool; `outbound` is the default pool. |
+| `POST /email/batch` | Sends up to 500 messages and answers one result per message. |
+| `GET /messages/outbound/{id}/details` | The message and its events; needs a `full_access` key. |
+| Every other route | 501 with `ErrorCode` `615`, including templates and bounces. |
+
+`Tag` and `Metadata` are checked but not stored; `TrackOpens` and
+`TrackLinks` follow the domain's tracking setting.
+
+### SendGrid
+
+| Route | Answer |
+| --- | --- |
+| `POST /v3/mail/send` | Sends one message per personalization, up to 1,000 personalizations and 1,000 recipients; `202` with `X-Message-Id`. `sandbox_mode` checks the request and sends nothing. |
+| `GET /v3/messages/{msg_id}` | The message's status, opens and clicks; needs a `full_access` key. |
+| `GET /v3/suppression/{bounces,blocks,spam_reports,unsubscribes}`, `.../{email}` | Hard bounces, soft bounces, complaints and unsubscribes from the suppression list; `limit` and `offset`, at most 500. |
+| `DELETE /v3/suppression/{bounces,blocks,spam_reports,unsubscribes}/{email}` | Revokes the address's records of that kind; admin only. |
+| `POST /v3/asm/suppressions/global`, `GET` and `DELETE .../global/{email}` | Adds, reads and revokes unsubscribes from all marketing mail; adding and revoking are admin only. |
+| Every other route | 501, including `invalid_emails`, bulk deletes, templates, contacts and stats. |
+
+`template_id`, a future `send_at`, `batch_id`, `sections`,
+`mail_settings.footer` and `spam_check`, `subscription_tracking`,
+`ganalytics`, content types other than `text/plain` and `text/html`,
+and `start_time` or `end_time` on a list answer `400` with a `help`
+link to this page. `asm.group_id` 42 is the topic `asm-42`.
+`bypass_list_management` and `bypass_unsubscribe_management` send as
+transactional mail. `categories` and `custom_args` are checked but not
+stored; `click_tracking` and `open_tracking` follow the domain's
+tracking setting.
+
+### Mailgun
+
+| Route | Answer |
+| --- | --- |
+| `POST /v3/{domain}/messages` | Sends, from `multipart/form-data` or `application/x-www-form-urlencoded`; `attachment` and `inline` files. `recipient-variables` sends one message per recipient, up to 1,000. `200` with the `Message-ID`. |
+| `POST /v3/{domain}/messages.mime` | Sends the `message` as written to the `to` recipients. |
+| `GET /v3/{domain}/events`, `.../events/{page}` | `accepted` and the outcome of each stored message of the domain; filters `event`, `message-id`, `recipient`, `severity`, `begin`, `end`, `ascending`, `limit`. Needs a `full_access` key. |
+| `GET /v3/{domain}/{bounces,unsubscribes,complaints}`, `.../{address}` | Hard bounces, unsubscribes and manual records, and complaints from the suppression list; `limit` up to 1,000. |
+| `POST /v3/{domain}/unsubscribes` | Adds unsubscribes, one topic per tag, `*` for all mail; admin only. |
+| `DELETE /v3/{domain}/{bounces,unsubscribes,complaints}/{address}` | Revokes the address's records of that table; admin only. |
+| Every other route | 501, including domains, templates, mailing lists, routes, stats, `logs.list` and adding bounces or complaints. |
+
+The domain in the path must be one of the instance's domains.
+`template` and `t:` options answer `400`; `o:deliverytime`,
+`o:testmode=yes`, `amp-html`, other `o:` options and the other events
+filters, such as `from`, `subject` and `tags`, answer `501`. `o:tag` is
+checked but not stored; `o:tracking*` follow the domain's tracking
+setting; `v:` variables travel in `X-Mailgun-Variables` but events and
+webhooks carry `user-variables` as `{}`.
+
+## Webhooks
+
+An endpoint takes a `format`: `afluem`, the default, `resend`,
+`postmark`, `sendgrid` or `mailgun`. A `resend` endpoint receives Resend's event names and body, signed with
+`svix-id`, `svix-timestamp` and `svix-signature`, so
+`resend.webhooks.verify` and the Svix libraries check it with the
+endpoint's secret. It does not receive `message.unsubscribed`, which
+Resend has no event for.
+
+A `postmark` endpoint receives Postmark's records (`Delivery`,
+`Bounce`, `SpamComplaint`, `Open`, `Click`, `SubscriptionChange`) with
+`Authorization: Basic` and the credentials the instance generated for
+it, the endpoint's secret. It does not receive `message.deferred`,
+which Postmark has no record for.
+
+A `sendgrid` endpoint receives SendGrid's Event Webhook: a JSON array
+of one event (`delivered`, `deferred`, `bounce`, `spamreport`,
+`unsubscribe`, `open`, `click`) with `sg_message_id`, `sg_event_id`
+and `smtp-id`, signed with an ECDSA P-256 key in
+`X-Twilio-Email-Event-Webhook-Signature` and
+`X-Twilio-Email-Event-Webhook-Timestamp`. Its secret is the public
+verification key, which `EventWebhook.verifySignature` takes as
+SendGrid's Mail Settings key. The instance sends no `processed` or
+`dropped` events.
+
+A `mailgun` endpoint receives Mailgun's webhook body: `event-data`
+(`delivered`, `failed` with `severity` `temporary` or `permanent`,
+`complained`, `unsubscribed`, `opened`, `clicked`) and a `signature`
+object whose `signature` is the hex HMAC-SHA256 of `timestamp` and
+`token` under the endpoint's secret, its signing key, as Mailgun's
+verification code checks. The instance sends no `accepted` event.

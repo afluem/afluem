@@ -4,6 +4,7 @@
     "includes": [
       "apps/**",
       "packages/**",
+      "compat/**",
       "deploy/**/*.mjs",
       "!**/dist",
       "!packages/api-client/src/schema.d.ts"

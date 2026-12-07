@@ -71,7 +71,7 @@ SELECT w.id, sqlc.arg(event_id)::bigint, sqlc.arg(event_type)::text, sqlc.arg(me
     ),
     sqlc.arg(now)::timestamptz, sqlc.arg(expires_at)::timestamptz, sqlc.arg(now)::timestamptz
 FROM webhooks w
-WHERE w.disabled_at IS NULL AND w.events && ARRAY['message.*', sqlc.arg(event_type)::text]
+WHERE w.disabled_at IS NULL AND w.events && ARRAY['message.*', sqlc.arg(event_type)::text] AND w.format = ANY(sqlc.arg(formats)::text[])
 ON CONFLICT (webhook_id, event_id) DO NOTHING;
 
 -- name: ListMessageTrackingEvents :many

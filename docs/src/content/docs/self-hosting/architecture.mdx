@@ -921,7 +921,11 @@ A log in from another address is never delayed, so nobody can lock the
 owner out by guessing.
 
 API keys, created under Settings > API keys, authenticate only
-`POST /v1/emails`, never the rest of `/v1`. The instance stores the
+`POST /v1/emails`, SMTP submission and the
+[compatible APIs](/docs/guides/compatibility/) under `/compat/`, never
+the rest of `/v1`. A `full_access` key also reads mail and manages
+domains and keys under `/compat/`, as the user who created it; every
+compat send goes through the same path as `POST /v1/emails`. The instance stores the
 SHA-256 of each key and shows the key once. A key may carry
 `messages_per_hour`, set when it is created or with
 `PATCH /v1/api-keys/{id}`: a send whose recipients, added to the key's

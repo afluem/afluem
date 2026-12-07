@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	_ "github.com/afluem/afluem/internal/compat/all"
 	"github.com/afluem/afluem/internal/connection/connectiontest"
 	"github.com/afluem/afluem/internal/secrets"
 	"github.com/afluem/afluem/internal/webhooks"
@@ -36,6 +37,8 @@ func TestWebhookEndpoints(t *testing.T) {
 		`{"url":"https://[fd00::1]/a","events":["message.*"]}`,
 		`{"url":"https://hooks.example.com/a","events":[]}`,
 		`{"url":"https://hooks.example.com/a","events":["message.read"]}`,
+		`{"url":"https://hooks.example.com/a","events":["message.*"],"format":"mailchimp"}`,
+		`{"url":"https://hooks.example.com/a","events":["message.unsubscribed"],"format":"resend"}`,
 		`{"url":"https://hooks.example.com/` + strings.Repeat("a", 2048) + `","events":["message.*"]}`,
 	} {
 		a.do(http.MethodPost, "/v1/webhooks", body, http.StatusBadRequest, nil)
@@ -45,7 +48,8 @@ func TestWebhookEndpoints(t *testing.T) {
 	a.do(http.MethodPost, "/v1/webhooks", `{"url":"https://hooks.example.com/afluem","events":["message.returned","message.delivered","message.returned"]}`, http.StatusCreated, &created)
 	if !strings.HasPrefix(created.Secret, "whsec_") || len(created.Secret) != len("whsec_")+44 ||
 		created.SecretHint != "whsec_..."+created.Secret[len(created.Secret)-4:] || created.Status != WebhookCreatedStatusEnabled ||
-		strings.Join(created.Events, ",") != "message.delivered,message.returned" || created.Retry.Tries != 5 || created.Retry.WindowSeconds != 86400 {
+		strings.Join(created.Events, ",") != "message.delivered,message.returned" || created.Retry.Tries != 5 || created.Retry.WindowSeconds != 86400 ||
+		created.Format != WebhookFormatAfluem {
 		t.Fatalf("created %+v", created)
 	}
 	var sealed []byte
@@ -58,8 +62,8 @@ func TestWebhookEndpoints(t *testing.T) {
 	}
 
 	var all WebhookCreated
-	a.do(http.MethodPost, "/v1/webhooks", `{"url":"https://crm.example.net/hooks","events":["message.complained","message.*"]}`, http.StatusCreated, &all)
-	if strings.Join(all.Events, ",") != "message.*" || all.Secret == created.Secret {
+	a.do(http.MethodPost, "/v1/webhooks", `{"url":"https://crm.example.net/hooks","events":["message.complained","message.*"],"format":"resend"}`, http.StatusCreated, &all)
+	if strings.Join(all.Events, ",") != "message.*" || all.Secret == created.Secret || all.Format != WebhookFormatResend || !strings.HasPrefix(all.Secret, "whsec_") {
 		t.Fatalf("all %+v", all)
 	}
 
@@ -74,7 +78,7 @@ func TestWebhookEndpoints(t *testing.T) {
 			t.Fatal("the list carries the secret")
 		}
 	}
-	if len(list.Data) != 2 || list.Data[0].Id != created.Id {
+	if len(list.Data) != 2 || list.Data[0].Id != created.Id || list.Data[1].Format != WebhookFormatResend {
 		t.Fatalf("list %+v", list.Data)
 	}
 

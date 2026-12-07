@@ -1,6 +1,6 @@
 -- name: InsertWebhook :one
-INSERT INTO webhooks (id, url, events, secret, secret_hint, created_at)
-VALUES ($1, $2, $3, $4, $5, sqlc.arg(at))
+INSERT INTO webhooks (id, url, events, secret, secret_hint, format, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, sqlc.arg(at))
 RETURNING *;
 
 -- name: ListWebhooks :many

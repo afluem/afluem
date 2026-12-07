@@ -1,0 +1,98 @@
+---
+title: Migrate from Resend
+description: Send through the instance from code that uses a Resend SDK by changing its base URL and key, and what differs.
+---
+
+import { Tabs, TabItem } from "@astrojs/starlight/components";
+
+Code that uses an official Resend SDK sends through the instance with
+two changes: the base URL points at `/compat/resend` and the key is an
+Afluem API key. The [coverage](/docs/guides/compatibility/#resend) lists
+each route.
+
+## 1. Add the domain
+
+Add the From domain in the console and publish its records
+([Domains](/docs/console/domains/)). Mail from a domain the instance
+does not have answers `403 validation_error`, as on Resend.
+
+## 2. Create a key
+
+Create a key in Settings > API keys. Sending needs nothing more. Code
+that also reads emails or manages domains or API keys needs
+`Full access`, which acts as the user who created the key.
+
+## 3. Change the base URL
+
+<Tabs syncKey="sdk">
+<TabItem label="Node.js">
+
+```sh
+RESEND_BASE_URL=https://mail.example.com/compat/resend
+RESEND_API_KEY=afl_...
+```
+
+Or `new Resend(process.env.RESEND_API_KEY, { baseUrl: "https://mail.example.com/compat/resend" })`.
+
+</TabItem>
+<TabItem label="Python">
+
+```sh
+RESEND_API_URL=https://mail.example.com/compat/resend
+RESEND_API_KEY=afl_...
+```
+
+</TabItem>
+<TabItem label="Go">
+
+```sh
+RESEND_BASE_URL=https://mail.example.com/compat/resend/
+```
+
+The Go SDK resolves each path against the base URL, so the trailing
+slash is required.
+
+</TabItem>
+<TabItem label="PHP">
+
+```sh
+RESEND_BASE_URL=https://mail.example.com/compat/resend
+```
+
+</TabItem>
+<TabItem label="Ruby">
+
+```sh
+RESEND_BASE_URL=https://mail.example.com/compat/resend
+```
+
+</TabItem>
+<TabItem label=".NET">
+
+Set `ApiUrl` in `ResendClientOptions` to
+`https://mail.example.com/compat/resend/`, with the trailing slash.
+
+</TabItem>
+</Tabs>
+
+## What differs
+
+- The instance queues one message per recipient. `id` is the first
+  message's id; each recipient's delivery shows in Messages.
+- `tags` are checked but not stored.
+- `scheduled_at`, templates and email updates or cancels answer 501.
+- `DELETE /domains/{id}` answers 501; remove a domain in the console.
+- `region` is ignored: mail leaves from the instance.
+- A wrong key answers `403 invalid_api_key` and a missing one
+  `401 missing_api_key`, as on Resend.
+- A send past the key's hourly limit answers
+  `429 rate_limit_exceeded` with `Retry-After`.
+
+## Webhooks
+
+Add an endpoint with the `Resend` format in Webhooks, or
+`{"format": "resend"}` on `POST /v1/webhooks`. The endpoint gets
+`email.delivered`, `email.delivery_delayed`, `email.bounced`,
+`email.complained`, `email.opened` and `email.clicked`, signed with
+`svix-*` headers. Replace the Resend signing secret with the one the
+instance shows; `resend.webhooks.verify` checks it unchanged.

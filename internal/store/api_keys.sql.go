@@ -27,7 +27,7 @@ func (q *Queries) DeleteExpiredIdempotencyKey(ctx context.Context, arg DeleteExp
 }
 
 const getAPIKey = `-- name: GetAPIKey :one
-SELECT k.id, k.name, k.prefix, k.secret_hash, k.created_at, k.last_used_at, k.revoked_at, k.messages_per_hour, k.created_by, u.name AS created_by_name
+SELECT k.id, k.name, k.prefix, k.secret_hash, k.created_at, k.last_used_at, k.revoked_at, k.messages_per_hour, k.created_by, k.permission, u.name AS created_by_name
 FROM api_keys k LEFT JOIN users u ON u.id = k.created_by
 WHERE k.id = $1
 `
@@ -50,13 +50,14 @@ func (q *Queries) GetAPIKey(ctx context.Context, id pgtype.UUID) (GetAPIKeyRow, 
 		&i.ApiKey.RevokedAt,
 		&i.ApiKey.MessagesPerHour,
 		&i.ApiKey.CreatedBy,
+		&i.ApiKey.Permission,
 		&i.CreatedByName,
 	)
 	return i, err
 }
 
 const getActiveAPIKeyByPrefix = `-- name: GetActiveAPIKeyByPrefix :one
-SELECT id, name, prefix, secret_hash, created_at, last_used_at, revoked_at, messages_per_hour, created_by FROM api_keys WHERE prefix = $1 AND revoked_at IS NULL
+SELECT id, name, prefix, secret_hash, created_at, last_used_at, revoked_at, messages_per_hour, created_by, permission FROM api_keys WHERE prefix = $1 AND revoked_at IS NULL
 `
 
 func (q *Queries) GetActiveAPIKeyByPrefix(ctx context.Context, prefix string) (ApiKey, error) {
@@ -72,6 +73,7 @@ func (q *Queries) GetActiveAPIKeyByPrefix(ctx context.Context, prefix string) (A
 		&i.RevokedAt,
 		&i.MessagesPerHour,
 		&i.CreatedBy,
+		&i.Permission,
 	)
 	return i, err
 }
@@ -100,9 +102,9 @@ func (q *Queries) GetIdempotencyKey(ctx context.Context, arg GetIdempotencyKeyPa
 }
 
 const insertAPIKey = `-- name: InsertAPIKey :one
-INSERT INTO api_keys (name, prefix, secret_hash, created_at, created_by, messages_per_hour)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, name, prefix, secret_hash, created_at, last_used_at, revoked_at, messages_per_hour, created_by
+INSERT INTO api_keys (name, prefix, secret_hash, created_at, created_by, messages_per_hour, permission)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id, name, prefix, secret_hash, created_at, last_used_at, revoked_at, messages_per_hour, created_by, permission
 `
 
 type InsertAPIKeyParams struct {
@@ -112,6 +114,7 @@ type InsertAPIKeyParams struct {
 	At              pgtype.Timestamptz
 	CreatedBy       pgtype.UUID
 	MessagesPerHour *int32
+	Permission      string
 }
 
 func (q *Queries) InsertAPIKey(ctx context.Context, arg InsertAPIKeyParams) (ApiKey, error) {
@@ -122,6 +125,7 @@ func (q *Queries) InsertAPIKey(ctx context.Context, arg InsertAPIKeyParams) (Api
 		arg.At,
 		arg.CreatedBy,
 		arg.MessagesPerHour,
+		arg.Permission,
 	)
 	var i ApiKey
 	err := row.Scan(
@@ -134,6 +138,7 @@ func (q *Queries) InsertAPIKey(ctx context.Context, arg InsertAPIKeyParams) (Api
 		&i.RevokedAt,
 		&i.MessagesPerHour,
 		&i.CreatedBy,
+		&i.Permission,
 	)
 	return i, err
 }
@@ -162,7 +167,7 @@ func (q *Queries) InsertIdempotencyKey(ctx context.Context, arg InsertIdempotenc
 }
 
 const listAPIKeys = `-- name: ListAPIKeys :many
-SELECT k.id, k.name, k.prefix, k.secret_hash, k.created_at, k.last_used_at, k.revoked_at, k.messages_per_hour, k.created_by, u.name AS created_by_name
+SELECT k.id, k.name, k.prefix, k.secret_hash, k.created_at, k.last_used_at, k.revoked_at, k.messages_per_hour, k.created_by, k.permission, u.name AS created_by_name
 FROM api_keys k LEFT JOIN users u ON u.id = k.created_by
 ORDER BY k.created_at DESC, k.id
 `
@@ -191,6 +196,7 @@ func (q *Queries) ListAPIKeys(ctx context.Context) ([]ListAPIKeysRow, error) {
 			&i.ApiKey.RevokedAt,
 			&i.ApiKey.MessagesPerHour,
 			&i.ApiKey.CreatedBy,
+			&i.ApiKey.Permission,
 			&i.CreatedByName,
 		); err != nil {
 			return nil, err
@@ -205,7 +211,7 @@ func (q *Queries) ListAPIKeys(ctx context.Context) ([]ListAPIKeysRow, error) {
 
 const revokeAPIKey = `-- name: RevokeAPIKey :one
 UPDATE api_keys SET revoked_at = coalesce(revoked_at, $2) WHERE id = $1
-RETURNING id, name, prefix, secret_hash, created_at, last_used_at, revoked_at, messages_per_hour, created_by
+RETURNING id, name, prefix, secret_hash, created_at, last_used_at, revoked_at, messages_per_hour, created_by, permission
 `
 
 type RevokeAPIKeyParams struct {
@@ -226,13 +232,14 @@ func (q *Queries) RevokeAPIKey(ctx context.Context, arg RevokeAPIKeyParams) (Api
 		&i.RevokedAt,
 		&i.MessagesPerHour,
 		&i.CreatedBy,
+		&i.Permission,
 	)
 	return i, err
 }
 
 const setAPIKeyLimit = `-- name: SetAPIKeyLimit :one
 UPDATE api_keys SET messages_per_hour = $2 WHERE id = $1
-RETURNING id, name, prefix, secret_hash, created_at, last_used_at, revoked_at, messages_per_hour, created_by
+RETURNING id, name, prefix, secret_hash, created_at, last_used_at, revoked_at, messages_per_hour, created_by, permission
 `
 
 type SetAPIKeyLimitParams struct {
@@ -253,6 +260,7 @@ func (q *Queries) SetAPIKeyLimit(ctx context.Context, arg SetAPIKeyLimitParams) 
 		&i.RevokedAt,
 		&i.MessagesPerHour,
 		&i.CreatedBy,
+		&i.Permission,
 	)
 	return i, err
 }

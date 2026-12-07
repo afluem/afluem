@@ -14,7 +14,7 @@ import (
 // apiKeyOf answers k, created by the user named owner (nil when that
 // user was deleted).
 func apiKeyOf(k store.ApiKey, owner *string) ApiKey {
-	out := ApiKey{Id: k.ID.String(), Name: k.Name, Prefix: k.Prefix, CreatedAt: k.CreatedAt.Time.UTC()}
+	out := ApiKey{Id: k.ID.String(), Name: k.Name, Prefix: k.Prefix, Permission: ApiKeyPermission(k.Permission), CreatedAt: k.CreatedAt.Time.UTC()}
 	if k.CreatedBy.Valid && owner != nil {
 		out.CreatedBy = &UserRef{Id: k.CreatedBy.String(), Name: *owner}
 	}
@@ -52,8 +52,11 @@ func (s Server) CreateApiKey(ctx context.Context, req CreateApiKeyRequestObject)
 	if err != nil {
 		return nil, err
 	}
+	if err := checkEnum(req.Body.Permission, "permission must be sending_access or full_access"); err != nil {
+		return nil, err
+	}
 	user := sessionUser(ctx)
-	k, key, err := apikeys.Create(ctx, s.pool, req.Body.Name, user.ID, limit, time.Now())
+	k, key, err := apikeys.Create(ctx, s.pool, apikeys.New{Name: req.Body.Name, Owner: user.ID, MessagesPerHour: limit, Permission: string(store.Deref(req.Body.Permission))}, time.Now())
 	if errors.Is(err, apikeys.ErrName) {
 		return nil, badRequest("name must be 1 to 64 characters")
 	}
@@ -61,7 +64,7 @@ func (s Server) CreateApiKey(ctx context.Context, req CreateApiKeyRequestObject)
 		return nil, fmt.Errorf("create api key: %w", err)
 	}
 	a := apiKeyOf(k, &user.Name)
-	return CreateApiKey201JSONResponse{Id: a.Id, Name: a.Name, Prefix: a.Prefix, CreatedAt: a.CreatedAt, MessagesPerHour: a.MessagesPerHour, CreatedBy: a.CreatedBy, Key: key}, nil
+	return CreateApiKey201JSONResponse{Id: a.Id, Name: a.Name, Prefix: a.Prefix, Permission: a.Permission, CreatedAt: a.CreatedAt, MessagesPerHour: a.MessagesPerHour, CreatedBy: a.CreatedBy, Key: key}, nil
 }
 
 const maxHourlyLimit = 100_000_000

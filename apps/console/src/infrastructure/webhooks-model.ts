@@ -60,6 +60,15 @@ export const retryWindow = (tries: number, seconds: number) =>
 /** The header that carries the signature of each request, as the server sends it. */
 export const SIGNATURE_HEADER = "webhook-signature";
 
+/** Each format's label and signature header: resend signs as Resend does, with svix-* headers. */
+export const FORMATS = {
+  afluem: { label: "Afluem", signature: SIGNATURE_HEADER },
+  resend: { label: "Resend", signature: "svix-signature" },
+  postmark: { label: "Postmark", signature: "authorization" },
+  sendgrid: { label: "SendGrid", signature: "x-twilio-email-event-webhook-signature" },
+  mailgun: { label: "Mailgun", signature: "signature.signature" },
+} as const;
+
 const clock = (iso: string) => `${iso.slice(11, 16)} UTC`;
 
 /** The events an endpoint receives, in a few words. */

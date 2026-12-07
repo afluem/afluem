@@ -20,10 +20,33 @@ The URL cannot point to localhost or a private network unless the
 instance allows it (`AFLUEM_WEBHOOK_ALLOW_PRIVATE`). An instance holds at
 most 20 endpoints.
 
+An endpoint also takes a format: **Afluem**, the default, **Resend**,
+which sends Resend's event names and body for code written for Resend's
+webhooks and does not carry `message.unsubscribed`
+([Migrate from Resend](/docs/guides/migrate-from-resend/#webhooks)), or
+**Postmark**, which sends Postmark's records with HTTP basic auth and
+does not carry `message.deferred`
+([Migrate from Postmark](/docs/guides/migrate-from-postmark/#webhooks)),
+or **SendGrid**, which sends SendGrid's Event Webhook arrays signed as
+SendGrid's Signed Event Webhook
+([Migrate from SendGrid](/docs/guides/migrate-from-sendgrid/#webhooks)),
+or **Mailgun**, which sends Mailgun's event-data signed in the body
+([Migrate from Mailgun](/docs/guides/migrate-from-mailgun/#webhooks)).
+
 ## Signatures
 
-Each request is signed as Standard Webhooks specifies. The endpoint's
-settings show the signature header as the instance sends it. Check the
+Each request is signed as Standard Webhooks specifies, with
+`webhook-*` headers, or `svix-*` headers for the Resend format. A
+Postmark endpoint is not signed: its secret is the user and password the
+instance sends in `Authorization: Basic`, which a delivery's request
+shows as `[redacted]`. A SendGrid endpoint is
+signed with an ECDSA P-256 key in `X-Twilio-Email-Event-Webhook-Signature`
+over `X-Twilio-Email-Event-Webhook-Timestamp` and the body; its secret
+is the public verification key. A Mailgun endpoint carries its
+signature in the body, the `signature` object, an HMAC-SHA256 of its
+`timestamp` and `token` under the secret, the signing key. The
+endpoint's settings show the signature header as the instance sends
+it, or `signature.signature` for Mailgun. Check the
 signature with the secret before you trust the payload.
 
 ## Deliveries and retries

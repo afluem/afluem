@@ -57,4 +57,8 @@ func TestDocsNotBuilt(t *testing.T) {
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "just build") {
 		t.Errorf("not built: %d %s", rec.Code, rec.Body)
 	}
+	rec = serve(handler(fstest.MapFS{}), http.MethodGet, "/docs")
+	if rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != "/docs/" {
+		t.Errorf("not built, /docs: %d %q", rec.Code, rec.Header().Get("Location"))
+	}
 }

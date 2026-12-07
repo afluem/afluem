@@ -38,9 +38,9 @@ import {
   deliveryLine,
   deliveryPath,
   eventsLine,
+  FORMATS,
   hostOf,
   retryWindow,
-  SIGNATURE_HEADER,
   WEBHOOKS_PATH,
 } from "./webhooks-model.ts";
 import { when } from "./when.tsx";
@@ -313,7 +313,13 @@ export function WebhookPage({ id, search, onSearchChange, onRemoved }: WebhookPa
             { label: "URL", value: w?.url ?? "-", mono: true, copy: Boolean(w) },
             { label: "Events", value: w ? eventsLine(w.events) : "-" },
             { label: "Secret", value: w?.secret_hint ?? "-", mono: true },
-            { label: "Signature", value: SIGNATURE_HEADER, mono: true, copy: true },
+            { label: "Format", value: w ? FORMATS[w.format].label : "-" },
+            {
+              label: "Signature",
+              value: FORMATS[w?.format ?? "afluem"].signature,
+              mono: true,
+              copy: true,
+            },
             {
               label: "Retries",
               value: w

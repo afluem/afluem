@@ -45,8 +45,9 @@ has no operation that removes one. These are admin changes: for a
 member the tools answer `admin_required`. A tool that fails returns the
 `status`, `code` and `detail` that `/v1` answers, as
 [Errors](/docs/guides/errors/#mcp-tools) describes. No tool sends mail,
-and the MCP server takes no API key: keys are for `POST /v1/emails` and
-SMTP.
+and the MCP server takes no API key: keys are for `POST /v1/emails`,
+SMTP and `/compat/`. `list_webhooks` shows each endpoint with its
+`format`.
 
 ## Server
 

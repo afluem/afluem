@@ -22,6 +22,8 @@ import (
 
 	"github.com/afluem/afluem/internal/certs"
 	"github.com/afluem/afluem/internal/clientip"
+	"github.com/afluem/afluem/internal/compat"
+	"github.com/afluem/afluem/internal/compat/all"
 	"github.com/afluem/afluem/internal/config"
 	"github.com/afluem/afluem/internal/connection"
 	"github.com/afluem/afluem/internal/database"
@@ -526,6 +528,7 @@ func publicHandler(cfg config.Config, challenges http.Handler, deps httpapi.Deps
 		mux.Handle("/.well-known/acme-challenge/", challenges)
 	}
 	mux.Handle("/v1/", httpapi.New(deps))
+	mux.Handle(compat.Prefix, httpapi.Compat(deps, all.Providers...))
 	mux.Handle("/mcp", httpapi.MCP(deps))
 	mux.Handle("/.well-known/", httpapi.OAuthMetadata(cfg.PublicURL))
 	mux.Handle("/oauth/", httpapi.OAuth(deps))

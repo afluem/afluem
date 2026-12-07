@@ -334,6 +334,10 @@ func (s Server) tools(m *mcp.Server, log *slog.Logger) {
 		func(ctx context.Context, in ipInput) (any, error) {
 			return s.GetIp(ctx, GetIpRequestObject(in))
 		})
+	tool(m, log, "list_webhooks", "ListWebhooks", "Lists the webhook endpoints with their format (afluem or a provider's, such as resend), events, status and the last day's deliveries.", readOnly,
+		func(ctx context.Context, _ noInput) (any, error) {
+			return s.ListWebhooks(ctx, ListWebhooksRequestObject{})
+		})
 	tool(m, log, "list_suppressions", "ListSuppressions", "Lists suppression records: addresses the instance does not send to, and why, with how many records each reason holds.", readOnly,
 		func(ctx context.Context, in suppressionsInput) (any, error) {
 			return s.ListSuppressions(ctx, ListSuppressionsRequestObject{Params: ListSuppressionsParams{Q: optional(in.Q), Reason: enumList[SuppressionReason](in.Reason), Limit: optional(in.Limit), Cursor: optional(in.Cursor)}})

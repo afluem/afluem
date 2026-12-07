@@ -36,8 +36,12 @@ func Handler() http.Handler {
 // assets under _astro/ are cached for a year.
 func handler(files fs.FS) http.Handler {
 	if _, err := fs.Stat(files, "index.html"); err != nil {
-		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			setHeaders(w.Header())
+			if r.URL.Path == strings.TrimSuffix(Prefix, "/") {
+				http.Redirect(w, r, Prefix, http.StatusMovedPermanently)
+				return
+			}
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-store")
 			_, _ = w.Write([]byte(notBuilt))

@@ -1,0 +1,145 @@
+---
+title: Migrate from SendGrid
+description: Send through the instance from code that uses a SendGrid SDK by changing its base URL and key, and what differs.
+---
+
+import { Tabs, TabItem } from "@astrojs/starlight/components";
+
+Code that uses an official SendGrid SDK sends through the instance with
+two changes: the base URL points at `/compat/sendgrid` and the key is an
+Afluem API key. The [coverage](/docs/guides/compatibility/#sendgrid)
+lists each route.
+
+## 1. Add the domain
+
+Add the From domain in the console and publish its records
+([Domains](/docs/console/domains/)). Mail from a domain the instance
+does not have answers `403`, as SendGrid answers a From address
+without a verified Sender Identity.
+
+## 2. Create a key
+
+Create a key in Settings > API keys. Sending needs nothing more. Code
+that also reads messages or the suppression lists needs `Full access`,
+which acts as the user who created the key; adding and removing
+suppressions needs an admin's key.
+
+## 3. Change the base URL
+
+Use `https://mail.example.com/compat/sendgrid`, without a trailing
+slash, and put the Afluem key where the SendGrid key was.
+
+<Tabs syncKey="sdk">
+<TabItem label="Node.js">
+
+`@sendgrid/mail` sends through the client of `@sendgrid/client`. Set the
+key first: `setApiKey` resets the base URL to SendGrid's.
+
+```js
+const client = require("@sendgrid/client");
+const sgMail = require("@sendgrid/mail");
+
+client.setApiKey(process.env.SENDGRID_API_KEY);
+client.setDefaultRequest("baseUrl", "https://mail.example.com/compat/sendgrid");
+sgMail.setClient(client);
+```
+
+The SDK prints `API key does not start with "SG."` once per key; Afluem
+keys start with `afl_`, and the request goes out unchanged.
+
+</TabItem>
+<TabItem label="Python">
+
+```python
+import os
+from sendgrid import SendGridAPIClient
+
+sg = SendGridAPIClient(
+    api_key=os.environ["SENDGRID_API_KEY"],
+    host="https://mail.example.com/compat/sendgrid",
+)
+```
+
+</TabItem>
+<TabItem label="Go">
+
+```go
+client := sendgrid.NewSendClient(os.Getenv("SENDGRID_API_KEY"))
+client.BaseURL = "https://mail.example.com/compat/sendgrid/v3/mail/send"
+```
+
+For other routes, pass the host to
+`sendgrid.GetRequest(key, "/v3/suppression/bounces", "https://mail.example.com/compat/sendgrid")`.
+
+</TabItem>
+</Tabs>
+
+## What differs
+
+- Each personalization is one message, queued once per recipient.
+  `X-Message-Id` is the first queued message's id; each message's
+  events carry its own id in `sg_message_id`.
+- A recipient on the suppression list is dropped and the request still
+  answers `202`, as on SendGrid. The instance sends no `dropped` event;
+  Messages and Suppressions show the address.
+- `asm.group_id` is a topic: group 42 is the topic `asm-42`, so an
+  unsubscribe from it stops that group only. Without `asm`, every
+  unsubscribe from all marketing mail applies.
+  `bypass_list_management` and `bypass_unsubscribe_management` send as
+  transactional mail, which hard bounces and complaints still stop.
+- `categories` and `custom_args` are checked but not stored, so events
+  do not carry them.
+- `click_tracking` and `open_tracking` follow the domain's tracking
+  setting.
+- Templates, a future `send_at`, `batch_id`, `sections`, the footer,
+  spam check, subscription tracking and Google Analytics settings answer
+  `400` with a `help` link; other routes answer `501`.
+- A send past the key's hourly limit answers `429` with `Retry-After`.
+  In a request with several personalizations, the ones before the limit
+  stay queued.
+- Errors keep SendGrid's shape, `{"errors": [{"message", "field",
+  "help"}]}`, with one error per answer.
+
+## Webhooks
+
+Add an endpoint with the `SendGrid` format in Webhooks, or
+`{"format": "sendgrid"}` on `POST /v1/webhooks`. The instance shows the
+endpoint's verification key once; use it where the code reads the key
+from SendGrid's Mail Settings.
+
+<Tabs syncKey="sdk">
+<TabItem label="Node.js">
+
+```js
+const { EventWebhook, EventWebhookHeader } = require("@sendgrid/eventwebhook");
+
+const verifier = new EventWebhook();
+const key = verifier.convertPublicKeyToECDSA(process.env.AFLUEM_WEBHOOK_KEY);
+const ok = verifier.verifySignature(
+  key,
+  rawBody,
+  req.get(EventWebhookHeader.SIGNATURE()),
+  req.get(EventWebhookHeader.TIMESTAMP()),
+);
+```
+
+</TabItem>
+<TabItem label="Python">
+
+```python
+from sendgrid.helpers.eventwebhook import EventWebhook, EventWebhookHeader
+
+verifier = EventWebhook(public_key=os.environ["AFLUEM_WEBHOOK_KEY"])
+ok = verifier.verify_signature(
+    raw_body,
+    request.headers[EventWebhookHeader.SIGNATURE],
+    request.headers[EventWebhookHeader.TIMESTAMP],
+)
+```
+
+</TabItem>
+</Tabs>
+
+Each request is a JSON array of one event: `delivered`, `deferred`,
+`bounce`, `spamreport`, `unsubscribe`, `open` or `click`, with `email`,
+`timestamp`, `smtp-id`, `sg_event_id` and `sg_message_id`.

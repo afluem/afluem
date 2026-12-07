@@ -2,8 +2,6 @@ package webhooks
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -103,9 +101,32 @@ func List(ctx context.Context, db store.DBTX, now time.Time) ([]Endpoint, error)
 	return out, nil
 }
 
-// Create adds an endpoint for events and answers it with its signing
-// secret, which is never available again; the secret is sealed in box.
-func Create(ctx context.Context, db store.DBTX, box *secrets.Box, endpoint string, events []string, now time.Time) (store.Webhook, string, error) {
+// ErrFormat means no registered format has the name.
+var ErrFormat = errors.New("webhooks: no such format")
+
+// EventFormatError is an event type the endpoint's format does not carry.
+type EventFormatError struct{ Format, Type string }
+
+func (e EventFormatError) Error() string {
+	return "the " + e.Format + " format has no event for " + e.Type
+}
+
+// Create adds an endpoint for events in format (empty is afluem) and
+// answers it with what its format shows of the signing secret, which is
+// never available again; the secret is sealed in box.
+func Create(ctx context.Context, db store.DBTX, box *secrets.Box, endpoint string, events []string, format string, now time.Time) (store.Webhook, string, error) {
+	if format == "" {
+		format = FormatAfluem
+	}
+	f, ok := FormatOf(format)
+	if !ok {
+		return store.Webhook{}, "", ErrFormat
+	}
+	for _, e := range events {
+		if e != "message.*" && !f.Carries(e) {
+			return store.Webhook{}, "", EventFormatError{format, e}
+		}
+	}
 	if box == nil {
 		return store.Webhook{}, "", secrets.ErrNoKey
 	}
@@ -117,11 +138,10 @@ func Create(ctx context.Context, db store.DBTX, box *secrets.Box, endpoint strin
 	if n >= MaxEndpoints {
 		return store.Webhook{}, "", ErrFull
 	}
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
+	secret, shown, err := f.NewSecret()
+	if err != nil {
 		return store.Webhook{}, "", fmt.Errorf("webhooks: create: %w", err)
 	}
-	secret := "whsec_" + base64.StdEncoding.EncodeToString(b)
 	id := uuid.New()
 	sealed, err := box.Seal([]byte(secret), SecretLabel(id.String()))
 	if err != nil {
@@ -129,12 +149,24 @@ func Create(ctx context.Context, db store.DBTX, box *secrets.Box, endpoint strin
 	}
 	w, err := q.InsertWebhook(ctx, store.InsertWebhookParams{
 		ID: pgtype.UUID{Bytes: id, Valid: true}, Url: endpoint, Events: events, Secret: sealed,
-		SecretHint: "whsec_..." + secret[len(secret)-4:], At: store.Time(now),
+		SecretHint: hint(shown), Format: format, At: store.Time(now),
 	})
 	if err != nil {
 		return store.Webhook{}, "", fmt.Errorf("webhooks: create: %w", err)
 	}
-	return w, secret, nil
+	return w, shown, nil
+}
+
+// hint is the prefix up to the first underscore and the last four
+// characters of a shown secret.
+func hint(shown string) string {
+	prefix, _, ok := strings.Cut(shown, "_")
+	if !ok || len(prefix) > 8 {
+		prefix = ""
+	} else {
+		prefix += "_"
+	}
+	return prefix + "..." + shown[max(len(shown)-4, 0):]
 }
 
 func parse(id string) (pgtype.UUID, error) {

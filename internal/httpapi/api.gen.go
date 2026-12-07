@@ -19,6 +19,24 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for ApiKeyPermission.
+const (
+	ApiKeyPermissionFullAccess    ApiKeyPermission = "full_access"
+	ApiKeyPermissionSendingAccess ApiKeyPermission = "sending_access"
+)
+
+// Valid indicates whether the value is a known member of the ApiKeyPermission enum.
+func (e ApiKeyPermission) Valid() bool {
+	switch e {
+	case ApiKeyPermissionFullAccess:
+		return true
+	case ApiKeyPermissionSendingAccess:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AuthStateProviders.
 const (
 	AuthStateProvidersGithub AuthStateProviders = "github"
@@ -1693,6 +1711,33 @@ func (e WebhookEventType) Valid() bool {
 	}
 }
 
+// Defines values for WebhookFormat.
+const (
+	WebhookFormatAfluem   WebhookFormat = "afluem"
+	WebhookFormatMailgun  WebhookFormat = "mailgun"
+	WebhookFormatPostmark WebhookFormat = "postmark"
+	WebhookFormatResend   WebhookFormat = "resend"
+	WebhookFormatSendgrid WebhookFormat = "sendgrid"
+)
+
+// Valid indicates whether the value is a known member of the WebhookFormat enum.
+func (e WebhookFormat) Valid() bool {
+	switch e {
+	case WebhookFormatAfluem:
+		return true
+	case WebhookFormatMailgun:
+		return true
+	case WebhookFormatPostmark:
+		return true
+	case WebhookFormatResend:
+		return true
+	case WebhookFormatSendgrid:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ZoneRecordType.
 const (
 	ZoneRecordTypeCNAME ZoneRecordType = "CNAME"
@@ -1836,6 +1881,9 @@ type ApiKey struct {
 	// Name Examples: billing-service
 	Name string `json:"name"`
 
+	// Permission sending_access only sends mail. full_access also calls the management endpoints of the provider-compatible APIs under /compat, such as domains and API keys, as the person who created the key, with that person's role.
+	Permission ApiKeyPermission `json:"permission"`
+
 	// Prefix The start of the key, enough to tell keys apart.
 	//
 	// Examples: afl_k7m2q9xd
@@ -1865,6 +1913,9 @@ type ApiKeyCreated struct {
 	// Name Examples: billing-service
 	Name string `json:"name"`
 
+	// Permission sending_access only sends mail. full_access also calls the management endpoints of the provider-compatible APIs under /compat, such as domains and API keys, as the person who created the key, with that person's role.
+	Permission ApiKeyPermission `json:"permission"`
+
 	// Prefix The start of the key, enough to tell keys apart.
 	//
 	// Examples: afl_k7m2q9xd
@@ -1877,6 +1928,9 @@ type ApiKeyList struct {
 	Data []ApiKey `json:"data"`
 }
 
+// ApiKeyPermission sending_access only sends mail. full_access also calls the management endpoints of the provider-compatible APIs under /compat, such as domains and API keys, as the person who created the key, with that person's role.
+type ApiKeyPermission string
+
 // ApiKeyRequest defines model for ApiKeyRequest.
 type ApiKeyRequest struct {
 	// MessagesPerHour The most recipients the key may send to in each UTC hour; absent for no limit. Each recipient of a request counts as one message.
@@ -1886,6 +1940,9 @@ type ApiKeyRequest struct {
 	//
 	// Examples: billing-service
 	Name string `json:"name"`
+
+	// Permission sending_access only sends mail. full_access also calls the management endpoints of the provider-compatible APIs under /compat, such as domains and API keys, as the person who created the key, with that person's role.
+	Permission *ApiKeyPermission `json:"permission,omitempty"`
 }
 
 // ApiKeyUpdate defines model for ApiKeyUpdate.
@@ -4322,6 +4379,9 @@ type Webhook struct {
 	// Events The event types it receives; "message.*" is every message event.
 	Events []string `json:"events"`
 
+	// Format The shape and signature of the requests: afluem is the instance's own payload signed under Standard Webhooks; resend is Resend's event names and payload, signed with svix-id, svix-timestamp and svix-signature, so Resend's verification code works unchanged. A format that has no event for a type refuses it: resend has no message.unsubscribed. postmark is Postmark's records (RecordType Delivery, Bounce, SpamComplaint, Open, Click, SubscriptionChange) with HTTP basic auth, the secret being the user:password; it has no message.deferred. sendgrid is SendGrid's Event Webhook, a JSON array of events, signed with an ECDSA P-256 key in X-Twilio-Email-Event-Webhook-Signature and -Timestamp; the secret is the public verification key. mailgun is Mailgun's event-data (delivered, failed with severity, opened, clicked, unsubscribed, complained) with a signature object in the body, the HMAC-SHA256 of timestamp and token under the secret, the signing key.
+	Format WebhookFormat `json:"format"`
+
 	// Id Examples: 0193a5c4-1b2e-7c3d-8e4f-5a6b7c8d9e0f
 	Id             string     `json:"id"`
 	LastDeliveryAt *time.Time `json:"last_delivery_at,omitempty"`
@@ -4370,6 +4430,9 @@ type WebhookCreate struct {
 	// Events The event types to receive; "message.*" is every message event. message.opened and message.clicked come from open and click tracking, each open or click once, with machine set when a mailbox's image proxy or a link scanner made it.
 	Events []WebhookCreateEvents `json:"events"`
 
+	// Format The shape and signature of the requests: afluem is the instance's own payload signed under Standard Webhooks; resend is Resend's event names and payload, signed with svix-id, svix-timestamp and svix-signature, so Resend's verification code works unchanged. A format that has no event for a type refuses it: resend has no message.unsubscribed. postmark is Postmark's records (RecordType Delivery, Bounce, SpamComplaint, Open, Click, SubscriptionChange) with HTTP basic auth, the secret being the user:password; it has no message.deferred. sendgrid is SendGrid's Event Webhook, a JSON array of events, signed with an ECDSA P-256 key in X-Twilio-Email-Event-Webhook-Signature and -Timestamp; the secret is the public verification key. mailgun is Mailgun's event-data (delivered, failed with severity, opened, clicked, unsubscribed, complained) with a signature object in the body, the HMAC-SHA256 of timestamp and token under the secret, the signing key.
+	Format *WebhookFormat `json:"format,omitempty"`
+
 	// Url Examples: https://hooks.example.com/afluem
 	Url string `json:"url"`
 }
@@ -4388,6 +4451,9 @@ type WebhookCreated struct {
 
 	// Events The event types it receives; "message.*" is every message event.
 	Events []string `json:"events"`
+
+	// Format The shape and signature of the requests: afluem is the instance's own payload signed under Standard Webhooks; resend is Resend's event names and payload, signed with svix-id, svix-timestamp and svix-signature, so Resend's verification code works unchanged. A format that has no event for a type refuses it: resend has no message.unsubscribed. postmark is Postmark's records (RecordType Delivery, Bounce, SpamComplaint, Open, Click, SubscriptionChange) with HTTP basic auth, the secret being the user:password; it has no message.deferred. sendgrid is SendGrid's Event Webhook, a JSON array of events, signed with an ECDSA P-256 key in X-Twilio-Email-Event-Webhook-Signature and -Timestamp; the secret is the public verification key. mailgun is Mailgun's event-data (delivered, failed with severity, opened, clicked, unsubscribed, complained) with a signature object in the body, the HMAC-SHA256 of timestamp and token under the secret, the signing key.
+	Format WebhookFormat `json:"format"`
 
 	// Id Examples: 0193a5c4-1b2e-7c3d-8e4f-5a6b7c8d9e0f
 	Id             string     `json:"id"`
@@ -4488,6 +4554,9 @@ type WebhookDeliveryStatus string
 
 // WebhookEventType message.unsubscribed comes only from a provider connection's events, such as an Amazon SES subscription event; the instance's own mail has none. message.opened and message.clicked come only from mail the instance tracked.
 type WebhookEventType string
+
+// WebhookFormat The shape and signature of the requests: afluem is the instance's own payload signed under Standard Webhooks; resend is Resend's event names and payload, signed with svix-id, svix-timestamp and svix-signature, so Resend's verification code works unchanged. A format that has no event for a type refuses it: resend has no message.unsubscribed. postmark is Postmark's records (RecordType Delivery, Bounce, SpamComplaint, Open, Click, SubscriptionChange) with HTTP basic auth, the secret being the user:password; it has no message.deferred. sendgrid is SendGrid's Event Webhook, a JSON array of events, signed with an ECDSA P-256 key in X-Twilio-Email-Event-Webhook-Signature and -Timestamp; the secret is the public verification key. mailgun is Mailgun's event-data (delivered, failed with severity, opened, clicked, unsubscribed, complained) with a signature object in the body, the HMAC-SHA256 of timestamp and token under the secret, the signing key.
+type WebhookFormat string
 
 // WebhookList defines model for WebhookList.
 type WebhookList struct {

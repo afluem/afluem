@@ -53,7 +53,7 @@ func start(t *testing.T) *listener {
 	if _, err := domains.Add(t.Context(), pool, box, "example.com", "mail.example.com"); err != nil {
 		t.Fatal(err)
 	}
-	key, token, err := apikeys.Create(t.Context(), pool, "billing", pgtype.UUID{}, nil, time.Now())
+	key, token, err := apikeys.Create(t.Context(), pool, apikeys.New{Name: "billing"}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

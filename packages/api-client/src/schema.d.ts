@@ -376,7 +376,7 @@ export interface paths {
         put?: never;
         /**
          * Create an API key
-         * @description Creates a key that sends mail through POST /v1/emails and SMTP submission. The answer holds the whole key once; the instance keeps only its SHA-256. The signed-in user owns the key: a member changes and revokes only their own keys, an admin any key. The MCP server at /mcp takes no API key: its clients sign in over OAuth.
+         * @description Creates a key that sends mail through POST /v1/emails, SMTP submission and the provider-compatible APIs under /compat; with permission full_access it also manages domains and API keys there. The answer holds the whole key once; the instance keeps only its SHA-256. The signed-in user owns the key: a member changes and revokes only their own keys, an admin any key. The MCP server at /mcp takes no API key: its clients sign in over OAuth.
          */
         post: operations["createApiKey"];
         delete?: never;
@@ -2557,7 +2557,14 @@ export interface components {
              */
             name: string;
             messages_per_hour?: components["schemas"]["MessagesPerHour"];
+            permission?: components["schemas"]["ApiKeyPermission"];
         };
+        /**
+         * @description sending_access only sends mail. full_access also calls the management endpoints of the provider-compatible APIs under /compat, such as domains and API keys, as the person who created the key, with that person's role.
+         * @default sending_access
+         * @enum {string}
+         */
+        ApiKeyPermission: "sending_access" | "full_access";
         /** @description The most recipients the key may send to in each UTC hour; absent for no limit. Each recipient of a request counts as one message. */
         MessagesPerHour: number;
         ApiKeyUpdate: {
@@ -2574,6 +2581,7 @@ export interface components {
              * @example afl_k7m2q9xd
              */
             prefix: string;
+            permission: components["schemas"]["ApiKeyPermission"];
             /** Format: date-time */
             created_at: string;
             /**
@@ -2977,7 +2985,14 @@ export interface components {
             url: string;
             /** @description The event types to receive; "message.*" is every message event. message.opened and message.clicked come from open and click tracking, each open or click once, with machine set when a mailbox's image proxy or a link scanner made it. */
             events: ("message.*" | "message.delivered" | "message.deferred" | "message.returned" | "message.complained" | "message.unsubscribed" | "message.opened" | "message.clicked")[];
+            format?: components["schemas"]["WebhookFormat"];
         };
+        /**
+         * @description The shape and signature of the requests: afluem is the instance's own payload signed under Standard Webhooks; resend is Resend's event names and payload, signed with svix-id, svix-timestamp and svix-signature, so Resend's verification code works unchanged. A format that has no event for a type refuses it: resend has no message.unsubscribed. postmark is Postmark's records (RecordType Delivery, Bounce, SpamComplaint, Open, Click, SubscriptionChange) with HTTP basic auth, the secret being the user:password; it has no message.deferred. sendgrid is SendGrid's Event Webhook, a JSON array of events, signed with an ECDSA P-256 key in X-Twilio-Email-Event-Webhook-Signature and -Timestamp; the secret is the public verification key. mailgun is Mailgun's event-data (delivered, failed with severity, opened, clicked, unsubscribed, complained) with a signature object in the body, the HMAC-SHA256 of timestamp and token under the secret, the signing key.
+         * @default afluem
+         * @enum {string}
+         */
+        WebhookFormat: "afluem" | "resend" | "postmark" | "sendgrid" | "mailgun";
         WebhookCreated: components["schemas"]["Webhook"] & {
             /** @description The signing secret, whsec_ and 32 bytes in base64; shown only here. */
             secret: string;
@@ -2995,6 +3010,7 @@ export interface components {
             id: string;
             /** Format: uri */
             url: string;
+            format: components["schemas"]["WebhookFormat"];
             /** @enum {string} */
             status: "enabled" | "disabled";
             /** Format: date-time */

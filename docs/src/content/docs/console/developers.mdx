@@ -7,7 +7,7 @@ Developers (`G` then `V`) has two tabs: **Overview** and **Logs**.
 
 ## Overview
 
-Three cards with what a client needs:
+Four cards with what a client needs:
 
 - **API**: the base URL, the instance's own address; a request signs in
   with an [API key](/docs/console/settings/api-keys/) as a bearer token.
@@ -16,6 +16,9 @@ Three cards with what a client needs:
 - **MCP**: the URL `<instance>/mcp`; a client signs in over OAuth in the
   browser. [MCP settings](/docs/console/settings/mcp/) has the steps per
   client.
+- **Compatible APIs**: the base URL of each provider API the instance
+  serves, such as `<instance>/compat/resend`, for code written for that
+  provider ([Compatible APIs](/docs/guides/compatibility/)).
 
 Below them, a `curl` command that sends one email, and the requests that
 failed in the last 24 hours, each a link to its request, and a link to
@@ -23,7 +26,7 @@ failed in the last 24 hours, each a link to its request, and a link to
 
 ## Logs
 
-Every request the instance answered, newest first: `/v1` with an API key,
+Every request the instance answered, newest first: `/v1` and `/compat/` with an API key,
 SMTP submissions, the console and MCP tool calls. Each row shows the
 method and path (or the SMTP command), the source, who made it, the
 status, how long it took and when.

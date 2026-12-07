@@ -13,6 +13,7 @@ const Redacted = "[redacted]"
 
 var secretHeaders = map[string]bool{
 	"Authorization": true, "Proxy-Authorization": true, "Cookie": true, "Set-Cookie": true,
+	"X-Postmark-Server-Token": true, "X-Postmark-Account-Token": true,
 }
 
 // requestSecrets are the JSON fields and query parameters whose string

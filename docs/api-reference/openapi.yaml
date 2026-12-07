@@ -540,7 +540,7 @@ paths:
     post:
       operationId: createApiKey
       summary: Create an API key
-      description: "Creates a key that sends mail through POST /v1/emails and SMTP submission. The answer holds the whole key once; the instance keeps only its SHA-256. The signed-in user owns the key: a member changes and revokes only their own keys, an admin any key. The MCP server at /mcp takes no API key: its clients sign in over OAuth."
+      description: "Creates a key that sends mail through POST /v1/emails, SMTP submission and the provider-compatible APIs under /compat; with permission full_access it also manages domains and API keys there. The answer holds the whole key once; the instance keeps only its SHA-256. The signed-in user owns the key: a member changes and revokes only their own keys, an admin any key. The MCP server at /mcp takes no API key: its clients sign in over OAuth."
       tags:
         - API keys
       requestBody:
@@ -4598,6 +4598,15 @@ components:
             - billing-service
         messages_per_hour:
           $ref: "#/components/schemas/MessagesPerHour"
+        permission:
+          $ref: "#/components/schemas/ApiKeyPermission"
+    ApiKeyPermission:
+      type: string
+      enum:
+        - sending_access
+        - full_access
+      default: sending_access
+      description: sending_access only sends mail. full_access also calls the management endpoints of the provider-compatible APIs under /compat, such as domains and API keys, as the person who created the key, with that person's role.
     MessagesPerHour:
       type: integer
       minimum: 1
@@ -4619,6 +4628,7 @@ components:
         - id
         - name
         - prefix
+        - permission
         - created_at
       properties:
         id:
@@ -4633,6 +4643,8 @@ components:
           description: The start of the key, enough to tell keys apart.
           examples:
             - afl_k7m2q9xd
+        permission:
+          $ref: "#/components/schemas/ApiKeyPermission"
         created_at:
           type: string
           format: date-time
@@ -5393,6 +5405,18 @@ components:
               - message.unsubscribed
               - message.opened
               - message.clicked
+        format:
+          $ref: "#/components/schemas/WebhookFormat"
+    WebhookFormat:
+      type: string
+      enum:
+        - afluem
+        - resend
+        - postmark
+        - sendgrid
+        - mailgun
+      default: afluem
+      description: "The shape and signature of the requests: afluem is the instance's own payload signed under Standard Webhooks; resend is Resend's event names and payload, signed with svix-id, svix-timestamp and svix-signature, so Resend's verification code works unchanged. A format that has no event for a type refuses it: resend has no message.unsubscribed. postmark is Postmark's records (RecordType Delivery, Bounce, SpamComplaint, Open, Click, SubscriptionChange) with HTTP basic auth, the secret being the user:password; it has no message.deferred. sendgrid is SendGrid's Event Webhook, a JSON array of events, signed with an ECDSA P-256 key in X-Twilio-Email-Event-Webhook-Signature and -Timestamp; the secret is the public verification key. mailgun is Mailgun's event-data (delivered, failed with severity, opened, clicked, unsubscribed, complained) with a signature object in the body, the HMAC-SHA256 of timestamp and token under the secret, the signing key."
     WebhookCreated:
       allOf:
         - $ref: "#/components/schemas/Webhook"
@@ -5419,6 +5443,7 @@ components:
       required:
         - id
         - url
+        - format
         - status
         - events
         - secret_hint
@@ -5434,6 +5459,8 @@ components:
         url:
           type: string
           format: uri
+        format:
+          $ref: "#/components/schemas/WebhookFormat"
         status:
           type: string
           enum:

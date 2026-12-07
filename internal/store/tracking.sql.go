@@ -228,7 +228,7 @@ SELECT w.id, $1::bigint, $2::text, $3::uuid,
     ),
     $6::timestamptz, $7::timestamptz, $6::timestamptz
 FROM webhooks w
-WHERE w.disabled_at IS NULL AND w.events && ARRAY['message.*', $2::text]
+WHERE w.disabled_at IS NULL AND w.events && ARRAY['message.*', $2::text] AND w.format = ANY($8::text[])
 ON CONFLICT (webhook_id, event_id) DO NOTHING
 `
 
@@ -240,6 +240,7 @@ type FanOutTrackingEventParams struct {
 	Data       []byte
 	Now        pgtype.Timestamptz
 	ExpiresAt  pgtype.Timestamptz
+	Formats    []string
 }
 
 func (q *Queries) FanOutTrackingEvent(ctx context.Context, arg FanOutTrackingEventParams) (int64, error) {
@@ -251,6 +252,7 @@ func (q *Queries) FanOutTrackingEvent(ctx context.Context, arg FanOutTrackingEve
 		arg.Data,
 		arg.Now,
 		arg.ExpiresAt,
+		arg.Formats,
 	)
 	if err != nil {
 		return 0, err

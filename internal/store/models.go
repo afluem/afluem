@@ -26,6 +26,7 @@ type ApiKey struct {
 	RevokedAt       pgtype.Timestamptz
 	MessagesPerHour *int32
 	CreatedBy       pgtype.UUID
+	Permission      string
 }
 
 type DeliveryEvent struct {
@@ -736,6 +737,7 @@ type Webhook struct {
 	DisabledAt     pgtype.Timestamptz
 	DisabledReason *string
 	CreatedAt      pgtype.Timestamptz
+	Format         string
 }
 
 type WebhookAttempt struct {

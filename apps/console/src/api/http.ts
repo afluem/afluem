@@ -125,15 +125,7 @@ export function createHttpApi(baseUrl = window.location.origin): Api {
     },
     getMe: async () => unwrap(await client.GET("/v1/me")),
     listApiKeys: async () => unwrap(await client.GET("/v1/api-keys")),
-    createApiKey: async (name, messagesPerHour) =>
-      unwrap(
-        await client.POST("/v1/api-keys", {
-          body: {
-            name,
-            ...(messagesPerHour ? { messages_per_hour: messagesPerHour } : {}),
-          },
-        }),
-      ),
+    createApiKey: async (body) => unwrap(await client.POST("/v1/api-keys", { body })),
     updateApiKey: async (id, update) =>
       unwrap(await client.PATCH("/v1/api-keys/{id}", { params: { path: { id } }, body: update })),
     revokeApiKey: async (id) => {

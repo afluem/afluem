@@ -16,6 +16,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,6 +27,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/afluem/afluem/internal/requestlog"
 	"github.com/afluem/afluem/internal/secrets"
 	"github.com/afluem/afluem/internal/store"
 )
@@ -292,31 +294,43 @@ func (s *Sender) Deliver(ctx context.Context, d store.WebhookDelivery, redeliver
 		return Attempt{}, fmt.Errorf("webhooks: open secret: %w", err)
 	}
 	started := s.Now()
-	a, err := s.send(ctx, w.Url, string(secret), d.ID.String(), d.Payload, started)
+	a, err := s.send(ctx, w, string(secret), d.ID.String(), d.Payload, started)
 	if err != nil {
 		return Attempt{}, err
 	}
 	return a, s.record(ctx, d, w, a, started, redelivered)
 }
 
-func (s *Sender) send(ctx context.Context, endpoint, secret, id string, body []byte, now time.Time) (Attempt, error) {
-	sig, err := Sign(secret, id, now.Unix(), body)
+func (s *Sender) send(ctx context.Context, w store.Webhook, secret, id string, payload []byte, now time.Time) (Attempt, error) {
+	f, ok := FormatOf(w.Format)
+	if !ok {
+		return Attempt{}, fmt.Errorf("webhooks: endpoint %s has the unknown format %q", w.ID.String(), w.Format)
+	}
+	e, err := ParseEvent(payload)
 	if err != nil {
 		return Attempt{}, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
+	var body []byte
+	if signer, ok := f.(BodySigner); ok {
+		body, err = signer.SignedBody(e, id, secret, now)
+	} else {
+		body, err = f.Body(e)
+	}
+	if err != nil {
+		return Attempt{}, fmt.Errorf("webhooks: %s body: %w", f.Name(), err)
+	}
+	signed, err := f.Headers(id, secret, now, body)
+	if err != nil {
+		return Attempt{}, fmt.Errorf("webhooks: %s signature: %w", f.Name(), err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, w.Url, bytes.NewReader(body))
 	if err != nil {
 		return Attempt{}, fmt.Errorf("webhooks: request: %w", err)
 	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "afluem-webhooks/1")
-	req.Header.Set("Webhook-Id", id)
-	req.Header.Set("Webhook-Timestamp", strconv.FormatInt(now.Unix(), 10))
-	req.Header.Set("Webhook-Signature", sig)
-	a := Attempt{Request: []Header{
-		{"content-type", "application/json"}, {"user-agent", "afluem-webhooks/1"},
-		{"webhook-id", id}, {"webhook-timestamp", strconv.FormatInt(now.Unix(), 10)}, {"webhook-signature", sig},
-	}}
+	a := Attempt{Request: append([]Header{{"content-type", "application/json"}, {"user-agent", "afluem-webhooks/1"}}, signed...)}
+	for _, h := range a.Request {
+		req.Header.Set(h.Name, h.Value)
+	}
 	start := time.Now()
 	resp, err := s.client().Do(req) //nolint:gosec // G704: SafeClient refuses loopback and link-local addresses at dial time
 	a.Duration = time.Since(start)
@@ -358,7 +372,13 @@ func classify(err error) string {
 }
 
 func (s *Sender) record(ctx context.Context, d store.WebhookDelivery, w store.Webhook, a Attempt, started time.Time, redelivered bool) error {
-	reqHeaders, err := json.Marshal(a.Request)
+	stored := slices.Clone(a.Request)
+	for i, h := range stored {
+		if strings.EqualFold(h.Name, "authorization") {
+			stored[i].Value = requestlog.Redacted
+		}
+	}
+	reqHeaders, err := json.Marshal(stored)
 	if err != nil {
 		return err
 	}

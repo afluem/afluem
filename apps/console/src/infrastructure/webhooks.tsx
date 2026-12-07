@@ -9,18 +9,19 @@ import {
   LinkList,
   PageHeader,
   SecretDialog,
+  Segmented,
   Status,
 } from "@afluem/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CloudOff, Plus } from "lucide-react";
 import { useRef, useState } from "react";
-import { api, type WebhookCreate, type WebhookCreated } from "../api/index.ts";
+import { api, type WebhookCreate, type WebhookCreated, type WebhookFormat } from "../api/index.ts";
 import { useAdmin, webhooksQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
 import { ApiRequestButton } from "./api-request.tsx";
 import { read, write } from "./api-requests.ts";
 import { errorText, failure } from "./copy.ts";
-import { SIGNATURE_HEADER, webhookLine, webhookPath, webhooksSummary } from "./webhooks-model.ts";
+import { FORMATS, webhookLine, webhookPath, webhooksSummary } from "./webhooks-model.ts";
 
 type EventChoice = WebhookCreate["events"][number];
 
@@ -39,15 +40,17 @@ function CreateWebhook() {
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState("");
   const [events, setEvents] = useState<EventChoice[]>(["message.*"]);
+  const [format, setFormat] = useState<WebhookFormat>("afluem");
   const [shown, setShown] = useState<WebhookCreated | null>(null);
   const first = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
   const create = useMutation({
-    mutationFn: () => api.createWebhook({ url, events }),
+    mutationFn: () => api.createWebhook({ url, events, format }),
     onSuccess: (w) => {
       setOpen(false);
       setUrl("");
       setEvents(["message.*"]);
+      setFormat("afluem");
       setShown(w);
       return queryClient.invalidateQueries({ queryKey: ["webhooks"] });
     },
@@ -93,6 +96,35 @@ function CreateWebhook() {
                   onChange={(event) => setUrl(event.currentTarget.value)}
                 />
               </Field>
+              <Field
+                label="Format"
+                help={
+                  {
+                    afluem: "Afluem's events, signed with Standard Webhooks headers.",
+                    resend:
+                      "Resend's event names and body, signed with svix-* headers, for code written for Resend's webhooks.",
+                    postmark:
+                      "Postmark's records, sent with HTTP basic auth, for code written for Postmark's webhooks. Postmark has no event for a deferral.",
+                    sendgrid:
+                      "SendGrid's Event Webhook, signed with an ECDSA key, for code written for SendGrid's Signed Event Webhook.",
+                    mailgun:
+                      "Mailgun's event-data, signed in the body with the signing key, for code written for Mailgun's webhooks.",
+                  }[format]
+                }
+              >
+                <Segmented
+                  label="Format"
+                  value={format}
+                  onValueChange={(next) => setFormat(next as WebhookFormat)}
+                  options={[
+                    { value: "afluem", label: FORMATS.afluem.label },
+                    { value: "resend", label: FORMATS.resend.label },
+                    { value: "postmark", label: FORMATS.postmark.label },
+                    { value: "sendgrid", label: FORMATS.sendgrid.label },
+                    { value: "mailgun", label: FORMATS.mailgun.label },
+                  ]}
+                />
+              </Field>
               <fieldset className="af-stack">
                 <legend>Events</legend>
                 {EVENT_CHOICES.map((c) => (
@@ -128,9 +160,20 @@ function CreateWebhook() {
         title="Webhook endpoint added"
         secret={shown?.secret ?? ""}
       >
-        Verify each request with this signing secret: the {SIGNATURE_HEADER} header carries an
-        HMAC-SHA256 of the webhook-id, the webhook-timestamp and the body. The instance keeps the
-        secret sealed and does not show it again.
+        {
+          {
+            afluem: `Verify each request with this signing secret: the ${FORMATS.afluem.signature} header carries an HMAC-SHA256 of the webhook-id, the webhook-timestamp and the body.`,
+            resend:
+              "Verify each request with this signing secret, as for Resend: resend.webhooks.verify or the Svix library checks the svix-signature header.",
+            postmark:
+              "These are the endpoint's basic auth credentials, user:password: check that the Authorization header carries them, as for Postmark's webhooks.",
+            sendgrid:
+              "This is the endpoint's verification key, as SendGrid shows it under Mail Settings: EventWebhook.verifySignature checks the X-Twilio-Email-Event-Webhook-Signature header with it.",
+            mailgun:
+              "This is the endpoint's webhook signing key, as for Mailgun: the body's signature is the HMAC-SHA256 of its timestamp and token under it.",
+          }[shown?.format ?? "afluem"]
+        }{" "}
+        The instance keeps the secret sealed and does not show it again.
       </SecretDialog>
     </>
   );

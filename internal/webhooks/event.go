@@ -42,26 +42,19 @@ func TypeOf(t delivery.Type) string {
 	return ""
 }
 
-type reply struct {
-	Code     int    `json:"code"`
-	Enhanced string `json:"enhanced,omitempty"`
-	Text     string `json:"text,omitempty"`
-	Server   string `json:"server,omitempty"`
-}
-
 type data struct {
 	Recipient       string `json:"recipient"`
 	From            string `json:"from,omitempty"`
 	Subject         string `json:"subject,omitempty"`
 	HeaderMessageID string `json:"header_message_id,omitempty"`
-	Reply           *reply `json:"reply,omitempty"`
+	Reply           *Reply `json:"reply,omitempty"`
 	Category        string `json:"category,omitempty"`
 	BounceType      string `json:"bounce_type,omitempty"`
 	FeedbackType    string `json:"feedback_type,omitempty"`
 }
 
 // FanOut queues one delivery of e to each enabled endpoint that receives
-// its type, in the transaction that stored e. It reports how many.
+// its type in a format that carries it, in the transaction that stored e. It reports how many.
 func FanOut(ctx context.Context, q *store.Queries, eventID int64, message pgtype.UUID, e delivery.Event, now time.Time) (int64, error) {
 	typ := TypeOf(e.Type)
 	if typ == "" {
@@ -72,14 +65,14 @@ func FanOut(ctx context.Context, q *store.Queries, eventID int64, message pgtype
 		Category: string(e.Classification.Category), BounceType: e.BounceType, FeedbackType: e.FeedbackType,
 	}
 	if e.Reply.Code > 0 {
-		d.Reply = &reply{Code: e.Reply.Code, Enhanced: e.Reply.Enhanced, Text: e.Reply.Text, Server: e.Reply.RemoteMTA}
+		d.Reply = &Reply{Code: e.Reply.Code, Enhanced: e.Reply.Enhanced, Text: e.Reply.Text, Server: e.Reply.RemoteMTA}
 	}
 	b, err := json.Marshal(d)
 	if err != nil {
 		return 0, fmt.Errorf("webhooks: encode event: %w", err)
 	}
 	n, err := q.FanOutWebhookEvent(ctx, store.FanOutWebhookEventParams{
-		EventID: eventID, MessageID: message, EventType: typ, OccurredAt: pgtype.Timestamptz{Time: e.At, Valid: true}, Data: b,
+		EventID: eventID, MessageID: message, EventType: typ, OccurredAt: pgtype.Timestamptz{Time: e.At, Valid: true}, Data: b, Formats: carrying(typ),
 		Now: pgtype.Timestamptz{Time: now, Valid: true}, ExpiresAt: pgtype.Timestamptz{Time: now.Add(Window + expiryGrace), Valid: true},
 	})
 	if err != nil {
@@ -119,7 +112,7 @@ func FanOutEngagement(ctx context.Context, q *store.Queries, eventID int64, typ 
 		return 0, fmt.Errorf("webhooks: encode event: %w", err)
 	}
 	n, err := q.FanOutTrackingEvent(ctx, store.FanOutTrackingEventParams{
-		EventID: eventID, EventType: typ, MessageID: message, OccurredAt: pgtype.Timestamptz{Time: at, Valid: true}, Data: b,
+		EventID: eventID, EventType: typ, MessageID: message, OccurredAt: pgtype.Timestamptz{Time: at, Valid: true}, Data: b, Formats: carrying(typ),
 		Now: pgtype.Timestamptz{Time: now, Valid: true}, ExpiresAt: pgtype.Timestamptz{Time: now.Add(Window + expiryGrace), Valid: true},
 	})
 	if err != nil {

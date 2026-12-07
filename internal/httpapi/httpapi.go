@@ -76,6 +76,10 @@ type Deps struct {
 	// WebhookAllowPrivate lets endpoints and Redeliver use private
 	// addresses.
 	WebhookAllowPrivate bool
+	// CompatFetch downloads the attachments a compatible API's request
+	// names by URL; nil uses webhooks.SafeClient, which refuses private
+	// addresses.
+	CompatFetch *http.Client
 	// Session resolves the signed-in user of a request; nil reads the
 	// session cookie from the database.
 	Session func(*http.Request) (store.User, error)

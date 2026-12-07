@@ -1,6 +1,7 @@
-// Package apikeys creates the keys that authenticate POST /v1/emails. A
-// key is afl_<prefix>_<secret>; the instance keeps the prefix to find the
-// key and the SHA-256 of the whole key to check it.
+// Package apikeys creates the keys that authenticate POST /v1/emails, SMTP
+// submission and the provider-compatible APIs under /compat. A key is
+// afl_<prefix>_<secret>; the instance keeps the prefix to find the key and
+// the SHA-256 of the whole key to check it.
 package apikeys
 
 import (
@@ -24,15 +25,44 @@ import (
 // ErrName means the name is empty or longer than 64 characters.
 var ErrName = errors.New("apikeys: name must be 1 to 64 characters")
 
+// ErrPermission means the permission is neither SendingAccess nor
+// FullAccess.
+var ErrPermission = errors.New("apikeys: permission must be sending_access or full_access")
+
+// Permissions of a key. A sending key only sends mail; a full key also
+// calls the management endpoints of the compatible APIs, as the person
+// who created it.
+const (
+	SendingAccess = "sending_access"
+	FullAccess    = "full_access"
+)
+
+// New is a key to create.
+type New struct {
+	Name string
+	// Owner is the user who creates the key, invalid for none.
+	Owner pgtype.UUID
+	// MessagesPerHour is the hourly limit, nil for none.
+	MessagesPerHour *int32
+	// Permission is SendingAccess or FullAccess; empty is SendingAccess.
+	Permission string
+}
+
 var prefixEncoding = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding)
 
-// Create stores a new key named name, owned by owner (invalid for none),
-// limited to limit messages an hour (nil for none), and returns it with
-// the whole key, which is never available again.
-func Create(ctx context.Context, db store.DBTX, name string, owner pgtype.UUID, limit *int32, now time.Time) (store.ApiKey, string, error) {
-	name = strings.TrimSpace(name)
+// Create stores the key n and returns it with the whole key, which is
+// never available again.
+func Create(ctx context.Context, db store.DBTX, n New, now time.Time) (store.ApiKey, string, error) {
+	name := strings.TrimSpace(n.Name)
 	if name == "" || len([]rune(name)) > 64 {
 		return store.ApiKey{}, "", ErrName
+	}
+	permission := n.Permission
+	if permission == "" {
+		permission = SendingAccess
+	}
+	if permission != SendingAccess && permission != FullAccess {
+		return store.ApiKey{}, "", ErrPermission
 	}
 	id := make([]byte, 5)
 	secret := make([]byte, 32)
@@ -45,7 +75,7 @@ func Create(ctx context.Context, db store.DBTX, name string, owner pgtype.UUID, 
 	prefix := "afl_" + prefixEncoding.EncodeToString(id)
 	key := prefix + "_" + base64.RawURLEncoding.EncodeToString(secret)
 	row, err := store.New(db).InsertAPIKey(ctx, store.InsertAPIKeyParams{
-		Name: name, Prefix: prefix, SecretHash: Hash(key), At: pgtype.Timestamptz{Time: now, Valid: true}, CreatedBy: owner, MessagesPerHour: limit,
+		Name: name, Prefix: prefix, SecretHash: Hash(key), At: pgtype.Timestamptz{Time: now, Valid: true}, CreatedBy: n.Owner, MessagesPerHour: n.MessagesPerHour, Permission: permission,
 	})
 	if err != nil {
 		return store.ApiKey{}, "", err

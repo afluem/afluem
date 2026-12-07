@@ -76,3 +76,6 @@ WHERE i.provider = $1 AND i.subject = $2;
 INSERT INTO identities (provider, subject, user_id, email, created_at)
 VALUES ($1, $2, $3, $4, sqlc.arg(at))
 ON CONFLICT (provider, subject) DO NOTHING;
+
+-- name: GetUser :one
+SELECT * FROM users WHERE id = $1;

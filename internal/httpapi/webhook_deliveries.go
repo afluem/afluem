@@ -89,7 +89,11 @@ func deliveryDetail(d webhooks.Delivery) (WebhookDeliveryDetail, error) {
 	if u, err := url.Parse(w.Url); err == nil {
 		path = u.RequestURI()
 	}
-	body := string(d.Payload)
+	b, err := webhooks.BodyOf(w.Format, d.Payload)
+	if err != nil {
+		return WebhookDeliveryDetail{}, err
+	}
+	body := string(b)
 	out.Request = HttpExchange{StartLine: http.MethodPost + " " + path + " HTTP/1.1", Headers: []MessageHeader{{Name: "content-type", Value: "application/json"}}, Body: &body}
 	for _, a := range d.Attempts {
 		entry := WebhookAttempt{
@@ -109,7 +113,6 @@ func deliveryDetail(d webhooks.Delivery) (WebhookDeliveryDetail, error) {
 		return out, nil
 	}
 	last := d.Attempts[len(d.Attempts)-1]
-	var err error
 	if out.Request.Headers, err = headersOf(last.RequestHeaders); err != nil {
 		return WebhookDeliveryDetail{}, err
 	}

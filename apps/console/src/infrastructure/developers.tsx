@@ -40,6 +40,7 @@ import { API_KEYS_SETTINGS_PATH, MCP_SETTINGS_PATH } from "../settings/settings-
 import { useTitle } from "../title.ts";
 import { ApiRequestButton } from "./api-request.tsx";
 import { read, segment } from "./api-requests.ts";
+import { COMPAT_PROVIDERS, compatUrl } from "./compat-model.ts";
 import { failure } from "./copy.ts";
 import {
   ACTOR_LABEL,
@@ -462,6 +463,31 @@ export function Developers() {
           </div>
         </Card>
       </div>
+      <Card title="Compatible APIs" padded>
+        <div className="af-stack">
+          <KeyValue
+            items={COMPAT_PROVIDERS.map((p) => ({
+              label: p.label,
+              value: compatUrl(origin, p.name),
+              mono: true,
+              copy: true,
+            }))}
+          />
+          <p className="af-muted">
+            Code written for these providers sends through this instance with the base URL above and
+            an API key of this instance. Set it in {COMPAT_PROVIDERS.map((p) => p.env).join(", ")}.{" "}
+            {COMPAT_PROVIDERS.map((p) => (
+              <a key={p.name} className="af-link" href={p.guide} target="_blank" rel="noreferrer">
+                {`Migrate from ${p.label}`}
+              </a>
+            ))}
+            {" - "}
+            <a className="af-link" href={DOCS.compatibility} target="_blank" rel="noreferrer">
+              Coverage
+            </a>
+          </p>
+        </div>
+      </Card>
       {api ? (
         <CodeBlock
           className="min-w-0 max-w-full [&_pre]:overflow-x-auto"

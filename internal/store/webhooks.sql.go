@@ -39,7 +39,7 @@ UPDATE webhooks SET
     disabled_at = COALESCE(disabled_at, $2),
     disabled_reason = COALESCE(disabled_reason, $3)
 WHERE id = $1
-RETURNING id, url, events, secret, secret_hint, disabled_at, disabled_reason, created_at
+RETURNING id, url, events, secret, secret_hint, disabled_at, disabled_reason, created_at, format
 `
 
 type DisableWebhookParams struct {
@@ -60,12 +60,13 @@ func (q *Queries) DisableWebhook(ctx context.Context, arg DisableWebhookParams) 
 		&i.DisabledAt,
 		&i.DisabledReason,
 		&i.CreatedAt,
+		&i.Format,
 	)
 	return i, err
 }
 
 const enableWebhook = `-- name: EnableWebhook :one
-UPDATE webhooks SET disabled_at = NULL, disabled_reason = NULL WHERE id = $1 RETURNING id, url, events, secret, secret_hint, disabled_at, disabled_reason, created_at
+UPDATE webhooks SET disabled_at = NULL, disabled_reason = NULL WHERE id = $1 RETURNING id, url, events, secret, secret_hint, disabled_at, disabled_reason, created_at, format
 `
 
 func (q *Queries) EnableWebhook(ctx context.Context, id pgtype.UUID) (Webhook, error) {
@@ -80,12 +81,13 @@ func (q *Queries) EnableWebhook(ctx context.Context, id pgtype.UUID) (Webhook, e
 		&i.DisabledAt,
 		&i.DisabledReason,
 		&i.CreatedAt,
+		&i.Format,
 	)
 	return i, err
 }
 
 const getWebhook = `-- name: GetWebhook :one
-SELECT id, url, events, secret, secret_hint, disabled_at, disabled_reason, created_at FROM webhooks WHERE id = $1
+SELECT id, url, events, secret, secret_hint, disabled_at, disabled_reason, created_at, format FROM webhooks WHERE id = $1
 `
 
 func (q *Queries) GetWebhook(ctx context.Context, id pgtype.UUID) (Webhook, error) {
@@ -100,14 +102,15 @@ func (q *Queries) GetWebhook(ctx context.Context, id pgtype.UUID) (Webhook, erro
 		&i.DisabledAt,
 		&i.DisabledReason,
 		&i.CreatedAt,
+		&i.Format,
 	)
 	return i, err
 }
 
 const insertWebhook = `-- name: InsertWebhook :one
-INSERT INTO webhooks (id, url, events, secret, secret_hint, created_at)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, url, events, secret, secret_hint, disabled_at, disabled_reason, created_at
+INSERT INTO webhooks (id, url, events, secret, secret_hint, format, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id, url, events, secret, secret_hint, disabled_at, disabled_reason, created_at, format
 `
 
 type InsertWebhookParams struct {
@@ -116,6 +119,7 @@ type InsertWebhookParams struct {
 	Events     []string
 	Secret     []byte
 	SecretHint string
+	Format     string
 	At         pgtype.Timestamptz
 }
 
@@ -126,6 +130,7 @@ func (q *Queries) InsertWebhook(ctx context.Context, arg InsertWebhookParams) (W
 		arg.Events,
 		arg.Secret,
 		arg.SecretHint,
+		arg.Format,
 		arg.At,
 	)
 	var i Webhook
@@ -138,12 +143,13 @@ func (q *Queries) InsertWebhook(ctx context.Context, arg InsertWebhookParams) (W
 		&i.DisabledAt,
 		&i.DisabledReason,
 		&i.CreatedAt,
+		&i.Format,
 	)
 	return i, err
 }
 
 const listWebhooks = `-- name: ListWebhooks :many
-SELECT id, url, events, secret, secret_hint, disabled_at, disabled_reason, created_at FROM webhooks ORDER BY created_at, id
+SELECT id, url, events, secret, secret_hint, disabled_at, disabled_reason, created_at, format FROM webhooks ORDER BY created_at, id
 `
 
 func (q *Queries) ListWebhooks(ctx context.Context) ([]Webhook, error) {
@@ -164,6 +170,7 @@ func (q *Queries) ListWebhooks(ctx context.Context) ([]Webhook, error) {
 			&i.DisabledAt,
 			&i.DisabledReason,
 			&i.CreatedAt,
+			&i.Format,
 		); err != nil {
 			return nil, err
 		}

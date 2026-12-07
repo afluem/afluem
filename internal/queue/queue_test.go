@@ -103,7 +103,9 @@ func TestQueueConformance(t *testing.T) {
 // queued queues one signed message to rcpt and claims it.
 func queued(t *testing.T, now *time.Time, rcpt string) (*pgxpool.Pool, *testQueue, carrier.Item) {
 	t.Helper()
+	start := time.Now()
 	pool := connectiontest.Database(t)
+	*now = now.Add(time.Since(start))
 	box, _ := secrets.New(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{5}, 32)))
 	if _, err := domains.Add(t.Context(), pool, box, "example.com", "mail.example.com"); err != nil {
 		t.Fatal(err)

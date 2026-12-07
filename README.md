@@ -90,8 +90,12 @@ receiving server's last answer.
   API, with a generated TypeScript client and a breaking-change gate in
   CI. Works today.
 - **API keys**: created and revoked in the console, stored as a hash,
-  shown once; a key sends mail only, through `POST /v1/emails` and SMTP
-  submission. Works today.
+  shown once; a key sends mail through `POST /v1/emails`, SMTP
+  submission and the Resend-, Postmark-, SendGrid- and
+  Mailgun-compatible APIs under `/compat/resend`, `/compat/postmark`,
+  `/compat/sendgrid` and `/compat/mailgun`, so code on a Resend,
+  Postmark, SendGrid or Mailgun SDK changes only its base URL and key.
+  Works today.
 - **MCP server**: tools for coding agents at `/mcp`, signed in over
   OAuth in the browser as the person who connects the client, with no
   API key. An agent can check or add a domain, read why a message

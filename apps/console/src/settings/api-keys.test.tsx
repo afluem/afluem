@@ -122,3 +122,20 @@ test("Create key asks for no permission and shows how to send, never MCP", async
   fireEvent.click(within(dialog).getByRole("button", { name: "SMTP" }));
   expect(code()).toContain("Port      587");
 });
+
+test("Create key takes full access and the list says which keys have it", async () => {
+  wrap(<ApiKeysPage />);
+  const table = screen.getByRole("table", { name: "API keys" });
+  const lifecycle = (await within(table).findByText("prod-lifecycle")).closest("tr");
+  expect(lifecycle?.textContent).toContain("Full access");
+  fireEvent.click(screen.getByRole("button", { name: "Create key" }));
+  fireEvent.change(await screen.findByRole("textbox", { name: /Name/ }), {
+    target: { value: "migration" },
+  });
+  const dialog = screen.getByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Full access" }));
+  expect(dialog.textContent).toContain("Also manages domains and API keys");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Create key" }));
+  await screen.findByRole("dialog", { name: "API key migration created" });
+  expect(listApiKeys().data[0]?.permission).toBe("full_access");
+});

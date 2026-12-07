@@ -1,6 +1,6 @@
 -- name: InsertAPIKey :one
-INSERT INTO api_keys (name, prefix, secret_hash, created_at, created_by, messages_per_hour)
-VALUES ($1, $2, $3, sqlc.arg(at), sqlc.narg(created_by), sqlc.narg(messages_per_hour))
+INSERT INTO api_keys (name, prefix, secret_hash, created_at, created_by, messages_per_hour, permission)
+VALUES ($1, $2, $3, sqlc.arg(at), sqlc.narg(created_by), sqlc.narg(messages_per_hour), sqlc.arg(permission))
 RETURNING *;
 
 -- name: ListAPIKeys :many

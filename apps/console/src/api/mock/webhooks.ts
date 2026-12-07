@@ -9,6 +9,7 @@ import type {
   WebhookDeliveryDetail,
   WebhookDeliveryList,
   WebhookEventType,
+  WebhookFormat,
   WebhookList,
 } from "../types.ts";
 import { QUEUE_LIFETIME, R, REPLIES, SOURCES } from "./catalog.ts";
@@ -29,6 +30,7 @@ interface MockWebhook {
   id: string;
   url: string;
   events: string[];
+  format?: WebhookFormat;
   secret: string;
   createdDaysAgo: number;
   disabledHoursAgo?: number;
@@ -65,16 +67,29 @@ export function createWebhook(log: Log, request: WebhookCreate): WebhookCreated 
     throw new ApiError(400, "url must be an https URL, such as https://hooks.example.com/afluem");
   if (request.events.length === 0)
     throw new ApiError(400, "events must name at least one event type");
+  const format = request.format ?? "afluem";
+  if (!["afluem", "resend", "postmark", "sendgrid", "mailgun"].includes(format))
+    throw new ApiError(400, "format must be afluem, resend, postmark, sendgrid or mailgun");
+  if (format === "resend" && request.events.includes("message.unsubscribed"))
+    throw new ApiError(400, "the resend format does not carry message.unsubscribed");
+  if (format === "postmark" && request.events.includes("message.deferred"))
+    throw new ApiError(400, "the postmark format does not carry message.deferred");
   const events = request.events.includes("message.*")
     ? ["message.*"]
     : [...new Set(request.events)].sort();
   const n = HOOKS.reduce((max, h) => Math.max(max, hookNumber(h.id)), 0) + 1;
-  const secret = `whsec_${"k3V8sQ2mXo9TzR4pLw7NbY1cHd6EfGjA5uIqZr0Ue8M".slice(0, 40)}${String(n).padStart(4, "0")}`;
+  const secret =
+    format === "sendgrid"
+      ? `MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE${"k3V8sQ2mXo9TzR4pLw7NbY1cHd6EfGjA5uIqZr0Ue8M".repeat(2).slice(0, 84)}${String(n).padStart(4, "0")}`
+      : format === "mailgun"
+        ? `${"3f9a1c7e5b2d8f40".repeat(4).slice(0, 60)}${String(n).padStart(4, "0")}`
+        : `whsec_${"k3V8sQ2mXo9TzR4pLw7NbY1cHd6EfGjA5uIqZr0Ue8M".slice(0, 40)}${String(n).padStart(4, "0")}`;
   const hook: MockWebhook = {
     id: hookId(n),
     url,
     events,
-    secret: `whsec_...${secret.slice(-4)}`,
+    format,
+    secret: `${format === "sendgrid" || format === "mailgun" ? "" : "whsec_"}...${secret.slice(-4)}`,
     createdDaysAgo: 0,
   };
   HOOKS = [...HOOKS, hook];
@@ -289,6 +304,7 @@ function toWebhook(log: Log, hook: MockWebhook): Webhook {
     status: off ? "disabled" : "enabled",
     ...(off ? { disabled_at: isoMs(off.from), disabled_reason: off.reason } : {}),
     events: hook.events,
+    format: hook.format ?? "afluem",
     secret_hint: hook.secret,
     retry: { tries: TRIES.length, window_seconds: DAY },
     deliveries_24h: list.length,

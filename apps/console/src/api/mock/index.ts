@@ -211,8 +211,7 @@ export const mockApi: Api = {
   logOut: () => answer(() => logOut()),
   getMe: () => answer(() => me()),
   listApiKeys: () => answer(() => listApiKeys(seeded())),
-  createApiKey: (name, messagesPerHour) =>
-    answer(() => createApiKey(name, seconds(), messagesPerHour)),
+  createApiKey: (request) => answer(() => createApiKey(request, seconds())),
   updateApiKey: (id, update) => answer(() => updateApiKey(id, update)),
   revokeApiKey: (id) => answer(() => revokeApiKey(id, seconds())),
   listMcpClients: (query) => answer(() => listMcpClients(query, !fresh())),
