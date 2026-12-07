@@ -5,73 +5,57 @@ description: Send through the instance from code that uses a Mailgun SDK by chan
 
 import { Tabs, TabItem } from "@astrojs/starlight/components";
 
-Code that uses an official Mailgun SDK sends through the instance with
-two changes: the base URL points at `/compat/mailgun` and the key is an
-Afluem API key. The user stays `api`. The
-[coverage](/docs/guides/compatibility/#mailgun) lists each route.
+Code that uses an official Mailgun SDK sends through the instance when it changes two settings: the base URL, which points at `/compat/mailgun`, and the API key, which is an Afluem key. The user stays `api`.
 
-## 1. Add the domain
+The Node.js tabs run in the instance's conformance tests against `mailgun.js` 14.1.1. The Python and Go tabs follow the source of `mailgun` 1.10.0 (PyPI) and `mailgun-go` v5.20.0; the tests do not run them.
 
-Add the sending domain in the console and publish its records
-([Domains](/docs/console/domains/)). The domain in the path,
-`/v3/<domain>/messages`, must be one of the instance's domains, or the
-request answers `404` `Domain not found`, as on Mailgun; the From
-address must be on one of them too.
+## What you change
 
-## 2. Create a key
+1. Add the sending domain in the console and publish its records ([Domains](/docs/console/domains/)). The domain in the path, `/v3/<domain>/messages`, must be one of the instance's domains, or the request answers `404` `Domain not found`, as on Mailgun; the From address must be on one of them too.
+2. Create a key in Settings > API keys and use it where the Mailgun key was. Sending needs nothing more; code that also reads events or the suppression tables needs `Full access`, which acts as the user who created the key, and adding and removing unsubscribes needs an admin's key.
+3. Point the base URL at `https://mail.example.com/compat/mailgun`, without `/v3` and without a trailing slash, as below.
 
-Create a key in Settings > API keys. Sending needs nothing more. Code
-that also reads events or the suppression tables needs `Full access`,
-which acts as the user who created the key; adding and removing
-unsubscribes needs an admin's key.
+## Before and after
 
-## 3. Change the base URL
-
-Use `https://mail.example.com/compat/mailgun`, without `/v3` and without
-a trailing slash, and put the Afluem key where the Mailgun key was.
-
-<Tabs syncKey="sdk">
+<Tabs syncKey="lang">
 <TabItem label="Node.js">
 
-```js
-import Mailgun from "mailgun.js";
+```diff lang="js"
+  import Mailgun from "mailgun.js";
 
-const mailgun = new Mailgun(FormData);
-const mg = mailgun.client({
-  username: "api",
-  key: process.env.MAILGUN_API_KEY,
-  url: "https://mail.example.com/compat/mailgun",
-});
+  const mailgun = new Mailgun(FormData);
+  const mg = mailgun.client({
+    username: "api",
+    key: process.env.MAILGUN_API_KEY,
++   url: "https://mail.example.com/compat/mailgun",
+  });
 ```
 
-`mailgun.js` joins the path of `url` with each route, so
-`mg.messages.create("example.com", {...})` posts to
-`/compat/mailgun/v3/example.com/messages`.
+`mailgun.js` joins the path of `url` with each route, so `mg.messages.create("example.com", {...})` posts to `/compat/mailgun/v3/example.com/messages`.
 
 </TabItem>
 <TabItem label="Python">
 
-```python
-import os
-from mailgun.client import Client
+```diff lang="python"
+  import os
+  from mailgun.client import Client
 
-client = Client(
-    auth=("api", os.environ["MAILGUN_API_KEY"]),
-    api_url="https://mail.example.com/compat/mailgun",
-)
+  client = Client(
+      auth=("api", os.environ["MAILGUN_API_KEY"]),
++     api_url="https://mail.example.com/compat/mailgun",
+  )
 ```
 
-The SDK logs `SECURITY WARNING: Invalid API host` for a host outside
-`mailgun.net` and sends the request unchanged.
+The SDK logs `SECURITY WARNING: Invalid API host` for a host outside `mailgun.net` and sends the request unchanged. It refuses an `http://` URL other than `localhost` or `127.0.0.1`.
 
 </TabItem>
 <TabItem label="Go">
 
-```go
-mg := mailgun.NewMailgun(os.Getenv("MAILGUN_API_KEY"))
-if err := mg.SetAPIBase("https://mail.example.com/compat/mailgun"); err != nil {
-	log.Fatal(err)
-}
+```diff lang="go"
+  mg := mailgun.NewMailgun(os.Getenv("MAILGUN_API_KEY"))
++ if err := mg.SetAPIBase("https://mail.example.com/compat/mailgun"); err != nil {
++ 	log.Fatal(err)
++ }
 ```
 
 `mailgun.NewMailgunFromEnv` reads the same base URL from `MG_URL`.
@@ -79,49 +63,27 @@ if err := mg.SetAPIBase("https://mail.example.com/compat/mailgun"); err != nil {
 </TabItem>
 </Tabs>
 
+## What is covered
+
+`POST /v3/<domain>/messages` and `messages.mime`, the events of a domain, and the bounces, unsubscribes and complaints tables. [Compatible APIs](/docs/guides/compatibility/#mailgun) lists each route; every other route answers `501`.
+
 ## What differs
 
-- The instance queues one message per recipient. The answer's `id` is
-  the `Message-ID` of the first; the recipients of one call share it,
-  so `events.get` with `message-id` finds each of them.
-- `to`, `cc` and `bcc` hold at most 50 addresses together. With
-  `recipient-variables`, `to` takes up to 1,000 addresses and each gets
-  its own message with `%recipient.<name>%` replaced; `cc` and `bcc`
-  answer `400` there. A send past the key's hourly limit answers `429`
-  with `Retry-After`, and the messages before the limit stay queued.
-- `h:` headers take `X-` names, `Reply-To`, `List-Unsubscribe` and
-  `List-Unsubscribe-Post`; another header answers `400`.
-- `v:` variables travel in the message's `X-Mailgun-Variables` header,
-  as Mailgun writes them. Events and webhooks carry `user-variables` as
-  `{}`, and `tags` as `[]`: `o:tag` is checked but not stored.
-- `o:tracking`, `o:tracking-clicks` and `o:tracking-opens` follow the
-  domain's tracking setting. `o:dkim`, `o:require-tls` and
-  `o:skip-verification` are checked and ignored: the instance signs
-  every message with the domain's DKIM key.
-- `template` and `t:` options answer `400`; `o:deliverytime`,
-  `o:testmode=yes`, `amp-html` and other `o:` options answer `501`.
-- `GET /v3/<domain>/events` lists two events of each stored message:
-  `accepted`, and `delivered`, `failed`, `complained` or `unsubscribed`
-  once it has one. `limit` counts messages. Opens and clicks reach
-  webhooks only, and `logs.list` answers `501`.
-- The bounces, unsubscribes and complaints tables read the instance's
-  suppression list, whatever the domain in the path. `bounces` holds
-  hard bounces, with `code` `550`; `unsubscribes` holds unsubscribes and
-  records added by hand, each topic as a tag, `*` for all mail. Adding
-  to `bounces` or `complaints` answers `501`: the instance records them
-  from delivery events.
-- Errors keep Mailgun's shape, `{"message": "..."}`, with `401` for a
-  missing or wrong key and `403` for a `sending_access` key on a route
-  that reads or manages.
+- The instance queues one message per recipient. The answer's `id` is the `Message-ID` of the first; the recipients of one call share it, so `events.get` with `message-id` finds each of them.
+- `to`, `cc` and `bcc` hold at most 50 addresses together. With `recipient-variables`, `to` takes up to 1,000 addresses and each gets its own message with `%recipient.<name>%` replaced; `cc` and `bcc` answer `400` there. A send past the key's hourly limit answers `429` with `Retry-After`, and the messages before the limit stay queued.
+- `h:` headers take `X-` names, `Reply-To`, `List-Unsubscribe` and `List-Unsubscribe-Post`; another header answers `400`.
+- `v:` variables travel in the message's `X-Mailgun-Variables` header, as Mailgun writes them. Events and webhooks carry `user-variables` as `{}`, and `tags` as `[]`: `o:tag` is checked but not stored.
+- `o:tracking`, `o:tracking-clicks` and `o:tracking-opens` follow the domain's tracking setting. `o:dkim`, `o:require-tls` and `o:skip-verification` are checked and ignored: the instance signs every message with the domain's DKIM key.
+- `template` and `t:` options answer `400`; `o:deliverytime`, `o:testmode=yes`, `amp-html` and other `o:` options answer `501`.
+- `GET /v3/<domain>/events` lists two events of each stored message: `accepted`, and `delivered`, `failed`, `complained` or `unsubscribed` once it has one. `limit` counts messages. Opens and clicks reach webhooks only, and `logs.list` answers `501`.
+- The bounces, unsubscribes and complaints tables read the instance's suppression list, whatever the domain in the path. `bounces` holds hard bounces, with `code` `550`; `unsubscribes` holds unsubscribes and records added by hand, each topic as a tag, `*` for all mail. Adding to `bounces` or `complaints` answers `501`: the instance records them from delivery events.
+- Errors keep Mailgun's shape, `{"message": "..."}`, with `401` for a missing or wrong key and `403` for a `sending_access` key on a route that reads or manages.
 
 ## Webhooks
 
-Add an endpoint with the `Mailgun` format in Webhooks, or
-`{"format": "mailgun"}` on `POST /v1/webhooks`. The instance shows the
-endpoint's signing key once; use it where the code reads Mailgun's HTTP
-webhook signing key. Mailgun's verification code checks each request:
+Add an endpoint with the `Mailgun` format in Webhooks, or `{"format": "mailgun"}` on `POST /v1/webhooks`. The instance shows the endpoint's signing key once; use it where the code reads Mailgun's HTTP webhook signing key. Mailgun's verification code checks each request:
 
-<Tabs syncKey="sdk">
+<Tabs syncKey="lang">
 <TabItem label="Node.js">
 
 ```js
@@ -169,9 +131,4 @@ ok, err := mg.VerifyWebhookSignature(payload.Signature)
 </TabItem>
 </Tabs>
 
-Each request is a JSON object with `signature` (`timestamp`, `token`,
-`signature`) and `event-data`: `delivered`, `failed` with `severity`
-`temporary` for a deferral or `permanent` for a return, `complained`,
-`unsubscribed`, `opened` or `clicked`, with `recipient`, `timestamp`,
-`delivery-status` and `message.headers.message-id`. The instance sends
-no `accepted` event.
+Each request is a JSON object with `signature` (`timestamp`, `token`, `signature`) and `event-data`: `delivered`, `failed` with `severity` `temporary` for a deferral or `permanent` for a return, `complained`, `unsubscribed`, `opened` or `clicked`, with `recipient`, `timestamp`, `delivery-status` and `message.headers.message-id`. The instance sends no `accepted` event.

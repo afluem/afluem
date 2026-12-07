@@ -303,7 +303,7 @@ func (q eventQuery) page(r *http.Request, offset int, ascending bool) string {
 }
 
 func (h handler) listEvents(w http.ResponseWriter, r *http.Request) {
-	if !h.manage(w, r, "listEvents", false) {
+	if !h.Manage(w, r, "listEvents", false) {
 		return
 	}
 	domain, ok := h.domain(w, r)
@@ -317,24 +317,24 @@ func (h handler) listEvents(w http.ResponseWriter, r *http.Request) {
 			values, err = url.ParseQuery(string(b))
 		}
 		if err != nil || !values.Has("offset") {
-			h.invalid(w, r, "the page is not one this API answered")
+			h.Fail(w, r, invalid("the page is not one this API answered"))
 			return
 		}
 	}
 	q, err := h.eventQuery(values, time.Now())
 	if err != nil {
-		h.answer(w, r, err)
+		h.Fail(w, r, err)
 		return
 	}
 	term := q.messageID
 	if term == "" {
 		term = q.recipient
 	}
-	rows, _, err := messages.Page(r.Context(), h.d.Pool, messages.Filter{
+	rows, _, err := messages.Page(r.Context(), h.Pool, messages.Filter{
 		From: q.begin, To: q.end, SendingDomains: []string{domain}, States: statesOf(q.events, q.severity), Term: term, OldestFirst: q.ascending,
 	}, q.offset, q.limit)
 	if err != nil {
-		h.internal(w, r, err)
+		h.Fail(w, r, err)
 		return
 	}
 	items := []item{}
@@ -349,7 +349,7 @@ func (h handler) listEvents(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	compat.WriteJSON(w, http.StatusOK, map[string]any{
 		"items": items,
 		"paging": map[string]string{
 			"first":    q.page(r, 0, q.ascending),

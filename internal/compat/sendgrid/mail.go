@@ -119,7 +119,7 @@ func bad(field, format string, args ...any) error {
 // unsupported refuses an option Afluem does not implement, as a 400 that
 // links the coverage page.
 func (h handler) unsupported(field, what string) error {
-	return bad(field, "Afluem does not support %s; see %s%s", what, h.d.Docs, compat.CoveragePage)
+	return bad(field, "Afluem does not support %s; see %s%s", what, h.Docs, compat.CoveragePage)
 }
 
 func enabled(s *setting) bool { return s != nil && s.Enable }
@@ -330,7 +330,7 @@ func (h handler) read(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 	if strings.EqualFold(strings.TrimSpace(r.Header.Get("Content-Encoding")), "gzip") {
 		z, err := gzip.NewReader(r.Body)
 		if err != nil {
-			h.invalid(w, "", "The request body is not valid gzip.")
+			invalid(w, "", "The request body is not valid gzip.")
 			return nil, false
 		}
 		defer z.Close()
@@ -340,10 +340,10 @@ func (h handler) read(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 	var tooLarge *http.MaxBytesError
 	switch {
 	case errors.As(err, &tooLarge), len(b) > maxBody:
-		h.fail(w, r, compat.Error{Status: http.StatusRequestEntityTooLarge, Code: compat.CodeValidation, Detail: "The request body is too large."})
+		h.Fail(w, r, compat.Error{Status: http.StatusRequestEntityTooLarge, Code: compat.CodeValidation, Detail: "The request body is too large."})
 		return nil, false
 	case err != nil:
-		h.invalid(w, "", "The request body could not be read.")
+		invalid(w, "", "The request body could not be read.")
 		return nil, false
 	}
 	return b, true
@@ -363,13 +363,13 @@ func (h handler) send(w http.ResponseWriter, r *http.Request) {
 	var m message
 	dec := json.NewDecoder(bytes.NewReader(body))
 	if err := dec.Decode(&m); err != nil {
-		h.invalid(w, "", "The request body must be a JSON mail send object: "+err.Error())
+		invalid(w, "", "The request body must be a JSON mail send object: "+err.Error())
 		return
 	}
 	now := time.Now()
 	emails, err := h.emails(m, now)
 	if err != nil {
-		h.answer(w, r, err)
+		h.Fail(w, r, err)
 		return
 	}
 	if enabled(m.MailSettings.SandboxMode) {
@@ -379,7 +379,7 @@ func (h handler) send(w http.ResponseWriter, r *http.Request) {
 	caller, _ := compat.CallerOf(ctx)
 	id := ""
 	for i, e := range emails {
-		res, err := sending.Send(ctx, h.d.Enqueuer, sending.Request{Key: caller.Key, Email: e}, now)
+		res, err := sending.Send(ctx, h.Enqueuer, sending.Request{Key: caller.Key, Email: e}, now)
 		if errors.Is(err, queue.ErrAllSuppressed) {
 			continue
 		}
@@ -402,29 +402,23 @@ func (h handler) send(w http.ResponseWriter, r *http.Request) {
 
 func (h handler) sendFailed(w http.ResponseWriter, r *http.Request, i int, e sending.Email, err error) {
 	if errors.Is(err, queue.ErrUnknownDomain) {
-		h.fail(w, r, compat.Error{Status: http.StatusForbidden, Detail: "The from address does not match a verified Sender Identity: " + err.Error()})
+		h.Fail(w, r, compat.Error{Status: http.StatusForbidden, Detail: "The from address does not match a verified Sender Identity: " + err.Error()})
 		return
 	}
-	f, ok := sending.FailureOf(err, e.Pool)
-	if !ok {
-		h.internal(w, r, err)
+	err = compat.SendError(err, queue.Submitted{}, e.Pool)
+	if f, ok := errors.AsType[compat.Error](err); ok && (f.Status == http.StatusBadRequest || f.Status == http.StatusUnprocessableEntity) {
+		invalid(w, fmt.Sprintf("personalizations.%d", i), f.Detail)
 		return
 	}
-	if f.Status == http.StatusBadRequest || f.Status == http.StatusUnprocessableEntity {
-		h.invalid(w, fmt.Sprintf("personalizations.%d", i), f.Detail)
-		return
-	}
-	code := f.Code
-	if f.Status == http.StatusTooManyRequests {
-		code = compat.CodeRateLimited
-	}
-	h.fail(w, r, compat.Error{Status: f.Status, Code: code, Detail: f.Detail, RetryAfter: f.RetryAfter})
+	h.Fail(w, r, err)
 }
 
-func (h handler) answer(w http.ResponseWriter, r *http.Request, err error) {
+// Fail answers err as compat.Routes.Fail does, and a badField as
+// SendGrid's 400 that names the field.
+func (h handler) Fail(w http.ResponseWriter, r *http.Request, err error) {
 	if b, ok := errors.AsType[badField](err); ok {
-		h.invalid(w, b.field, b.message)
+		invalid(w, b.field, b.message)
 		return
 	}
-	h.internal(w, r, err)
+	h.Routes.Fail(w, r, err)
 }

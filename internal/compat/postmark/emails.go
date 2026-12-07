@@ -6,10 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"mime"
 	"net/http"
-	"net/mail"
 	"strconv"
 	"strings"
 	"time"
@@ -77,24 +74,11 @@ type sent struct {
 	Message     string `json:"Message"`
 }
 
-// fail is an error of one message, in the shape the route answers it.
-type fail struct{ e compat.Error }
-
-func (f fail) Error() string { return f.e.Detail }
-
-func invalid(detail string) error {
-	return fail{e: compat.Error{Status: http.StatusUnprocessableEntity, Code: compat.CodeValidation, Detail: detail}}
-}
-
 var trackLinks = map[string]bool{"": true, "None": true, "HtmlAndText": true, "HtmlOnly": true, "TextOnly": true}
 
 // recipients splits a comma-separated address field.
 func recipients(field, v string) ([]string, error) {
-	if strings.TrimSpace(v) == "" {
-		return nil, nil
-	}
-	parser := mail.AddressParser{WordDecoder: new(mime.WordDecoder)}
-	list, err := parser.ParseList(v)
+	list, err := compat.Addresses(v)
 	if err != nil {
 		return nil, invalid("Invalid '" + field + "' address: '" + v + "'.")
 	}
@@ -159,7 +143,7 @@ func toEmail(e email) (sending.Email, error) {
 			return sending.Email{}, invalid(fmt.Sprintf("Attachments[%d]: Content must be base64.", i))
 		}
 		if len(b) > budget {
-			return sending.Email{}, fail{e: compat.Error{Status: http.StatusRequestEntityTooLarge, Code: compat.CodeValidation, Detail: "The attachments are larger than 10 MB."}}
+			return sending.Email{}, compat.Error{Status: http.StatusRequestEntityTooLarge, Code: compat.CodeValidation, Detail: "The attachments are larger than 10 MB."}
 		}
 		budget -= len(b)
 		f := sending.Attachment{Filename: a.Name, ContentType: a.ContentType, Content: b}
@@ -180,7 +164,7 @@ func (h handler) send(ctx context.Context, e email) (sent, error) {
 		return sent{}, err
 	}
 	now := time.Now()
-	res, err := sending.Send(ctx, h.d.Enqueuer, sending.Request{Key: caller.Key, Email: m}, now)
+	res, err := sending.Send(ctx, h.Enqueuer, sending.Request{Key: caller.Key, Email: m}, now)
 	if err != nil {
 		return sent{}, failure(err, res, m.Pool)
 	}
@@ -199,62 +183,34 @@ func failure(err error, res queue.Submitted, pool string) error {
 		for i, s := range res.Suppressed {
 			addrs[i] = s.To
 		}
-		return fail{e: compat.Error{Status: http.StatusUnprocessableEntity, Code: codeInactive,
+		return compat.Error{Status: http.StatusUnprocessableEntity, Code: codeInactive,
 			Detail: "You tried to send to recipient(s) that have been marked as inactive. Found inactive addresses: " + strings.Join(addrs, ", ") +
-				". Inactive recipients are ones that have generated a hard bounce, a spam complaint, or a manual suppression."}}
+				". Inactive recipients are ones that have generated a hard bounce, a spam complaint, or a manual suppression."}
 	case errors.Is(err, ips.ErrPoolNotFound):
-		return fail{e: compat.Error{Status: http.StatusUnprocessableEntity, Code: codeStreamNotFound,
-			Detail: "The stream provided does not exist on this server: MessageStream names an Afluem IP pool, and there is no pool named " + pool + "."}}
-	case errors.Is(err, sending.ErrUnavailable):
-		return fail{e: compat.Error{Status: http.StatusServiceUnavailable, Code: codeServiceUnavailable, Detail: err.Error()}}
+		return compat.Error{Status: http.StatusUnprocessableEntity, Code: codeStreamNotFound,
+			Detail: "The stream provided does not exist on this server: MessageStream names an Afluem IP pool, and there is no pool named " + pool + "."}
 	}
-	f, ok := sending.FailureOf(err, pool)
-	if !ok {
-		return err
-	}
-	code := compat.CodeValidation
-	if f.Status == http.StatusTooManyRequests {
-		code = compat.CodeRateLimited
-	}
-	return fail{e: compat.Error{Status: f.Status, Code: code, Detail: f.Detail, RetryAfter: f.RetryAfter}}
-}
-
-// read reads the body, answering 413 past the guard's limit.
-func (h handler) read(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
-	b, err := io.ReadAll(r.Body)
-	if err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			h.fail(w, r, compat.Error{Status: http.StatusRequestEntityTooLarge, Code: compat.CodeValidation, Detail: "The request exceeded the size limit."})
-		} else {
-			h.fail(w, r, compat.Error{Status: http.StatusUnprocessableEntity, Code: codeInvalidJSON, Detail: "The request body could not be read."})
-		}
-		return nil, false
-	}
-	return b, true
+	return compat.SendError(err, res, pool)
 }
 
 func (h handler) sendEmail(w http.ResponseWriter, r *http.Request) {
 	compat.Operation(r.Context(), Name, "sendEmail")
-	body, ok := h.read(w, r)
-	if !ok {
+	body, err := compat.ReadBody(r)
+	if err != nil {
+		h.Fail(w, r, err)
 		return
 	}
 	var e email
 	if err := json.Unmarshal(body, &e); err != nil {
-		h.fail(w, r, compat.Error{Status: http.StatusUnprocessableEntity, Code: codeInvalidJSON, Detail: "Invalid JSON: " + err.Error()})
+		h.Fail(w, r, compat.Error{Status: http.StatusUnprocessableEntity, Code: codeInvalidJSON, Detail: "Invalid JSON: " + err.Error()})
 		return
 	}
 	res, err := h.send(r.Context(), e)
-	if f, ok := errors.AsType[fail](err); ok {
-		h.fail(w, r, f.e)
-		return
-	}
 	if err != nil {
-		h.internal(w, r, err)
+		h.Fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, res)
+	compat.WriteJSON(w, http.StatusOK, res)
 }
 
 // sendBatch answers 200 with one result per message, as Postmark does:
@@ -263,17 +219,18 @@ func (h handler) sendEmail(w http.ResponseWriter, r *http.Request) {
 func (h handler) sendBatch(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	compat.Operation(ctx, Name, "sendEmailBatch")
-	body, ok := h.read(w, r)
-	if !ok {
+	body, err := compat.ReadBody(r)
+	if err != nil {
+		h.Fail(w, r, err)
 		return
 	}
 	var raws []json.RawMessage
 	if err := json.Unmarshal(body, &raws); err != nil {
-		h.fail(w, r, compat.Error{Status: http.StatusUnprocessableEntity, Code: codeInvalidJSON, Detail: "Invalid JSON: the body must be an array of messages."})
+		h.Fail(w, r, compat.Error{Status: http.StatusUnprocessableEntity, Code: codeInvalidJSON, Detail: "Invalid JSON: the body must be an array of messages."})
 		return
 	}
 	if len(raws) > MaxBatch {
-		h.fail(w, r, compat.Error{Status: http.StatusUnprocessableEntity, Code: codeBatchTooLarge, Detail: fmt.Sprintf("You may only send up to %d messages in a single batched request.", MaxBatch)})
+		h.Fail(w, r, compat.Error{Status: http.StatusUnprocessableEntity, Code: codeBatchTooLarge, Detail: fmt.Sprintf("You may only send up to %d messages in a single batched request.", MaxBatch)})
 		return
 	}
 	out := make([]sent, 0, len(raws))
@@ -284,18 +241,18 @@ func (h handler) sendBatch(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		res, err := h.send(ctx, e)
-		if f, ok := errors.AsType[fail](err); ok {
-			_, code := codeOf(f.e)
-			out = append(out, sent{To: e.To, ErrorCode: code, Message: f.e.Detail})
+		if f, ok := errors.AsType[compat.Error](err); ok {
+			_, code := codeOf(f)
+			out = append(out, sent{To: e.To, ErrorCode: code, Message: f.Detail})
 			continue
 		}
 		if err != nil {
-			h.internal(w, r, err)
+			h.Fail(w, r, err)
 			return
 		}
 		out = append(out, res)
 	}
-	writeJSON(w, http.StatusOK, out)
+	compat.WriteJSON(w, http.StatusOK, out)
 }
 
 type recipient struct {
@@ -383,35 +340,21 @@ func events(m messages.Message) []messageEvent {
 }
 
 func (h handler) getMessage(w http.ResponseWriter, r *http.Request) {
-	compat.Operation(r.Context(), Name, "getOutboundMessageDetails")
-	if e := compat.Manage(r.Context(), false); e != nil {
-		h.fail(w, r, *e)
+	if !h.Manage(w, r, "getOutboundMessageDetails", false) {
 		return
 	}
 	id := r.PathValue("id")
-	m, err := messages.Get(r.Context(), h.d.Pool, id)
+	m, err := messages.Get(r.Context(), h.Pool, id)
 	if errors.Is(err, messages.ErrNotFound) {
-		h.fail(w, r, compat.Error{Status: http.StatusUnprocessableEntity, Code: compat.CodeNotFound, Detail: "This message was not found: " + id + "."})
+		h.Fail(w, r, compat.Error{Status: http.StatusUnprocessableEntity, Code: compat.CodeNotFound, Detail: "This message was not found: " + id + "."})
 		return
 	}
 	if err != nil {
-		h.internal(w, r, err)
+		h.Fail(w, r, err)
 		return
 	}
-	hs := map[string]string{}
-	var list []delivery.Header
-	if len(m.Headers) > 0 && json.Unmarshal(m.Headers, &list) == nil {
-		for _, hd := range list {
-			if _, seen := hs[strings.ToLower(hd.Name)]; !seen {
-				hs[strings.ToLower(hd.Name)] = hd.Value
-			}
-		}
-	}
-	dec := new(mime.WordDecoder)
-	subject, err := dec.DecodeHeader(hs["subject"])
-	if err != nil {
-		subject = hs["subject"]
-	}
+	hs := compat.Headers(m)
+	subject := compat.DecodeHeader(hs["subject"])
 	from := hs["from"]
 	if from == "" && m.FromAddress != nil {
 		from = *m.FromAddress
@@ -432,17 +375,13 @@ func (h handler) getMessage(w http.ResponseWriter, r *http.Request) {
 	if len(out.To) == 0 {
 		out.To = []recipient{{Email: m.Recipient}}
 	}
-	writeJSON(w, http.StatusOK, out)
+	compat.WriteJSON(w, http.StatusOK, out)
 }
 
 // recipientList splits a header's addresses into Postmark's recipients.
 func recipientList(v string) []recipient {
 	out := []recipient{}
-	if v == "" {
-		return out
-	}
-	parser := mail.AddressParser{WordDecoder: new(mime.WordDecoder)}
-	list, err := parser.ParseList(v)
+	list, err := compat.Addresses(v)
 	if err != nil {
 		return append(out, recipient{Email: v})
 	}

@@ -56,21 +56,25 @@ calls.
   address in a short time, with `Retry-After` as well.
 - 500: the instance failed; the answer has no `detail`, and the
   instance's log has the error. Retry with the same `Idempotency-Key`.
-- 503: the instance cannot sign, because `AFLUEM_SECRET_KEY` is not set.
-  The operator sets it; retrying changes nothing until then.
+- 503 with code `secret_key_missing`: the instance cannot sign, because
+  `AFLUEM_SECRET_KEY` is not set. The operator sets it; retrying changes
+  nothing until then. A 502, 503 or 504 without a problem document comes
+  from a proxy in front of the instance and is retried like a 500.
 
-A timeout or a dropped connection leaves the outcome unknown. Retry with
-the same `Idempotency-Key`: a request that was queued answers its first
-answer and queues nothing again.
+A timeout, a dropped connection or a 500 leaves the outcome unknown.
+Retry with the same `Idempotency-Key`: the instance stores the key in
+the transaction that queues the messages, so a request that was queued
+answers its first answer and queues nothing again, and one that was not
+queues now. Without a key, such a retry can queue the message twice.
 
 ## Retry
 
 | Answer | Retry? |
 | --- | --- |
-| No answer, 500 | Yes, with the same `Idempotency-Key`, backing off: 1, 2, 4 seconds and so on. |
-| 409 | Yes, after a second. |
+| No answer, 500, 502, 504, or 503 without `secret_key_missing` | Yes, with the same `Idempotency-Key`, backing off from half a second, doubling up to 8 seconds, with jitter. |
+| 409 | Yes, with the same `Idempotency-Key` and the same backoff: the retry answers once the first request finishes. |
 | 429 | Yes, after `Retry-After` seconds. |
-| 503 | Only after the operator sets `AFLUEM_SECRET_KEY`. |
+| 503 `secret_key_missing` | Only after the operator sets `AFLUEM_SECRET_KEY`. |
 | 400, 401, 413, 422 | No: the same request gets the same answer. |
 
 ## Codes

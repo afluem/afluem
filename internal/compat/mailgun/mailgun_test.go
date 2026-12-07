@@ -95,33 +95,6 @@ func mailgunError(t *testing.T, status int, body map[string]any, want int, conta
 	}
 }
 
-func queued(t *testing.T, in *compattest.Instance) int {
-	t.Helper()
-	var n int
-	if err := in.Pool.QueryRow(t.Context(), `SELECT count(*) FROM mta_queue`).Scan(&n); err != nil {
-		t.Fatal(err)
-	}
-	return n
-}
-
-func raws(t *testing.T, in *compattest.Instance) []string {
-	t.Helper()
-	rows, err := in.Pool.Query(t.Context(), `SELECT convert_from(b.raw, 'UTF8') FROM mta_queue q JOIN mta_bodies b ON b.id = q.body_id ORDER BY q.id`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var raw string
-		if err := rows.Scan(&raw); err != nil {
-			t.Fatal(err)
-		}
-		out = append(out, raw)
-	}
-	return out
-}
-
 func receipt() url.Values {
 	return url.Values{"from": {"Acme <billing@example.com>"}, "to": {"ana@example.org"}, "subject": {"Receipt"}, "text": {"Paid."}}
 }
@@ -133,7 +106,7 @@ func TestKeysTravelAsBasicAuthAndAreCheckedFirst(t *testing.T) {
 	mailgunError(t, status, body, http.StatusUnauthorized, "API key")
 	status, _, body = c.form("/v3/example.com/messages", "key-123", receipt())
 	mailgunError(t, status, body, http.StatusUnauthorized, "not an active Afluem API key")
-	if queued(t, in) != 0 {
+	if in.Queued(t) != 0 {
 		t.Fatal("a refused key queued mail")
 	}
 	status, _, body = c.do(http.MethodGet, "/v3/example.com/events", in.Sending, "", nil)
@@ -159,10 +132,10 @@ func TestSendTakesMailgunFieldsIntoTheOneSendPath(t *testing.T) {
 	if status != http.StatusOK || body["message"] != "Queued. Thank you." || !strings.HasPrefix(id, "<") || !strings.HasSuffix(id, "@example.com>") {
 		t.Fatalf("%d %v", status, body)
 	}
-	if n := queued(t, in); n != 3 {
+	if n := in.Queued(t); n != 3 {
 		t.Fatalf("%d queued, want one per recipient", n)
 	}
-	raw := raws(t, in)[0]
+	raw := in.Messages(t)[0]
 	for _, want := range []string{
 		"Message-ID: " + id, "Reply-To: <help@example.com>", "X-Invoice: 42", `X-Mailgun-Variables: {"order":"42"}`,
 		"filename=receipt.txt", "Content-Id: <logo.png>", "Content-Disposition: inline", "cGFpZA==",
@@ -192,8 +165,8 @@ func TestRecipientVariablesSendOneMessageToEach(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("%d %v", status, body)
 	}
-	got := strings.Join(raws(t, in), "\n")
-	if n := queued(t, in); n != 2 || !strings.Contains(got, "Subject: Hi Ana") || !strings.Contains(got, "Order 2.") ||
+	got := strings.Join(in.Messages(t), "\n")
+	if n := in.Queued(t); n != 2 || !strings.Contains(got, "Subject: Hi Ana") || !strings.Contains(got, "Order 2.") ||
 		strings.Count(got, "To: <ana@example.org>, <bia@example.org>") != 0 {
 		t.Fatalf("%d queued:\n%s", n, got)
 	}
@@ -236,7 +209,7 @@ func TestSendRefusesWhatAfluemCannotHonor(t *testing.T) {
 		status, _, body := c.do(r.method, r.path, in.Admin, "", nil)
 		mailgunError(t, status, body, http.StatusNotImplemented, "Afluem does not implement")
 	}
-	if queued(t, in) != 0 {
+	if in.Queued(t) != 0 {
 		t.Fatal("a refused send queued mail")
 	}
 }
@@ -262,7 +235,7 @@ func TestMIMESendsTheMessageAsWritten(t *testing.T) {
 	if status != http.StatusOK || body["id"] != "<raw-1@example.com>" {
 		t.Fatalf("%d %v", status, body)
 	}
-	if got := raws(t, in); len(got) != 1 || !strings.Contains(got[0], "X-Kind: raw") {
+	if got := in.Messages(t); len(got) != 1 || !strings.Contains(got[0], "X-Kind: raw") {
 		t.Fatalf("%v", got)
 	}
 	status, _, body = c.multipart("/v3/example.com/messages.mime", in.Sending, url.Values{"to": {"ana@example.org"}, "message": {"From: billing@example.net\r\n\r\nx"}})

@@ -1,0 +1,225 @@
+---
+title: SDKs
+description: Install an Afluem SDK and send an email from TypeScript, Python, Go, PHP, Ruby, Java or .NET.
+---
+
+import { Tabs, TabItem } from "@astrojs/starlight/components";
+
+Seven SDKs send email through [`POST /v1/emails`](/docs/guides/send-email/) and verify the [webhooks](/docs/console/webhooks/) the instance sends. Each one reads the API key and the instance's origin from the environment; there is no default base URL, because every instance is self-hosted.
+
+```sh
+export AFLUEM_API_KEY=afl_...
+export AFLUEM_BASE_URL=https://mail.example.com
+```
+
+<Tabs syncKey="lang">
+<TabItem label="Node.js">
+
+```sh
+npm install afluem
+```
+
+```ts
+import { Afluem } from "afluem";
+
+const afluem = new Afluem();
+
+const { data } = await afluem.emails.send({
+  from: "Acme <onboarding@example.com>",
+  to: ["ana@example.com"],
+  subject: "Hello from Afluem",
+  html: "<p>It works.</p>",
+});
+
+console.log(data[0]?.id);
+```
+
+</TabItem>
+<TabItem label="Python">
+
+```sh
+pip install afluem
+```
+
+```python
+from afluem import Afluem
+
+with Afluem() as afluem:
+    result = afluem.emails.send(
+        from_="Acme <onboarding@example.com>",
+        to="ana@example.com",
+        subject="Hello from Afluem",
+        html="<p>It works.</p>",
+    )
+
+print(result.data[0].id)
+```
+
+</TabItem>
+<TabItem label="Go">
+
+```sh
+go get github.com/afluem/afluem-go
+```
+
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/afluem/afluem-go"
+)
+
+func main() {
+	client, err := afluem.NewClient()
+	if err != nil {
+		log.Fatal(err)
+	}
+	sent, err := client.Emails.Send(context.Background(), &afluem.EmailRequest{
+		From:    "Acme <onboarding@example.com>",
+		To:      []string{"ana@example.com"},
+		Subject: "Hello from Afluem",
+		HTML:    "<p>It works.</p>",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(sent.Data[0].ID)
+}
+```
+
+</TabItem>
+<TabItem label="PHP">
+
+```sh
+composer require afluem/afluem-php
+```
+
+```php
+$afluem = new Afluem\Client();
+
+$result = $afluem->emails->send([
+    'from' => 'Acme <onboarding@example.com>',
+    'to' => ['ana@example.com'],
+    'subject' => 'Hello from Afluem',
+    'html' => '<p>It works.</p>',
+]);
+
+echo $result->data[0]->id, "\n";
+```
+
+</TabItem>
+<TabItem label="Ruby">
+
+```sh
+bundle add afluem
+```
+
+```ruby
+require "afluem"
+
+client = Afluem::Client.new
+result = client.emails.send(
+  from: "Acme <onboarding@example.com>",
+  to: "ana@example.com",
+  subject: "Hello from Afluem",
+  html: "<p>It works.</p>"
+)
+puts result.data.first.id
+```
+
+</TabItem>
+<TabItem label="Java">
+
+Add `com.afluem:afluem-java` from Maven Central; the [README](https://github.com/afluem/afluem-java#install) has the current version.
+
+```java
+AfluemClient client = AfluemClient.builder().build();
+EmailRequest email =
+    EmailRequest.builder()
+        .from("Acme <onboarding@example.com>")
+        .to("ana@example.com")
+        .subject("Hello from Afluem")
+        .html("<p>It works.</p>")
+        .build();
+
+EmailQueued queued = client.emails().send(email);
+System.out.println(queued.data().get(0).id());
+```
+
+</TabItem>
+<TabItem label=".NET">
+
+```sh
+dotnet add package Afluem
+```
+
+```csharp
+using Afluem;
+
+using var client = new AfluemClient();
+
+var queued = await client.Emails.SendAsync(new EmailRequest
+{
+    From = "Acme <onboarding@example.com>",
+    To = ["ana@example.com"],
+    Subject = "Hello from Afluem",
+    Html = "<p>It works.</p>",
+});
+
+Console.WriteLine(queued.Data[0].Id);
+```
+
+</TabItem>
+</Tabs>
+
+Each repository's README also shows how to catch an API error and verify a webhook:
+
+| Language | Package | Minimum runtime | Repository |
+| --- | --- | --- | --- |
+| TypeScript, Node.js | `afluem` (npm) | Node.js 22.12; also Deno, Bun and edge runtimes | [afluem-node](https://github.com/afluem/afluem-node) |
+| Python | `afluem` (PyPI) | Python 3.11 | [afluem-python](https://github.com/afluem/afluem-python) |
+| Go | `github.com/afluem/afluem-go` | Go 1.26 | [afluem-go](https://github.com/afluem/afluem-go) |
+| PHP | `afluem/afluem-php` (Packagist) | PHP 8.2 with `curl` and `json` | [afluem-php](https://github.com/afluem/afluem-php) |
+| Ruby | `afluem` (RubyGems) | Ruby 3.3 | [afluem-ruby](https://github.com/afluem/afluem-ruby) |
+| Java | `com.afluem:afluem-java` (Maven Central) | Java 11 | [afluem-java](https://github.com/afluem/afluem-java) |
+| .NET | `Afluem` (NuGet) | .NET 10 | [afluem-dotnet](https://github.com/afluem/afluem-dotnet) |
+
+## Retries and timeouts
+
+Every SDK has the same defaults:
+
+- Each attempt times out after 30 seconds.
+- A send is retried at most twice, after no answer or a `408`, `409`, `429`, `500`, `502`, `503` or `504`, except a `503` with code `secret_key_missing`.
+- Every attempt carries the same `Idempotency-Key`, yours or a UUID made for the call, so a retry never queues twice.
+- The wait is `Retry-After` when the answer has one, otherwise 0.5 seconds doubling up to 8, less up to 25% jitter. A `Retry-After` over 60 seconds fails the call at once.
+- Redirects are never followed, so the key never reaches another URL: a `3xx` answer is an API error.
+
+Set the options on the client, or on one send:
+
+| Language | Timeout | Retries | Idempotency key |
+| --- | --- | --- | --- |
+| Node.js | `timeout` (milliseconds) | `maxRetries` | `idempotencyKey` |
+| Python | `timeout` (seconds) | `max_retries` | `idempotency_key` |
+| Go | `afluem.WithTimeout` | `afluem.WithMaxRetries` | `afluem.WithIdempotencyKey` |
+| PHP | `timeout:` (seconds) | `maxRetries:` | `idempotencyKey:` |
+| Ruby | `timeout:` (seconds) | `max_retries:` | `idempotency_key:` |
+| Java | `timeout(Duration)` | `maxRetries(int)` | `RequestOptions` `idempotencyKey(...)` |
+| .NET | `Timeout` | `MaxRetries` | `RequestOptions` `IdempotencyKey` |
+
+The idempotency key is per send only. Where the timeout differs:
+
+- Ruby's `timeout:` bounds each network wait (connect with the TLS handshake, each write, each read), not a whole attempt.
+- Java's timeout bounds the wait for the status and headers; reading the body is not bounded.
+- Node.js also takes a `signal` per send, which ends the whole call, retry waits included. In Go the context bounds the whole call; in Python, `AsyncAfluem` stops when its task is cancelled; in .NET, the `CancellationToken`.
+
+An HTTP client of your own must not follow redirects either: Python's `http_client` is used without them even when built with `follow_redirects=True`, Java's `httpClient(...)` refuses one that follows them, and in .NET set `AllowAutoRedirect = false` on the handler of the `HttpClient` you pass.
+
+## Errors and webhooks
+
+An answer outside 2xx raises the SDK's API error with the problem's `status`, `code`, `title`, `detail` and `retry_after` in the language's naming. Branch on `code`; [Errors](/docs/guides/errors/) lists each one. No answer raises a connection error; Go returns the cause wrapped, so `errors.Is` finds it.
+
+The webhook helper needs no client: it checks the [Standard Webhooks](https://www.standardwebhooks.com/) signature of an endpoint in the `afluem` format against the raw body and the endpoint's secret, refuses a timestamp more than 5 minutes from now, and returns the event. An empty or malformed secret is a configuration error, not a refused request. Endpoints in the `resend`, `postmark`, `sendgrid` and `mailgun` formats are checked with that provider's code; see [Compatible APIs](/docs/guides/compatibility/#webhooks).

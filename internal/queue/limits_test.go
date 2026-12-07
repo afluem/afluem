@@ -67,6 +67,7 @@ func TestATestSendGoesFirstThenRetriesLikeAnyOther(t *testing.T) {
 	server := newMX(t, map[string]string{"full@example.org": "452 4.2.2 mailbox full"})
 	now := time.Now()
 	pool, e, d := setup(t, server, localMX, &now)
+	now = time.Now()
 	d.Batch = 1
 	var backlog []string
 	for i := range 5 {

@@ -1,6 +1,6 @@
 ---
 title: Send email with the API
-description: POST /v1/emails from curl, Node, Python and Go, with retries that never send twice.
+description: POST /v1/emails from curl or an SDK, with retries that never send twice.
 ---
 
 import { Tabs, TabItem } from "@astrojs/starlight/components";
@@ -13,9 +13,7 @@ domain's DKIM key.
 
 ## Send
 
-Keep the key in an environment variable, not in code. Every example
-sends the same message and sets an `Idempotency-Key`, so a retry after a
-timeout does not send it twice.
+Keep the key in an environment variable, not in code. Every tab sends the same message. The curl request sets an `Idempotency-Key`, so a retry after a timeout does not send it twice; the [SDKs](/docs/guides/sdks/) read `AFLUEM_API_KEY` and `AFLUEM_BASE_URL`, set a key on every send and reuse it on their retries.
 
 <Tabs syncKey="lang">
 <TabItem label="curl">
@@ -23,77 +21,49 @@ timeout does not send it twice.
 ```bash
 curl https://mail.example.com/v1/emails \
   -H "Authorization: Bearer $AFLUEM_API_KEY" \
-  -H "Idempotency-Key: order-1042-receipt" \
+  -H "Idempotency-Key: welcome-ana" \
   -H "Content-Type: application/json" \
   -d '{
-    "from": "Acme <billing@example.com>",
-    "to": ["ana@example.org"],
-    "subject": "Your receipt",
-    "text": "Order 1042 is paid.",
-    "html": "<p>Order 1042 is paid.</p>"
+    "from": "Acme <onboarding@example.com>",
+    "to": ["ana@example.com"],
+    "subject": "Hello from Afluem",
+    "html": "<p>It works.</p>"
   }'
 ```
 
 </TabItem>
-<TabItem label="Node">
+<TabItem label="Node.js">
 
-```js
-const res = await fetch("https://mail.example.com/v1/emails", {
-  method: "POST",
-  headers: {
-    Authorization: `Bearer ${process.env.AFLUEM_API_KEY}`,
-    "Idempotency-Key": "order-1042-receipt",
-    "Content-Type": "application/json",
-  },
-  body: JSON.stringify({
-    from: "Acme <billing@example.com>",
-    to: ["ana@example.org"],
-    subject: "Your receipt",
-    text: "Order 1042 is paid.",
-    html: "<p>Order 1042 is paid.</p>",
-  }),
+```ts
+import { Afluem } from "afluem";
+
+const afluem = new Afluem();
+
+const { data } = await afluem.emails.send({
+  from: "Acme <onboarding@example.com>",
+  to: ["ana@example.com"],
+  subject: "Hello from Afluem",
+  html: "<p>It works.</p>",
 });
-if (!res.ok) {
-  const problem = await res.json();
-  throw new Error(`${res.status}: ${problem.detail ?? problem.title}`);
-}
-const { data, suppressed } = await res.json();
-console.log(data.map((m) => m.id), suppressed);
+
+console.log(data[0]?.id);
 ```
 
 </TabItem>
 <TabItem label="Python">
 
 ```python
-import json
-import os
-import urllib.error
-import urllib.request
+from afluem import Afluem
 
-body = {
-    "from": "Acme <billing@example.com>",
-    "to": ["ana@example.org"],
-    "subject": "Your receipt",
-    "text": "Order 1042 is paid.",
-    "html": "<p>Order 1042 is paid.</p>",
-}
-req = urllib.request.Request(
-    "https://mail.example.com/v1/emails",
-    data=json.dumps(body).encode(),
-    method="POST",
-    headers={
-        "Authorization": f"Bearer {os.environ['AFLUEM_API_KEY']}",
-        "Idempotency-Key": "order-1042-receipt",
-        "Content-Type": "application/json",
-    },
-)
-try:
-    with urllib.request.urlopen(req, timeout=30) as res:
-        queued = json.load(res)
-except urllib.error.HTTPError as err:
-    problem = json.load(err)
-    raise RuntimeError(f"{err.code}: {problem.get('detail', problem['title'])}")
-print([m["id"] for m in queued["data"]], queued["suppressed"])
+with Afluem() as afluem:
+    result = afluem.emails.send(
+        from_="Acme <onboarding@example.com>",
+        to="ana@example.com",
+        subject="Hello from Afluem",
+        html="<p>It works.</p>",
+    )
+
+print(result.data[0].id)
 ```
 
 </TabItem>
@@ -103,52 +73,97 @@ print([m["id"] for m in queued["data"]], queued["suppressed"])
 package main
 
 import (
-	"bytes"
-	"encoding/json"
+	"context"
 	"fmt"
 	"log"
-	"net/http"
-	"os"
-	"time"
+
+	"github.com/afluem/afluem-go"
 )
 
 func main() {
-	body, err := json.Marshal(map[string]any{
-		"from":    "Acme <billing@example.com>",
-		"to":      []string{"ana@example.org"},
-		"subject": "Your receipt",
-		"text":    "Order 1042 is paid.",
-		"html":    "<p>Order 1042 is paid.</p>",
+	client, err := afluem.NewClient()
+	if err != nil {
+		log.Fatal(err)
+	}
+	sent, err := client.Emails.Send(context.Background(), &afluem.EmailRequest{
+		From:    "Acme <onboarding@example.com>",
+		To:      []string{"ana@example.com"},
+		Subject: "Hello from Afluem",
+		HTML:    "<p>It works.</p>",
 	})
 	if err != nil {
 		log.Fatal(err)
 	}
-	req, err := http.NewRequest(http.MethodPost, "https://mail.example.com/v1/emails", bytes.NewReader(body))
-	if err != nil {
-		log.Fatal(err)
-	}
-	req.Header.Set("Authorization", "Bearer "+os.Getenv("AFLUEM_API_KEY"))
-	req.Header.Set("Idempotency-Key", "order-1042-receipt")
-	req.Header.Set("Content-Type", "application/json")
-	res, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
-	if err != nil {
-		log.Fatal(err)
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusAccepted {
-		var problem struct{ Title, Detail string }
-		_ = json.NewDecoder(res.Body).Decode(&problem)
-		log.Fatalf("%d: %s %s", res.StatusCode, problem.Title, problem.Detail)
-	}
-	var queued struct {
-		Data       []struct{ ID, To string }
-		Suppressed []struct{ To, Reason string }
-	}
-	if err := json.NewDecoder(res.Body).Decode(&queued); err != nil {
-		log.Fatal(err)
-	}
-	fmt.Println(queued.Data, queued.Suppressed)
+	fmt.Println(sent.Data[0].ID)
 }
+```
+
+</TabItem>
+<TabItem label="PHP">
+
+```php
+$afluem = new Afluem\Client();
+
+$result = $afluem->emails->send([
+    'from' => 'Acme <onboarding@example.com>',
+    'to' => ['ana@example.com'],
+    'subject' => 'Hello from Afluem',
+    'html' => '<p>It works.</p>',
+]);
+
+echo $result->data[0]->id, "\n";
+```
+
+</TabItem>
+<TabItem label="Ruby">
+
+```ruby
+require "afluem"
+
+client = Afluem::Client.new
+result = client.emails.send(
+  from: "Acme <onboarding@example.com>",
+  to: "ana@example.com",
+  subject: "Hello from Afluem",
+  html: "<p>It works.</p>"
+)
+puts result.data.first.id
+```
+
+</TabItem>
+<TabItem label="Java">
+
+```java
+AfluemClient client = AfluemClient.builder().build();
+EmailRequest email =
+    EmailRequest.builder()
+        .from("Acme <onboarding@example.com>")
+        .to("ana@example.com")
+        .subject("Hello from Afluem")
+        .html("<p>It works.</p>")
+        .build();
+
+EmailQueued queued = client.emails().send(email);
+System.out.println(queued.data().get(0).id());
+```
+
+</TabItem>
+<TabItem label=".NET">
+
+```csharp
+using Afluem;
+
+using var client = new AfluemClient();
+
+var queued = await client.Emails.SendAsync(new EmailRequest
+{
+    From = "Acme <onboarding@example.com>",
+    To = ["ana@example.com"],
+    Subject = "Hello from Afluem",
+    Html = "<p>It works.</p>",
+});
+
+Console.WriteLine(queued.Data[0].Id);
 ```
 
 </TabItem>
@@ -188,7 +203,7 @@ A message is at most 10 MiB once composed. The
   "data": [
     {
       "id": "0b9e4c2a-7d1f-4e8a-9c3b-5f6a7d8e9f01",
-      "to": "ana@example.org"
+      "to": "ana@example.com"
     }
   ],
   "suppressed": []
@@ -226,7 +241,8 @@ with the same key and the same body answers the first answer again, with
 
 | Answer | Retry? |
 | --- | --- |
-| No answer, timeout, 500, 503 | Yes, with the same `Idempotency-Key`. |
+| No answer, timeout, 500, 502, 504 | Yes, with the same `Idempotency-Key`: the key is stored in the transaction that queues the messages. |
+| 503 | Only when the code is not `secret_key_missing`; that one waits for the operator to set `AFLUEM_SECRET_KEY`. |
 | 409 | Yes, after a second: the first request with that key is still running. |
 | 429 | Yes, after `Retry-After` seconds: the key's `messages_per_hour` would be passed, and nothing was queued. |
 | 400, 401, 413, 422 | No: change the request or the key first. |

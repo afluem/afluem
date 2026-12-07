@@ -120,3 +120,36 @@ func Start(t testing.TB, o Options) *Instance {
 	in.URL = in.Server.URL
 	return in
 }
+
+// Queued is the number of messages in the delivery queue.
+func (in *Instance) Queued(t testing.TB) int {
+	t.Helper()
+	var n int
+	if err := in.Pool.QueryRow(t.Context(), `SELECT count(*) FROM mta_queue`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// Messages are the RFC 5322 messages in the delivery queue, in the order
+// they were queued.
+func (in *Instance) Messages(t testing.TB) []string {
+	t.Helper()
+	rows, err := in.Pool.Query(t.Context(), `SELECT convert_from(b.raw, 'UTF8') FROM mta_queue q JOIN mta_bodies b ON b.id = q.body_id ORDER BY q.created_at, q.id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, s)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}

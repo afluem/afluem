@@ -9,7 +9,6 @@
 package sendgrid
 
 import (
-	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
@@ -31,14 +30,7 @@ func (Provider) Name() string { return Name }
 
 // Credential reads the key from Authorization: Bearer, as SendGrid's SDKs
 // send it.
-func (Provider) Credential(r *http.Request) (string, bool) {
-	scheme, key, ok := strings.Cut(strings.TrimSpace(r.Header.Get("Authorization")), " ")
-	key = strings.TrimSpace(key)
-	if !ok || !strings.EqualFold(scheme, "Bearer") || key == "" {
-		return "", false
-	}
-	return key, true
-}
+func (Provider) Credential(r *http.Request) (string, bool) { return compat.Bearer(r) }
 
 // Sends reports whether r is POST /v3/mail/send.
 func (Provider) Sends(r *http.Request) bool {
@@ -90,59 +82,24 @@ func (Provider) WriteError(w http.ResponseWriter, _ *http.Request, e compat.Erro
 	if e.RetryAfter > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(e.RetryAfter))
 	}
-	writeJSON(w, status, errorBody{Errors: []errorItem{item}})
+	compat.WriteJSON(w, status, errorBody{Errors: []errorItem{item}})
 }
 
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
-}
-
-// handler holds what the routes call.
-type handler struct {
-	d compat.Deps
-}
-
-func (h handler) fail(w http.ResponseWriter, r *http.Request, e compat.Error) {
-	Provider{}.WriteError(w, r, e)
-}
-
-func (h handler) internal(w http.ResponseWriter, r *http.Request, err error) {
-	h.d.Log.ErrorContext(r.Context(), "request failed", "method", r.Method, "path", r.URL.Path, "error", err)
-	h.fail(w, r, compat.Error{Status: http.StatusInternalServerError})
-}
+type handler struct{ compat.Routes }
 
 // invalid answers 400 with the field the error is about, empty for none.
-func (h handler) invalid(w http.ResponseWriter, field, message string) {
+func invalid(w http.ResponseWriter, field, message string) {
 	item := errorItem{Message: message}
 	if field != "" {
 		item.Field = &field
 	}
-	writeJSON(w, http.StatusBadRequest, errorBody{Errors: []errorItem{item}})
-}
-
-func (h handler) notImplemented(op string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		compat.Operation(r.Context(), Name, op)
-		compat.NotImplemented(Provider{}, h.d, w, r, "")
-	}
-}
-
-// manage checks a management route's caller and names the operation.
-func (h handler) manage(w http.ResponseWriter, r *http.Request, op string, admin bool) bool {
-	compat.Operation(r.Context(), Name, op)
-	if e := compat.Manage(r.Context(), admin); e != nil {
-		h.fail(w, r, *e)
-		return false
-	}
-	return true
+	compat.WriteJSON(w, http.StatusBadRequest, errorBody{Errors: []errorItem{item}})
 }
 
 // Handler serves the routes the official SendGrid SDKs call to send mail,
 // read a message and manage the suppression lists Afluem keeps.
 func (Provider) Handler(d compat.Deps) http.Handler {
-	h := handler{d: d}
+	h := handler{compat.Routes{Provider: Provider{}, Deps: d}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v3/mail/send", h.send)
 	mux.HandleFunc("GET /v3/messages/{id}", h.getMessage)
@@ -154,6 +111,6 @@ func (Provider) Handler(d compat.Deps) http.Handler {
 	mux.HandleFunc("POST /v3/asm/suppressions/global", h.addGlobal)
 	mux.HandleFunc("GET /v3/asm/suppressions/global/{email}", h.getGlobal)
 	mux.HandleFunc("DELETE /v3/asm/suppressions/global/{email}", h.removeGlobal)
-	mux.HandleFunc("/", h.notImplemented("unsupported"))
+	mux.HandleFunc("/", h.Unimplemented("unsupported"))
 	return mux
 }

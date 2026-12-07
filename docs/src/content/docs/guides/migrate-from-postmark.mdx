@@ -5,38 +5,30 @@ description: Send through the instance from code that uses a Postmark library by
 
 import { Tabs, TabItem } from "@astrojs/starlight/components";
 
-Code that uses Postmark's Node.js, PHP or Ruby library sends through the
-instance with two changes: the host points at `/compat/postmark` and the
-server token is an Afluem API key, sent in `X-Postmark-Server-Token` as
-before. The [coverage](/docs/guides/compatibility/#postmark) lists each
-route.
+Code that uses Postmark's Node.js, PHP or Ruby library sends through the instance when it changes two settings: the host, which points at `/compat/postmark`, and the server token, which is an Afluem API key sent in `X-Postmark-Server-Token` as before. Postmarker, the community Python library, does not reach the instance yet; see the Python tab.
 
-## 1. Add the domain
+The Node.js tab runs in the instance's conformance tests against `postmark` 5.1.1. The PHP and Ruby tabs follow the source of `postmark-php` v7.0.0 and the `postmark` gem 1.25.1, and the Python tab the source of Postmarker 4.0.2; the tests do not run them.
 
-Add the From domain in the console and publish its records
-([Domains](/docs/console/domains/)). Mail from a domain the instance
-does not have answers `422` with `ErrorCode` `300`.
+## What you change
 
-## 2. Create a key
+1. Add the From domain in the console and publish its records ([Domains](/docs/console/domains/)). Mail from a domain the instance does not have answers `422` with `ErrorCode` `300`.
+2. Create a key in Settings > API keys and use it as the server token. Sending needs nothing more; code that also reads sent messages needs `Full access`, which acts as the user who created the key.
+3. Point the library's host at `mail.example.com/compat/postmark`, as below.
 
-Create a key in Settings > API keys and use it as the server token.
-Sending needs nothing more. Code that also reads sent messages needs
-`Full access`, which acts as the user who created the key.
+## Before and after
 
-## 3. Change the host
-
-<Tabs syncKey="sdk">
+<Tabs syncKey="lang">
 <TabItem label="Node.js">
 
-The `postmark` package builds each URL as `https://` + `requestHost` +
-the path, so `requestHost` takes the path too:
+The `postmark` package builds each URL as `https://` + `requestHost` + the path, so `requestHost` takes the path too:
 
-```js
-import { ServerClient } from "postmark";
+```diff lang="js"
+  import { ServerClient } from "postmark";
 
-const client = new ServerClient(process.env.POSTMARK_SERVER_TOKEN, {
-  requestHost: "mail.example.com/compat/postmark",
-});
+- const client = new ServerClient(process.env.POSTMARK_SERVER_TOKEN);
++ const client = new ServerClient(process.env.POSTMARK_SERVER_TOKEN, {
++   requestHost: "mail.example.com/compat/postmark",
++ });
 ```
 
 </TabItem>
@@ -44,42 +36,38 @@ const client = new ServerClient(process.env.POSTMARK_SERVER_TOKEN, {
 
 `postmark-php` prefixes each path with the static `$BASE_URL`:
 
-```php
-use Postmark\PostmarkClient;
+```diff lang="php"
+  use Postmark\PostmarkClient;
 
-PostmarkClient::$BASE_URL = 'https://mail.example.com/compat/postmark';
-$client = new PostmarkClient(getenv('POSTMARK_SERVER_TOKEN'));
++ PostmarkClient::$BASE_URL = 'https://mail.example.com/compat/postmark';
+  $client = new PostmarkClient(getenv('POSTMARK_SERVER_TOKEN'));
 ```
 
 </TabItem>
 <TabItem label="Ruby">
 
-The `postmark` gem prefixes each path with `path_prefix`, so the
-trailing slash is required:
+The `postmark` gem prefixes each path, such as `email`, with `path_prefix`, so the trailing slash is required:
 
-```ruby
-client = Postmark::ApiClient.new(
-  ENV["POSTMARK_SERVER_TOKEN"],
-  host: "mail.example.com",
-  path_prefix: "/compat/postmark/"
-)
+```diff lang="ruby"
+- client = Postmark::ApiClient.new(ENV["POSTMARK_SERVER_TOKEN"])
++ client = Postmark::ApiClient.new(
++   ENV["POSTMARK_SERVER_TOKEN"],
++   host: "mail.example.com",
++   path_prefix: "/compat/postmark/"
++ )
 ```
 
 </TabItem>
 <TabItem label="Python">
 
-Postmarker, the community Python library, joins each path, which starts
-with `/`, to `root_api_url` with `urljoin`, which drops the path of the
-base URL: `root_api_url="https://mail.example.com/compat/postmark/"`
-sends `POST /email` to `https://mail.example.com/email`. It reaches the
-instance only through a host that serves the Postmark API at its root,
-which the instance does not serve yet. Send from Python with
-[`POST /v1/emails`](/docs/guides/send-email/) or SMTP until then.
+Postmarker joins each path, which starts with `/`, to `root_api_url` with `urljoin`, which drops the path of the base URL: `root_api_url="https://mail.example.com/compat/postmark/"` sends `POST /email` to `https://mail.example.com/email`. It reaches the instance only through a host that serves the Postmark API at its root, which the instance does not serve yet. Send from Python with [`POST /v1/emails`](/docs/guides/send-email/) or SMTP until then.
 
 </TabItem>
 </Tabs>
 
-## Fields
+## What is covered
+
+`POST /email`, `POST /email/batch` and `GET /messages/outbound/{id}/details`; [Compatible APIs](/docs/guides/compatibility/#postmark) lists each route. The fields of a send:
 
 | Field | On the instance |
 | --- | --- |
@@ -93,47 +81,22 @@ which the instance does not serve yet. Send from Python with
 
 ## What differs
 
-- The instance queues one message per recipient. `MessageID` is the
-  first message's id; each recipient's delivery shows in Messages.
-- `POST /email/batch` takes up to 500 messages and answers `200` with
-  one result per message, as Postmark does; a refused message carries
-  its `ErrorCode` and the others are queued.
-- A missing, wrong or `sending_access` token on a read answers `401`
-  with `ErrorCode` `10`, so the library raises `InvalidAPIKeyError`.
-- A refused message answers `422` with `ErrorCode` `300`
-  (`InvalidEmailRequestError`), and malformed JSON `402`.
-- When every recipient is suppressed the answer is `422` with
-  `ErrorCode` `406` and Postmark's message, so `InactiveRecipientsError`
-  lists the addresses. A send with some suppressed recipients queues the
-  others.
-- A send past the key's hourly limit answers `429` with `Retry-After`
-  and `ErrorCode` `429`, an Afluem code: Postmark documents none.
-- `GET /messages/outbound/{id}/details` answers the message, its
-  delivery, transient delay or bounce, and its opens and clicks. It
-  needs a `full_access` key. Bodies, attachments and `Metadata` are not
-  stored, so they are empty.
-- Templates, bounces, statistics, servers, streams, suppressions and
-  every other route answer `501` with `ErrorCode` `615`.
+- The instance queues one message per recipient. `MessageID` is the first message's id; each recipient's delivery shows in Messages.
+- `POST /email/batch` takes up to 500 messages and answers `200` with one result per message, as Postmark does; a refused message carries its `ErrorCode` and the others are queued.
+- A missing, wrong or `sending_access` token on a read answers `401` with `ErrorCode` `10`, so the library raises `InvalidAPIKeyError`.
+- A refused message answers `422` with `ErrorCode` `300` (`InvalidEmailRequestError`), and malformed JSON `402`.
+- When every recipient is suppressed the answer is `422` with `ErrorCode` `406` and Postmark's message, so `InactiveRecipientsError` lists the addresses. A send with some suppressed recipients queues the others.
+- A send past the key's hourly limit answers `429` with `Retry-After` and `ErrorCode` `429`, an Afluem code: Postmark documents none.
+- `GET /messages/outbound/{id}/details` answers the message, its delivery, transient delay or bounce, and its opens and clicks. It needs a `full_access` key. Bodies, attachments and `Metadata` are not stored, so they are empty.
+- Templates, bounces, statistics, servers, streams, suppressions and every other route answer `501` with `ErrorCode` `615`.
 
 ## Webhooks
 
-Add an endpoint with the `Postmark` format in Webhooks, or
-`{"format": "postmark"}` on `POST /v1/webhooks`. The endpoint gets the
-records `Delivery`, `Bounce`, `SpamComplaint`, `Open`, `Click` and
-`SubscriptionChange`, in Postmark's shape. Postmark has no record for a
-deferral, so the format does not carry `message.deferred`.
+Add an endpoint with the `Postmark` format in Webhooks, or `{"format": "postmark"}` on `POST /v1/webhooks`. The endpoint gets the records `Delivery`, `Bounce`, `SpamComplaint`, `Open`, `Click` and `SubscriptionChange`, in Postmark's shape. Postmark has no record for a deferral, so the format does not carry `message.deferred`.
 
-Postmark authenticates webhooks with HTTP basic auth, with credentials
-in the URL. The instance takes no credentials in the URL: it generates
-them, shows them once as `afluem:<password>`, and sends them in
-`Authorization: Basic` on every request. Replace the user and password
-your endpoint checks with the ones the instance shows.
+Postmark authenticates webhooks with HTTP basic auth, with credentials in the URL. The instance takes no credentials in the URL: it generates them, shows them once as `afluem:<password>`, and sends them in `Authorization: Basic` on every request. Replace the user and password your endpoint checks with the ones the instance shows.
 
-- `Bounce`: `Type` is `HardBounce` for a permanent failure (a 5xx
-  reply), with `Inactive: true`, and `SoftBounce` for a transient one.
-  `ID` is the instance's event id.
+- `Bounce`: `Type` is `HardBounce` for a permanent failure (a 5xx reply), with `Inactive: true`, and `SoftBounce` for a transient one. `ID` is the instance's event id.
 - `Open`: `FirstOpen` is `false`; the instance sends each open.
-- `SubscriptionChange`: an unsubscribe, with `SuppressSending: true`
-  and `SuppressionReason: ManualSuppression`.
-- `Tag` is empty, `Metadata` is `{}`, `ServerID` is `0` and
-  `MessageStream` is `outbound`.
+- `SubscriptionChange`: an unsubscribe, with `SuppressSending: true` and `SuppressionReason: ManualSuppression`.
+- `Tag` is empty, `Metadata` is `{}`, `ServerID` is `0` and `MessageStream` is `outbound`.

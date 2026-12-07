@@ -7,7 +7,6 @@
 package resend
 
 import (
-	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
@@ -29,17 +28,7 @@ func (Provider) Name() string { return Name }
 
 // Credential reads the key from Authorization: Bearer, as Resend's SDKs
 // send it.
-func (Provider) Credential(r *http.Request) (string, bool) {
-	h := strings.TrimSpace(r.Header.Get("Authorization"))
-	if h == "" {
-		return "", false
-	}
-	scheme, key, ok := strings.Cut(h, " ")
-	if !ok || !strings.EqualFold(scheme, "Bearer") || strings.TrimSpace(key) == "" {
-		return "", false
-	}
-	return strings.TrimSpace(key), true
-}
+func (Provider) Credential(r *http.Request) (string, bool) { return compat.Bearer(r) }
 
 // Sends reports whether r is POST /emails or POST /emails/batch.
 func (Provider) Sends(r *http.Request) bool {
@@ -123,69 +112,34 @@ func (Provider) WriteError(w http.ResponseWriter, _ *http.Request, e compat.Erro
 	if e.RetryAfter > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(e.RetryAfter))
 	}
-	writeJSON(w, status, errorBody{StatusCode: status, Message: message, Name: name})
+	compat.WriteJSON(w, status, errorBody{StatusCode: status, Message: message, Name: name})
 }
 
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
-}
+type handler struct{ compat.Routes }
 
-// handler holds what the routes call.
-type handler struct {
-	d compat.Deps
-}
-
-func (h handler) fail(w http.ResponseWriter, r *http.Request, e compat.Error) {
-	Provider{}.WriteError(w, r, e)
-}
-
-func (h handler) internal(w http.ResponseWriter, r *http.Request, err error) {
-	h.d.Log.ErrorContext(r.Context(), "request failed", "method", r.Method, "path", r.URL.Path, "error", err)
-	h.fail(w, r, compat.Error{Status: http.StatusInternalServerError})
-}
-
-func (h handler) invalid(w http.ResponseWriter, r *http.Request, detail string) {
-	h.fail(w, r, compat.Error{Status: http.StatusUnprocessableEntity, Code: compat.CodeValidation, Detail: detail})
-}
-
-func (h handler) notImplemented(op string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		compat.Operation(r.Context(), Name, op)
-		compat.NotImplemented(Provider{}, h.d, w, r, "")
-	}
-}
-
-// manage checks a management route's caller and names the operation.
-func (h handler) manage(w http.ResponseWriter, r *http.Request, op string, admin bool) bool {
-	compat.Operation(r.Context(), Name, op)
-	if e := compat.Manage(r.Context(), admin); e != nil {
-		h.fail(w, r, *e)
-		return false
-	}
-	return true
+func invalid(detail string) error {
+	return compat.Error{Status: http.StatusUnprocessableEntity, Code: compat.CodeValidation, Detail: detail}
 }
 
 // Handler serves the routes the official Resend SDKs call for sending and
 // reading mail, domains and API keys.
 func (Provider) Handler(d compat.Deps) http.Handler {
-	h := handler{d: d}
+	h := handler{compat.Routes{Provider: Provider{}, Deps: d}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /emails", h.sendEmail)
 	mux.HandleFunc("POST /emails/batch", h.sendBatch)
 	mux.HandleFunc("GET /emails/{id}", h.getEmail)
-	mux.HandleFunc("PATCH /emails/{id}", h.notImplemented("updateEmail"))
-	mux.HandleFunc("POST /emails/{id}/cancel", h.notImplemented("cancelEmail"))
+	mux.HandleFunc("PATCH /emails/{id}", h.Unimplemented("updateEmail"))
+	mux.HandleFunc("POST /emails/{id}/cancel", h.Unimplemented("cancelEmail"))
 	mux.HandleFunc("GET /domains", h.listDomains)
 	mux.HandleFunc("POST /domains", h.createDomain)
 	mux.HandleFunc("GET /domains/{id}", h.getDomain)
 	mux.HandleFunc("PATCH /domains/{id}", h.updateDomain)
 	mux.HandleFunc("POST /domains/{id}/verify", h.verifyDomain)
-	mux.HandleFunc("DELETE /domains/{id}", h.notImplemented("removeDomain"))
+	mux.HandleFunc("DELETE /domains/{id}", h.Unimplemented("removeDomain"))
 	mux.HandleFunc("GET /api-keys", h.listAPIKeys)
 	mux.HandleFunc("POST /api-keys", h.createAPIKey)
 	mux.HandleFunc("DELETE /api-keys/{id}", h.removeAPIKey)
-	mux.HandleFunc("/", h.notImplemented("unsupported"))
+	mux.HandleFunc("/", h.Unimplemented("unsupported"))
 	return mux
 }

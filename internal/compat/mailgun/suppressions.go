@@ -48,8 +48,7 @@ const mailgunDate = "Mon, 02 Jan 2006 15:04:05 MST"
 func (h handler) tableOf(w http.ResponseWriter, r *http.Request) (table, bool) {
 	t, ok := tables[r.PathValue("table")]
 	if !ok {
-		compat.Operation(r.Context(), Name, "unsupported")
-		compat.NotImplemented(Provider{}, h.d, w, r, "")
+		h.Unimplemented("unsupported")(w, r)
 	}
 	return t, ok
 }
@@ -69,7 +68,7 @@ func (t table) record(r suppression.Record) map[string]any {
 
 func (h handler) listSuppressions(w http.ResponseWriter, r *http.Request) {
 	t, ok := h.tableOf(w, r)
-	if !ok || !h.manage(w, r, "list"+strings.ToUpper(t.name[:1])+t.name[1:], false) {
+	if !ok || !h.Manage(w, r, "list"+strings.ToUpper(t.name[:1])+t.name[1:], false) {
 		return
 	}
 	if _, ok := h.domain(w, r); !ok {
@@ -80,7 +79,7 @@ func (h handler) listSuppressions(w http.ResponseWriter, r *http.Request) {
 	if v := q.Get("limit"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 1 || n > MaxSuppressions {
-			h.invalid(w, r, "limit must be 1 to 1000")
+			h.Fail(w, r, invalid("limit must be 1 to 1000"))
 			return
 		}
 		limit = n
@@ -88,7 +87,7 @@ func (h handler) listSuppressions(w http.ResponseWriter, r *http.Request) {
 	if v := q.Get("skip"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 0 || n > 1<<30 {
-			h.invalid(w, r, "the page is not one this API answered")
+			h.Fail(w, r, invalid("the page is not one this API answered"))
 			return
 		}
 		offset = n
@@ -97,9 +96,9 @@ func (h handler) listSuppressions(w http.ResponseWriter, r *http.Request) {
 	for i, reason := range t.reasons {
 		reasons[i] = string(reason)
 	}
-	page, err := suppressions.List(r.Context(), h.d.Pool, q.Get("term"), reasons, offset, limit)
+	page, err := suppressions.List(r.Context(), h.Pool, q.Get("term"), reasons, offset, limit)
 	if err != nil {
-		h.internal(w, r, err)
+		h.Fail(w, r, err)
 		return
 	}
 	items := make([]map[string]any, 0, len(page.Records))
@@ -118,7 +117,7 @@ func (h handler) listSuppressions(w http.ResponseWriter, r *http.Request) {
 		return scheme + "://" + r.Host + compat.Prefix + Name + "/v3/" + r.PathValue("domain") + "/" + t.name + "?" + v.Encode()
 	}
 	last := max(0, (page.Total-1)/limit*limit)
-	writeJSON(w, http.StatusOK, map[string]any{
+	compat.WriteJSON(w, http.StatusOK, map[string]any{
 		"items": items,
 		"paging": map[string]string{
 			"first": link(0), "last": link(last), "next": link(offset + limit), "previous": link(max(0, offset-limit)),
@@ -128,7 +127,7 @@ func (h handler) listSuppressions(w http.ResponseWriter, r *http.Request) {
 
 // active is the address's active records in t.
 func (h handler) active(r *http.Request, t table, address string) ([]suppression.Record, error) {
-	found, err := suppressions.Get(r.Context(), h.d.Pool, address, time.Now())
+	found, err := suppressions.Get(r.Context(), h.Pool, address, time.Now())
 	if errors.Is(err, suppressions.ErrNotSuppressed) {
 		return nil, nil
 	}
@@ -146,7 +145,7 @@ func (h handler) active(r *http.Request, t table, address string) ([]suppression
 
 func (h handler) getSuppression(w http.ResponseWriter, r *http.Request) {
 	t, ok := h.tableOf(w, r)
-	if !ok || !h.manage(w, r, "get"+strings.ToUpper(t.name[:1])+t.name[1:], false) {
+	if !ok || !h.Manage(w, r, "get"+strings.ToUpper(t.name[:1])+t.name[1:], false) {
 		return
 	}
 	if _, ok := h.domain(w, r); !ok {
@@ -155,11 +154,11 @@ func (h handler) getSuppression(w http.ResponseWriter, r *http.Request) {
 	address := r.PathValue("address")
 	recs, err := h.active(r, t, address)
 	if err != nil {
-		h.internal(w, r, err)
+		h.Fail(w, r, err)
 		return
 	}
 	if len(recs) == 0 {
-		h.fail(w, r, compat.Error{Status: http.StatusNotFound, Code: compat.CodeNotFound, Detail: "Address not found in " + t.name + " table"})
+		h.Fail(w, r, compat.Error{Status: http.StatusNotFound, Code: compat.CodeNotFound, Detail: "Address not found in " + t.name + " table"})
 		return
 	}
 	out := t.record(recs[0])
@@ -170,7 +169,7 @@ func (h handler) getSuppression(w http.ResponseWriter, r *http.Request) {
 		}
 		out["tags"] = topics
 	}
-	writeJSON(w, http.StatusOK, out)
+	compat.WriteJSON(w, http.StatusOK, out)
 }
 
 // unsubscribe is one address of a create request and its topics.
@@ -187,14 +186,14 @@ func (h handler) unsubscribes(w http.ResponseWriter, r *http.Request) ([]unsubsc
 	if kind == "application/json" {
 		b, err := io.ReadAll(r.Body)
 		if err != nil {
-			h.invalid(w, r, "the request body could not be read")
+			h.Fail(w, r, invalid("the request body could not be read"))
 			return nil, false
 		}
 		var out []unsubscribe
 		if err := json.Unmarshal(b, &out); err != nil {
 			var one unsubscribe
 			if json.Unmarshal(b, &one) != nil {
-				h.invalid(w, r, "the body must be a JSON array of unsubscribes")
+				h.Fail(w, r, invalid("the body must be a JSON array of unsubscribes"))
 				return nil, false
 			}
 			out = []unsubscribe{one}
@@ -217,10 +216,10 @@ func (h handler) createSuppression(w http.ResponseWriter, r *http.Request) {
 	}
 	if t.name != "unsubscribes" {
 		compat.Operation(r.Context(), Name, "create"+strings.ToUpper(t.name[:1])+t.name[1:])
-		compat.NotImplemented(Provider{}, h.d, w, r, "adding addresses to "+t.name+" (Afluem records them from delivery events; add the address to unsubscribes to stop mail to it)")
+		h.Fail(w, r, compat.NotImplemented(Name, h.Docs, "adding addresses to "+t.name+" (Afluem records them from delivery events; add the address to unsubscribes to stop mail to it)"))
 		return
 	}
-	if !h.manage(w, r, "createUnsubscribes", true) {
+	if !h.Manage(w, r, "createUnsubscribes", true) {
 		return
 	}
 	if _, ok := h.domain(w, r); !ok {
@@ -231,7 +230,7 @@ func (h handler) createSuppression(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(list) == 0 || len(list) > MaxSuppressions {
-		h.invalid(w, r, "send 1 to 1000 unsubscribes")
+		h.Fail(w, r, invalid("send 1 to 1000 unsubscribes"))
 		return
 	}
 	now := time.Now()
@@ -244,14 +243,14 @@ func (h handler) createSuppression(w http.ResponseWriter, r *http.Request) {
 			topics = []string{suppression.AllMail}
 		}
 		for _, topic := range topics {
-			_, err := suppressions.Add(r.Context(), h.d.Pool, u.Address, topic, "mailgun API", now)
+			_, err := suppressions.Add(r.Context(), h.Pool, u.Address, topic, "mailgun API", now)
 			switch {
 			case err == nil, errors.Is(err, suppressions.ErrAlreadySuppressed):
 			case errors.Is(err, suppressions.ErrInvalid), errors.Is(err, suppression.ErrInvalidRecord):
-				h.invalid(w, r, "address must be an email address and tag a topic name or *")
+				h.Fail(w, r, invalid("address must be an email address and tag a topic name or *"))
 				return
 			default:
-				h.internal(w, r, err)
+				h.Fail(w, r, err)
 				return
 			}
 		}
@@ -260,14 +259,14 @@ func (h handler) createSuppression(w http.ResponseWriter, r *http.Request) {
 	if len(list) > 1 {
 		message = strconv.Itoa(len(list)) + " addresses have been added to the unsubscribes table"
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"message": message, "address": list[0].Address})
+	compat.WriteJSON(w, http.StatusOK, map[string]string{"message": message, "address": list[0].Address})
 }
 
 // removeSuppression revokes the address's active records in the table;
 // for unsubscribes, a tag revokes only that topic's.
 func (h handler) removeSuppression(w http.ResponseWriter, r *http.Request) {
 	t, ok := h.tableOf(w, r)
-	if !ok || !h.manage(w, r, "remove"+strings.ToUpper(t.name[:1])+t.name[1:], true) {
+	if !ok || !h.Manage(w, r, "remove"+strings.ToUpper(t.name[:1])+t.name[1:], true) {
 		return
 	}
 	if _, ok := h.domain(w, r); !ok {
@@ -276,25 +275,25 @@ func (h handler) removeSuppression(w http.ResponseWriter, r *http.Request) {
 	address := r.PathValue("address")
 	recs, err := h.active(r, t, address)
 	if err != nil {
-		h.internal(w, r, err)
+		h.Fail(w, r, err)
 		return
 	}
 	tag := r.URL.Query().Get("tag")
-	list := suppressions.New(h.d.Pool)
+	list := suppressions.New(h.Pool)
 	removed := 0
 	for _, rec := range recs {
 		if tag != "" && rec.Topic != tag {
 			continue
 		}
 		if _, err := list.Revoke(r.Context(), rec.Key()); err != nil {
-			h.internal(w, r, err)
+			h.Fail(w, r, err)
 			return
 		}
 		removed++
 	}
 	if removed == 0 {
-		h.fail(w, r, compat.Error{Status: http.StatusNotFound, Code: compat.CodeNotFound, Detail: "Address not found in " + t.name + " table"})
+		h.Fail(w, r, compat.Error{Status: http.StatusNotFound, Code: compat.CodeNotFound, Detail: "Address not found in " + t.name + " table"})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"message": t.removed, "address": address})
+	compat.WriteJSON(w, http.StatusOK, map[string]string{"message": t.removed, "address": address})
 }

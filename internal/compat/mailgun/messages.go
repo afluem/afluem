@@ -33,18 +33,8 @@ const MaxTags = 3
 // queued is Mailgun's answer to a send.
 const queued = "Queued. Thank you."
 
-// fail is an error of a send, in the shape the route answers it.
-type fail struct{ e compat.Error }
-
-func (f fail) Error() string { return f.e.Detail }
-
-func invalid(detail string) error {
-	return fail{e: compat.Error{Status: http.StatusBadRequest, Code: compat.CodeValidation, Detail: detail}}
-}
-
 func (h handler) unsupported(what string) error {
-	return fail{e: compat.Error{Status: http.StatusNotImplemented, Code: compat.CodeNotImplemented,
-		Detail: "Afluem does not implement " + what + " of the mailgun API; see " + h.d.Docs + compat.CoveragePage + " for what it covers"}}
+	return compat.NotImplemented(Name, h.Docs, what)
 }
 
 // form is a send's fields and files, from multipart/form-data or
@@ -69,14 +59,14 @@ func (h handler) parse(w http.ResponseWriter, r *http.Request) (form, bool) {
 			out = form{values: r.PostForm}
 		}
 	default:
-		h.invalid(w, r, "the body must be multipart/form-data or application/x-www-form-urlencoded")
+		h.Fail(w, r, invalid("the body must be multipart/form-data or application/x-www-form-urlencoded"))
 		return form{}, false
 	}
 	if err != nil {
 		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-			h.fail(w, r, compat.Error{Status: http.StatusRequestEntityTooLarge, Code: compat.CodeValidation, Detail: "the request body is too large"})
+			h.Fail(w, r, compat.Error{Status: http.StatusRequestEntityTooLarge, Code: compat.CodeValidation, Detail: "the request body is too large"})
 		} else {
-			h.invalid(w, r, "the form could not be read: "+err.Error())
+			h.Fail(w, r, invalid("the form could not be read: "+err.Error()))
 		}
 		return form{}, false
 	}
@@ -88,10 +78,7 @@ func (h handler) parse(w http.ResponseWriter, r *http.Request) (form, bool) {
 func list(f form, field string) ([]string, error) {
 	var out []string
 	for _, v := range f.values[field] {
-		if strings.TrimSpace(v) == "" {
-			continue
-		}
-		as, err := mail.ParseAddressList(v)
+		as, err := compat.Addresses(v)
 		if err != nil {
 			return nil, invalid(field + ": " + v + " is not a valid address list")
 		}
@@ -169,41 +156,36 @@ func templated(f form) bool {
 	return false
 }
 
-// message is a send of the form API: the email of each recipient, one
-// email for all of them unless the form has recipient-variables.
-type message struct {
-	emails []sending.Email
-}
-
-// toMessage reads a form send into the emails sending.Send takes.
-func (h handler) toMessage(f form) (message, error) {
+// toEmails reads a form send into the emails sending.Send takes: one
+// for all recipients, or one per recipient with recipient-variables.
+func (h handler) toEmails(f form) ([]sending.Email, error) {
 	if templated(f) {
-		return message{}, invalid("Afluem does not store templates: send html or text in place of template and t: options")
+		return nil, invalid("Afluem does not store templates: send html or text in place of template and t: options")
 	}
 	if f.values.Get("amp-html") != "" {
-		return message{}, h.unsupported("amp-html")
+		return nil, h.unsupported("amp-html")
 	}
 	if err := h.options(f); err != nil {
-		return message{}, err
+		return nil, err
 	}
 	from := f.values.Get("from")
 	if strings.TrimSpace(from) == "" {
-		return message{}, invalid("from parameter is missing")
+		return nil, invalid("from parameter is missing")
 	}
 	to, err := list(f, "to")
 	if err != nil {
-		return message{}, err
+		return nil, err
 	}
 	if len(to) == 0 {
-		return message{}, invalid("to parameter is missing")
+		return nil, invalid("to parameter is missing")
 	}
 	cc, err := list(f, "cc")
 	if err != nil {
-		return message{}, err
+		return nil, err
 	}
 	bcc, err := list(f, "bcc")
 	if err != nil {
-		return message{}, err
+		return nil, err
 	}
 	base := sending.Email{
 		From: from, To: to, Cc: cc, Bcc: bcc, Subject: f.values.Get("subject"),
@@ -226,21 +208,21 @@ func (h handler) toMessage(f form) (message, error) {
 	if len(vars) > 0 {
 		for header := range base.Headers {
 			if strings.EqualFold(header, "X-Mailgun-Variables") {
-				return message{}, invalid("send variables as v: fields or as h:X-Mailgun-Variables, not both")
+				return nil, invalid("send variables as v: fields or as h:X-Mailgun-Variables, not both")
 			}
 		}
 		b, err := json.Marshal(vars)
 		if err != nil {
-			return message{}, err
+			return nil, err
 		}
 		base.Headers["X-Mailgun-Variables"] = string(b)
 	}
 	if base.Attachments, err = attachments(f); err != nil {
-		return message{}, err
+		return nil, err
 	}
 	raw := f.values.Get("recipient-variables")
 	if raw == "" {
-		return message{emails: []sending.Email{base}}, nil
+		return []sending.Email{base}, nil
 	}
 	return batch(base, raw)
 }
@@ -248,26 +230,26 @@ func (h handler) toMessage(f form) (message, error) {
 // batch is one email per recipient, each with its recipient variables
 // substituted for %recipient.<name>% in the subject and bodies, as
 // Mailgun's batch sending does.
-func batch(base sending.Email, raw string) (message, error) {
+func batch(base sending.Email, raw string) ([]sending.Email, error) {
 	var byAddress map[string]map[string]any
 	if err := json.Unmarshal([]byte(raw), &byAddress); err != nil {
-		return message{}, invalid("recipient-variables must be a JSON object of each recipient's variables")
+		return nil, invalid("recipient-variables must be a JSON object of each recipient's variables")
 	}
 	if len(base.Cc) > 0 || len(base.Bcc) > 0 {
-		return message{}, invalid("cc and bcc are not taken with recipient-variables; add each recipient to to")
+		return nil, invalid("cc and bcc are not taken with recipient-variables; add each recipient to to")
 	}
 	if len(base.To) > MaxBatch {
-		return message{}, invalid("a batch send takes at most 1000 recipients")
+		return nil, invalid("a batch send takes at most 1000 recipients")
 	}
 	lower := map[string]map[string]any{}
 	for address, v := range byAddress {
 		lower[strings.ToLower(address)] = v
 	}
-	out := message{}
+	out := make([]sending.Email, 0, len(base.To))
 	for _, to := range base.To {
 		a, err := mail.ParseAddress(to)
 		if err != nil {
-			return message{}, invalid("to: " + to + " is not a valid address")
+			return nil, invalid("to: " + to + " is not a valid address")
 		}
 		var pairs []string
 		for name, value := range lower[strings.ToLower(a.Address)] {
@@ -282,7 +264,7 @@ func batch(base sending.Email, raw string) (message, error) {
 		e := base
 		e.To = []string{to}
 		e.Subject, e.Text, e.HTML = replace.Replace(base.Subject), replace.Replace(base.Text), replace.Replace(base.HTML)
-		out.emails = append(out.emails, e)
+		out = append(out, e)
 	}
 	return out, nil
 }
@@ -307,7 +289,7 @@ func attachments(f form) ([]sending.Attachment, error) {
 				return nil, invalid(field + ": " + fh.Filename + " could not be read")
 			}
 			if len(b) > budget {
-				return nil, fail{e: compat.Error{Status: http.StatusRequestEntityTooLarge, Code: compat.CodeValidation, Detail: "the attachments are larger than 10 MiB"}}
+				return nil, compat.Error{Status: http.StatusRequestEntityTooLarge, Code: compat.CodeValidation, Detail: "the attachments are larger than 10 MiB"}
 			}
 			budget -= len(b)
 			a := sending.Attachment{Filename: fh.Filename, Content: b}
@@ -326,37 +308,10 @@ func attachments(f form) ([]sending.Attachment, error) {
 	return out, nil
 }
 
-// sendFailure is the answer to an error of sending.Send or SendRaw.
-func sendFailure(err error, res queue.Submitted) error {
-	if _, ok := errors.AsType[fail](err); ok {
-		return err
-	}
-	if errors.Is(err, queue.ErrAllSuppressed) {
-		return invalid("every recipient is suppressed: " + sending.SuppressedList(res.Suppressed))
-	}
-	f, ok := sending.FailureOf(err, "")
-	if !ok {
-		return err
-	}
-	code := f.Code
-	if f.Status == http.StatusTooManyRequests {
-		code = compat.CodeRateLimited
-	}
-	return fail{e: compat.Error{Status: f.Status, Code: code, Detail: f.Detail, RetryAfter: f.RetryAfter}}
-}
-
-func (h handler) answer(w http.ResponseWriter, r *http.Request, err error) {
-	if f, ok := errors.AsType[fail](err); ok {
-		h.fail(w, r, f.e)
-		return
-	}
-	h.internal(w, r, err)
-}
-
 // messageID is the Message-ID header of the queued message id, in angle
 // brackets, the id Mailgun answers a send with.
 func (h handler) messageID(ctx context.Context, id string) (string, error) {
-	m, err := messages.Get(ctx, h.d.Pool, id)
+	m, err := messages.Get(ctx, h.Pool, id)
 	if err != nil {
 		return "", fmt.Errorf("mailgun: message %s: %w", id, err)
 	}
@@ -378,10 +333,10 @@ func (h handler) queuedAnswer(w http.ResponseWriter, r *http.Request, ids []stri
 	}
 	id, err := h.messageID(r.Context(), ids[0])
 	if err != nil {
-		h.internal(w, r, err)
+		h.Fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"id": id, "message": queued})
+	compat.WriteJSON(w, http.StatusOK, map[string]string{"id": id, "message": queued})
 }
 
 func (h handler) sendMessage(w http.ResponseWriter, r *http.Request) {
@@ -394,24 +349,24 @@ func (h handler) sendMessage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	m, err := h.toMessage(f)
+	emails, err := h.toEmails(f)
 	if err != nil {
-		h.answer(w, r, err)
+		h.Fail(w, r, err)
 		return
 	}
 	now := time.Now()
-	for _, e := range m.emails {
+	for _, e := range emails {
 		if _, _, err := sending.Compose(e, now); err != nil {
-			h.answer(w, r, sendFailure(err, queue.Submitted{}))
+			h.Fail(w, r, compat.SendError(err, queue.Submitted{}, ""))
 			return
 		}
 	}
 	caller, _ := compat.CallerOf(ctx)
 	var ids []string
-	for _, e := range m.emails {
-		res, err := sending.Send(ctx, h.d.Enqueuer, sending.Request{Key: caller.Key, Email: e}, now)
+	for _, e := range emails {
+		res, err := sending.Send(ctx, h.Enqueuer, sending.Request{Key: caller.Key, Email: e}, now)
 		if err != nil {
-			h.answer(w, r, sendFailure(err, res))
+			h.Fail(w, r, compat.SendError(err, res, ""))
 			return
 		}
 		for _, a := range res.Data {
@@ -432,33 +387,33 @@ func (h handler) sendMIME(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.options(f); err != nil {
-		h.answer(w, r, err)
+		h.Fail(w, r, err)
 		return
 	}
 	for name := range f.values {
 		if strings.HasPrefix(name, "h:") || strings.HasPrefix(name, "v:") {
-			h.answer(w, r, h.unsupported(name+" with messages.mime: write the header into the MIME message"))
+			h.Fail(w, r, h.unsupported(name+" with messages.mime: write the header into the MIME message"))
 			return
 		}
 	}
 	to, err := list(f, "to")
 	if err != nil {
-		h.answer(w, r, err)
+		h.Fail(w, r, err)
 		return
 	}
 	if len(to) == 0 {
-		h.invalid(w, r, "to parameter is missing")
+		h.Fail(w, r, invalid("to parameter is missing"))
 		return
 	}
 	raw, err := mimeMessage(f)
 	if err != nil {
-		h.answer(w, r, err)
+		h.Fail(w, r, err)
 		return
 	}
 	caller, _ := compat.CallerOf(ctx)
-	res, err := sending.SendRaw(ctx, h.d.Enqueuer, sending.Raw{Key: caller.Key, Message: raw, To: to})
+	res, err := sending.SendRaw(ctx, h.Enqueuer, sending.Raw{Key: caller.Key, Message: raw, To: to})
 	if err != nil {
-		h.answer(w, r, sendFailure(err, res))
+		h.Fail(w, r, compat.SendError(err, res, ""))
 		return
 	}
 	ids := make([]string, len(res.Data))

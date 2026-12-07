@@ -96,13 +96,13 @@ func domainOf(v domains.View, records bool) domainObject {
 func (h handler) domainError(w http.ResponseWriter, r *http.Request, id string, err error) {
 	switch {
 	case errors.Is(err, domains.ErrNotFound):
-		h.fail(w, r, compat.Error{Status: http.StatusNotFound, Code: compat.CodeNotFound, Detail: "no domain " + id})
+		h.Fail(w, r, compat.Error{Status: http.StatusNotFound, Code: compat.CodeNotFound, Detail: "no domain " + id})
 	case errors.Is(err, domains.ErrSubdomain), errors.Is(err, domains.ErrName):
-		h.invalid(w, r, strings.TrimPrefix(err.Error(), "domains: "))
+		h.Fail(w, r, invalid(strings.TrimPrefix(err.Error(), "domains: ")))
 	case errors.Is(err, domains.ErrNoHostname), errors.Is(err, secrets.ErrNoKey):
-		h.fail(w, r, compat.Error{Status: http.StatusServiceUnavailable, Detail: strings.TrimPrefix(err.Error(), "domains: ")})
+		h.Fail(w, r, compat.Error{Status: http.StatusServiceUnavailable, Detail: strings.TrimPrefix(err.Error(), "domains: ")})
 	default:
-		h.internal(w, r, err)
+		h.Fail(w, r, err)
 	}
 }
 
@@ -120,13 +120,13 @@ func (h handler) pageOf(w http.ResponseWriter, r *http.Request) (page, bool) {
 	if v := q.Get("limit"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 1 || n > 100 {
-			h.invalid(w, r, "limit must be 1 to 100")
+			h.Fail(w, r, invalid("limit must be 1 to 100"))
 			return p, false
 		}
 		p.limit = n
 	}
 	if p.after != "" && p.before != "" {
-		h.invalid(w, r, "send after or before, not both")
+		h.Fail(w, r, invalid("send after or before, not both"))
 		return p, false
 	}
 	return p, true
@@ -159,16 +159,16 @@ func (p page) cut(ids []string) (int, int, bool) {
 }
 
 func (h handler) listDomains(w http.ResponseWriter, r *http.Request) {
-	if !h.manage(w, r, "listDomains", false) {
+	if !h.Manage(w, r, "listDomains", false) {
 		return
 	}
 	p, ok := h.pageOf(w, r)
 	if !ok {
 		return
 	}
-	views, err := domains.List(r.Context(), h.d.Pool, h.d.Hostname)
+	views, err := domains.List(r.Context(), h.Pool, h.Hostname)
 	if err != nil {
-		h.internal(w, r, err)
+		h.Fail(w, r, err)
 		return
 	}
 	ids := make([]string, len(views))
@@ -180,20 +180,20 @@ func (h handler) listDomains(w http.ResponseWriter, r *http.Request) {
 	for _, v := range views[start:end] {
 		data = append(data, domainOf(v, false))
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"object": "list", "has_more": more, "data": data})
+	compat.WriteJSON(w, http.StatusOK, map[string]any{"object": "list", "has_more": more, "data": data})
 }
 
 func (h handler) getDomain(w http.ResponseWriter, r *http.Request) {
-	if !h.manage(w, r, "getDomain", false) {
+	if !h.Manage(w, r, "getDomain", false) {
 		return
 	}
 	id := r.PathValue("id")
-	v, err := domains.Get(r.Context(), h.d.Pool, id, h.d.Hostname)
+	v, err := domains.Get(r.Context(), h.Pool, id, h.Hostname)
 	if err != nil {
 		h.domainError(w, r, id, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, domainOf(v, true))
+	compat.WriteJSON(w, http.StatusOK, domainOf(v, true))
 }
 
 // domainCreate is Resend's POST /domains body; region has no meaning on
@@ -224,25 +224,25 @@ func (b domainCreate) unsupported() string {
 }
 
 func (h handler) createDomain(w http.ResponseWriter, r *http.Request) {
-	if !h.manage(w, r, "createDomain", true) {
+	if !h.Manage(w, r, "createDomain", true) {
 		return
 	}
 	var b domainCreate
 	if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
-		h.invalid(w, r, "the body must be a JSON domain")
+		h.Fail(w, r, invalid("the body must be a JSON domain"))
 		return
 	}
 	if what := b.unsupported(); what != "" {
-		compat.NotImplemented(Provider{}, h.d, w, r, what)
+		h.Fail(w, r, compat.NotImplemented(Name, h.Docs, what))
 		return
 	}
 	if strings.TrimSpace(b.Name) == "" {
-		h.invalid(w, r, "name is required")
+		h.Fail(w, r, invalid("name is required"))
 		return
 	}
-	d, err := domains.Add(r.Context(), h.d.Pool, h.d.Secrets, b.Name, h.d.Hostname)
+	d, err := domains.Add(r.Context(), h.Pool, h.Secrets, b.Name, h.Hostname)
 	if errors.Is(err, domains.ErrExists) {
-		h.invalid(w, r, strings.TrimSpace(b.Name)+" is already on this instance")
+		h.Fail(w, r, invalid(strings.TrimSpace(b.Name)+" is already on this instance"))
 		return
 	}
 	if err != nil {
@@ -252,15 +252,15 @@ func (h handler) createDomain(w http.ResponseWriter, r *http.Request) {
 	id := d.ID.String()
 	var v domains.View
 	if b.OpenTracking != nil || b.ClickTracking != nil || b.TrackingSubdomain != nil {
-		v, err = domains.SetTracking(r.Context(), h.d.Pool, h.d.DNS, id, b.OpenTracking, b.ClickTracking, b.TrackingSubdomain, h.d.Hostname, time.Now().UTC())
+		v, err = domains.SetTracking(r.Context(), h.Pool, h.DNS, id, b.OpenTracking, b.ClickTracking, b.TrackingSubdomain, h.Hostname, time.Now().UTC())
 	} else {
-		v, err = domains.ViewOf(d, nil, h.d.Hostname)
+		v, err = domains.ViewOf(d, nil, h.Hostname)
 	}
 	if err != nil {
 		h.domainError(w, r, id, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, domainOf(v, true))
+	compat.WriteJSON(w, http.StatusOK, domainOf(v, true))
 }
 
 // domainUpdate is Resend's PATCH /domains/{id} body.
@@ -273,34 +273,34 @@ type domainUpdate struct {
 }
 
 func (h handler) updateDomain(w http.ResponseWriter, r *http.Request) {
-	if !h.manage(w, r, "updateDomain", true) {
+	if !h.Manage(w, r, "updateDomain", true) {
 		return
 	}
 	var b domainUpdate
 	if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
-		h.invalid(w, r, "the body must be a JSON object")
+		h.Fail(w, r, invalid("the body must be a JSON object"))
 		return
 	}
 	if what := (domainCreate{TLS: b.TLS, Capabilities: b.Capabilities}).unsupported(); what != "" {
-		compat.NotImplemented(Provider{}, h.d, w, r, what)
+		h.Fail(w, r, compat.NotImplemented(Name, h.Docs, what))
 		return
 	}
 	id := r.PathValue("id")
-	if _, err := domains.SetTracking(r.Context(), h.d.Pool, h.d.DNS, id, b.OpenTracking, b.ClickTracking, b.TrackingSubdomain, h.d.Hostname, time.Now().UTC()); err != nil {
+	if _, err := domains.SetTracking(r.Context(), h.Pool, h.DNS, id, b.OpenTracking, b.ClickTracking, b.TrackingSubdomain, h.Hostname, time.Now().UTC()); err != nil {
 		h.domainError(w, r, id, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"object": "domain", "id": id})
+	compat.WriteJSON(w, http.StatusOK, map[string]string{"object": "domain", "id": id})
 }
 
 func (h handler) verifyDomain(w http.ResponseWriter, r *http.Request) {
-	if !h.manage(w, r, "verifyDomain", false) {
+	if !h.Manage(w, r, "verifyDomain", false) {
 		return
 	}
 	id := r.PathValue("id")
-	if _, err := domains.Recheck(r.Context(), h.d.Pool, h.d.DNS, id, h.d.Hostname, time.Now().UTC()); err != nil {
+	if _, err := domains.Recheck(r.Context(), h.Pool, h.DNS, id, h.Hostname, time.Now().UTC()); err != nil {
 		h.domainError(w, r, id, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"object": "domain", "id": id})
+	compat.WriteJSON(w, http.StatusOK, map[string]string{"object": "domain", "id": id})
 }

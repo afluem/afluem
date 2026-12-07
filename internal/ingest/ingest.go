@@ -238,6 +238,9 @@ func MessageID(ctx context.Context, q *store.Queries, conn pgtype.UUID, e delive
 	}
 	at := e.Mail.SentAt
 	if at.IsZero() {
+		if err := q.LockMessageKey(ctx, "message "+uuid.UUID(conn.Bytes).String()+" "+e.ProviderMessageID+" "+e.Recipient); err != nil {
+			return pgtype.UUID{}, fmt.Errorf("ingest: lock message key: %w", err)
+		}
 		found, err := q.FindMessage(ctx, store.FindMessageParams{ProviderMessageID: e.ProviderMessageID, ConnectionID: conn, Recipient: e.Recipient})
 		if err == nil {
 			return found, nil

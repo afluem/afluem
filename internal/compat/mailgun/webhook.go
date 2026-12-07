@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
@@ -28,14 +29,7 @@ var (
 func (Format) Name() string { return Name }
 
 // Carries every Afluem event type.
-func (Format) Carries(eventType string) bool {
-	switch eventType {
-	case "message.delivered", "message.deferred", "message.returned", "message.complained",
-		"message.unsubscribed", webhooks.TypeOpened, webhooks.TypeClicked:
-		return true
-	}
-	return false
-}
+func (Format) Carries(eventType string) bool { return slices.Contains(webhooks.Types, eventType) }
 
 // NewSecret is a signing key of 32 random bytes in hex, shown as it is.
 func (Format) NewSecret() (string, string, error) {

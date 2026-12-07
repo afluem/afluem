@@ -10,7 +10,6 @@ package mailgun
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
@@ -73,49 +72,16 @@ func (Provider) WriteError(w http.ResponseWriter, _ *http.Request, e compat.Erro
 	if e.RetryAfter > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(e.RetryAfter))
 	}
-	writeJSON(w, status, map[string]string{"message": message})
+	compat.WriteJSON(w, status, map[string]string{"message": message})
 }
 
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
-}
-
-// handler holds what the routes call.
 type handler struct {
-	d     compat.Deps
+	compat.Routes
 	known func(context.Context, string) (bool, error)
 }
 
-func (h handler) fail(w http.ResponseWriter, r *http.Request, e compat.Error) {
-	Provider{}.WriteError(w, r, e)
-}
-
-func (h handler) internal(w http.ResponseWriter, r *http.Request, err error) {
-	h.d.Log.ErrorContext(r.Context(), "request failed", "method", r.Method, "path", r.URL.Path, "error", err)
-	h.fail(w, r, compat.Error{Status: http.StatusInternalServerError})
-}
-
-func (h handler) invalid(w http.ResponseWriter, r *http.Request, detail string) {
-	h.fail(w, r, compat.Error{Status: http.StatusBadRequest, Code: compat.CodeValidation, Detail: detail})
-}
-
-func (h handler) notImplemented(op string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		compat.Operation(r.Context(), Name, op)
-		compat.NotImplemented(Provider{}, h.d, w, r, "")
-	}
-}
-
-// manage checks a management route's caller and names the operation.
-func (h handler) manage(w http.ResponseWriter, r *http.Request, op string, admin bool) bool {
-	compat.Operation(r.Context(), Name, op)
-	if e := compat.Manage(r.Context(), admin); e != nil {
-		h.fail(w, r, *e)
-		return false
-	}
-	return true
+func invalid(detail string) error {
+	return compat.Error{Status: http.StatusBadRequest, Code: compat.CodeValidation, Detail: detail}
 }
 
 // domain is the path's domain, answering 404 when the instance has no
@@ -123,16 +89,16 @@ func (h handler) manage(w http.ResponseWriter, r *http.Request, op string, admin
 func (h handler) domain(w http.ResponseWriter, r *http.Request) (string, bool) {
 	name, err := domains.Normalize(r.PathValue("domain"))
 	if err != nil {
-		h.fail(w, r, compat.Error{Status: http.StatusNotFound, Code: compat.CodeNotFound, Detail: "Domain not found: " + r.PathValue("domain")})
+		h.Fail(w, r, compat.Error{Status: http.StatusNotFound, Code: compat.CodeNotFound, Detail: "Domain not found: " + r.PathValue("domain")})
 		return "", false
 	}
 	ok, err := h.known(r.Context(), name)
 	if err != nil {
-		h.internal(w, r, err)
+		h.Fail(w, r, err)
 		return "", false
 	}
 	if !ok {
-		h.fail(w, r, compat.Error{Status: http.StatusNotFound, Code: compat.CodeNotFound, Detail: "Domain not found: " + name})
+		h.Fail(w, r, compat.Error{Status: http.StatusNotFound, Code: compat.CodeNotFound, Detail: "Domain not found: " + name})
 		return "", false
 	}
 	return name, true
@@ -141,7 +107,7 @@ func (h handler) domain(w http.ResponseWriter, r *http.Request) (string, bool) {
 // Handler serves the routes the official Mailgun SDKs call to send mail,
 // read its events and manage the suppression tables.
 func (Provider) Handler(d compat.Deps) http.Handler {
-	h := handler{d: d, known: domains.Known(d.Pool)}
+	h := handler{Routes: compat.Routes{Provider: Provider{}, Deps: d}, known: domains.Known(d.Pool)}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v3/{domain}/messages", h.sendMessage)
 	mux.HandleFunc("POST /v3/{domain}/messages.mime", h.sendMIME)
@@ -151,6 +117,6 @@ func (Provider) Handler(d compat.Deps) http.Handler {
 	mux.HandleFunc("POST /v3/{domain}/{table}", h.createSuppression)
 	mux.HandleFunc("GET /v3/{domain}/{table}/{address}", h.getSuppression)
 	mux.HandleFunc("DELETE /v3/{domain}/{table}/{address}", h.removeSuppression)
-	mux.HandleFunc("/", h.notImplemented("unsupported"))
+	mux.HandleFunc("/", h.Unimplemented("unsupported"))
 	return mux
 }

@@ -74,39 +74,12 @@ func sgError(t *testing.T, a answer, status int) map[string]any {
 
 const ana = `{"personalizations":[{"to":[{"email":"ana@example.org"}]}],"from":{"email":"billing@example.com","name":"Acme"},"subject":"Receipt","content":[{"type":"text/plain","value":"Paid."}]}`
 
-func queued(t *testing.T, in *compattest.Instance) int {
-	t.Helper()
-	var n int
-	if err := in.Pool.QueryRow(t.Context(), `SELECT count(*) FROM mta_queue`).Scan(&n); err != nil {
-		t.Fatal(err)
-	}
-	return n
-}
-
-func raws(t *testing.T, in *compattest.Instance) []string {
-	t.Helper()
-	rows, err := in.Pool.Query(t.Context(), `SELECT convert_from(b.raw, 'UTF8') FROM mta_queue q JOIN mta_bodies b ON b.id = q.body_id ORDER BY q.created_at, q.id`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var s string
-		if err := rows.Scan(&s); err != nil {
-			t.Fatal(err)
-		}
-		out = append(out, s)
-	}
-	return out
-}
-
 func TestKeysTravelAsBearerAndAnswerSendGridStatuses(t *testing.T) {
 	in := compattest.Start(t, compattest.Options{})
 	c := client{t, in}
 	sgError(t, c.send("", ana), http.StatusUnauthorized)
 	sgError(t, c.send("SG.wrong", ana), http.StatusUnauthorized)
-	if queued(t, in) != 0 {
+	if in.Queued(t) != 0 {
 		t.Fatal("a refused key queued mail")
 	}
 	sgError(t, c.do(http.MethodGet, "/v3/messages/x", in.Sending, nil, nil), http.StatusForbidden)
@@ -127,7 +100,7 @@ func TestEachPersonalizationIsOneMessage(t *testing.T) {
 	if a.status != http.StatusAccepted || len(a.raw) != 0 || a.header.Get("X-Message-Id") == "" {
 		t.Fatalf("%d %q %v", a.status, a.raw, a.header)
 	}
-	got := raws(t, in)
+	got := in.Messages(t)
 	if len(got) != 3 {
 		t.Fatalf("%d queued, want one per recipient of two personalizations", len(got))
 	}
@@ -163,7 +136,7 @@ func TestAGzippedBodyIsRead(t *testing.T) {
 	_, _ = z.Write([]byte(ana))
 	_ = z.Close()
 	a := client{t, in}.do(http.MethodPost, "/v3/mail/send", in.Sending, b.Bytes(), map[string]string{"Content-Encoding": "gzip"})
-	if a.status != http.StatusAccepted || queued(t, in) != 1 {
+	if a.status != http.StatusAccepted || in.Queued(t) != 1 {
 		t.Fatalf("%d %s", a.status, a.raw)
 	}
 }
@@ -179,7 +152,7 @@ func TestSandboxModeChecksWithoutSending(t *testing.T) {
 	if e["field"] != "personalizations.0.to.0.email" {
 		t.Fatalf("%v", e)
 	}
-	if queued(t, in) != 0 {
+	if in.Queued(t) != 0 {
 		t.Fatal("sandbox mode queued mail")
 	}
 }
@@ -189,8 +162,8 @@ func TestSendRefusesWhatAfluemDoesNotDo(t *testing.T) {
 	c := client{t, in}
 	for field, body := range map[string]string{
 		"template_id":                  strings.Replace(ana, `"subject"`, `"template_id":"d-123","subject"`, 1),
-		"send_at":                      strings.Replace(ana, `"subject"`, `"send_at":`+itoa(time.Now().Add(time.Hour).Unix())+`,"subject"`, 1),
-		"personalizations.0.send_at":   strings.Replace(ana, `}]}]`, `}],"send_at":`+itoa(time.Now().Add(time.Hour).Unix())+`}]`, 1),
+		"send_at":                      strings.Replace(ana, `"subject"`, `"send_at":`+strconv.FormatInt(time.Now().Add(time.Hour).Unix(), 10)+`,"subject"`, 1),
+		"personalizations.0.send_at":   strings.Replace(ana, `}]}]`, `}],"send_at":`+strconv.FormatInt(time.Now().Add(time.Hour).Unix(), 10)+`}]`, 1),
 		"batch_id":                     strings.Replace(ana, `"subject"`, `"batch_id":"b1","subject"`, 1),
 		"mail_settings.footer":         strings.Replace(ana, `"subject"`, `"mail_settings":{"footer":{"enable":true}},"subject"`, 1),
 		"tracking_settings.ganalytics": strings.Replace(ana, `"subject"`, `"tracking_settings":{"ganalytics":{"enable":true}},"subject"`, 1),
@@ -210,7 +183,7 @@ func TestSendRefusesWhatAfluemDoesNotDo(t *testing.T) {
 			t.Errorf("%s: field %v: %v", field, e["field"], e["message"])
 		}
 	}
-	past := strings.Replace(ana, `"subject"`, `"send_at":`+itoa(time.Now().Add(-time.Minute).Unix())+`,"subject"`, 1)
+	past := strings.Replace(ana, `"subject"`, `"send_at":`+strconv.FormatInt(time.Now().Add(-time.Minute).Unix(), 10)+`,"subject"`, 1)
 	if a := c.send(in.Sending, past); a.status != http.StatusAccepted {
 		t.Fatalf("a past send_at: %d %s", a.status, a.raw)
 	}
@@ -223,12 +196,10 @@ func TestSendRefusesWhatAfluemDoesNotDo(t *testing.T) {
 			t.Errorf("%s %s: help %v", r.method, r.path, e["help"])
 		}
 	}
-	if queued(t, in) != 1 {
-		t.Fatalf("%d queued, want only the past send_at", queued(t, in))
+	if in.Queued(t) != 1 {
+		t.Fatalf("%d queued, want only the past send_at", in.Queued(t))
 	}
 }
-
-func itoa(n int64) string { return strconv.FormatInt(n, 10) }
 
 func TestRateLimitAnswers429WithRetryAfter(t *testing.T) {
 	in := compattest.Start(t, compattest.Options{})
@@ -253,11 +224,11 @@ func TestSuppressedRecipientsAreDroppedAndAsmGroupsAreTopics(t *testing.T) {
 	}
 	grouped := strings.Replace(ana, `"subject"`, `"asm":{"group_id":42},"subject"`, 1)
 	a := c.send(in.Sending, grouped)
-	if a.status != http.StatusAccepted || a.header.Get("X-Message-Id") != "" || queued(t, in) != 0 {
-		t.Fatalf("%d %v, %d queued", a.status, a.header, queued(t, in))
+	if a.status != http.StatusAccepted || a.header.Get("X-Message-Id") != "" || in.Queued(t) != 0 {
+		t.Fatalf("%d %v, %d queued", a.status, a.header, in.Queued(t))
 	}
-	if a := c.send(in.Sending, strings.Replace(grouped, "42", "7", 1)); a.status != http.StatusAccepted || queued(t, in) != 1 {
-		t.Fatalf("another group: %d, %d queued", a.status, queued(t, in))
+	if a := c.send(in.Sending, strings.Replace(grouped, "42", "7", 1)); a.status != http.StatusAccepted || in.Queued(t) != 1 {
+		t.Fatalf("another group: %d, %d queued", a.status, in.Queued(t))
 	}
 }
 
@@ -306,12 +277,12 @@ func TestSuppressionListsReadAfluemRecords(t *testing.T) {
 	if a := c.do(http.MethodPost, "/v3/asm/suppressions/global", in.Admin, []byte(`{"recipient_emails":["tiago.ferraz@example.org"]}`), nil); a.status != http.StatusCreated {
 		t.Fatalf("%d %s", a.status, a.raw)
 	}
-	if a := c.send(in.Sending, strings.Replace(ana, "ana@example.org", "tiago.ferraz@example.org", 1)); a.status != http.StatusAccepted || queued(t, in) != 0 {
-		t.Fatalf("a global unsubscribe did not stop mail: %d, %d queued", a.status, queued(t, in))
+	if a := c.send(in.Sending, strings.Replace(ana, "ana@example.org", "tiago.ferraz@example.org", 1)); a.status != http.StatusAccepted || in.Queued(t) != 0 {
+		t.Fatalf("a global unsubscribe did not stop mail: %d, %d queued", a.status, in.Queued(t))
 	}
 	bypass := strings.Replace(ana, `"subject"`, `"mail_settings":{"bypass_list_management":{"enable":true}},"subject"`, 1)
-	if a := c.send(in.Sending, strings.Replace(bypass, "ana@example.org", "tiago.ferraz@example.org", 1)); a.status != http.StatusAccepted || queued(t, in) != 1 {
-		t.Fatalf("bypass_list_management did not send: %d, %d queued", a.status, queued(t, in))
+	if a := c.send(in.Sending, strings.Replace(bypass, "ana@example.org", "tiago.ferraz@example.org", 1)); a.status != http.StatusAccepted || in.Queued(t) != 1 {
+		t.Fatalf("bypass_list_management did not send: %d, %d queued", a.status, in.Queued(t))
 	}
 	got := c.do(http.MethodGet, "/v3/asm/suppressions/global/tiago.ferraz@example.org", in.Member, nil, nil)
 	if got.status != http.StatusOK || !strings.Contains(string(got.raw), `"recipient_email":"tiago.ferraz@example.org"`) {

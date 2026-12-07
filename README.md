@@ -96,6 +96,10 @@ receiving server's last answer.
   `/compat/sendgrid` and `/compat/mailgun`, so code on a Resend,
   Postmark, SendGrid or Mailgun SDK changes only its base URL and key.
   Works today.
+- **[SDKs](docs/src/content/docs/guides/sdks.mdx)**: TypeScript and
+  Node.js, Python, Go, PHP, Ruby, Java and .NET, each sending with
+  retries under one idempotency key and verifying webhooks. Not yet
+  published to the package registries.
 - **MCP server**: tools for coding agents at `/mcp`, signed in over
   OAuth in the browser as the person who connects the client, with no
   API key. An agent can check or add a domain, read why a message

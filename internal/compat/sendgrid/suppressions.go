@@ -49,12 +49,12 @@ func (l suppressionList) item(r suppression.Record) map[string]any {
 // from offset, the most recent first, or the records of email.
 func (h handler) list(l suppressionList) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !h.manage(w, r, "list"+l.op, false) {
+		if !h.Manage(w, r, "list"+l.op, false) {
 			return
 		}
 		q := r.URL.Query()
 		if q.Get("start_time") != "" || q.Get("end_time") != "" {
-			h.answer(w, r, h.unsupported("start_time", "start_time and end_time on suppression lists: page with limit and offset"))
+			h.Fail(w, r, h.unsupported("start_time", "start_time and end_time on suppression lists: page with limit and offset"))
 			return
 		}
 		if email := q.Get("email"); email != "" {
@@ -66,22 +66,22 @@ func (h handler) list(l suppressionList) http.HandlerFunc {
 			if v := q.Get(name); v != "" {
 				n, err := strconv.Atoi(v)
 				if err != nil || n < 0 || (name == "limit" && (n == 0 || n > MaxListLimit)) {
-					h.invalid(w, name, name+" must be a whole number, limit from 1 to 500")
+					invalid(w, name, name+" must be a whole number, limit from 1 to 500")
 					return
 				}
 				*into = n
 			}
 		}
-		p, err := suppressions.List(r.Context(), h.d.Pool, "", []string{string(l.reason)}, offset, limit)
+		p, err := suppressions.List(r.Context(), h.Pool, "", []string{string(l.reason)}, offset, limit)
 		if err != nil {
-			h.internal(w, r, err)
+			h.Fail(w, r, err)
 			return
 		}
 		out := make([]map[string]any, 0, len(p.Records))
 		for _, a := range p.Records {
 			out = append(out, l.item(a.Record))
 		}
-		writeJSON(w, http.StatusOK, out)
+		compat.WriteJSON(w, http.StatusOK, out)
 	}
 }
 
@@ -89,7 +89,7 @@ func (h handler) list(l suppressionList) http.HandlerFunc {
 // address's active records in the list, empty when it has none.
 func (h handler) get(l suppressionList) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !h.manage(w, r, "get"+l.op, false) {
+		if !h.Manage(w, r, "get"+l.op, false) {
 			return
 		}
 		h.records(w, r, l, r.PathValue("email"))
@@ -100,12 +100,12 @@ func (h handler) records(w http.ResponseWriter, r *http.Request, l suppressionLi
 	out := []map[string]any{}
 	recipient, err := suppression.Normalize(email)
 	if err != nil {
-		writeJSON(w, http.StatusOK, out)
+		compat.WriteJSON(w, http.StatusOK, out)
 		return
 	}
-	found, err := suppressions.Get(r.Context(), h.d.Pool, recipient, time.Now())
+	found, err := suppressions.Get(r.Context(), h.Pool, recipient, time.Now())
 	if err != nil && !errors.Is(err, suppressions.ErrNotSuppressed) {
-		h.internal(w, r, err)
+		h.Fail(w, r, err)
 		return
 	}
 	for _, a := range found.Records {
@@ -113,7 +113,7 @@ func (h handler) records(w http.ResponseWriter, r *http.Request, l suppressionLi
 			out = append(out, l.item(a.Record))
 		}
 	}
-	writeJSON(w, http.StatusOK, out)
+	compat.WriteJSON(w, http.StatusOK, out)
 }
 
 // revoke revokes the active records of email that match; it reports how
@@ -123,7 +123,7 @@ func (h handler) revoke(r *http.Request, email string, match func(suppression.Re
 	if err != nil {
 		return 0, nil
 	}
-	list := suppressions.New(h.d.Pool)
+	list := suppressions.New(h.Pool)
 	all, err := list.Records(r.Context(), suppressions.Tenant, recipient)
 	if err != nil {
 		return 0, err
@@ -146,17 +146,17 @@ func (h handler) revoke(r *http.Request, email string, match func(suppression.Re
 // when it has none. The records stay as evidence.
 func (h handler) remove(l suppressionList) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !h.manage(w, r, "remove"+l.op, true) {
+		if !h.Manage(w, r, "remove"+l.op, true) {
 			return
 		}
 		email := r.PathValue("email")
 		n, err := h.revoke(r, email, func(rec suppression.Record) bool { return rec.Reason == l.reason })
 		if err != nil {
-			h.internal(w, r, err)
+			h.Fail(w, r, err)
 			return
 		}
 		if n == 0 {
-			h.fail(w, r, compat.Error{Status: http.StatusNotFound, Code: compat.CodeNotFound, Detail: email + " is not on the " + l.path + " list"})
+			h.Fail(w, r, compat.Error{Status: http.StatusNotFound, Code: compat.CodeNotFound, Detail: email + " is not on the " + l.path + " list"})
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -173,70 +173,70 @@ func global(rec suppression.Record) bool {
 // unsubscribe record for all marketing mail, which stops every send that
 // does not bypass list management.
 func (h handler) addGlobal(w http.ResponseWriter, r *http.Request) {
-	if !h.manage(w, r, "addGlobalUnsubscribes", true) {
+	if !h.Manage(w, r, "addGlobalUnsubscribes", true) {
 		return
 	}
 	var body struct {
 		RecipientEmails []string `json:"recipient_emails"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.RecipientEmails) == 0 {
-		h.invalid(w, "recipient_emails", "recipient_emails must be an array of at least one email address")
+		invalid(w, "recipient_emails", "recipient_emails must be an array of at least one email address")
 		return
 	}
-	list := suppressions.New(h.d.Pool)
+	list := suppressions.New(h.Pool)
 	added := make([]string, 0, len(body.RecipientEmails))
 	for _, email := range body.RecipientEmails {
 		recipient, err := suppression.Normalize(email)
 		if err != nil {
-			h.invalid(w, "recipient_emails", email+" is not an email address")
+			invalid(w, "recipient_emails", email+" is not an email address")
 			return
 		}
 		if _, err := list.Suppress(r.Context(), suppression.Record{
 			Tenant: suppressions.Tenant, Recipient: recipient, Topic: suppression.AllMarketing,
 			Reason: suppression.ReasonUnsubscribe, Source: "sendgrid:asm_global",
 		}); err != nil {
-			h.internal(w, r, err)
+			h.Fail(w, r, err)
 			return
 		}
 		added = append(added, recipient)
 	}
-	writeJSON(w, http.StatusCreated, map[string][]string{"recipient_emails": added})
+	compat.WriteJSON(w, http.StatusCreated, map[string][]string{"recipient_emails": added})
 }
 
 // getGlobal answers GET /v3/asm/suppressions/global/{email}: the address
 // when it has a global unsubscribe, an empty object when not.
 func (h handler) getGlobal(w http.ResponseWriter, r *http.Request) {
-	if !h.manage(w, r, "getGlobalUnsubscribe", false) {
+	if !h.Manage(w, r, "getGlobalUnsubscribe", false) {
 		return
 	}
 	email := r.PathValue("email")
 	recipient, err := suppression.Normalize(email)
 	if err != nil {
-		writeJSON(w, http.StatusOK, map[string]string{})
+		compat.WriteJSON(w, http.StatusOK, map[string]string{})
 		return
 	}
-	found, err := suppressions.Get(r.Context(), h.d.Pool, recipient, time.Now())
+	found, err := suppressions.Get(r.Context(), h.Pool, recipient, time.Now())
 	if err != nil && !errors.Is(err, suppressions.ErrNotSuppressed) {
-		h.internal(w, r, err)
+		h.Fail(w, r, err)
 		return
 	}
 	for _, a := range found.Records {
 		if global(a.Record) {
-			writeJSON(w, http.StatusOK, map[string]string{"recipient_email": recipient})
+			compat.WriteJSON(w, http.StatusOK, map[string]string{"recipient_email": recipient})
 			return
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]string{})
+	compat.WriteJSON(w, http.StatusOK, map[string]string{})
 }
 
 // removeGlobal answers DELETE /v3/asm/suppressions/global/{email}: it
 // revokes the address's global unsubscribes and answers 204.
 func (h handler) removeGlobal(w http.ResponseWriter, r *http.Request) {
-	if !h.manage(w, r, "removeGlobalUnsubscribe", true) {
+	if !h.Manage(w, r, "removeGlobalUnsubscribe", true) {
 		return
 	}
 	if _, err := h.revoke(r, r.PathValue("email"), global); err != nil {
-		h.internal(w, r, err)
+		h.Fail(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

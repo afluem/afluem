@@ -5,31 +5,25 @@ description: Send through the instance from code that uses a Resend SDK by chang
 
 import { Tabs, TabItem } from "@astrojs/starlight/components";
 
-Code that uses an official Resend SDK sends through the instance with
-two changes: the base URL points at `/compat/resend` and the key is an
-Afluem API key. The [coverage](/docs/guides/compatibility/#resend) lists
-each route.
+Code that uses an official Resend SDK sends through the instance when it changes two settings: the base URL, which points at `/compat/resend`, and the API key, which is an Afluem key.
 
-## 1. Add the domain
+The Node.js tab runs in the instance's conformance tests against `resend` 6.39.0. The Python, Go, PHP and Ruby tabs follow the source of `resend` 2.55.0 (PyPI), `resend-go` v4.12.2, `resend-php` 1.19.0 and the `resend` gem 1.20.0; the tests do not run them. The .NET tab is not checked against its source.
 
-Add the From domain in the console and publish its records
-([Domains](/docs/console/domains/)). Mail from a domain the instance
-does not have answers `403 validation_error`, as on Resend.
+## What you change
 
-## 2. Create a key
+1. Add the From domain in the console and publish its records ([Domains](/docs/console/domains/)). Mail from a domain the instance does not have answers `403 validation_error`, as on Resend.
+2. Create a key in Settings > API keys and use it where the Resend key was. Sending needs nothing more; code that also reads emails or manages domains or API keys needs `Full access`, which acts as the user who created the key.
+3. Point the base URL at `https://mail.example.com/compat/resend`, as below.
 
-Create a key in Settings > API keys. Sending needs nothing more. Code
-that also reads emails or manages domains or API keys needs
-`Full access`, which acts as the user who created the key.
+## Before and after
 
-## 3. Change the base URL
-
-<Tabs syncKey="sdk">
+<Tabs syncKey="lang">
 <TabItem label="Node.js">
 
-```sh
-RESEND_BASE_URL=https://mail.example.com/compat/resend
-RESEND_API_KEY=afl_...
+```diff
+- RESEND_API_KEY=re_...
++ RESEND_API_KEY=afl_...
++ RESEND_BASE_URL=https://mail.example.com/compat/resend
 ```
 
 Or `new Resend(process.env.RESEND_API_KEY, { baseUrl: "https://mail.example.com/compat/resend" })`.
@@ -37,62 +31,61 @@ Or `new Resend(process.env.RESEND_API_KEY, { baseUrl: "https://mail.example.com/
 </TabItem>
 <TabItem label="Python">
 
-```sh
-RESEND_API_URL=https://mail.example.com/compat/resend
-RESEND_API_KEY=afl_...
+```diff
+- RESEND_API_KEY=re_...
++ RESEND_API_KEY=afl_...
++ RESEND_API_URL=https://mail.example.com/compat/resend
 ```
+
+The SDK reads `RESEND_API_URL` when `resend` is imported; code that sets it later assigns `resend.api_url` instead.
 
 </TabItem>
 <TabItem label="Go">
 
-```sh
-RESEND_BASE_URL=https://mail.example.com/compat/resend/
+```diff
++ RESEND_BASE_URL=https://mail.example.com/compat/resend/
 ```
 
-The Go SDK resolves each path against the base URL, so the trailing
-slash is required.
+The Go SDK resolves each path against the base URL, so the trailing slash is required.
 
 </TabItem>
 <TabItem label="PHP">
 
-```sh
-RESEND_BASE_URL=https://mail.example.com/compat/resend
+```diff
++ RESEND_BASE_URL=https://mail.example.com/compat/resend
 ```
 
 </TabItem>
 <TabItem label="Ruby">
 
-```sh
-RESEND_BASE_URL=https://mail.example.com/compat/resend
+```diff
++ RESEND_BASE_URL=https://mail.example.com/compat/resend/
 ```
+
+The gem appends each path, such as `emails`, to the base URL, so the trailing slash is required. It reads `RESEND_BASE_URL` when the gem is loaded.
 
 </TabItem>
 <TabItem label=".NET">
 
-Set `ApiUrl` in `ResendClientOptions` to
-`https://mail.example.com/compat/resend/`, with the trailing slash.
+Set `ApiUrl` in `ResendClientOptions` to `https://mail.example.com/compat/resend/`, with the trailing slash. This tab is not checked against the .NET SDK's source.
 
 </TabItem>
 </Tabs>
 
+## What is covered
+
+`POST /emails`, `POST /emails/batch`, `GET /emails/{id}`, the domain routes except `DELETE /domains/{id}`, and the API key routes. [Compatible APIs](/docs/guides/compatibility/#resend) lists each route; every other route answers 501.
+
 ## What differs
 
-- The instance queues one message per recipient. `id` is the first
-  message's id; each recipient's delivery shows in Messages.
+- The instance queues one message per recipient. `id` is the first message's id; each recipient's delivery shows in Messages.
 - `tags` are checked but not stored.
 - `scheduled_at`, templates and email updates or cancels answer 501.
 - `DELETE /domains/{id}` answers 501; remove a domain in the console.
 - `region` is ignored: mail leaves from the instance.
-- A wrong key answers `403 invalid_api_key` and a missing one
-  `401 missing_api_key`, as on Resend.
-- A send past the key's hourly limit answers
-  `429 rate_limit_exceeded` with `Retry-After`.
+- A wrong key answers `403 invalid_api_key` and a missing one `401 missing_api_key`, as on Resend.
+- A send past the key's hourly limit answers `429 rate_limit_exceeded` with `Retry-After`.
 
 ## Webhooks
 
-Add an endpoint with the `Resend` format in Webhooks, or
-`{"format": "resend"}` on `POST /v1/webhooks`. The endpoint gets
-`email.delivered`, `email.delivery_delayed`, `email.bounced`,
-`email.complained`, `email.opened` and `email.clicked`, signed with
-`svix-*` headers. Replace the Resend signing secret with the one the
-instance shows; `resend.webhooks.verify` checks it unchanged.
+Add an endpoint with the `Resend` format in Webhooks, or `{"format": "resend"}` on `POST /v1/webhooks`. The endpoint gets `email.delivered`, `email.delivery_delayed`, `email.bounced`, `email.complained`, `email.opened` and `email.clicked`, signed with `svix-*` headers. Replace the Resend signing secret with the one the instance shows; `resend.webhooks.verify` checks it unchanged.

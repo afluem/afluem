@@ -16,6 +16,7 @@ import (
 	"github.com/afluem/afluem/internal/requestlog"
 	"github.com/afluem/afluem/internal/statuswriter"
 	"github.com/afluem/afluem/internal/store"
+	"github.com/afluem/afluem/internal/webhooks"
 )
 
 // PublicDocs is where the docs are published, for an instance without
@@ -31,9 +32,13 @@ func Compat(d Deps, providers ...compat.Provider) http.Handler {
 	if d.PublicURL != "" {
 		docs = strings.TrimSuffix(d.PublicURL, "/") + "/docs"
 	}
+	fetch := d.CompatFetch
+	if fetch == nil {
+		fetch = webhooks.SafeClient(false)
+	}
 	cd := compat.Deps{
 		Pool: d.Pool, Enqueuer: d.Enqueuer, Secrets: d.Secrets, Hostname: d.Hostname, DNS: srv.resolver(),
-		Fetch: d.CompatFetch, Docs: docs, Log: log,
+		Fetch: fetch, Docs: docs, Log: log,
 	}
 	byName := map[string]compat.Provider{}
 	handlers := map[string]http.Handler{}

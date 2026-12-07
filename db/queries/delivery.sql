@@ -47,6 +47,9 @@ ON CONFLICT (id) DO NOTHING;
 -- name: GetMessageForUpdate :one
 SELECT * FROM messages WHERE id = $1 FOR UPDATE;
 
+-- name: LockMessageKey :exec
+SELECT pg_advisory_xact_lock(hashtextextended(sqlc.arg(key)::text, 0));
+
 -- name: FindMessage :one
 SELECT id FROM messages
 WHERE provider_message_id = sqlc.arg(provider_message_id) AND connection_id = sqlc.arg(connection_id) AND recipient = sqlc.arg(recipient)

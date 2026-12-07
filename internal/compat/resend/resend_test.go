@@ -55,15 +55,6 @@ func resendError(t *testing.T, status int, body map[string]any, wantStatus int, 
 
 const ana = `{"from":"Acme <billing@example.com>","to":"ana@example.org","subject":"Receipt","text":"Paid."}`
 
-func messages(t *testing.T, in *compattest.Instance) int {
-	t.Helper()
-	var n int
-	if err := in.Pool.QueryRow(t.Context(), `SELECT count(*) FROM mta_queue`).Scan(&n); err != nil {
-		t.Fatal(err)
-	}
-	return n
-}
-
 func TestKeysTravelAsBearerAndAreCheckedFirst(t *testing.T) {
 	in := compattest.Start(t, compattest.Options{})
 	c := client{t, in}
@@ -71,7 +62,7 @@ func TestKeysTravelAsBearerAndAreCheckedFirst(t *testing.T) {
 	resendError(t, status, body, http.StatusUnauthorized, "missing_api_key")
 	status, _, body = c.do(http.MethodPost, "/emails", "re_123", ana, nil)
 	resendError(t, status, body, http.StatusForbidden, "invalid_api_key")
-	if messages(t, in) != 0 {
+	if in.Queued(t) != 0 {
 		t.Fatal("a refused key queued mail")
 	}
 	status, _, body = c.do(http.MethodGet, "/domains", in.Sending, "", nil)
@@ -89,13 +80,10 @@ func TestSendTakesResendFieldsIntoTheOneSendPath(t *testing.T) {
 	if status != http.StatusOK || body["id"] == nil {
 		t.Fatalf("%d %v", status, body)
 	}
-	if n := messages(t, in); n != 3 {
+	if n := in.Queued(t); n != 3 {
 		t.Fatalf("%d queued, want one per recipient", n)
 	}
-	var raw string
-	if err := in.Pool.QueryRow(t.Context(), `SELECT convert_from(b.raw, 'UTF8') FROM mta_queue q JOIN mta_bodies b ON b.id = q.body_id LIMIT 1`).Scan(&raw); err != nil {
-		t.Fatal(err)
-	}
+	raw := in.Messages(t)[0]
 	for _, want := range []string{"Cc: <bia@example.org>", "Reply-To: <help@example.com>", "X-Invoice: 42", "multipart/mixed", "filename=receipt.txt", "cGFpZA=="} {
 		if !strings.Contains(raw, want) {
 			t.Errorf("message lacks %q", want)
@@ -131,7 +119,7 @@ func TestSendRefusesWhatAfluemDoesNotDoIn501(t *testing.T) {
 		status, _, body := c.do(r.method, r.path, in.Admin, "{}", nil)
 		resendError(t, status, body, http.StatusNotImplemented, "not_implemented")
 	}
-	if messages(t, in) != 0 {
+	if in.Queued(t) != 0 {
 		t.Fatal("a refused send queued mail")
 	}
 }
@@ -147,7 +135,7 @@ func TestSendAnswersValidationAndIdempotencyAsResend(t *testing.T) {
 	idem := map[string]string{"Idempotency-Key": "order-1"}
 	status, _, first := c.do(http.MethodPost, "/emails", in.Sending, ana, idem)
 	status2, _, again := c.do(http.MethodPost, "/emails", in.Sending, ana, idem)
-	if status != http.StatusOK || status2 != http.StatusOK || first["id"] != again["id"] || messages(t, in) != 1 {
+	if status != http.StatusOK || status2 != http.StatusOK || first["id"] != again["id"] || in.Queued(t) != 1 {
 		t.Fatalf("%v %v", first, again)
 	}
 	status, _, body = c.do(http.MethodPost, "/emails", in.Sending, strings.Replace(ana, "Paid.", "Due.", 1), idem)
@@ -169,13 +157,13 @@ func TestBatchIsStrictOrPermissive(t *testing.T) {
 	bad := `{"from":"billing@example.com","to":"nobody","subject":"x","text":"x"}`
 	status, _, body := c.do(http.MethodPost, "/emails/batch", in.Sending, "["+ana+","+bad+"]", nil)
 	resendError(t, status, body, http.StatusUnprocessableEntity, "validation_error")
-	if !strings.HasPrefix(body["message"].(string), "emails[1]: ") || messages(t, in) != 0 {
+	if !strings.HasPrefix(body["message"].(string), "emails[1]: ") || in.Queued(t) != 0 {
 		t.Fatalf("strict: %v", body)
 	}
 	status, _, body = c.do(http.MethodPost, "/emails/batch", in.Sending, "["+ana+","+bad+"]", map[string]string{"x-batch-validation": "permissive"})
 	data, _ := body["data"].([]any)
 	errs, _ := body["errors"].([]any)
-	if status != http.StatusOK || len(data) != 1 || len(errs) != 1 || errs[0].(map[string]any)["index"] != float64(1) || messages(t, in) != 1 {
+	if status != http.StatusOK || len(data) != 1 || len(errs) != 1 || errs[0].(map[string]any)["index"] != float64(1) || in.Queued(t) != 1 {
 		t.Fatalf("permissive: %d %v", status, body)
 	}
 }
@@ -197,10 +185,7 @@ func TestAttachmentsByURLRefusePrivateAddresses(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("%d %v", status, body)
 	}
-	var raw string
-	if err := open.Pool.QueryRow(t.Context(), `SELECT convert_from(raw, 'UTF8') FROM mta_bodies`).Scan(&raw); err != nil {
-		t.Fatal(err)
-	}
+	raw := open.Messages(t)[0]
 	if !strings.Contains(raw, "Content-Type: application/pdf") || !strings.Contains(raw, "filename=42") {
 		t.Fatalf("attachment:\n%s", raw)
 	}

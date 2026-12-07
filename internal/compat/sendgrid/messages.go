@@ -36,17 +36,17 @@ func status(state string) string {
 }
 
 func (h handler) getMessage(w http.ResponseWriter, r *http.Request) {
-	if !h.manage(w, r, "getMessage", false) {
+	if !h.Manage(w, r, "getMessage", false) {
 		return
 	}
 	id := r.PathValue("id")
-	m, err := messages.Get(r.Context(), h.d.Pool, id)
+	m, err := messages.Get(r.Context(), h.Pool, id)
 	if errors.Is(err, messages.ErrNotFound) {
-		h.fail(w, r, compat.Error{Status: http.StatusNotFound, Code: compat.CodeNotFound, Detail: "no message " + id})
+		h.Fail(w, r, compat.Error{Status: http.StatusNotFound, Code: compat.CodeNotFound, Detail: "no message " + id})
 		return
 	}
 	if err != nil {
-		h.internal(w, r, err)
+		h.Fail(w, r, err)
 		return
 	}
 	out := messageObject{MsgID: m.ID.String(), ToEmail: m.Recipient, Status: status(m.State)}
@@ -64,5 +64,5 @@ func (h handler) getMessage(w http.ResponseWriter, r *http.Request) {
 	if m.Engagement != nil {
 		out.OpensCount, out.ClicksCount = m.Engagement.Opens, m.Engagement.Clicks
 	}
-	writeJSON(w, http.StatusOK, out)
+	compat.WriteJSON(w, http.StatusOK, out)
 }

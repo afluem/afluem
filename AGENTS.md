@@ -107,9 +107,12 @@ Test environment gotchas:
   before reading the body and logs the request as source `api_key`,
   operation `<provider>.<op>`. Mail goes only through `sending.Send`, the
   function `POST /v1/emails` calls, or `sending.SendRaw` for a raw MIME
-  send; a provider adds no send rule of its own. Errors use the provider's shape and statuses; a route Afluem does
-  not serve answers 501 through `compat.NotImplemented`, which links the
-  coverage page. A provider's webhook `Format` registers in
+  send; a provider adds no send rule of its own. A provider's route
+  handlers embed `compat.Routes` (`Fail`, `Manage`, `Unimplemented`)
+  and return `compat.Error` values, which the provider's `WriteError`
+  renders in its shape and statuses; `compat.SendError` maps a send
+  error. A route Afluem does not serve answers 501 through
+  `compat.NotImplemented`, which links the coverage page. A provider's webhook `Format` registers in
   `internal/compat/all`; one that signs in the body, as Mailgun's,
   also implements `webhooks.BodySigner`. Each provider has a file in
   `compat/conformance/src/<provider>.test.ts` that runs its official SDK
@@ -169,6 +172,10 @@ Test environment gotchas:
   and `request_logs` by time. `internal/partitions` is the one helper;
   ids come from `partitions.NewUUIDv7`. An own message's id is its
   `mta_queue` id; `ingest.MessageID` derives a provider message's id.
+  A partitioned table cannot hold a unique key without the partition
+  key, so a provider message without a send time is looked up under a
+  transaction advisory lock (`LockMessageKey`) to keep one row per
+  message when workers ingest its events at once.
 - `internal/retention` (jobs role) is the only code that deletes rows
   for their age or expiry: it drops whole days and batch-deletes the
   rest (sessions, sign-up and OAuth codes, expired OAuth tokens, unused
@@ -267,9 +274,11 @@ only routes.
 - `internal/sending`: the one send path (`Compose`, `Send`, `SendRaw`, `FailureOf`)
   behind `POST /v1/emails` and every compatible API.
 - `internal/compat`: the provider-compatible APIs (`Provider`, `Error`,
-  `Caller`), one subpackage per provider, `compat/all` registering them
+  `Caller`, `Routes`), one subpackage per provider, `compat/all` registering them
   and their webhook formats, `compat/compattest` starting them over a
-  fresh database. `compat/conformance`: the official SDKs run against it.
+  fresh database. `compat/conformance`: the official Node.js SDKs run
+  against it; the migrate guides mark the other languages' lines as read
+  from source, not run.
 - `internal/queue`, `internal/port`, `internal/mta`, `internal/nodes`,
   `internal/handoff`: the send path (enqueue, claim, build, record,
   expiry; node heartbeats and ownership).

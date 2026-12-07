@@ -68,17 +68,22 @@ type limits struct {
 	oauth      map[string]*ratelimit.Limiter
 }
 
-func newLimits() *limits {
+func newLimits(now func() time.Time) *limits {
+	limiter := func(o limitOf) *ratelimit.Limiter {
+		l := ratelimit.NewLimiter(o.burst, o.every)
+		l.Now = now
+		return l
+	}
 	l := &limits{
-		refused:    ratelimit.NewLimiter(refusedLimit.burst, refusedLimit.every),
+		refused:    limiter(refusedLimit),
 		operations: map[string]*ratelimit.Limiter{},
 		oauth:      map[string]*ratelimit.Limiter{},
 	}
 	for op, o := range operationLimits {
-		l.operations[op] = ratelimit.NewLimiter(o.burst, o.every)
+		l.operations[op] = limiter(o)
 	}
 	for name, o := range oauthLimits {
-		l.oauth[name] = ratelimit.NewLimiter(o.burst, o.every)
+		l.oauth[name] = limiter(o)
 	}
 	return l
 }

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/afluem/afluem/internal/auth"
 	"github.com/afluem/afluem/internal/connection/connectiontest"
@@ -154,7 +155,8 @@ func TestFirstAdminLogInAndLogOut(t *testing.T) {
 
 func TestWrongPasswordsAreLimitedPerAddress(t *testing.T) {
 	pool := connectiontest.Database(t)
-	h := New(Deps{Pool: pool})
+	frozen := time.Now()
+	h := New(Deps{Pool: pool, Now: func() time.Time { return frozen }})
 	b := &browser{t: t, h: h, remote: "192.0.2.1:4242"}
 	b.call(http.MethodPost, "/v1/auth/signup", anaSignUp, http.StatusCreated, nil)
 	b.cookie = nil

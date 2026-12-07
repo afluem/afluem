@@ -26,7 +26,7 @@ export default defineConfig({
       ],
       sidebar: [
         { label: "Get started", items: ["index", "quickstart", "glossary"] },
-        { label: "Guides", items: ["guides/send-email", "guides/smtp", "guides/tracking", "guides/errors", "guides/compatibility", "guides/migrate-from-resend", "guides/migrate-from-sendgrid", "guides/migrate-from-postmark", "guides/migrate-from-mailgun"] },
+        { label: "Guides", items: ["guides/send-email", "guides/sdks", "guides/smtp", "guides/tracking", "guides/errors", "guides/compatibility", "guides/migrate-from-resend", "guides/migrate-from-sendgrid", "guides/migrate-from-postmark", "guides/migrate-from-mailgun"] },
         {
           label: "Self-hosting",
           items: [

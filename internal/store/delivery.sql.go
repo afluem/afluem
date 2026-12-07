@@ -321,6 +321,15 @@ func (q *Queries) ListActiveProviderConnections(ctx context.Context) ([]Provider
 	return items, nil
 }
 
+const lockMessageKey = `-- name: LockMessageKey :exec
+SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
+`
+
+func (q *Queries) LockMessageKey(ctx context.Context, key string) error {
+	_, err := q.db.Exec(ctx, lockMessageKey, key)
+	return err
+}
+
 const updateMessage = `-- name: UpdateMessage :exec
 UPDATE messages SET
     state = $1,

@@ -12,7 +12,6 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"net/mail"
 	"net/url"
 	"path"
 	"regexp"
@@ -85,25 +84,16 @@ type email struct {
 
 var tagPart = regexp.MustCompile(`^[A-Za-z0-9_-]{1,256}$`)
 
-// fail is an error of one email, in the shape the route answers it.
-type fail struct{ e compat.Error }
-
-func (f fail) Error() string { return f.e.Detail }
-
-func invalid(detail string) error {
-	return fail{e: compat.Error{Status: http.StatusUnprocessableEntity, Code: compat.CodeValidation, Detail: detail}}
-}
-
 // toEmail checks the fields Afluem takes differently from Resend and
 // returns the email sending.Send takes, its attachments fetched.
 func (h handler) toEmail(ctx context.Context, e email) (sending.Email, error) {
 	if e.ScheduledAt != nil && *e.ScheduledAt != "" {
-		return sending.Email{}, fail{e: compat.Error{Status: http.StatusNotImplemented, Code: compat.CodeNotImplemented,
-			Detail: "Afluem does not schedule email: send without scheduled_at, at the time to send; see " + h.d.Docs + compat.CoveragePage}}
+		return sending.Email{}, compat.Error{Status: http.StatusNotImplemented, Code: compat.CodeNotImplemented,
+			Detail: "Afluem does not schedule email: send without scheduled_at, at the time to send; see " + h.Docs + compat.CoveragePage}
 	}
 	if len(bytes.TrimSpace(e.Template)) > 0 && !bytes.Equal(bytes.TrimSpace(e.Template), []byte("null")) {
-		return sending.Email{}, fail{e: compat.Error{Status: http.StatusNotImplemented, Code: compat.CodeNotImplemented,
-			Detail: "Afluem does not store templates: send html or text; see " + h.d.Docs + compat.CoveragePage}}
+		return sending.Email{}, compat.Error{Status: http.StatusNotImplemented, Code: compat.CodeNotImplemented,
+			Detail: "Afluem does not store templates: send html or text; see " + h.Docs + compat.CoveragePage}
 	}
 	for i, t := range e.Tags {
 		if !tagPart.MatchString(t.Name) || !tagPart.MatchString(t.Value) {
@@ -135,7 +125,7 @@ func (h handler) toEmail(ctx context.Context, e email) (sending.Email, error) {
 func (h handler) attachment(ctx context.Context, i int, a attachment, budget int) (sending.Attachment, error) {
 	field := fmt.Sprintf("attachments[%d]", i)
 	bad := func(detail string) error {
-		return fail{e: compat.Error{Status: http.StatusUnprocessableEntity, Code: codeAttachment, Detail: field + ": " + detail}}
+		return compat.Error{Status: http.StatusUnprocessableEntity, Code: codeAttachment, Detail: field + ": " + detail}
 	}
 	out := sending.Attachment{Filename: a.Filename, ContentType: a.ContentType, ContentID: a.ContentID}
 	switch {
@@ -147,7 +137,7 @@ func (h handler) attachment(ctx context.Context, i int, a attachment, budget int
 			return out, bad("content must be base64")
 		}
 		if len(b) > budget {
-			return out, fail{e: compat.Error{Status: http.StatusRequestEntityTooLarge, Code: compat.CodeValidation, Detail: "the attachments are larger than 10 MiB"}}
+			return out, compat.Error{Status: http.StatusRequestEntityTooLarge, Code: compat.CodeValidation, Detail: "the attachments are larger than 10 MiB"}
 		}
 		out.Content = b
 	case a.Path != "":
@@ -161,7 +151,7 @@ func (h handler) attachment(ctx context.Context, i int, a attachment, budget int
 		if err != nil {
 			return out, bad("path must be an http or https URL")
 		}
-		resp, err := h.d.FetchClient().Do(req) //nolint:gosec // G704: the fetch client refuses private addresses at dial time
+		resp, err := h.Fetch.Do(req) //nolint:gosec // G704: the fetch client refuses private addresses at dial time
 		if err != nil {
 			return out, bad("path could not be downloaded; it must answer from a public address")
 		}
@@ -174,7 +164,7 @@ func (h handler) attachment(ctx context.Context, i int, a attachment, budget int
 			return out, bad("path could not be downloaded")
 		}
 		if len(b) > budget {
-			return out, fail{e: compat.Error{Status: http.StatusRequestEntityTooLarge, Code: compat.CodeValidation, Detail: "the attachments are larger than 10 MiB"}}
+			return out, compat.Error{Status: http.StatusRequestEntityTooLarge, Code: compat.CodeValidation, Detail: "the attachments are larger than 10 MiB"}
 		}
 		out.Content = b
 		if out.Filename == "" {
@@ -201,52 +191,19 @@ func (h handler) send(ctx context.Context, e email, idem string, hash []byte) (q
 	if err != nil {
 		return queue.Submitted{}, err
 	}
-	res, err := sending.Send(ctx, h.d.Enqueuer, sending.Request{Key: caller.Key, Email: m, Idempotency: idem, Hash: hash}, time.Now())
+	res, err := sending.Send(ctx, h.Enqueuer, sending.Request{Key: caller.Key, Email: m, Idempotency: idem, Hash: hash}, time.Now())
 	if err == nil {
 		return res, nil
 	}
 	switch {
 	case errors.Is(err, queue.ErrKeyReused):
-		return res, fail{e: compat.Error{Status: http.StatusConflict, Code: codeIdempotencyReused, Detail: strings.TrimPrefix(err.Error(), "queue: ")}}
+		return res, compat.Error{Status: http.StatusConflict, Code: codeIdempotencyReused, Detail: strings.TrimPrefix(err.Error(), "queue: ")}
 	case errors.Is(err, queue.ErrKeyBusy):
-		return res, fail{e: compat.Error{Status: http.StatusConflict, Code: codeIdempotencyBusy, Detail: strings.TrimPrefix(err.Error(), "queue: ") + "; retry to read its answer"}}
-	case errors.Is(err, queue.ErrAllSuppressed):
-		return res, invalid("every recipient is suppressed: " + sending.SuppressedList(res.Suppressed))
+		return res, compat.Error{Status: http.StatusConflict, Code: codeIdempotencyBusy, Detail: strings.TrimPrefix(err.Error(), "queue: ") + "; retry to read its answer"}
 	case errors.Is(err, queue.ErrUnknownDomain):
-		return res, fail{e: compat.Error{Status: http.StatusForbidden, Code: compat.CodeValidation, Detail: err.Error()}}
+		return res, compat.Error{Status: http.StatusForbidden, Code: compat.CodeValidation, Detail: err.Error()}
 	}
-	f, ok := sending.FailureOf(err, "")
-	if !ok {
-		return res, err
-	}
-	code := f.Code
-	if f.Status == http.StatusTooManyRequests {
-		code = compat.CodeRateLimited
-	}
-	return res, fail{e: compat.Error{Status: f.Status, Code: code, Detail: f.Detail, RetryAfter: f.RetryAfter}}
-}
-
-func (h handler) answer(w http.ResponseWriter, r *http.Request, err error) {
-	if f, ok := errors.AsType[fail](err); ok {
-		h.fail(w, r, f.e)
-		return
-	}
-	h.internal(w, r, err)
-}
-
-// read reads the body, answering 413 past the guard's limit.
-func (h handler) read(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
-	b, err := io.ReadAll(r.Body)
-	if err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			h.fail(w, r, compat.Error{Status: http.StatusRequestEntityTooLarge, Code: compat.CodeValidation, Detail: "the request body is too large"})
-		} else {
-			h.invalid(w, r, "the request body could not be read")
-		}
-		return nil, false
-	}
-	return b, true
+	return res, compat.SendError(err, res, "")
 }
 
 // idempotencyKey reads the Idempotency-Key header, answering 400 to a
@@ -258,7 +215,7 @@ func (h handler) idempotencyKey(w http.ResponseWriter, r *http.Request) (string,
 	}
 	key := strings.Join(vs, ",")
 	if err := sending.CheckIdempotencyKey(key); err != nil {
-		h.fail(w, r, compat.Error{Status: http.StatusBadRequest, Code: codeIdempotencyKey, Detail: err.Error()})
+		h.Fail(w, r, compat.Error{Status: http.StatusBadRequest, Code: codeIdempotencyKey, Detail: err.Error()})
 		return "", false
 	}
 	return key, true
@@ -270,19 +227,20 @@ func (h handler) sendEmail(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	body, ok := h.read(w, r)
-	if !ok {
+	body, err := compat.ReadBody(r)
+	if err != nil {
+		h.Fail(w, r, err)
 		return
 	}
 	var e email
 	if err := json.Unmarshal(body, &e); err != nil {
-		h.invalid(w, r, "the body must be a JSON email: "+err.Error())
+		h.Fail(w, r, invalid("the body must be a JSON email: "+err.Error()))
 		return
 	}
 	hash := sha256.Sum256(body)
 	res, err := h.send(r.Context(), e, idem, hash[:])
 	if err != nil {
-		h.answer(w, r, err)
+		h.Fail(w, r, err)
 		return
 	}
 	if !res.Replayed {
@@ -290,7 +248,7 @@ func (h handler) sendEmail(w http.ResponseWriter, r *http.Request) {
 			requestlog.NoteOf(r.Context()).AddMessages(m.ID)
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"id": res.Data[0].ID})
+	compat.WriteJSON(w, http.StatusOK, map[string]string{"id": res.Data[0].ID})
 }
 
 type batchError struct {
@@ -307,21 +265,22 @@ func (h handler) sendBatch(w http.ResponseWriter, r *http.Request) {
 	}
 	mode := r.Header.Get("x-batch-validation")
 	if mode != "" && mode != "strict" && mode != "permissive" {
-		h.invalid(w, r, "x-batch-validation must be strict or permissive")
+		h.Fail(w, r, invalid("x-batch-validation must be strict or permissive"))
 		return
 	}
 	permissive := mode == "permissive"
-	body, ok := h.read(w, r)
-	if !ok {
+	body, err := compat.ReadBody(r)
+	if err != nil {
+		h.Fail(w, r, err)
 		return
 	}
 	var raws []json.RawMessage
 	if err := json.Unmarshal(body, &raws); err != nil {
-		h.invalid(w, r, "the body must be a JSON array of emails")
+		h.Fail(w, r, invalid("the body must be a JSON array of emails"))
 		return
 	}
 	if len(raws) == 0 || len(raws) > MaxBatch {
-		h.invalid(w, r, "a batch holds 1 to 100 emails")
+		h.Fail(w, r, invalid("a batch holds 1 to 100 emails"))
 		return
 	}
 	emails := make([]email, len(raws))
@@ -338,7 +297,7 @@ func (h handler) sendBatch(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if !permissive {
-			h.answer(w, r, prefixed(i, err))
+			h.Fail(w, r, prefixed(i, err))
 			return
 		}
 		errs = append(errs, batchError{i, err.Error()})
@@ -358,11 +317,11 @@ func (h handler) sendBatch(w http.ResponseWriter, r *http.Request) {
 		res, err := h.send(ctx, e, key, hash[:])
 		if err != nil {
 			if !permissive {
-				h.answer(w, r, prefixed(i, err))
+				h.Fail(w, r, prefixed(i, err))
 				return
 			}
-			if _, ok := errors.AsType[fail](err); !ok {
-				h.internal(w, r, err)
+			if _, ok := errors.AsType[compat.Error](err); !ok {
+				h.Fail(w, r, err)
 				return
 			}
 			errs = append(errs, batchError{i, err.Error()})
@@ -376,10 +335,10 @@ func (h handler) sendBatch(w http.ResponseWriter, r *http.Request) {
 		data = append(data, map[string]string{"id": res.Data[0].ID})
 	}
 	if permissive {
-		writeJSON(w, http.StatusOK, map[string]any{"data": data, "errors": errs})
+		compat.WriteJSON(w, http.StatusOK, map[string]any{"data": data, "errors": errs})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"data": data})
+	compat.WriteJSON(w, http.StatusOK, map[string]any{"data": data})
 }
 
 // check validates e without fetching its attachments or queuing it.
@@ -403,8 +362,8 @@ func (h handler) check(ctx context.Context, e email) error {
 }
 
 func prefixed(i int, err error) error {
-	if f, ok := errors.AsType[fail](err); ok {
-		f.e.Detail = fmt.Sprintf("emails[%d]: %s", i, f.e.Detail)
+	if f, ok := errors.AsType[compat.Error](err); ok {
+		f.Detail = fmt.Sprintf("emails[%d]: %s", i, f.Detail)
 		return f
 	}
 	return err
@@ -452,38 +411,23 @@ func lastEvent(m messages.Message) string {
 }
 
 func (h handler) getEmail(w http.ResponseWriter, r *http.Request) {
-	if !h.manage(w, r, "getEmail", false) {
+	if !h.Manage(w, r, "getEmail", false) {
 		return
 	}
 	id := r.PathValue("id")
-	m, err := messages.Get(r.Context(), h.d.Pool, id)
+	m, err := messages.Get(r.Context(), h.Pool, id)
 	if errors.Is(err, messages.ErrNotFound) {
-		h.fail(w, r, compat.Error{Status: http.StatusNotFound, Code: compat.CodeNotFound, Detail: "no email " + id})
+		h.Fail(w, r, compat.Error{Status: http.StatusNotFound, Code: compat.CodeNotFound, Detail: "no email " + id})
 		return
 	}
 	if err != nil {
-		h.internal(w, r, err)
+		h.Fail(w, r, err)
 		return
 	}
-	headers := map[string]string{}
-	var list []delivery.Header
-	if len(m.Headers) > 0 && json.Unmarshal(m.Headers, &list) == nil {
-		for _, hd := range list {
-			if _, seen := headers[strings.ToLower(hd.Name)]; !seen {
-				headers[strings.ToLower(hd.Name)] = hd.Value
-			}
-		}
-	}
-	dec := new(mime.WordDecoder)
-	decode := func(v string) string {
-		if s, err := dec.DecodeHeader(v); err == nil {
-			return s
-		}
-		return v
-	}
+	headers := compat.Headers(m)
 	out := emailObject{
 		Object: "email", ID: m.ID.String(), To: addressList(headers["to"]), From: strings.Join(addressList(headers["from"]), ", "),
-		CreatedAt: m.CreatedAt.Time.UTC().Format(time.RFC3339Nano), Subject: decode(headers["subject"]),
+		CreatedAt: m.CreatedAt.Time.UTC().Format(time.RFC3339Nano), Subject: compat.DecodeHeader(headers["subject"]),
 		Cc: addressList(headers["cc"]), ReplyTo: addressList(headers["reply-to"]), LastEvent: lastEvent(m),
 		MessageID: headers["message-id"],
 	}
@@ -499,7 +443,7 @@ func (h handler) getEmail(w http.ResponseWriter, r *http.Request) {
 	if out.MessageID == "" && m.HeaderMessageID != nil {
 		out.MessageID = *m.HeaderMessageID
 	}
-	writeJSON(w, http.StatusOK, out)
+	compat.WriteJSON(w, http.StatusOK, out)
 }
 
 // addressList splits a header's addresses; nil for an empty header.
@@ -507,8 +451,7 @@ func addressList(v string) []string {
 	if v == "" {
 		return nil
 	}
-	parser := mail.AddressParser{WordDecoder: new(mime.WordDecoder)}
-	if as, err := parser.ParseList(v); err == nil {
+	if as, err := compat.Addresses(v); err == nil {
 		out := make([]string, len(as))
 		for i, a := range as {
 			out[i] = a.Address

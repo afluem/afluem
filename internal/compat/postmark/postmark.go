@@ -8,7 +8,6 @@
 package postmark
 
 import (
-	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
@@ -82,18 +81,14 @@ var codes = map[string]struct{ status, code int }{
 	codeInactive:              {http.StatusUnprocessableEntity, errInactive},
 	codeBatchTooLarge:         {http.StatusUnprocessableEntity, errBatchTooLarge},
 	codeStreamNotFound:        {http.StatusUnprocessableEntity, errStreamNotFound},
-	codeServiceUnavailable:    {http.StatusServiceUnavailable, errUnavailable},
-	codeInternal:              {http.StatusInternalServerError, errInternal},
 }
 
 // Codes of this package, mapped by codes.
 const (
-	codeInvalidJSON        = "postmark_invalid_json"
-	codeInactive           = "postmark_inactive_recipient"
-	codeBatchTooLarge      = "postmark_batch_too_large"
-	codeStreamNotFound     = "postmark_stream_not_found"
-	codeServiceUnavailable = "postmark_unavailable"
-	codeInternal           = "postmark_internal"
+	codeInvalidJSON    = "postmark_invalid_json"
+	codeInactive       = "postmark_inactive_recipient"
+	codeBatchTooLarge  = "postmark_batch_too_large"
+	codeStreamNotFound = "postmark_stream_not_found"
 )
 
 // codeOf is the status and Postmark error code e answers with.
@@ -134,44 +129,23 @@ func (Provider) WriteError(w http.ResponseWriter, _ *http.Request, e compat.Erro
 	if e.RetryAfter > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(e.RetryAfter))
 	}
-	writeJSON(w, status, errorBody{ErrorCode: code, Message: message})
+	compat.WriteJSON(w, status, errorBody{ErrorCode: code, Message: message})
 }
 
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
-}
+type handler struct{ compat.Routes }
 
-// handler holds what the routes call.
-type handler struct {
-	d compat.Deps
-}
-
-func (h handler) fail(w http.ResponseWriter, r *http.Request, e compat.Error) {
-	Provider{}.WriteError(w, r, e)
-}
-
-func (h handler) internal(w http.ResponseWriter, r *http.Request, err error) {
-	h.d.Log.ErrorContext(r.Context(), "request failed", "method", r.Method, "path", r.URL.Path, "error", err)
-	h.fail(w, r, compat.Error{Status: http.StatusInternalServerError, Code: codeInternal})
-}
-
-func (h handler) notImplemented(op string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		compat.Operation(r.Context(), Name, op)
-		compat.NotImplemented(Provider{}, h.d, w, r, "")
-	}
+func invalid(detail string) error {
+	return compat.Error{Status: http.StatusUnprocessableEntity, Code: compat.CodeValidation, Detail: detail}
 }
 
 // Handler serves the routes Postmark's server libraries call to send
 // mail and read a sent message.
 func (Provider) Handler(d compat.Deps) http.Handler {
-	h := handler{d: d}
+	h := handler{compat.Routes{Provider: Provider{}, Deps: d}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /email", h.sendEmail)
 	mux.HandleFunc("POST /email/batch", h.sendBatch)
 	mux.HandleFunc("GET /messages/outbound/{id}/details", h.getMessage)
-	mux.HandleFunc("/", h.notImplemented("unsupported"))
+	mux.HandleFunc("/", h.Unimplemented("unsupported"))
 	return mux
 }

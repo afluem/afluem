@@ -58,15 +58,6 @@ func postmarkError(t *testing.T, status int, body map[string]any, wantStatus, co
 
 const ana = `{"From":"Acme <billing@example.com>","To":"ana@example.org","Subject":"Receipt","TextBody":"Paid."}`
 
-func queued(t *testing.T, in *compattest.Instance) int {
-	t.Helper()
-	var n int
-	if err := in.Pool.QueryRow(t.Context(), `SELECT count(*) FROM mta_queue`).Scan(&n); err != nil {
-		t.Fatal(err)
-	}
-	return n
-}
-
 func TestTheServerTokenHeaderCarriesTheKey(t *testing.T) {
 	in := compattest.Start(t, compattest.Options{})
 	c := client{t, in}
@@ -74,7 +65,7 @@ func TestTheServerTokenHeaderCarriesTheKey(t *testing.T) {
 	postmarkError(t, status, body, http.StatusUnauthorized, 10)
 	status, _, body = c.object(http.MethodPost, "/email", "POSTMARK_API_TEST", ana)
 	postmarkError(t, status, body, http.StatusUnauthorized, 10)
-	if queued(t, in) != 0 {
+	if in.Queued(t) != 0 {
 		t.Fatal("a refused token queued mail")
 	}
 	status, _, body = c.object(http.MethodGet, "/messages/outbound/0193a5c4-1b2e-7c3d-8e4f-5a6b7c8d9e0f/details", in.Sending, "")
@@ -100,13 +91,10 @@ func TestSendTakesPostmarkFieldsIntoTheOneSendPath(t *testing.T) {
 	if _, err := time.Parse(time.RFC3339Nano, body["SubmittedAt"].(string)); err != nil {
 		t.Fatalf("SubmittedAt: %v", err)
 	}
-	if n := queued(t, in); n != 4 {
+	if n := in.Queued(t); n != 4 {
 		t.Fatalf("%d queued, want one per recipient", n)
 	}
-	var raw string
-	if err := in.Pool.QueryRow(t.Context(), `SELECT convert_from(b.raw, 'UTF8') FROM mta_queue q JOIN mta_bodies b ON b.id = q.body_id LIMIT 1`).Scan(&raw); err != nil {
-		t.Fatal(err)
-	}
+	raw := in.Messages(t)[0]
 	for _, want := range []string{`"Ana" <ana@example.org>`, "Cc: <bia@example.org>", "Reply-To: <help@example.com>", "X-Invoice: 42", "filename=receipt.txt", "Content-Id: <logo.png>"} {
 		if !strings.Contains(raw, want) {
 			t.Errorf("message lacks %q:\n%s", want, raw)
@@ -151,7 +139,7 @@ func TestRefusedMessagesAnswerPostmarkCodes(t *testing.T) {
 			t.Errorf("%s: %v lacks %q", tc.body, body, tc.messageHas)
 		}
 	}
-	if queued(t, in) != 0 {
+	if in.Queued(t) != 0 {
 		t.Fatal("a refused message was queued")
 	}
 
@@ -188,7 +176,7 @@ func TestBatchAnswersOneResultPerMessage(t *testing.T) {
 	if got[0]["ErrorCode"] != float64(0) || got[0]["MessageID"] == nil || got[1]["ErrorCode"] != float64(300) || got[1]["MessageID"] != nil || got[2]["ErrorCode"] != float64(0) {
 		t.Fatalf("%v", got)
 	}
-	if queued(t, in) != 2 {
+	if in.Queued(t) != 2 {
 		t.Fatal("the batch did not queue the two valid messages")
 	}
 	many := "[" + strings.TrimSuffix(strings.Repeat(ana+",", 501), ",") + "]"

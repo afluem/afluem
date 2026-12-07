@@ -54,6 +54,8 @@ type Deps struct {
 	Hostname string
 	// StartedAt is when the process started.
 	StartedAt time.Time
+	// Now is the clock of the per-client rate limits; nil is time.Now.
+	Now func() time.Time
 	// IPs allocates the instance's sending addresses on Amazon EC2; nil
 	// answers 503 to Add IP.
 	IPs ips.Cloud
@@ -372,6 +374,6 @@ func newServer(d Deps) (Server, *slog.Logger) {
 	if giveUp == 0 {
 		giveUp = 72 * time.Hour
 	}
-	return Server{pool: d.Pool, aws: d.AWS, principal: d.Principal, giveUp: giveUp, instance: d, limits: newLimits(),
+	return Server{pool: d.Pool, aws: d.AWS, principal: d.Principal, giveUp: giveUp, instance: d, limits: newLimits(d.Now),
 		checker: &connection.Checker{Pool: d.Pool, AWS: d.AWS, Principal: d.Principal, Log: log}}, log
 }
