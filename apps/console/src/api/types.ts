@@ -12,6 +12,8 @@ import type {
   DmarcWindow,
   DomainDetail,
   DomainList,
+  DomainUpdate,
+  EngagementType,
   FindingList,
   GetDmarcSeriesQuery,
   GetMessageQuery,
@@ -40,6 +42,7 @@ import type {
   MessageStatus,
   MetricsReport,
   MtaStsMode,
+  NodeList,
   OAuthConsent,
   OAuthConsentAnswer,
   OAuthRedirect,
@@ -101,12 +104,10 @@ export type {
   CheckStatus,
   DeliveryBucket,
   DeliveryStats,
-  DimensionValue,
   DiscoveredIp,
   DiscoveredIpList,
   DmarcClass,
   DmarcClassCounts,
-  DmarcDay,
   DmarcFix,
   DmarcReport,
   DmarcReportList,
@@ -116,13 +117,18 @@ export type {
   DmarcSourceList,
   DmarcWindow,
   DnsRecordCheck,
-  DnsRecordSummary,
   Domain,
   DomainDetail,
   DomainList,
   DomainStatus,
+  DomainTracking,
+  DomainTrackingState,
+  DomainUpdate,
+  EngagementCounts,
+  EngagementEvent,
+  EngagementMachine,
+  EngagementType,
   Finding,
-  FindingList,
   GetDmarcSeriesQuery,
   GetMessageQuery,
   GetOAuthConsentQuery,
@@ -148,12 +154,13 @@ export type {
   ListTlsReportsQuery,
   ListWebhookDeliveriesQuery,
   LogInRequest,
+  MailboxLimit,
   McpClient,
   McpClientList,
   Message,
   MessageDetail,
+  MessageEngagement,
   MessageList,
-  MessageNeighbors,
   MessageStatus,
   MetricDimension,
   MetricName,
@@ -161,6 +168,9 @@ export type {
   MetricsReport,
   MetricValues,
   MtaStsMode,
+  Node,
+  NodeList,
+  NodeSettings,
   OAuthConsent,
   OAuthConsentAnswer,
   OAuthRedirect,
@@ -169,18 +179,14 @@ export type {
   ProviderAccessRequest,
   ProviderCapability,
   ProviderCapabilityState,
-  ProviderCheck,
   ProviderCheckGroup,
   ProviderCheckRun,
   ProviderConfigurationSet,
   ProviderConnection,
   ProviderConnectionDetail,
   ProviderConnectionRequest,
-  ProviderConnectionStatus,
   ProviderCredentials,
-  ProviderDisconnect,
   ProviderDiscovery,
-  ProviderEnforcement,
   ProviderEvent,
   ProviderEventPublishing,
   ProviderEventRoute,
@@ -188,12 +194,9 @@ export type {
   ProviderEventStreamRequest,
   ProviderEventType,
   ProviderIdentity,
-  ProviderKind,
-  ProviderLimit,
-  ProviderMode,
   ProviderRegion,
   ProviderRegionList,
-  QueueProviderRow,
+  QueueMailboxRow,
   QueueRetry,
   QueueSnapshot,
   QueueState,
@@ -201,7 +204,6 @@ export type {
   RecordState,
   Reply,
   ReplyCategory,
-  ReplySampleText,
   ReplyStats,
   ReplyStatsList,
   ReportCatalog,
@@ -244,9 +246,9 @@ export type {
   TestSendRequest,
   TlsReport,
   TlsReportList,
-  TlsReportPolicy,
   TranscriptLine,
   User,
+  UserRef,
   Webhook,
   WebhookAttempt,
   WebhookCreate,
@@ -264,6 +266,8 @@ export const STATS_WINDOWS: StatsWindow[] = ["1h", "24h", "7d"];
 export const DMARC_WINDOWS: DmarcWindow[] = ["7d", "30d"];
 
 export const MESSAGE_STATUSES: MessageStatus[] = ["sent", "delivered", "deferred", "returned"];
+
+export const ENGAGEMENT_TYPES: EngagementType[] = ["opened", "clicked"];
 
 /** The operations the console calls, one method per operationId of api/openapi.yaml. */
 export interface Api {
@@ -308,20 +312,21 @@ export interface Api {
   listTlsReports(query: ListTlsReportsQuery): Promise<TlsReportList>;
   addDomain(name: string): Promise<DomainDetail>;
   listIpPools(): Promise<IpPoolList>;
+  listNodes(): Promise<NodeList>;
   getIp(address: string): Promise<IpDetail>;
   addIp(pool: string): Promise<IpAddress>;
   replaceIp(address: string): Promise<IpAddress>;
   listDiscoveredIps(): Promise<DiscoveredIpList>;
   adoptIp(pool: string, allocationId: string): Promise<IpAddress>;
   createIpPool(name: string): Promise<IpPool>;
-  deleteIpPool(id: string): Promise<void>;
+  deleteIpPool(pool: string): Promise<void>;
   moveIp(address: string, pool: string): Promise<IpAddress>;
   pauseIp(address: string, reason?: string): Promise<IpAddress>;
   resumeIp(address: string): Promise<IpAddress>;
   sendTest(request: TestSendRequest): Promise<TestSend>;
-  retryQueue(provider: string): Promise<QueueRetry>;
-  pauseQueue(provider: string): Promise<QueueState>;
-  resumeQueue(provider: string): Promise<QueueState>;
+  retryQueue(mailbox: string): Promise<QueueRetry>;
+  pauseQueue(mailbox: string): Promise<QueueState>;
+  resumeQueue(mailbox: string): Promise<QueueState>;
   getInstanceSettings(): Promise<InstanceSettings>;
   getSendingLimits(): Promise<SendingLimits>;
   listWebhooks(): Promise<WebhookList>;
@@ -342,6 +347,7 @@ export interface Api {
   removeSuppression(recipient: string, topic: string): Promise<void>;
   getDomain(id: string): Promise<DomainDetail>;
   checkDomain(id: string): Promise<DomainDetail>;
+  updateDomain(id: string, request: DomainUpdate): Promise<DomainDetail>;
   listMessages(query: ListMessagesQuery): Promise<MessageList>;
   getMessage(id: string, query: GetMessageQuery): Promise<MessageDetail>;
   listProviderConnections(query: ListProviderConnectionsQuery): Promise<ProviderRegionList>;

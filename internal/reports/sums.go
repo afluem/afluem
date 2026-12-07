@@ -18,12 +18,12 @@ import (
 // Key is the dimension values of a sum; a dimension the query did not
 // split by is empty. Pool is the pool's name, IP the public address.
 type Key struct {
-	Provider, Domain, SourceType, SourceID, Pool string
-	Code, Enhanced, Category, IP                 string
-	Reporter, SourceIP, Disposition, DKIM, SPF   string
-	PolicyDomain, PolicyType                     string
-	ReqSource, Operation, Status                 string
-	ActorID, ActorName                           string
+	Mailbox, Domain, SourceType, SourceID, Pool string
+	Code, Enhanced, Category, IP                string
+	Reporter, SourceIP, Disposition, DKIM, SPF  string
+	PolicyDomain, PolicyType                    string
+	ReqSource, Operation, Status                string
+	ActorID, ActorName                          string
 }
 
 // Sum is the counters of one slot and key: Group for deliveries, Counts
@@ -65,7 +65,7 @@ type filters struct {
 
 func (r *Runner) filters(ctx context.Context, f map[string][]string) (filters, []store.ReportPoolNamesRow, error) {
 	out := filters{mailboxes: []string{}, domains: []string{}, sources: []string{}, pools: []string{}}
-	out.mailboxes = append(out.mailboxes, f[DimensionProvider]...)
+	out.mailboxes = append(out.mailboxes, f[DimensionMailbox]...)
 	for _, d := range f[DimensionDomain] {
 		out.domains = append(out.domains, strings.ToLower(d))
 	}
@@ -105,12 +105,12 @@ func (r *Runner) Sums(ctx context.Context, q Query) ([]Sum, error) {
 		return nil, err
 	}
 	five := store.DeliveryReportFiveMinutesParams{
-		SlotSeconds: q.Slot.Seconds(), RangeFrom: ts(q.From), RangeTo: ts(q.To),
+		SlotSeconds: q.Slot.Seconds(), RangeFrom: store.Time(q.From), RangeTo: store.Time(q.To),
 		Mailboxes: f.mailboxes, SendingDomains: f.domains, SourceIds: f.sources, IpPools: f.pools,
-		ByProvider: slices.Contains(q.Dimensions, DimensionProvider),
-		ByDomain:   slices.Contains(q.Dimensions, DimensionDomain) || q.Domains,
-		BySource:   slices.Contains(q.Dimensions, DimensionSource),
-		ByPool:     slices.Contains(q.Dimensions, DimensionPool),
+		ByMailbox: slices.Contains(q.Dimensions, DimensionMailbox),
+		ByDomain:  slices.Contains(q.Dimensions, DimensionDomain) || q.Domains,
+		BySource:  slices.Contains(q.Dimensions, DimensionSource),
+		ByPool:    slices.Contains(q.Dimensions, DimensionPool),
 	}
 	hourly := q.From.Equal(q.From.Truncate(time.Hour)) && q.To.Equal(q.To.Truncate(time.Hour)) && q.Slot%time.Hour == 0
 	var rows []store.DeliveryReportRow
@@ -121,12 +121,12 @@ func (r *Runner) Sums(ctx context.Context, q Query) ([]Sum, error) {
 				return err
 			}
 			if settled := r.Now().UTC().Truncate(time.Hour).Add(-Settle); until.InfinityModifier == pgtype.Finite && until.Time.After(settled) {
-				until = ts(settled)
+				until = store.Time(settled)
 			}
 			rows, err = tq.DeliveryReport(ctx, store.DeliveryReportParams{
 				SlotSeconds: five.SlotSeconds, RangeFrom: five.RangeFrom, RangeTo: five.RangeTo, HourlyUntil: until,
 				Mailboxes: five.Mailboxes, SendingDomains: five.SendingDomains, SourceIds: five.SourceIds, IpPools: five.IpPools,
-				ByProvider: five.ByProvider, ByDomain: five.ByDomain, BySource: five.BySource, ByPool: five.ByPool,
+				ByMailbox: five.ByMailbox, ByDomain: five.ByDomain, BySource: five.BySource, ByPool: five.ByPool,
 			})
 			return err
 		}
@@ -149,7 +149,7 @@ func (r *Runner) Sums(ctx context.Context, q Query) ([]Sum, error) {
 		if n, ok := poolName[pool]; ok {
 			pool = n
 		}
-		out[i] = Sum{Slot: row.Slot.Time.UTC(), Key: Key{Provider: row.Mailbox, Domain: row.SendingDomain, SourceType: row.SourceType, SourceID: row.SourceID, Pool: pool}}
+		out[i] = Sum{Slot: row.Slot.Time.UTC(), Key: Key{Mailbox: row.Mailbox, Domain: row.SendingDomain, SourceType: row.SourceType, SourceID: row.SourceID, Pool: pool}}
 		out[i].Group.Add(countsOf(row), row.SendingDomain)
 	}
 	return out, nil
@@ -163,7 +163,7 @@ func (r *Runner) Peaks(ctx context.Context, from, to time.Time, f map[string][]s
 		return nil, err
 	}
 	rows, err := store.New(r.Pool).DeliveryReportPeaks(ctx, store.DeliveryReportPeaksParams{
-		RangeFrom: ts(from), RangeTo: ts(to), Mailboxes: fs.mailboxes, SendingDomains: fs.domains, SourceIds: fs.sources, IpPools: fs.pools,
+		RangeFrom: store.Time(from), RangeTo: store.Time(to), Mailboxes: fs.mailboxes, SendingDomains: fs.domains, SourceIds: fs.sources, IpPools: fs.pools,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("reports: peaks: %w", err)
@@ -230,10 +230,10 @@ func (n Names) Source(typ, id string) string {
 func (n Names) Value(dim string, k Key) Value {
 	var v Value
 	switch dim {
-	case DimensionProvider:
-		v = Value{Key: k.Provider, Label: k.Provider}
+	case DimensionMailbox:
+		v = Value{Key: k.Mailbox, Label: k.Mailbox}
 		for _, m := range append(slices.Clone(delivery.Mailboxes), delivery.OtherMailbox) {
-			if m.ID == k.Provider {
+			if m.ID == k.Mailbox {
 				v.Label = m.Label
 			}
 		}

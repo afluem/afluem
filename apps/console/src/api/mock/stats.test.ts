@@ -57,7 +57,7 @@ describe("every view counts the same messages", () => {
     const report = metricsReport(log, {
       window: "7d",
       metrics: ["sent", "returned"],
-      group_by: "provider",
+      group_by: "mailbox",
       limit: 3,
       trend_points: 6,
     });
@@ -71,13 +71,11 @@ describe("every view counts the same messages", () => {
   });
 
   test("filters narrow every view the same way", () => {
-    const filters = { provider: ["microsoft_365"], ip_pool: ["bulk"] };
+    const filters = { mailbox: ["outlook"], ip_pool: ["bulk"] };
     const metrics = metricsReport(log, { window: "24h", metrics: ["sent"], ...filters });
     expect(listMessages(log, { window: "24h", ...filters }).total).toBe(metrics.totals.sent);
     const page = listMessages(log, { window: "24h", ...filters, limit: 5 });
-    expect(page.data.every((m) => m.provider.id === "microsoft_365" && m.ip_pool === "bulk")).toBe(
-      true,
-    );
+    expect(page.data.every((m) => m.mailbox.id === "outlook" && m.ip_pool === "bulk")).toBe(true);
   });
 });
 
@@ -93,21 +91,21 @@ test("rates are shares of sent and null without mail", () => {
   expect(empty.totals.delivered_rate).toBeNull();
 });
 
-test("the queue is the deferred messages now, by provider and age", () => {
+test("the queue is the deferred messages now, by mailbox and age", () => {
   const queue = queueSnapshot(log);
   let deferred = 0;
   for (let i = 0; i < log.size; i += 1) if (log.status[i] === DEFERRED) deferred += 1;
   expect(queue.total).toBe(deferred);
-  expect(queue.providers.reduce((n, p) => n + p.total, 0)).toBe(deferred);
-  expect(queue.providers[0]?.provider.id).toBe("microsoft_365");
-  for (const row of queue.providers) expect(row.counts.reduce((a, b) => a + b, 0)).toBe(row.total);
+  expect(queue.mailboxes.reduce((n, p) => n + p.total, 0)).toBe(deferred);
+  expect(queue.mailboxes[0]?.mailbox.id).toBe("outlook");
+  for (const row of queue.mailboxes) expect(row.counts.reduce((a, b) => a + b, 0)).toBe(row.total);
   expect(queue.never_attempted + queue.retrying).toBe(queue.total);
 });
 
 test("replies split into deferred and returned, with samples and the deferrals first", () => {
   const deferred = replyStats(log, { window: "24h", class: "deferred", samples: 1 });
   expect(deferred.data.every((r) => r.code >= 400 && r.code < 500)).toBe(true);
-  expect(deferred.data[0]?.top_provider?.id).toBe("microsoft_365");
+  expect(deferred.data[0]?.top_mailbox?.id).toBe("outlook");
   expect(deferred.data[0]?.samples?.[0]?.text).toContain("4.7.28");
   const returned = replyStats(log, { window: "7d", class: "returned" });
   expect(returned.data.every((r) => r.code >= 500)).toBe(true);

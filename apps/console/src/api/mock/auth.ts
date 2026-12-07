@@ -11,7 +11,7 @@ import type {
 } from "../types.ts";
 
 const ANA: User = {
-  id: "usr_01",
+  id: "00000001-0000-7000-8000-0000000000e1",
   email: "ana@example.com",
   name: "Ana Souza",
   role: "admin",
@@ -78,7 +78,7 @@ export function verifySignUp(request: SignUpCode): User {
     throw new ApiError(400, "the code is wrong or has expired; ask for a new one");
   pending.delete(email);
   user = {
-    id: "usr_02",
+    id: "00000002-0000-7000-8000-0000000000e1",
     email,
     name: started.name || email.slice(0, email.indexOf("@")),
     role: "member",

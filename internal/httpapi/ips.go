@@ -3,12 +3,9 @@ package httpapi
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
-	"regexp"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
@@ -29,7 +26,7 @@ func empty[S ~[]E, E any](S) S { return make(S, 0) }
 // ways.
 func (s Server) ipOf(ip store.Ip) IpAddress {
 	managed := IpAddressManagedBy(ip.ManagedBy)
-	out := IpAddress{Address: deref(ip.PublicAddress), State: IpState(ip.State), Ptr: ip.Ptr, PtrState: IpPtrStateMissing, ManagedBy: &managed}
+	out := IpAddress{Address: store.Deref(ip.PublicAddress), State: IpState(ip.State), Ptr: ip.Ptr, PtrState: IpPtrStateMissing, ManagedBy: &managed}
 	if ip.Ptr != nil {
 		out.PtrState = IpPtrStateMismatch
 		if ip.Hostname != nil && *ip.Ptr == *ip.Hostname {
@@ -46,12 +43,10 @@ func (s Server) ipOf(ip store.Ip) IpAddress {
 			}{DailyLimit: limit, Day: day, Days: len(s.instance.Warmup)}
 		}
 	}
+	out.Node = ip.NodeID
 	if ip.PausedAt.Valid {
 		out.State = IpStatePaused
-		out.Paused = &struct {
-			At     time.Time `json:"at"`
-			Reason *string   `json:"reason,omitempty"`
-		}{At: ip.PausedAt.Time.UTC(), Reason: ip.PausedReason}
+		out.PausedAt, out.PauseReason = new(ip.PausedAt.Time.UTC()), ip.PausedReason
 	}
 	if ip.State != string(IpStateProvisioning) {
 		return out
@@ -82,53 +77,21 @@ func (s Server) ipOf(ip store.Ip) IpAddress {
 // attempts each made over the last 24 hours, counted by the hour, and
 // the sources that sent through it in that time.
 func (s Server) ListIpPools(ctx context.Context, _ ListIpPoolsRequestObject) (ListIpPoolsResponseObject, error) {
-	q := store.New(s.pool)
-	pools, err := q.ListIPPools(ctx)
+	pools, err := ips.Pools(ctx, s.pool, time.Now())
 	if err != nil {
-		return nil, fmt.Errorf("ip pools: %w", err)
-	}
-	addrs, err := q.ListIPs(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("ip pools: addresses: %w", err)
-	}
-	since := ts(time.Now().Add(-24 * time.Hour).Truncate(time.Hour))
-	counts, err := q.ListIPSentSince(ctx, since)
-	if err != nil {
-		return nil, fmt.Errorf("ip pools: sent: %w", err)
-	}
-	sent := map[[16]byte]int{}
-	for _, c := range counts {
-		sent[c.IpID.Bytes] = int(c.Sent)
-	}
-	outcomes, err := q.ListIPOutcomesSince(ctx, since)
-	if err != nil {
-		return nil, fmt.Errorf("ip pools: outcomes: %w", err)
-	}
-	rates := map[[16]byte]*float32{}
-	for _, o := range outcomes {
-		rates[o.IpID.Bytes] = rate(o.Deferred, o.Attempts)
-	}
-	rows, err := q.ListPoolSources(ctx, since)
-	if err != nil {
-		return nil, fmt.Errorf("ip pools: sources: %w", err)
-	}
-	sources := map[[16]byte][]Source{}
-	for _, r := range rows {
-		sources[r.PoolID.Bytes] = append(sources[r.PoolID.Bytes], sourceOf(r.SourceType, r.SourceID, r.Name))
+		return nil, err
 	}
 	out := ListIpPools200JSONResponse{Data: []IpPool{}}
 	for _, p := range pools {
-		pool := IpPool{Id: p.ID.String(), Name: p.Name, Sources: []Source{}, Ips: []IpAddress{}}
-		if found := sources[p.ID.Bytes]; found != nil {
-			pool.Sources = found
+		pool := IpPool{Name: p.Name, Sources: []Source{}, Ips: []IpAddress{}}
+		for _, r := range p.Sources {
+			pool.Sources = append(pool.Sources, sourceOf(r.SourceType, r.SourceID, r.Name))
 		}
-		for _, ip := range addrs {
-			if ip.PoolID == p.ID {
-				a := s.ipOf(ip)
-				a.Sent24h = sent[ip.ID.Bytes]
-				a.DeferredRate24h = rates[ip.ID.Bytes]
-				pool.Ips = append(pool.Ips, a)
-			}
+		for _, ip := range p.IPs {
+			a := s.ipOf(ip.Ip)
+			a.Sent24h = ip.Sent
+			a.DeferredRate24h = rate(ip.Deferred, ip.Attempts)
+			pool.Ips = append(pool.Ips, a)
 		}
 		out.Data = append(out.Data, pool)
 	}
@@ -137,61 +100,41 @@ func (s Server) ListIpPools(ctx context.Context, _ ListIpPoolsRequestObject) (Li
 
 // GetIp answers one address with its pool, the name the instance gives
 // in HELO, its warm-up day by day, its attempts over the last 24 hours and
-// what each mailbox provider did with them. What providers did with its mail and the blocklists are empty
-// until the instance delivers and checks them.
+// what each mailbox did with them. What mailboxes did with its mail and
+// the blocklists are empty until the instance delivers and checks them.
 func (s Server) GetIp(ctx context.Context, req GetIpRequestObject) (GetIpResponseObject, error) {
-	q := store.New(s.pool)
-	ip, err := q.GetIPByAddress(ctx, &req.Address)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, notFound("no sending address " + req.Address)
-	}
+	ip, err := ips.Get(ctx, s.pool, req.Address, s.instance.Warmup, time.Now())
 	if err != nil {
-		return nil, fmt.Errorf("ip: %w", err)
+		return nil, ipError(req.Address, err)
 	}
-	pool, err := q.GetIPPool(ctx, ip.PoolID)
-	if err != nil {
-		return nil, fmt.Errorf("ip: pool: %w", err)
-	}
-	a := s.ipOf(ip)
-	now := time.Now()
-	since := ts(now.Add(-24 * time.Hour).Truncate(time.Hour))
-	sent, err := q.IPSentSince(ctx, store.IPSentSinceParams{IpID: ip.ID, Since: since})
-	if err != nil {
-		return nil, fmt.Errorf("ip: sent: %w", err)
-	}
+	a := s.ipOf(ip.Ip)
 	out := GetIp200JSONResponse{
-		Address: a.Address, Ptr: a.Ptr, PtrState: a.PtrState, State: a.State, Provisioning: a.Provisioning, Sent24h: int(sent), Warmup: a.Warmup,
-		Helo: helo(ip, s.instance.Hostname), ManagedBy: (*IpDetailManagedBy)(a.ManagedBy), Paused: a.Paused,
+		Address: a.Address, Ptr: a.Ptr, PtrState: a.PtrState, State: a.State, Provisioning: a.Provisioning, Sent24h: int(ip.Sent), Warmup: a.Warmup,
+		Helo: helo(ip.Ip, s.instance.Hostname), ManagedBy: (*IpDetailManagedBy)(a.ManagedBy), PausedAt: a.PausedAt, PauseReason: a.PauseReason,
+		Node: a.Node, IpPool: ip.Pool,
 	}
-	out.Pool.Id, out.Pool.Name = pool.ID.String(), pool.Name
-	out.Providers = empty(out.Providers)
-	providers, err := q.ListIPProviders(ctx, store.ListIPProvidersParams{IpID: ip.ID, Since: since})
-	if err != nil {
-		return nil, fmt.Errorf("ip: providers: %w", err)
-	}
+	out.Mailboxes = empty(out.Mailboxes)
 	var deferred, attempts int64
-	for _, p := range providers {
-		out.Providers = append(out.Providers, struct {
+	for _, p := range ip.Mailboxes {
+		out.Mailboxes = append(out.Mailboxes, struct {
 			Deferred  int            `json:"deferred"`
 			Delivered int            `json:"delivered"`
-			Provider  DimensionValue `json:"provider"`
+			Mailbox   DimensionValue `json:"mailbox"`
 			Returned  int            `json:"returned"`
-		}{Deferred: int(p.Deferred), Delivered: int(p.Delivered), Provider: mailboxValue(p.Mailbox), Returned: int(p.Returned)})
+		}{Deferred: int(p.Deferred), Delivered: int(p.Delivered), Mailbox: mailboxValue(p.Mailbox), Returned: int(p.Returned)})
 		deferred += p.Deferred
 		attempts += p.Delivered + p.Deferred + p.Returned
 	}
 	out.DeferredRate24h = rate(deferred, attempts)
 	if a.Warmup != nil {
-		if out.WarmupDays, err = s.warmupDays(ctx, q, ip, a.Warmup.Day); err != nil {
-			return nil, err
+		days := make([]warmupDay, 0, len(ip.WarmupDays))
+		for _, d := range ip.WarmupDays {
+			days = append(days, warmupDay{DailyLimit: d.Limit, Date: openapi_types.Date{Time: d.Date}, Day: d.Day, Sent: d.Sent})
 		}
+		out.WarmupDays = &days
 	}
 	out.Blocklists = empty(out.Blocklists)
-	lists, err := q.ListIPBlocklists(ctx, ip.ID)
-	if err != nil {
-		return nil, fmt.Errorf("ip: blocklists: %w", err)
-	}
-	for _, l := range lists {
+	for _, l := range ip.Blocklists {
 		out.Blocklists = append(out.Blocklists, struct {
 			CheckedAt time.Time `json:"checked_at"`
 			Listed    bool      `json:"listed"`
@@ -209,26 +152,21 @@ type warmupDay = struct {
 	Sent       int                `json:"sent"`
 }
 
-// warmupDays answers the last 7 days of a warm-up up to day, with what
-// the address sent on each.
-func (s Server) warmupDays(ctx context.Context, q *store.Queries, ip store.Ip, day int) (*[]warmupDay, error) {
-	first := max(1, day-6)
-	start := ips.DayStart(ip.WarmupStartedAt.Time)
-	rows, err := q.ListIPDailySent(ctx, store.ListIPDailySentParams{IpID: ip.ID, Since: ts(start.AddDate(0, 0, first-1))})
-	if err != nil {
-		return nil, fmt.Errorf("ip: warm-up days: %w", err)
+// ipError answers an error of ips about the address.
+func ipError(address string, err error) error {
+	if errors.Is(err, ips.ErrNotFound) {
+		return notFound("no sending address " + address)
 	}
-	sent := map[string]int{}
-	for _, r := range rows {
-		sent[r.Day.Time.Format(time.DateOnly)] = int(r.Sent)
+	return err
+}
+
+// poolError answers ips.ErrPoolNotFound for the pool name with status:
+// 404 for a name in the path, 422 for one in the body.
+func poolError(name string, status int, err error) error {
+	if errors.Is(err, ips.ErrPoolNotFound) {
+		return problem{status, codePoolNotFound, "no IP pool named " + name}
 	}
-	out := make([]warmupDay, 0, day-first+1)
-	for d := first; d <= day; d++ {
-		date := start.AddDate(0, 0, d-1)
-		limit, _ := s.instance.Warmup.Limit(d)
-		out = append(out, warmupDay{DailyLimit: limit, Date: openapi_types.Date{Time: date}, Day: d, Sent: sent[date.Format(time.DateOnly)]})
-	}
-	return &out, nil
+	return err
 }
 
 // rate is part over whole, or nil without a whole.
@@ -240,17 +178,20 @@ func rate(part, whole int64) *float32 {
 	return &r
 }
 
-// AddIp allocates a new address for a pool on Amazon EC2 and leaves it
-// provisioning; the worker sets its reverse DNS once the hostname's A
-// record names it.
+// AddIp allocates a new address for a pool on Amazon EC2, on the network
+// interface of a live delivery node, and leaves it provisioning; the jobs
+// role sets its reverse DNS once the hostname's A record names it.
 func (s Server) AddIp(ctx context.Context, req AddIpRequestObject) (AddIpResponseObject, error) {
-	id, err := s.ipPool(ctx, req.Id, "adding")
+	id, err := s.ipPool(ctx, req.IpPool, "adding")
 	if err != nil {
 		return nil, err
 	}
 	ip, err := ips.Allocate(ctx, s.pool, s.instance.IPs, id, time.Now().UTC())
+	if errors.Is(err, ips.ErrNoNode) {
+		return nil, problem{http.StatusConflict, codeNoLiveNode, ips.ErrNoNode.Error()}
+	}
 	if err != nil {
-		return nil, problem{http.StatusBadGateway, err.Error()}
+		return nil, problem{http.StatusBadGateway, "", err.Error()}
 	}
 	return AddIp201JSONResponse(s.ipOf(ip)), nil
 }
@@ -268,34 +209,31 @@ func helo(ip store.Ip, instance string) string {
 // allocates a new one in its pool.
 func (s Server) ReplaceIp(ctx context.Context, req ReplaceIpRequestObject) (ReplaceIpResponseObject, error) {
 	if s.instance.IPs == nil {
-		return nil, problem{http.StatusServiceUnavailable, "replacing an address needs the instance on Amazon EC2"}
+		return nil, problem{http.StatusServiceUnavailable, "", "replacing an address needs the instance on Amazon EC2"}
 	}
 	ip, err := ips.Replace(ctx, s.pool, s.instance.IPs, req.Address, time.Now().UTC())
 	switch {
-	case errors.Is(err, pgx.ErrNoRows):
+	case errors.Is(err, ips.ErrNotFound):
 		return nil, notFound("no sending address " + req.Address)
 	case errors.Is(err, ips.ErrHasReverseDNS), errors.Is(err, ips.ErrAdopted):
-		return nil, problem{http.StatusConflict, err.Error()}
+		return nil, problem{http.StatusConflict, "", err.Error()}
+	case errors.Is(err, ips.ErrNoNode):
+		return nil, problem{http.StatusConflict, codeNoLiveNode, ips.ErrNoNode.Error()}
 	case err != nil:
-		return nil, problem{http.StatusBadGateway, err.Error()}
+		return nil, problem{http.StatusBadGateway, "", err.Error()}
 	}
 	return ReplaceIp201JSONResponse(s.ipOf(ip)), nil
 }
 
-// ipPool resolves a pool for an action on Amazon EC2: 404 when it does
-// not exist, 503 when the instance does not run there.
-func (s Server) ipPool(ctx context.Context, raw, action string) (pgtype.UUID, error) {
-	var id pgtype.UUID
-	if err := id.Scan(raw); err != nil {
-		return id, notFound("no IP pool " + raw)
-	}
-	if _, err := store.New(s.pool).GetIPPool(ctx, id); errors.Is(err, pgx.ErrNoRows) {
-		return id, notFound("no IP pool " + raw)
-	} else if err != nil {
-		return id, fmt.Errorf("ip pool: %w", err)
+// ipPool resolves the pool a path names for an action on Amazon EC2:
+// 404 when it does not exist, 503 when the instance does not run there.
+func (s Server) ipPool(ctx context.Context, name, action string) (pgtype.UUID, error) {
+	id, err := ips.PoolID(ctx, s.pool, name)
+	if err != nil {
+		return id, poolError(name, http.StatusNotFound, err)
 	}
 	if s.instance.IPs == nil {
-		return id, problem{http.StatusServiceUnavailable, action + " an address needs the instance on Amazon EC2"}
+		return id, problem{http.StatusServiceUnavailable, "", action + " an address needs the instance on Amazon EC2"}
 	}
 	return id, nil
 }
@@ -303,7 +241,7 @@ func (s Server) ipPool(ctx context.Context, raw, action string) (pgtype.UUID, er
 // AdoptIp records an Elastic IP tagged afluem=sending that no sending
 // address records.
 func (s Server) AdoptIp(ctx context.Context, req AdoptIpRequestObject) (AdoptIpResponseObject, error) {
-	id, err := s.ipPool(ctx, req.Id, "adopting")
+	id, err := s.ipPool(ctx, req.IpPool, "adopting")
 	if err != nil {
 		return nil, err
 	}
@@ -312,9 +250,11 @@ func (s Server) AdoptIp(ctx context.Context, req AdoptIpRequestObject) (AdoptIpR
 	case errors.Is(err, ips.ErrNoAddress):
 		return nil, notFound(err.Error())
 	case errors.Is(err, ips.ErrUntagged), errors.Is(err, ips.ErrRecorded), errors.Is(err, ips.ErrElsewhere):
-		return nil, problem{http.StatusConflict, err.Error()}
+		return nil, problem{http.StatusConflict, "", err.Error()}
+	case errors.Is(err, ips.ErrNoNode):
+		return nil, problem{http.StatusConflict, codeNoLiveNode, ips.ErrNoNode.Error()}
 	case err != nil:
-		return nil, problem{http.StatusBadGateway, err.Error()}
+		return nil, problem{http.StatusBadGateway, "", err.Error()}
 	}
 	return AdoptIp201JSONResponse(s.ipOf(ip)), nil
 }
@@ -323,11 +263,14 @@ func (s Server) AdoptIp(ctx context.Context, req AdoptIpRequestObject) (AdoptIpR
 // address records.
 func (s Server) ListDiscoveredIps(ctx context.Context, _ ListDiscoveredIpsRequestObject) (ListDiscoveredIpsResponseObject, error) {
 	if s.instance.IPs == nil {
-		return nil, problem{http.StatusServiceUnavailable, "discovering addresses needs the instance on Amazon EC2"}
+		return nil, problem{http.StatusServiceUnavailable, "", "discovering addresses needs the instance on Amazon EC2"}
 	}
 	found, err := ips.Discover(ctx, s.pool, s.instance.IPs)
+	if errors.Is(err, ips.ErrNoNode) {
+		return nil, problem{http.StatusConflict, codeNoLiveNode, ips.ErrNoNode.Error()}
+	}
 	if err != nil {
-		return nil, problem{http.StatusBadGateway, err.Error()}
+		return nil, problem{http.StatusBadGateway, "", err.Error()}
 	}
 	out := ListDiscoveredIps200JSONResponse{Data: make([]DiscoveredIp, 0, len(found))}
 	for _, d := range found {
@@ -343,63 +286,37 @@ func (s Server) ListDiscoveredIps(ctx context.Context, _ ListDiscoveredIpsReques
 	return out, nil
 }
 
-var poolName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
-
 // CreateIpPool creates an empty pool.
 func (s Server) CreateIpPool(ctx context.Context, req CreateIpPoolRequestObject) (CreateIpPoolResponseObject, error) {
-	if !poolName.MatchString(req.Body.Name) {
-		return nil, badRequest("a pool name is lowercase letters, digits and hyphens, at most 63, starting with a letter or digit")
+	p, err := ips.CreatePool(ctx, s.pool, req.Body.Name)
+	switch {
+	case errors.Is(err, ips.ErrPoolName):
+		return nil, badRequest(err.Error()[len("ips: "):])
+	case errors.Is(err, ips.ErrPoolTaken):
+		return nil, problem{http.StatusConflict, codePoolNameTaken, "a pool is already named " + req.Body.Name}
+	case err != nil:
+		return nil, err
 	}
-	p, err := store.New(s.pool).InsertIPPool(ctx, req.Body.Name)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, conflict("a pool is already named " + req.Body.Name)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("create ip pool: %w", err)
-	}
-	return CreateIpPool201JSONResponse{Id: p.ID.String(), Name: p.Name, Sources: []Source{}, Ips: []IpAddress{}}, nil
+	return CreateIpPool201JSONResponse{Name: p.Name, Sources: []Source{}, Ips: []IpAddress{}}, nil
 }
 
 // DeleteIpPool deletes a pool with no addresses, other than the default.
 func (s Server) DeleteIpPool(ctx context.Context, req DeleteIpPoolRequestObject) (DeleteIpPoolResponseObject, error) {
-	var id pgtype.UUID
-	if err := id.Scan(req.Id); err != nil {
-		return nil, notFound("no IP pool " + req.Id)
+	err := ips.DeletePool(ctx, s.pool, req.IpPool)
+	if errors.Is(err, ips.ErrPoolNotEmpty) {
+		return nil, problem{http.StatusConflict, codePoolNotEmpty, err.Error()[len("ips: "):] + "; move its addresses first"}
 	}
-	q := store.New(s.pool)
-	if _, err := q.GetIPPool(ctx, id); errors.Is(err, pgx.ErrNoRows) {
-		return nil, notFound("no IP pool " + req.Id)
-	} else if err != nil {
-		return nil, fmt.Errorf("delete ip pool: %w", err)
-	}
-	n, err := q.DeleteEmptyIPPool(ctx, id)
 	if err != nil {
-		return nil, fmt.Errorf("delete ip pool: %w", err)
-	}
-	if n == 0 {
-		return nil, conflict("the pool has addresses or mail waiting in its queue, or is the default pool; move its addresses first")
+		return nil, poolError(req.IpPool, http.StatusNotFound, err)
 	}
 	return DeleteIpPool204Response{}, nil
 }
 
 // MoveIp moves an address to another pool.
 func (s Server) MoveIp(ctx context.Context, req MoveIpRequestObject) (MoveIpResponseObject, error) {
-	var id pgtype.UUID
-	if err := id.Scan(req.Body.PoolId); err != nil {
-		return nil, notFound("no IP pool " + req.Body.PoolId)
-	}
-	q := store.New(s.pool)
-	if _, err := q.GetIPPool(ctx, id); errors.Is(err, pgx.ErrNoRows) {
-		return nil, notFound("no IP pool " + req.Body.PoolId)
-	} else if err != nil {
-		return nil, fmt.Errorf("move ip: %w", err)
-	}
-	ip, err := q.MoveIP(ctx, store.MoveIPParams{PoolID: id, Address: &req.Address})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, notFound("no sending address " + req.Address)
-	}
+	ip, err := ips.Move(ctx, s.pool, req.Address, req.Body.IpPool)
 	if err != nil {
-		return nil, fmt.Errorf("move ip: %w", err)
+		return nil, ipError(req.Address, poolError(req.Body.IpPool, http.StatusUnprocessableEntity, err))
 	}
 	return MoveIp200JSONResponse(s.ipOf(ip)), nil
 }
@@ -411,26 +328,18 @@ func (s Server) PauseIp(ctx context.Context, req PauseIpRequestObject) (PauseIpR
 	if req.Body != nil && req.Body.Reason != nil && *req.Body.Reason != "" {
 		reason = req.Body.Reason
 	}
-	ip, err := store.New(s.pool).PauseIP(ctx, store.PauseIPParams{
-		At: pgtype.Timestamptz{Time: time.Now().UTC(), Valid: true}, Reason: reason, Address: &req.Address,
-	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, notFound("no sending address " + req.Address)
-	}
+	ip, err := ips.Pause(ctx, s.pool, req.Address, reason, time.Now())
 	if err != nil {
-		return nil, fmt.Errorf("pause ip: %w", err)
+		return nil, ipError(req.Address, err)
 	}
 	return PauseIp200JSONResponse(s.ipOf(ip)), nil
 }
 
 // ResumeIp sends from a paused address again.
 func (s Server) ResumeIp(ctx context.Context, req ResumeIpRequestObject) (ResumeIpResponseObject, error) {
-	ip, err := store.New(s.pool).ResumeIP(ctx, &req.Address)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, notFound("no sending address " + req.Address)
-	}
+	ip, err := ips.Resume(ctx, s.pool, req.Address)
 	if err != nil {
-		return nil, fmt.Errorf("resume ip: %w", err)
+		return nil, ipError(req.Address, err)
 	}
 	return ResumeIp200JSONResponse(s.ipOf(ip)), nil
 }

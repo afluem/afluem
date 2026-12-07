@@ -26,7 +26,7 @@ test("an address counts the same messages Messages lists for it", async () => {
   const d = ipDetail(log, "203.0.113.25");
   const listed = listMessages(log, { window: "24h", ip: ["203.0.113.25"], limit: 1 }).total;
   expect(d.sent_24h).toBe(listed);
-  expect(d.providers.reduce((n, p) => n + p.delivered + p.deferred + p.returned, 0)).toBe(listed);
+  expect(d.mailboxes.reduce((n, p) => n + p.delivered + p.deferred + p.returned, 0)).toBe(listed);
   expect(d.ptr_state).toBe("missing");
 });
 
@@ -46,7 +46,7 @@ test("an address that is not on the instance answers 404", async () => {
 test("an address added to a pool provisions, then starts its warm-up with its PTR set", async () => {
   const { addIp, ipDetail, ipPools } = await import("./ip-pools.ts");
   const at = log.now;
-  const ip = addIp(log, "pool_02", at);
+  const ip = addIp(log, "bulk", at);
   expect(ip).toMatchObject({
     address: "203.0.113.28",
     state: "provisioning",
@@ -90,18 +90,18 @@ test("an address added to a pool provisions, then starts its warm-up with its PT
   expect(ready.provisioning).toBeUndefined();
   expect(ready.blocklists).toHaveLength(3);
   expect(ipPools(log, at + 20).data[1]?.ips.map((x) => x.address)).toContain("203.0.113.28");
-  expect(addIp(log, "pool_01", at).address).toBe("203.0.113.29");
-  expect(() => addIp(log, "pool_09", at)).toThrow(/No pool/);
+  expect(addIp(log, "transactional", at).address).toBe("203.0.113.29");
+  expect(() => addIp(log, "nope", at)).toThrow(/no IP pool/);
 });
 
 test("Replace swaps an address before its reverse DNS and refuses after", async () => {
   const { addIp, ipDetail, replaceIp } = await import("./ip-pools.ts");
   const at = log.now;
-  const ip = addIp(log, "pool_01", at);
+  const ip = addIp(log, "transactional", at);
   const next = replaceIp(log, ip.address, at + 1);
   expect(next.address).not.toBe(ip.address);
   expect(() => ipDetail(log, ip.address, at + 1)).toThrow(/No IP/);
-  expect(ipDetail(log, next.address, at + 1).pool.id).toBe("pool_01");
+  expect(ipDetail(log, next.address, at + 1).ip_pool).toBe("transactional");
   expect(() => replaceIp(log, next.address, at + 20)).toThrow(/reverse DNS/);
   expect(() => replaceIp(log, "203.0.113.24", at)).toThrow(/reverse DNS/);
   expect(() => replaceIp(log, "198.51.100.9", at)).toThrow(/No sending address/);
@@ -114,13 +114,15 @@ test("Adopt takes a discovered address that can be adopted and refuses the rest"
   const ok = before.find((d) => d.adoptable);
   const blocked = before.find((d) => !d.adoptable);
   if (!ok || !blocked) throw new Error("the mock needs an adoptable and a blocked address");
-  expect(() => adoptIp(log, "pool_01", blocked.allocation_id, at)).toThrow(/Tag it|associated/);
-  expect(() => adoptIp(log, "pool_09", ok.allocation_id, at)).toThrow(/No pool/);
-  const ip = adoptIp(log, "pool_01", ok.allocation_id, at);
+  expect(() => adoptIp(log, "transactional", blocked.allocation_id, at)).toThrow(
+    /Tag it|associated/,
+  );
+  expect(() => adoptIp(log, "nope", ok.allocation_id, at)).toThrow(/no IP pool/);
+  const ip = adoptIp(log, "transactional", ok.allocation_id, at);
   expect(ip).toMatchObject({ address: ok.address, managed_by: "external", state: "provisioning" });
   expect(ipDetail(log, ok.address, at).helo).toBe("mta7.example.org");
   expect(discoveredIps().data.map((d) => d.address)).not.toContain(ok.address);
-  expect(() => adoptIp(log, "pool_01", ok.allocation_id, at)).toThrow(/already records/);
+  expect(() => adoptIp(log, "transactional", ok.allocation_id, at)).toThrow(/already records/);
   expect(() => replaceIp(log, ok.address, at)).toThrow(/adopted/);
 });
 
@@ -132,20 +134,20 @@ test("pools are created and deleted when empty; addresses move, pause and resume
   expect(() => createIpPool("Bulk Mail")).toThrow(/lowercase/);
   expect(() => createIpPool("bulk")).toThrow(/already named/);
   const spare = createIpPool("spare");
-  expect(() => deleteIpPool("pool_01")).toThrow(/move its addresses/);
-  moveIp(log, "203.0.113.25", spare.id, at);
-  expect(ipDetail(log, "203.0.113.25", at).pool.name).toBe("spare");
-  expect(() => deleteIpPool(spare.id)).toThrow(/move its addresses/);
-  expect(() => moveIp(log, "203.0.113.25", "pool_99", at)).toThrow(/no IP pool/);
+  expect(() => deleteIpPool("transactional")).toThrow(/move its addresses/);
+  moveIp(log, "203.0.113.25", spare.name, at);
+  expect(ipDetail(log, "203.0.113.25", at).ip_pool).toBe("spare");
+  expect(() => deleteIpPool(spare.name)).toThrow(/move its addresses/);
+  expect(() => moveIp(log, "203.0.113.25", "nope", at)).toThrow(/no IP pool/);
   const first = pauseIp(log, "203.0.113.25", "Listed on zen.spamhaus.org", at);
   expect(first).toMatchObject({
     state: "paused",
-    paused: { reason: "Listed on zen.spamhaus.org" },
+    pause_reason: "Listed on zen.spamhaus.org",
   });
-  expect(pauseIp(log, "203.0.113.25", undefined, at + 60).paused?.at).toBe(first.paused?.at);
+  expect(pauseIp(log, "203.0.113.25", undefined, at + 60).paused_at).toBe(first.paused_at);
   expect(resumeIp(log, "203.0.113.25", at).state).toBe("active");
-  moveIp(log, "203.0.113.25", "pool_01", at);
-  deleteIpPool(spare.id);
+  moveIp(log, "203.0.113.25", "transactional", at);
+  deleteIpPool(spare.name);
   expect(ipPools(log, at).data.map((p) => p.name)).toEqual(["transactional", "bulk"]);
   expect(() => pauseIp(log, "198.51.100.9", undefined, at)).toThrow(/no sending address/);
 });

@@ -163,15 +163,15 @@ export interface MailStatus {
 }
 
 /**
- * The sentence at the top of the overview: whether mail leaves, except to the providers that
+ * The sentence at the top of the overview: whether mail leaves, except to the mailboxes that
  * defer it or are paused, and what waits in the queue.
  */
 export function mailStatus(findings: Finding[], queue: QueueSnapshot): MailStatus {
-  const deferring = findings.filter((f) => f.subject.type === "provider");
+  const deferring = findings.filter((f) => f.subject.type === "mailbox");
   const named = new Set(deferring.map((f) => f.subject.id));
-  const paused = queue.providers
-    .filter((row) => row.paused_at && !named.has(row.provider.id))
-    .map((row) => row.provider.label);
+  const paused = queue.mailboxes
+    .filter((row) => row.paused_at && !named.has(row.mailbox.id))
+    .map((row) => row.mailbox.label);
   const detail =
     queue.total === 0
       ? "Nothing is waiting."

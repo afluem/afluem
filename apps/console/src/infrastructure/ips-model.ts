@@ -1,5 +1,5 @@
 import type { StatusKind } from "@afluem/react";
-import type { IpAddress, IpDetail, IpPool } from "../api/index.ts";
+import type { IpAddress, IpDetail, IpPool, Node } from "../api/index.ts";
 import { stamp } from "./messages-model.ts";
 import { formatCount, formatPercent } from "./metric-model.ts";
 
@@ -41,9 +41,9 @@ export function ipLine(ip: IpAddress): string {
       : "Provisioning";
   }
   const parts = ip.ptr ? [ip.ptr] : [];
-  if (ip.paused) {
-    parts.push(`paused ${stamp(ip.paused.at).slice(0, 11)} UTC`);
-    if (ip.paused.reason) parts.push(ip.paused.reason);
+  if (ip.paused_at) {
+    parts.push(`paused ${stamp(ip.paused_at).slice(0, 11)} UTC`);
+    if (ip.pause_reason) parts.push(ip.pause_reason);
     return parts.join(", ");
   }
   if (ip.warmup) {
@@ -85,4 +85,29 @@ export function warmupEnds(d: IpDetail): string | undefined {
   const end = new Date(`${last.date}T00:00:00Z`);
   end.setUTCDate(end.getUTCDate() + d.warmup.days - last.day);
   return end.toISOString().slice(0, 10);
+}
+
+/** The settings a node delivers with, in one line. */
+export function nodeSettingsLine(n: Node): string {
+  const s = n.settings;
+  const rate = s.messages_per_second
+    ? `${formatCount(s.messages_per_second)}/s shared`
+    : "no rate limit";
+  const mailbox = s.sessions_per_mailbox
+    ? `${s.sessions_per_mailbox} per mailbox`
+    : "each mailbox's own sessions";
+  return `Batch ${s.batch}, ${rate}, ${mailbox}, ${s.sessions_per_domain} per other domain`;
+}
+
+/** Whether the node that owns an address delivers now: absent until a node claims it. */
+export function nodeOf(ip: IpAddress, nodes: Node[] | undefined) {
+  if (!ip.node) return { kind: "unknown" as StatusKind, word: "No node yet" };
+  const node = nodes?.find((n) => n.id === ip.node);
+  if (!node) return { kind: "unknown" as StatusKind, word: ip.node };
+  return node.live
+    ? { kind: "ok" as StatusKind, word: `${node.id}, live` }
+    : {
+        kind: "fail" as StatusKind,
+        word: `${node.id}, last seen ${stamp(node.last_seen_at).slice(0, 11)} UTC`,
+      };
 }

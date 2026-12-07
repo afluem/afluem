@@ -28,7 +28,7 @@ test("each row opens its message with the list kept in the URL", async () => {
   await screen.findByText(/^25 of /);
   const link = bodyRows()[0];
   expect(link?.getAttribute("href")).toMatch(
-    /^\/infrastructure\/messages\/msg_[0-9A-Z]+\?window=24h&status=returned$/,
+    /^\/infrastructure\/messages\/[0-9a-f-]{36}\?window=24h&status=returned$/,
   );
 });
 
@@ -70,7 +70,11 @@ test("an applied filter shows its values and removes itself", async () => {
 });
 
 test("a search that matches nothing offers to clear the filters", async () => {
-  const { onSearchChange } = renderMessages({ window: "24h", q: "zzzz", source: ["key_01"] });
+  const { onSearchChange } = renderMessages({
+    window: "24h",
+    q: "zzzz",
+    source: ["00000001-0000-7000-8000-0000000000a1"],
+  });
   expect(await screen.findByText('No message matches "zzzz".')).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
   expect(onSearchChange).toHaveBeenCalledWith({ window: "24h" });
@@ -113,10 +117,10 @@ test("Space opens the focused row beside the list, J and K carry it, Escape clos
 });
 
 test("a search marks where it matched in each row", async () => {
-  renderMessages({ window: "24h", q: "example" });
+  renderMessages({ window: "24h", q: "your" });
   await screen.findByText(/ messages match in the last 24h$/);
   const marks = bodyRows()[0]?.querySelectorAll("mark") ?? [];
-  expect([...marks].map((m) => m.textContent?.toLowerCase())).toContain("example");
+  expect([...marks].map((m) => m.textContent?.toLowerCase())).toContain("your");
 });
 
 test("the API request is the list with the filters of the URL", async () => {
@@ -128,4 +132,14 @@ test("the API request is the list with the filters of the URL", async () => {
   expect(within(sheet).getByText(`GET ${path}`)).toBeTruthy();
   expect(sheet.textContent).toContain(`${window.location.origin}${path}`);
   expect(sheet.textContent).toContain("Authorization: Bearer $AFLUEM_API_KEY");
+});
+
+test("the engagement filter keeps the clicked messages, each line counting its opens and clicks", async () => {
+  const { onSearchChange } = renderMessages({ window: "7d", engagement: ["clicked"] });
+  await screen.findByText(/ of /);
+  const rows = bodyRows();
+  expect(rows.length).toBeGreaterThan(0);
+  for (const row of rows) expect(row.textContent).toMatch(/\d+ opens?, \d+ clicks?/);
+  fireEvent.click(screen.getByRole("button", { name: /Remove Engagement/ }));
+  expect(onSearchChange).toHaveBeenLastCalledWith({ window: "7d" });
 });

@@ -10,15 +10,6 @@ RETURNING *;
 -- name: GetUserByEmail :one
 SELECT * FROM users WHERE lower(email) = lower(sqlc.arg(email));
 
--- name: RecordFailedLogin :exec
-UPDATE users SET
-    failed_logins = CASE WHEN failed_since IS NULL OR failed_since <= sqlc.arg(window_start) THEN 1 ELSE failed_logins + 1 END,
-    failed_since = CASE WHEN failed_since IS NULL OR failed_since <= sqlc.arg(window_start) THEN sqlc.arg(at) ELSE failed_since END
-WHERE id = $1;
-
--- name: ClearFailedLogins :exec
-UPDATE users SET failed_logins = 0, failed_since = NULL WHERE id = $1;
-
 -- name: InsertSession :exec
 INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at) VALUES ($1, $2, sqlc.arg(at), sqlc.arg(at), sqlc.arg(expires_at));
 
@@ -32,11 +23,6 @@ UPDATE sessions SET last_seen_at = sqlc.arg(at)::timestamptz WHERE token_hash = 
 
 -- name: DeleteSession :exec
 DELETE FROM sessions WHERE token_hash = $1;
-
--- name: DeleteExpiredSessions :exec
-DELETE FROM sessions WHERE token_hash IN (
-    SELECT x.token_hash FROM sessions x WHERE x.expires_at <= sqlc.arg(at) OR x.last_seen_at <= sqlc.arg(idle_before) LIMIT 100
-);
 
 -- name: InsertMember :one
 INSERT INTO users (email, name, role, password_hash, created_at)
@@ -81,11 +67,6 @@ UPDATE signup_codes SET attempts = attempts + 1 WHERE email = $1;
 
 -- name: DeleteSignupCode :exec
 DELETE FROM signup_codes WHERE email = $1;
-
--- name: DeleteExpiredSignupCodes :exec
-DELETE FROM signup_codes WHERE email IN (
-    SELECT x.email FROM signup_codes x WHERE x.expires_at <= sqlc.arg(at) LIMIT 100
-);
 
 -- name: GetIdentityUser :one
 SELECT u.* FROM identities i JOIN users u ON u.id = i.user_id

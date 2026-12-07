@@ -4,12 +4,15 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/afluem/afluem/internal/oauth"
 
 	"github.com/afluem/afluem/internal/connection/connectiontest"
 )
@@ -238,7 +241,7 @@ func TestOAuthConsentAndToken(t *testing.T) {
 		t.Fatalf("exchange: %d %v", status, body)
 	}
 	token, _ := body["access_token"].(string)
-	if !strings.HasPrefix(token, AccessTokenPrefix) || len(token) != len(AccessTokenPrefix)+43 {
+	if !strings.HasPrefix(token, oauth.AccessTokenPrefix) || len(token) != len(oauth.AccessTokenPrefix)+43 {
 		t.Fatalf("token %q", token)
 	}
 	if status, body := f.token(exchange(code, testVerifier)); status != http.StatusBadRequest || body["error"] != "invalid_grant" {
@@ -250,8 +253,7 @@ func TestOAuthConsentAndToken(t *testing.T) {
 	}
 
 	late := f.consent(true, nil).Query().Get("code")
-	srv, _ := newServer(f.d)
-	if _, err := srv.exchange(t.Context(), late, testClient, testRedirect, testVerifier, time.Now().Add(11*time.Minute)); err == nil || !strings.Contains(err.Error(), "invalid_grant") {
+	if _, err := oauth.Exchange(t.Context(), f.a.pool, late, testClient, testRedirect, testVerifier, time.Now().Add(11*time.Minute)); !errors.Is(err, oauth.ErrInvalidCode) {
 		t.Errorf("an expired code: %v", err)
 	}
 
@@ -295,7 +297,7 @@ func TestMCPTakesAnOAuthAccessToken(t *testing.T) {
 			t.Errorf("%s token: %d %q", name, code, got)
 		}
 	}
-	if code, _ := m.answer(AccessTokenPrefix + strings.Repeat("A", 43)); code != http.StatusUnauthorized {
+	if code, _ := m.answer(oauth.AccessTokenPrefix + strings.Repeat("A", 43)); code != http.StatusUnauthorized {
 		t.Errorf("unknown token: %d", code)
 	}
 }
@@ -303,7 +305,7 @@ func TestMCPTakesAnOAuthAccessToken(t *testing.T) {
 func TestOAuthRefreshRotatesAndRevokesOnReuse(t *testing.T) {
 	f := startOAuth(t)
 	_, first := f.tokens()
-	if !strings.HasPrefix(first, RefreshTokenPrefix) {
+	if !strings.HasPrefix(first, oauth.RefreshTokenPrefix) {
 		t.Fatalf("refresh token %q", first)
 	}
 	for name, c := range map[string]struct {
@@ -313,7 +315,7 @@ func TestOAuthRefreshRotatesAndRevokesOnReuse(t *testing.T) {
 		"other client": {func() url.Values { v := refreshWith(first); v.Set("client_id", "cli_other"); return v }(), "invalid_grant"},
 		"other scope":  {func() url.Values { v := refreshWith(first); v.Set("scope", "admin"); return v }(), "invalid_scope"},
 		"no token":     {refreshWith(""), "invalid_request"},
-		"unknown":      {refreshWith(RefreshTokenPrefix + strings.Repeat("A", 43)), "invalid_grant"},
+		"unknown":      {refreshWith(oauth.RefreshTokenPrefix + strings.Repeat("A", 43)), "invalid_grant"},
 	} {
 		if status, body := f.token(c.form); status != http.StatusBadRequest || body["error"] != c.want {
 			t.Errorf("%s: %d %v", name, status, body)
@@ -323,7 +325,7 @@ func TestOAuthRefreshRotatesAndRevokesOnReuse(t *testing.T) {
 	status, body := f.token(refreshWith(first))
 	second, _ := body["refresh_token"].(string)
 	access, _ := body["access_token"].(string)
-	if status != http.StatusOK || second == "" || second == first || !strings.HasPrefix(access, AccessTokenPrefix) || body["scope"] != "mcp" {
+	if status != http.StatusOK || second == "" || second == first || !strings.HasPrefix(access, oauth.AccessTokenPrefix) || body["scope"] != "mcp" {
 		t.Fatalf("refresh: %d %v", status, body)
 	}
 	if status, body := f.token(refreshWith(second)); status != http.StatusOK {
@@ -395,5 +397,49 @@ func TestOAuthRevoke(t *testing.T) {
 	}
 	if status, body := f.token(refreshWith(refresh)); status != http.StatusBadRequest || body["error"] != "invalid_grant" {
 		t.Errorf("refresh after revoke: %d %v", status, body)
+	}
+}
+
+// TestOAuthRevocationDeletesOnlyTheRevokedGrantsTokens revokes grants
+// through a new consent and through /oauth/revoke while another client's
+// grant is in force and an older grant is revoked with its tokens still
+// stored: only the tokens of the grants each request revoked go.
+func TestOAuthRevocationDeletesOnlyTheRevokedGrantsTokens(t *testing.T) {
+	f := startOAuth(t)
+	f.tokens()
+	for _, sql := range []string{
+		`INSERT INTO oauth_clients (id, name, redirect_uris, created_at) VALUES ('cli_other', 'Other', ARRAY['http://127.0.0.1/cb'], now())`,
+		`INSERT INTO oauth_grants (client_id, user_id, scope, created_at) SELECT 'cli_other', user_id, 'mcp', now() FROM oauth_grants`,
+		`INSERT INTO oauth_grants (client_id, user_id, scope, created_at, revoked_at) SELECT 'cli_other', user_id, 'mcp', now(), now() FROM oauth_grants WHERE client_id = 'cli_other'`,
+		`INSERT INTO oauth_tokens (token_hash, grant_id, kind, expires_at)
+			SELECT sha256(convert_to(id::text || k, 'UTF8')), id, k, now() + interval '1 hour' FROM oauth_grants, unnest(ARRAY['access', 'refresh']) k WHERE client_id = 'cli_other'`,
+	} {
+		if _, err := f.a.pool.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	other := func() (inForce, revoked int) {
+		return f.count(`SELECT count(*) FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id WHERE g.client_id = 'cli_other' AND g.revoked_at IS NULL`),
+			f.count(`SELECT count(*) FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id WHERE g.client_id = 'cli_other' AND g.revoked_at IS NOT NULL`)
+	}
+	access, _ := f.tokens()
+	if n := f.count(`SELECT count(*) FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id WHERE g.client_id = '` + testClient + `'`); n != 2 {
+		t.Errorf("a new consent leaves %d tokens of the client, want the new grant's 2", n)
+	}
+	if inForce, revoked := other(); inForce != 2 || revoked != 2 {
+		t.Errorf("a new consent left %d tokens of the other client's grant in force and %d of its revoked grant, want 2 and 2", inForce, revoked)
+	}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/oauth/revoke", strings.NewReader(url.Values{"token": {access}, "client_id": {testClient}}.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	f.h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("revoke: %d %s", rec.Code, rec.Body)
+	}
+	if n := f.count(`SELECT count(*) FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id WHERE g.client_id = '` + testClient + `'`); n != 0 {
+		t.Errorf("the revocation left %d tokens of the revoked grant", n)
+	}
+	if inForce, revoked := other(); inForce != 2 || revoked != 2 {
+		t.Errorf("the revocation left %d tokens of the other client's grant in force and %d of its revoked grant, want 2 and 2", inForce, revoked)
 	}
 }

@@ -62,7 +62,7 @@ type data struct {
 
 // FanOut queues one delivery of e to each enabled endpoint that receives
 // its type, in the transaction that stored e. It reports how many.
-func FanOut(ctx context.Context, q *store.Queries, conn pgtype.UUID, e delivery.Event, now time.Time) (int64, error) {
+func FanOut(ctx context.Context, q *store.Queries, eventID int64, message pgtype.UUID, e delivery.Event, now time.Time) (int64, error) {
 	typ := TypeOf(e.Type)
 	if typ == "" {
 		return 0, nil
@@ -79,8 +79,47 @@ func FanOut(ctx context.Context, q *store.Queries, conn pgtype.UUID, e delivery.
 		return 0, fmt.Errorf("webhooks: encode event: %w", err)
 	}
 	n, err := q.FanOutWebhookEvent(ctx, store.FanOutWebhookEventParams{
-		ConnectionID: conn, Key: e.Key, ProviderMessageID: e.ProviderMessageID, Recipient: e.Recipient,
-		EventType: typ, OccurredAt: pgtype.Timestamptz{Time: e.At, Valid: true}, Data: b,
+		EventID: eventID, MessageID: message, EventType: typ, OccurredAt: pgtype.Timestamptz{Time: e.At, Valid: true}, Data: b,
+		Now: pgtype.Timestamptz{Time: now, Valid: true}, ExpiresAt: pgtype.Timestamptz{Time: now.Add(Window + expiryGrace), Valid: true},
+	})
+	if err != nil {
+		return 0, fmt.Errorf("webhooks: fan out: %w", err)
+	}
+	return n, nil
+}
+
+// Event types of open and click tracking.
+const (
+	TypeOpened  = "message.opened"
+	TypeClicked = "message.clicked"
+)
+
+// Engagement is the data of a message.opened or message.clicked event:
+// the message's mail fields, and the link, client and machine of the
+// open or click.
+type Engagement struct {
+	Recipient       string `json:"recipient"`
+	From            string `json:"from,omitempty"`
+	Subject         string `json:"subject,omitempty"`
+	HeaderMessageID string `json:"header_message_id,omitempty"`
+	URL             string `json:"url,omitempty"`
+	Link            *int   `json:"link,omitempty"`
+	UserAgent       string `json:"user_agent,omitempty"`
+	IP              string `json:"ip,omitempty"`
+	Machine         string `json:"machine,omitempty"`
+}
+
+// FanOutEngagement queues one delivery of an open or click, the tracking
+// event eventID of message, to each enabled endpoint that receives typ,
+// in the caller's transaction. Tracking events take their ids from the
+// sequence of delivery_events, so an id names one event of either kind.
+func FanOutEngagement(ctx context.Context, q *store.Queries, eventID int64, typ string, message pgtype.UUID, at time.Time, d Engagement, now time.Time) (int64, error) {
+	b, err := json.Marshal(d)
+	if err != nil {
+		return 0, fmt.Errorf("webhooks: encode event: %w", err)
+	}
+	n, err := q.FanOutTrackingEvent(ctx, store.FanOutTrackingEventParams{
+		EventID: eventID, EventType: typ, MessageID: message, OccurredAt: pgtype.Timestamptz{Time: at, Valid: true}, Data: b,
 		Now: pgtype.Timestamptz{Time: now, Valid: true}, ExpiresAt: pgtype.Timestamptz{Time: now.Add(Window + expiryGrace), Valid: true},
 	})
 	if err != nil {

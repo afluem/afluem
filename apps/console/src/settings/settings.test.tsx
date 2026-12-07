@@ -40,11 +40,12 @@ test("Instance enforces the MTA-STS policy only after a confirmation, and shows 
   ).toBeTruthy();
 });
 
-test("Sending limits shows each provider's sessions without a backoff column", async () => {
+test("Sending limits shows each mailbox's sessions and no per-minute limit", async () => {
   wrap(<SendingLimitsPage />);
-  const table = screen.getByRole("table", { name: "Limits by provider" });
-  const row = (await within(table).findByText("Microsoft 365")).closest("tr");
+  const table = screen.getByRole("table", { name: "Limits by mailbox" });
+  const row = (await within(table).findByText("Outlook.com")).closest("tr");
   expect(row?.textContent).toMatch(/\d+ of \d+/);
   expect(within(table).queryByText("Status")).toBeNull();
   expect(within(table).queryByText("Reply")).toBeNull();
+  expect(within(table).queryByText("Per IP")).toBeNull();
 });

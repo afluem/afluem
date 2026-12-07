@@ -21,11 +21,11 @@ import {
   type WebhookAttempt,
   type WebhookDeliveryDetail,
 } from "../api/index.ts";
-import { webhookDeliveryQuery, webhookQuery } from "../queries.ts";
+import { useAdmin, webhookDeliveryQuery, webhookQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
 import { ApiRequestButton } from "./api-request.tsx";
 import { read, segment, write } from "./api-requests.ts";
-import { failure } from "./copy.ts";
+import { errorText, failure } from "./copy.ts";
 import { MESSAGES_PATH, stamp } from "./messages-model.ts";
 import { DELIVERY_STATUS, duration, hostOf, webhookPath } from "./webhooks-model.ts";
 import { when } from "./when.tsx";
@@ -95,6 +95,7 @@ export interface WebhookDeliveryPageProps {
 
 /** One delivery of an event: each try, then the request as sent and the response as received. */
 export function WebhookDeliveryPage({ id, deliveryId }: WebhookDeliveryPageProps) {
+  const admin = useAdmin();
   const delivery = useQuery(webhookDeliveryQuery(id, deliveryId));
   const hook = useQuery(webhookQuery(id));
   const queryClient = useQueryClient();
@@ -114,7 +115,7 @@ export function WebhookDeliveryPage({ id, deliveryId }: WebhookDeliveryPageProps
       toast.add({
         kind: "fail",
         title: "The event was not redelivered.",
-        description: error.message,
+        description: errorText(error),
       }),
   });
   const off = hook.data?.status === "disabled";
@@ -162,7 +163,7 @@ export function WebhookDeliveryPage({ id, deliveryId }: WebhookDeliveryPageProps
             variant="primary"
             onClick={() => redeliver.mutate()}
             loading={redeliver.isPending}
-            disabled={!d || !hook.data || off}
+            disabled={!admin || !d || !hook.data || off}
           >
             Redeliver now
           </Button>
@@ -174,7 +175,7 @@ export function WebhookDeliveryPage({ id, deliveryId }: WebhookDeliveryPageProps
               variant="primary"
               onClick={() => redeliver.mutate()}
               loading={redeliver.isPending}
-              disabled={!d || !hook.data || off}
+              disabled={!admin || !d || !hook.data || off}
             >
               <RefreshCw size={16} aria-hidden />
               Redeliver now

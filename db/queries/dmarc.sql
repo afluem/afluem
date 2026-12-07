@@ -5,9 +5,9 @@ ON CONFLICT (domain_id, org_name, report_id) DO NOTHING
 RETURNING id;
 
 -- name: InsertDMARCRecord :exec
-INSERT INTO dmarc_records (report_id, source_ip, count, disposition, dkim, spf, header_from, envelope_from, dkim_domain, spf_domain, dkim_result, spf_result,
-    dkim_signatures, override_reasons, afluem_signed, receiver_forwarded, aligned_signature, google_default_key)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18);
+INSERT INTO dmarc_records (report_id, source_ip, count, disposition, dkim, spf, header_from, envelope_from,
+    afluem_signed, receiver_forwarded, aligned_signature, google_default_key)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12);
 
 -- name: DMARCSourceIPsDue :many
 SELECT DISTINCT x.source_ip
@@ -23,9 +23,6 @@ ON CONFLICT (source_ip) DO UPDATE
 SET ptr = CASE WHEN EXCLUDED.last_error IS NULL THEN EXCLUDED.ptr ELSE dmarc_source_names.ptr END,
     confirmed = CASE WHEN EXCLUDED.last_error IS NULL THEN EXCLUDED.confirmed ELSE dmarc_source_names.confirmed END,
     looked_up_at = EXCLUDED.looked_up_at, last_error = EXCLUDED.last_error;
-
--- name: GetDMARCSourceName :one
-SELECT source_ip, ptr, confirmed, looked_up_at, last_error FROM dmarc_source_names WHERE source_ip = $1;
 
 -- name: DMARCSourceEvidence :many
 SELECT d.id AS domain_id, d.name AS domain, host(x.source_ip)::text AS source_ip,
@@ -75,4 +72,4 @@ WHERE r.end_at > sqlc.arg(range_from)::timestamptz
     AND (sqlc.narg(domain_id)::uuid IS NULL OR r.domain_id = sqlc.narg(domain_id)::uuid)
 GROUP BY r.id, d.id, d.name
 ORDER BY r.end_at DESC, r.org_name, r.id
-LIMIT sqlc.arg(max);
+LIMIT sqlc.arg(max) OFFSET sqlc.arg(skip);

@@ -16,12 +16,9 @@ import (
 	"github.com/afluem/afluem/internal/store"
 )
 
-// Who may release an address: the instance, for one it allocated, or only
-// its owner, for one it adopted.
-const (
-	ManagedAfluem   = "afluem"
-	ManagedExternal = "external"
-)
+// ManagedExternal marks an address the instance adopted: only its owner
+// may release it; the instance releases the ones it allocated.
+const ManagedExternal = "external"
 
 // Errors of Adopt and Replace.
 var (

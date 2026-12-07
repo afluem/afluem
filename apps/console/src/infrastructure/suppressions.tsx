@@ -14,7 +14,7 @@ import {
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Ban, ChevronDown, CloudOff, Search } from "lucide-react";
 import type { Suppression, SuppressionReason } from "../api/index.ts";
-import { PAGE_SIZE, suppressionsQuery, useWantedPages } from "../queries.ts";
+import { PAGE_SIZE, suppressionsQuery, useAdmin, useWantedPages } from "../queries.ts";
 import { useTitle } from "../title.ts";
 import { ApiRequestButton } from "./api-request.tsx";
 import { read, write } from "./api-requests.ts";
@@ -33,9 +33,7 @@ import {
 
 export const KIND: Record<SuppressionReason, StatusKind> = {
   hard_bounce: "fail",
-  soft_bounce: "warn",
   complaint: "warn",
-  unsubscribe: "unknown",
   manual: "unknown",
 };
 
@@ -71,6 +69,7 @@ export const suppressionsRequests = (search: SuppressionsSearch) => [
 
 /** The addresses mail does not go to, why, and since when; each opens to its records. */
 export function Suppressions({ search, onSearchChange }: SuppressionsProps) {
+  const admin = useAdmin();
   const wanted = search.page ?? 1;
   const go = (changes: Partial<SuppressionsSearch>) =>
     onSearchChange(changeSuppressionsSearch(search, changes));
@@ -90,7 +89,7 @@ export function Suppressions({ search, onSearchChange }: SuppressionsProps) {
       actions={
         <>
           <ApiRequestButton requests={suppressionsRequests(search)} />
-          <AddSuppression />
+          {admin ? <AddSuppression /> : null}
         </>
       }
     />

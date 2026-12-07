@@ -23,6 +23,7 @@ const (
 	DMARC      = "dmarc"
 	TLSReports = "tls_reports"
 	Requests   = "requests"
+	Engagement = "engagement"
 )
 
 // Dimensions of the replies and ips datasets.
@@ -67,6 +68,32 @@ var requestDataset = Dataset{
 		metric("success_rate", "Success rate", GroupRates, UnitRatio, BetterHigher, "Succeeded divided by requests."),
 		metric("duration_avg", "Average duration", GroupDuration, UnitSeconds, BetterLower, "Mean time from the request to the answer."),
 	},
+}
+
+// GroupEngagement is the group of the open and click counts.
+const GroupEngagement = "Engagement"
+
+var engagementDataset = Dataset{
+	Name:  Engagement,
+	Label: "Opens and clicks",
+	Description: "Opens and clicks of the mail of domains with tracking on, counted at the hour each happened. " +
+		"Opens and clicks count every one; a machine's (Apple Mail Privacy Protection, a link scanner, a prefetch) also counts apart, " +
+		"and unique counts the messages a person opened or clicked for the first time.",
+	Dimensions: []Field{
+		dimension(DimensionDomain, "Sending domain", "Domain the message was sent from."),
+		dimension(DimensionSource, "Source", "API key that handed the message in."),
+	},
+	Metrics: []Field{
+		metric("opens", "Opens", GroupEngagement, UnitCount, BetterNone, "Loads of the open pixel, machine ones included."),
+		metric("unique_opens", "Unique opens", GroupEngagement, UnitCount, BetterHigher, "Messages a person opened for the first time."),
+		metric("machine_opens", "Machine opens", GroupEngagement, UnitCount, BetterNone, "Opens by Apple Mail Privacy Protection, a scanner or a prefetch."),
+		metric("clicks", "Clicks", GroupEngagement, UnitCount, BetterNone, "Clicks on tracked links, machine ones included."),
+		metric("unique_clicks", "Unique clicks", GroupEngagement, UnitCount, BetterHigher, "Messages a person clicked a link of for the first time."),
+		metric("machine_clicks", "Machine clicks", GroupEngagement, UnitCount, BetterLower, "Clicks by a link scanner or a prefetch."),
+		metric("click_to_open_rate", "Click-to-open rate", GroupRates, UnitRatio, BetterHigher, "Unique clicks divided by unique opens."),
+	},
+	slot:  time.Hour,
+	every: "hour",
 }
 
 const reportTime = "A report counts at the last second it covers, so a daily report counts on its day."
@@ -123,7 +150,7 @@ var replyDataset = Dataset{
 	Description: "Replies receiving servers gave to delivery attempts, one per attempt, counted at the time each came, " +
 		"by code, enhanced code and the category Afluem sorted it into.",
 	Dimensions: []Field{
-		dimension(DimensionProvider, "Provider", "Mailbox provider of the recipient, such as gmail; other for every domain not known."),
+		dimension(DimensionMailbox, "Mailbox", "Mailbox of the recipient, such as gmail; other for every domain not known."),
 		dimension(DimensionDomain, "Sending domain", "Domain the message was sent from."),
 		dimension(DimensionCode, "Code", "SMTP reply code, such as 421; a filter also takes a class, such as 4xx."),
 		dimension(DimensionEnhanced, "Enhanced code", "Enhanced status code, such as 4.7.0; empty when the server sent none."),
@@ -138,11 +165,11 @@ var replyDataset = Dataset{
 var ipDataset = Dataset{
 	Name:  IPs,
 	Label: "IP addresses",
-	Description: "What each delivery attempt from a sending address ended in, by hour, mailbox provider and address. " +
+	Description: "What each delivery attempt from a sending address ended in, by hour, mailbox and address. " +
 		"An address counts in the pool it is in now.",
 	Dimensions: []Field{
 		dimension(DimensionIP, "IP address", "Public sending address."),
-		dimension(DimensionProvider, "Provider", "Mailbox provider of the recipient, such as gmail; other for every domain not known."),
+		dimension(DimensionMailbox, "Mailbox", "Mailbox of the recipient, such as gmail; other for every domain not known."),
 		dimension(DimensionPool, "IP pool", "IP pool the address is in now."),
 	},
 	Metrics: []Field{
@@ -190,6 +217,8 @@ func values(ds string, a acc, metrics []string) map[string]*float64 {
 		attempts = c["successful"] + c["failed"]
 	case Requests:
 		attempts = c["requests"]
+	case Engagement:
+		attempts = c["unique_opens"]
 	}
 	ratio := func(n int64) *float64 {
 		if attempts == 0 {
@@ -208,6 +237,8 @@ func values(ds string, a acc, metrics []string) map[string]*float64 {
 			out[m] = ratio(c[strings.TrimSuffix(m, "_rate")])
 		case "success_rate":
 			out[m] = ratio(c["succeeded"])
+		case "click_to_open_rate":
+			out[m] = ratio(c["unique_clicks"])
 		case "duration_avg":
 			if attempts > 0 {
 				v := float64(c["duration_ms"]) / float64(attempts) / 1000
@@ -236,6 +267,8 @@ func (r *Runner) sums(ctx context.Context, ds string, q Query) ([]Sum, error) {
 		return r.tlsSums(ctx, q)
 	case Requests:
 		return r.requestSums(ctx, q)
+	case Engagement:
+		return r.engagementSums(ctx, q)
 	}
 	return r.Sums(ctx, q)
 }
@@ -291,11 +324,11 @@ func (r *Runner) replySums(ctx context.Context, q Query) ([]Sum, error) {
 	err := r.read(ctx, func(tq *store.Queries) error {
 		var err error
 		rows, err = tq.ReplyReport(ctx, store.ReplyReportParams{
-			SlotSeconds: q.Slot.Seconds(), RangeFrom: ts(q.From), RangeTo: ts(q.To),
-			ByProvider: slices.Contains(q.Dimensions, DimensionProvider), ByDomain: slices.Contains(q.Dimensions, DimensionDomain),
+			SlotSeconds: q.Slot.Seconds(), RangeFrom: store.Time(q.From), RangeTo: store.Time(q.To),
+			ByMailbox: slices.Contains(q.Dimensions, DimensionMailbox), ByDomain: slices.Contains(q.Dimensions, DimensionDomain),
 			ByCode: slices.Contains(q.Dimensions, DimensionCode), ByEnhanced: slices.Contains(q.Dimensions, DimensionEnhanced),
 			ByCategory: slices.Contains(q.Dimensions, DimensionCategory),
-			Mailboxes:  list(q.Filters[DimensionProvider], false), SendingDomains: list(q.Filters[DimensionDomain], true),
+			Mailboxes:  list(q.Filters[DimensionMailbox], false), SendingDomains: list(q.Filters[DimensionDomain], true),
 			Codes: codes, CodeClasses: classes, EnhancedCodes: list(q.Filters[DimensionEnhanced], false), Categories: list(q.Filters[DimensionCategory], false),
 		})
 		return err
@@ -311,7 +344,7 @@ func (r *Runner) replySums(ctx context.Context, q Query) ([]Sum, error) {
 		}
 		out[i] = Sum{
 			Slot:   row.Slot.Time.UTC(),
-			Key:    Key{Provider: row.Mailbox, Domain: row.SendingDomain, Code: code, Enhanced: row.Enhanced, Category: row.Category},
+			Key:    Key{Mailbox: row.Mailbox, Domain: row.SendingDomain, Code: code, Enhanced: row.Enhanced, Category: row.Category},
 			Counts: map[string]int64{"attempts": row.Attempts, "deferred_first": row.DeferredFirst},
 		}
 	}
@@ -324,10 +357,10 @@ func (r *Runner) ipSums(ctx context.Context, q Query) ([]Sum, error) {
 	err := r.read(ctx, func(tq *store.Queries) error {
 		var err error
 		rows, err = tq.IPReport(ctx, store.IPReportParams{
-			SlotSeconds: q.Slot.Seconds(), RangeFrom: ts(q.From), RangeTo: ts(q.To),
-			ByIp: slices.Contains(q.Dimensions, DimensionIP), ByProvider: slices.Contains(q.Dimensions, DimensionProvider),
+			SlotSeconds: q.Slot.Seconds(), RangeFrom: store.Time(q.From), RangeTo: store.Time(q.To),
+			ByIp: slices.Contains(q.Dimensions, DimensionIP), ByMailbox: slices.Contains(q.Dimensions, DimensionMailbox),
 			ByPool:    slices.Contains(q.Dimensions, DimensionPool),
-			Addresses: list(q.Filters[DimensionIP], false), Mailboxes: list(q.Filters[DimensionProvider], false), IpPools: list(q.Filters[DimensionPool], false),
+			Addresses: list(q.Filters[DimensionIP], false), Mailboxes: list(q.Filters[DimensionMailbox], false), IpPools: list(q.Filters[DimensionPool], false),
 		})
 		return err
 	})
@@ -338,7 +371,7 @@ func (r *Runner) ipSums(ctx context.Context, q Query) ([]Sum, error) {
 	for i, row := range rows {
 		out[i] = Sum{
 			Slot:   row.Slot.Time.UTC(),
-			Key:    Key{IP: row.Ip, Provider: row.Mailbox, Pool: row.IpPool},
+			Key:    Key{IP: row.Ip, Mailbox: row.Mailbox, Pool: row.IpPool},
 			Counts: map[string]int64{"delivered": row.Delivered, "deferred": row.Deferred, "returned": row.Returned},
 		}
 	}
@@ -352,7 +385,7 @@ func (r *Runner) dmarcSums(ctx context.Context, q Query) ([]Sum, error) {
 	err := r.read(ctx, func(tq *store.Queries) error {
 		var err error
 		rows, err = tq.DMARCReport(ctx, store.DMARCReportParams{
-			SlotSeconds: q.Slot.Seconds(), RangeFrom: ts(q.From), RangeTo: ts(q.To),
+			SlotSeconds: q.Slot.Seconds(), RangeFrom: store.Time(q.From), RangeTo: store.Time(q.To),
 			ByDomain: by(DimensionDomain), ByReporter: by(DimensionReporter), BySourceIp: by(DimensionSourceIP),
 			ByDisposition: by(DimensionDisposition), ByDkim: by(DimensionDKIM), BySpf: by(DimensionSPF),
 			Domains: list(q.Filters[DimensionDomain], true), Reporters: list(q.Filters[DimensionReporter], false),
@@ -383,7 +416,7 @@ func (r *Runner) tlsSums(ctx context.Context, q Query) ([]Sum, error) {
 	err := r.read(ctx, func(tq *store.Queries) error {
 		var err error
 		rows, err = tq.TLSReport(ctx, store.TLSReportParams{
-			SlotSeconds: q.Slot.Seconds(), RangeFrom: ts(q.From), RangeTo: ts(q.To),
+			SlotSeconds: q.Slot.Seconds(), RangeFrom: store.Time(q.From), RangeTo: store.Time(q.To),
 			ByReporter: by(DimensionReporter), ByPolicyDomain: by(DimensionPolicyDomain), ByPolicyType: by(DimensionPolicyType),
 			Reporters: list(q.Filters[DimensionReporter], false), PolicyDomains: list(q.Filters[DimensionPolicyDomain], true),
 			PolicyTypes: list(q.Filters[DimensionPolicyType], false),
@@ -432,7 +465,7 @@ func (r *Runner) requestSums(ctx context.Context, q Query) ([]Sum, error) {
 	err = r.read(ctx, func(tq *store.Queries) error {
 		var err error
 		rows, err = tq.RequestReport(ctx, store.RequestReportParams{
-			SlotSeconds: q.Slot.Seconds(), RangeFrom: ts(q.From), RangeTo: ts(q.To),
+			SlotSeconds: q.Slot.Seconds(), RangeFrom: store.Time(q.From), RangeTo: store.Time(q.To),
 			BySource: by(DimensionReqSource), ByOperation: by(DimensionOperation), ByStatus: by(DimensionStatus), ByActor: by(DimensionActor),
 			Sources: list(q.Filters[DimensionReqSource], false), Operations: list(q.Filters[DimensionOperation], false),
 			Statuses: codes, StatusClasses: classes, Actors: list(q.Filters[DimensionActor], false),
@@ -453,6 +486,34 @@ func (r *Runner) requestSums(ctx context.Context, q Query) ([]Sum, error) {
 			Key:  Key{ReqSource: row.Source, Operation: row.Operation, Status: status, ActorID: row.ActorID, ActorName: row.ActorName},
 			Counts: map[string]int64{"requests": row.Requests, "succeeded": row.Succeeded, "client_errors": row.ClientErrors,
 				"server_errors": row.ServerErrors, "duration_ms": row.DurationMs},
+		}
+	}
+	return out, nil
+}
+
+// engagementSums reads the hourly open and click counters of q.
+func (r *Runner) engagementSums(ctx context.Context, q Query) ([]Sum, error) {
+	by := func(d string) bool { return slices.Contains(q.Dimensions, d) }
+	var rows []store.EngagementReportRow
+	err := r.read(ctx, func(tq *store.Queries) error {
+		var err error
+		rows, err = tq.EngagementReport(ctx, store.EngagementReportParams{
+			SlotSeconds: q.Slot.Seconds(), RangeFrom: store.Time(q.From), RangeTo: store.Time(q.To),
+			ByDomain: by(DimensionDomain), BySource: by(DimensionSource),
+			SendingDomains: list(q.Filters[DimensionDomain], true), SourceIds: list(q.Filters[DimensionSource], false),
+		})
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Sum, len(rows))
+	for i, row := range rows {
+		out[i] = Sum{
+			Slot: row.Slot.Time.UTC(),
+			Key:  Key{Domain: row.SendingDomain, SourceType: row.SourceType, SourceID: row.SourceID},
+			Counts: map[string]int64{"opens": row.Opens, "unique_opens": row.UniqueOpens, "machine_opens": row.MachineOpens,
+				"clicks": row.Clicks, "unique_clicks": row.UniqueClicks, "machine_clicks": row.MachineClicks},
 		}
 	}
 	return out, nil

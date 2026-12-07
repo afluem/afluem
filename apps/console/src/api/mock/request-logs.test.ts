@@ -14,7 +14,7 @@ const range = (ms: number) => ({
 
 test("lists every source newest first, with the total capped as the server counts it", () => {
   const page = listRequestLogs(log, { window: "7d", limit: 100 });
-  const times = page.data.map((r) => Date.parse(r.at));
+  const times = page.data.map((r) => Date.parse(r.received_at));
   expect(times).toEqual([...times].sort((a, b) => b - a));
   expect(page).toMatchObject({ total: 10_000, total_capped: true, has_more: true });
   const day = listRequestLogs(log, { ...range(DAY), limit: 100 });
@@ -30,7 +30,11 @@ test("each message a key queued is one request that names it, so the counts matc
   const queued = listRequestLogs(log, { ...hour, status: ["2xx"], source: ["api_key", "smtp"] });
   expect(queued.total).toBe(sent.total);
   const first = sent.data[0];
-  const request = listRequestLogs(log, { ...hour, q: first?.id.slice(4), limit: 1 }).data[0];
+  const request = listRequestLogs(log, {
+    ...hour,
+    q: first?.id.replace("-8000-", "-9000-"),
+    limit: 1,
+  }).data[0];
   expect(request?.message_ids).toEqual([first?.id]);
   const detail = getRequestLog(log, request?.id ?? "");
   expect(detail.request.headers).toHaveProperty("Authorization", "[redacted]");
@@ -44,8 +48,16 @@ test("filters by status class, actor and words, and a request that did not authe
   expect(failed.data.every((r) => r.status >= 400)).toBe(true);
   const unauthorized = failed.data.find((r) => r.status === 401 || r.status === 535);
   expect(unauthorized?.actor).toBeUndefined();
-  const ana = listRequestLogs(log, { ...week, actor: "usr_01", limit: 100 });
-  expect(ana.data.every((r) => r.actor?.id === "usr_01" && r.source === "console")).toBe(true);
+  const ana = listRequestLogs(log, {
+    ...week,
+    actor: "00000001-0000-7000-8000-0000000000e1",
+    limit: 100,
+  });
+  expect(
+    ana.data.every(
+      (r) => r.actor?.id === "00000001-0000-7000-8000-0000000000e1" && r.source === "console",
+    ),
+  ).toBe(true);
   const mcp = listRequestLogs(log, { ...range(DAY), q: "claude code", limit: 100 });
   expect(mcp.total).toBeGreaterThan(0);
   expect(

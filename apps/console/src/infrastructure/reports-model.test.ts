@@ -32,8 +32,8 @@ test("a dataset keeps what it also has and counts no finer than it can", () => {
     {
       dataset: "deliveries",
       metrics: ["sent", "delivered_rate"],
-      dimensions: ["provider", "sending_domain"],
-      filters: { provider: ["gmail"], source: ["key_1"] },
+      dimensions: ["mailbox", "sending_domain"],
+      filters: { mailbox: ["gmail"], source: ["key_1"] },
       granularity: "5m",
       window: "7d",
       sort: { metric: "delivered_rate", order: "desc" },
@@ -43,8 +43,8 @@ test("a dataset keeps what it also has and counts no finer than it can", () => {
   expect(next).toEqual({
     dataset: "replies",
     metrics: ["attempts"],
-    dimensions: ["provider", "sending_domain"],
-    filters: { provider: ["gmail"] },
+    dimensions: ["mailbox", "sending_domain"],
+    filters: { mailbox: ["gmail"] },
     granularity: "5m",
     window: "7d",
   });
@@ -69,10 +69,10 @@ test("metrics keep at least one; dimensions at most two, a third taking the seco
     dataset: "deliveries",
     metrics: ["delivered"],
   });
-  const two = setDimensions(def, ["provider", "source"]);
-  expect(two.dimensions).toEqual(["provider", "source"]);
-  expect(setDimensions(two, ["provider", "source", "ip_pool"]).dimensions).toEqual([
-    "provider",
+  const two = setDimensions(def, ["mailbox", "source"]);
+  expect(two.dimensions).toEqual(["mailbox", "source"]);
+  expect(setDimensions(two, ["mailbox", "source", "ip_pool"]).dimensions).toEqual([
+    "mailbox",
     "ip_pool",
   ]);
   expect(setDimensions(two, ["source"]).dimensions).toEqual(["source"]);
@@ -95,17 +95,17 @@ test("a range is a window that ends now or fixed days within the counters kept",
 });
 
 test("a filter goes, and defaults spelled or left out are the same definition", () => {
-  const def = { dataset: "deliveries", metrics: ["sent"], filters: { provider: ["gmail"] } };
-  expect(removeFilter(def, "provider")).toEqual({ dataset: "deliveries", metrics: ["sent"] });
+  const def = { dataset: "deliveries", metrics: ["sent"], filters: { mailbox: ["gmail"] } };
+  expect(removeFilter(def, "mailbox")).toEqual({ dataset: "deliveries", metrics: ["sent"] });
   expect(sameDefinition(def, { ...def, compare: "none", limit: 100, dimensions: [] })).toBe(true);
-  expect(sameDefinition(def, { ...def, filters: { provider: ["yahoo"] } })).toBe(false);
+  expect(sameDefinition(def, { ...def, filters: { mailbox: ["yahoo"] } })).toBe(false);
 });
 
 test("columns and cells follow the definition and each metric's unit", () => {
   const def = {
     dataset: "deliveries",
     metrics: ["sent", "delivered_rate", "latency_p95"],
-    dimensions: ["provider"],
+    dimensions: ["mailbox"],
   };
   const result: ReportResult = {
     start: "2026-11-23T00:00:00Z",
@@ -116,7 +116,7 @@ test("columns and cells follow the definition and each metric's unit", () => {
     rows: [
       {
         time: "2026-11-29T00:00:00Z",
-        dimensions: { provider: { key: "gmail", label: "Gmail" } },
+        dimensions: { mailbox: { key: "gmail", label: "Gmail" } },
         other: false,
         values: { sent: 1200, delivered_rate: 0.9812, latency_p95: 4.25 },
         previous: { sent: 1000 },
@@ -127,7 +127,7 @@ test("columns and cells follow the definition and each metric's unit", () => {
   const cols = reportColumns(def, dataset("deliveries"), result);
   expect(cols.map((c) => c.header)).toEqual([
     "Time, UTC",
-    "Provider",
+    "Mailbox",
     "Sent",
     "Delivered rate",
     "Time to deliver, p95",
@@ -148,27 +148,27 @@ test("columns and cells follow the definition and each metric's unit", () => {
     null,
     null,
   ]);
-  const provider = cols[1];
-  if (!provider) throw new Error("columns");
-  expect(cellText(provider, other)).toBe("Other");
+  const mailbox = cols[1];
+  if (!mailbox) throw new Error("columns");
+  expect(cellText(mailbox, other)).toBe("Other");
 });
 
 test("filter values are picked without repeats, and none removes the filter", () => {
   const def: ReportQuery = {
     dataset: "deliveries",
     metrics: ["sent"],
-    filters: { provider: ["gmail"] },
+    filters: { mailbox: ["gmail"] },
   };
-  expect(setFilter(def, "provider", ["gmail", "yahoo", "gmail"]).filters).toEqual({
-    provider: ["gmail", "yahoo"],
+  expect(setFilter(def, "mailbox", ["gmail", "yahoo", "gmail"]).filters).toEqual({
+    mailbox: ["gmail", "yahoo"],
   });
-  expect(setFilter(def, "provider", [])).toEqual({ dataset: "deliveries", metrics: ["sent"] });
+  expect(setFilter(def, "mailbox", [])).toEqual({ dataset: "deliveries", metrics: ["sent"] });
 });
 
 const row = (time: string, key: string, sent: number, previous?: number): ReportRow => ({
   time,
   dimensions: key
-    ? { provider: { key, label: key.toUpperCase() } }
+    ? { mailbox: { key, label: key.toUpperCase() } }
     : ({} as ReportRow["dimensions"]),
   other: key === "",
   values: { sent },
@@ -189,7 +189,7 @@ test("over time, one line per value of the first dimension, largest first, other
     ],
   };
   const chart = reportChart(
-    { dataset: "deliveries", metrics: ["sent"], dimensions: ["provider"] },
+    { dataset: "deliveries", metrics: ["sent"], dimensions: ["mailbox"] },
     result,
     "sent",
   );
@@ -232,7 +232,7 @@ test("one line has the period before; without time, bars by value; with neither,
     totals: {},
     rows: [row("", "gmail", 5), row("", "", 2)],
   };
-  expect(reportChart({ ...def, dimensions: ["provider"] }, flat, "sent")).toMatchObject({
+  expect(reportChart({ ...def, dimensions: ["mailbox"] }, flat, "sent")).toMatchObject({
     kind: "bar",
     bars: [
       { label: "GMAIL", values: [5] },
@@ -263,7 +263,7 @@ test("a rate changes in points and a count in percent", () => {
 
 test("a report line says what it shows and who changed it", () => {
   const r = {
-    id: "rep_01",
+    id: "00000001-0000-7000-b000-000000000001",
     name: "Gmail week",
     description: "Gmail by day.",
     definition: { dataset: "deliveries", metrics: ["sent"] },
@@ -286,7 +286,7 @@ test("bars carry only the current period, so the period before is not stacked on
     rows: [{ ...row("", "gmail", 5), previous: { sent: 4 } }],
   };
   const chart = reportChart(
-    { dataset: "deliveries", metrics: ["sent"], dimensions: ["provider"] },
+    { dataset: "deliveries", metrics: ["sent"], dimensions: ["mailbox"] },
     flat,
     "sent",
   );
@@ -298,7 +298,7 @@ test("ranked rows fill against the largest row, a rate against 100%, with both d
   const def: ReportQuery = {
     dataset: "deliveries",
     metrics: ["sent"],
-    dimensions: ["provider", "source"],
+    dimensions: ["mailbox", "source"],
   };
   const result: ReportResult = {
     start: "",
@@ -308,7 +308,7 @@ test("ranked rows fill against the largest row, a rate against 100%, with both d
     rows: [
       {
         dimensions: {
-          provider: { key: "gmail", label: "Gmail" },
+          mailbox: { key: "gmail", label: "Gmail" },
           source: { key: "k1", label: "Billing" },
         },
         other: false,

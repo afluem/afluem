@@ -51,7 +51,7 @@ function instanceStep({ settings }: SetupInput): SetupStep {
       id: "instance",
       state: "fix",
       title: `The certificate of ${settings.hostname} needs a look`,
-      detail: `Expires ${cert.not_after.slice(0, 10)}`,
+      detail: `Expires ${cert.expires_at.slice(0, 10)}`,
       actions: [{ kind: "link", label: "Instance settings", href: INSTANCE_SETTINGS_PATH }],
     };
   }
@@ -59,7 +59,7 @@ function instanceStep({ settings }: SetupInput): SetupStep {
     id: "instance",
     state: "done",
     title: `Instance ${settings.hostname}`,
-    detail: cert ? `Certificate until ${cert.not_after.slice(0, 10)}` : undefined,
+    detail: cert ? `Certificate until ${cert.expires_at.slice(0, 10)}` : undefined,
     actions: [],
   };
 }

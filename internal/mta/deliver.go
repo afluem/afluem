@@ -1,32 +1,24 @@
+// Package mta is the delivery engine of a delivery node: it delivers
+// what the node claims through port.Delivery to each recipient domain's
+// MX with a carrier.Engine, from the source address each item carries,
+// and hands the outcomes back in batches. It holds no database access of
+// its own: the queue, the addresses and the policies are behind the port.
 package mta
 
 import (
-	"cmp"
 	"context"
 	"crypto/x509"
 	"errors"
-	"fmt"
 	"log/slog"
-	"math/rand/v2"
-	"net"
 	"net/netip"
-	"regexp"
 	"slices"
-	"strconv"
-	"strings"
 	"sync"
 	"time"
 
-	"github.com/afluem/bounce"
 	"github.com/afluem/carrier"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/afluem/afluem/internal/delivery"
-	"github.com/afluem/afluem/internal/ips"
-	"github.com/afluem/afluem/internal/mtasts"
-	"github.com/afluem/afluem/internal/store"
+	"github.com/afluem/afluem/internal/metrics"
+	"github.com/afluem/afluem/internal/port"
 )
 
 // Deliverer delivers the queue to each recipient domain's MX through a
@@ -34,310 +26,200 @@ import (
 // sending address and a mailbox provider, adapts its connections and
 // pauses on the provider's signals.
 type Deliverer struct {
-	Pool     *pgxpool.Pool
+	// Port is where the node claims and records.
+	Port     port.Delivery
 	Resolver carrier.Resolver
 	// Hostname is the EHLO name of an address that has none of its own.
 	Hostname string
-	// Port is the port of every MX: 25, other than in tests.
-	Port int
-	Log  *slog.Logger
-	// Interval is how often Run looks for due rows; Batch how many rows one
-	// pass claims and delivers at once.
+	// MXPort is the port of every MX: 25, other than in tests.
+	MXPort int
+	Log    *slog.Logger
+	// Interval is how often Run looks for due items.
 	Interval time.Duration
-	Batch    int
-	// RetryBase and RetryMax bound the wait after a temporary failure:
-	// RetryBase doubled per attempt, capped at RetryMax, with jitter.
-	RetryBase, RetryMax time.Duration
-	// GiveUpAfter is the age at which a message still not delivered
-	// bounces as expired.
-	GiveUpAfter time.Duration
-	// PerDomain is the most sessions open at once from one address to one
-	// recipient site no known provider hosts; zero means
-	// carrier.DefaultConnections.
-	PerDomain int
-	// Rate is the most messages a second the instance delivers, over every
-	// worker, with a burst of one second; zero sets no limit.
-	Rate int
-	// PerProvider is the most sessions open at once from one address to
-	// one known mailbox provider; zero takes carrier.DefaultProviders.
-	PerProvider int
+	// Settings hold the batch, how many items one pass claims and
+	// delivers at once, and the sessions per path.
+	Settings port.Settings
 	// Destination allows an MX address the engine may connect to; nil is
 	// carrier.PublicOnly, which refuses loopback, private, link-local and
 	// other non-public addresses. Tests on 127.0.0.1 set
 	// carriertest.AnyDestination.
 	Destination func(netip.Addr) bool
-	// Jitter is uniform in [0, 1); nil uses math/rand.
-	Jitter func() float64
-	// Lease is how long a claimed row may stay in sending before another
-	// pass takes it back, such as after a crash.
-	Lease time.Duration
-	// Warmup limits what an address in its warm-up sends each UTC day.
-	Warmup ips.Warmup
-	// Policies finds the MTA-STS policy of a recipient domain; nil
-	// delivers as if no domain had one.
-	Policies interface {
-		Lookup(ctx context.Context, domain string) (*mtasts.Policy, error)
-	}
 	// RootCAs verifies an MX certificate under an enforced MTA-STS policy;
 	// nil uses the system's roots.
 	RootCAs *x509.CertPool
-	// TLSReports counts each session's TLS result for TLS reporting.
-	TLSReports bool
-	Now        func() time.Time
+	Now     func() time.Time
 
 	once   sync.Once
-	queue  *Queue
 	engine *carrier.Engine
 }
 
-// setup builds the queue and the engine from the fields on first use; the
-// engine's sessions and path state live as long as the Deliverer.
-func (d *Deliverer) setup() {
+// Engine is the carrier.Engine of the Deliverer, built from the fields
+// on first use; the engine's sessions and path state live as long as the
+// Deliverer.
+func (d *Deliverer) Engine() *carrier.Engine {
 	d.once.Do(func() {
-		d.queue = &Queue{
-			Pool: d.Pool, Log: d.Log, Lease: d.Lease, Rate: d.Rate, RetryBase: d.RetryBase, RetryMax: d.RetryMax,
-			GiveUpAfter: d.GiveUpAfter, TLSReports: d.TLSReports, Jitter: d.Jitter, Now: d.Now,
-			Connections: d.Connections,
-		}
+		q := NewQueue(d.Port)
 		d.engine = &carrier.Engine{
-			Queue: d.queue, Resolver: d.Resolver,
-			Dialer: carrier.Dialer{HELO: d.Hostname, Port: d.Port, RootCAs: d.RootCAs},
-			Route:  d.route, Connections: d.connections, Destination: d.Destination,
-			Batch: d.Batch, Interval: d.Interval, Now: d.Now, Log: d.Log,
-		}
-		if d.Policies != nil {
-			d.engine.TLSPolicy = d.tlsPolicy
+			Queue: q, Resolver: d.Resolver,
+			Dialer: carrier.Dialer{HELO: d.Hostname, Port: d.MXPort, RootCAs: d.RootCAs},
+			Route:  q.Route, Connections: d.connections, Destination: d.Destination,
+			Batch: d.Settings.Batch, Interval: d.Interval, Now: d.Now, Log: d.Log,
+			TLSPolicy:     d.Port.Policy,
+			OnRecordError: func(carrier.Item, carrier.Outcome, error) { metrics.QueueRecordErrors.Inc() },
 		}
 	})
+	return d.engine
 }
 
 // Run delivers until ctx is done.
 func (d *Deliverer) Run(ctx context.Context) error {
-	d.setup()
-	return d.engine.Run(ctx)
-}
-
-// Once claims up to Batch due rows and delivers them concurrently. It
-// returns how many it claimed.
-func (d *Deliverer) Once(ctx context.Context) (int, error) {
-	d.setup()
-	return d.engine.Once(ctx)
-}
-
-// DeliverNow claims the queued row id and delivers it at once, whatever
-// its next try, whether its mailbox provider is paused and whether its
-// path is paused or at its rate, as a test send asks. It reports false
-// when the row is not queued, such as while a pass holds it.
-func (d *Deliverer) DeliverNow(ctx context.Context, id string) (bool, error) {
-	d.setup()
-	var key pgtype.UUID
-	if err := key.Scan(id); err != nil {
-		return false, fmt.Errorf("mta: queue id: %w", err)
-	}
-	row, err := store.New(d.Pool).ClaimMTAQueueRow(ctx, store.ClaimMTAQueueRowParams{ID: key, LeaseSeconds: d.Lease.Seconds()})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
-	}
-	if err != nil {
-		return false, fmt.Errorf("mta: claim: %w", err)
-	}
-	item := itemOf(row)
-	item.Force = true
-	return true, d.queue.Record(ctx, item, d.engine.Deliver(ctx, item))
-}
-
-// carrierNames maps a mailbox provider to its name in
-// carrier.DefaultProviders where they differ.
-var carrierNames = map[string]string{"gmail": "google"}
-
-// Connections is the most sessions open at once from one address to one
-// provider of the given mailbox.
-func (d *Deliverer) Connections(mailbox string) int {
-	if mailbox == delivery.OtherMailbox.ID {
-		return cmp.Or(max(d.PerDomain, 0), carrier.DefaultConnections)
-	}
-	if d.PerProvider > 0 {
-		return d.PerProvider
-	}
-	name := cmp.Or(carrierNames[mailbox], mailbox)
-	if i := slices.IndexFunc(carrier.DefaultProviders, func(p carrier.Provider) bool { return p.Name == name }); i >= 0 {
-		return carrier.DefaultProviders[i].Connections
-	}
-	return carrier.DefaultConnections
+	return d.Engine().Run(ctx)
 }
 
 func (d *Deliverer) connections(_ netip.Addr, provider string) int {
 	if slices.ContainsFunc(carrier.DefaultProviders, func(p carrier.Provider) bool { return p.Name == provider }) {
-		return d.PerProvider
+		return d.Settings.PerMailbox
 	}
-	return d.PerDomain
+	return d.Settings.PerDomain
 }
 
-// Provider is what the sending limits endpoint groups by: the known
-// mailbox provider, or the recipient domain for the Other provider.
-func Provider(mailbox, domain string) string {
-	if mailbox == delivery.OtherMailbox.ID {
-		return domain
-	}
-	return mailbox
+// Queue is the carrier.Queue of a node over a port.Delivery. Claim keeps
+// the source address of each item for Route; Record hands the outcomes
+// that arrive while a batch is being stored to the port as the next
+// batch, so the outcomes of concurrent deliveries share one call and
+// its writes once per batch.
+type Queue struct {
+	port port.Delivery
+
+	mu      sync.Mutex
+	sources map[string]carrier.Source
+
+	rec     sync.Mutex
+	pending []recordCall
+	busy    bool
 }
 
-// heldError is a failure of the instance itself before any session: the
-// row waits with reason as its last error and no event.
-type heldError struct{ reason string }
-
-func (e *heldError) Error() string { return e.reason }
-
-func held(format string, args ...any) error {
-	return &heldError{reason: fmt.Sprintf(format, args...)}
+type recordCall struct {
+	attempt port.Attempt
+	done    chan error
 }
 
-// route picks a random address of the row's pool whose reverse DNS is
-// confirmed, that is not paused and that is under its warm-up limit for
-// today, and counts the attempt against it.
-func (d *Deliverer) route(ctx context.Context, item carrier.Item) (carrier.Source, error) {
-	var id pgtype.UUID
-	if err := id.Scan(item.ID); err != nil {
-		return carrier.Source{}, held("queue id %s: %v", item.ID, err)
-	}
-	q := store.New(d.Pool)
-	row, err := q.GetMTAQueue(ctx, id)
+// NewQueue returns the carrier.Queue over p.
+func NewQueue(p port.Delivery) *Queue {
+	return &Queue{port: p, sources: map[string]carrier.Source{}}
+}
+
+func sourceKey(item carrier.Item) string { return item.ID + "/" + item.Claim }
+
+// Claim takes up to max items from the port.
+func (q *Queue) Claim(ctx context.Context, max int) ([]carrier.Item, error) {
+	items, err := q.port.Claim(ctx, max)
 	if err != nil {
-		return carrier.Source{}, held("read the row: %v", err)
+		return nil, err
 	}
-	ready, err := q.ListSendingIPs(ctx, row.PoolID)
-	if err != nil {
-		return carrier.Source{}, held("read the pool's addresses: %v", err)
+	out := make([]carrier.Item, len(items))
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for i, it := range items {
+		q.sources[sourceKey(it.Item)] = it.Source
+		out[i] = it.Item
 	}
-	if len(ready) == 0 {
-		return carrier.Source{}, held("the pool has no address ready to send: an address sends once its reverse DNS is confirmed and it is not paused")
-	}
-	ip, ok, err := d.reserve(ctx, ready)
-	if err != nil {
-		return carrier.Source{}, held("count the address's mail: %v", err)
-	}
+	return out, nil
+}
+
+// Route is the source address the port gave the item at its claim.
+func (q *Queue) Route(_ context.Context, item carrier.Item) (carrier.Source, error) {
+	q.mu.Lock()
+	src, ok := q.sources[sourceKey(item)]
+	q.mu.Unlock()
 	if !ok {
-		return carrier.Source{}, carrier.DeferUntil(ips.DayStart(d.Now()).Add(24*time.Hour), held("every address of the pool sent its warm-up limit for today"))
-	}
-	addr, err := netip.ParseAddr(deref(ip.PublicAddress))
-	if err != nil {
-		return carrier.Source{}, held("the address %q: %v", deref(ip.PublicAddress), err)
-	}
-	src := carrier.Source{Addr: addr, Local: &net.TCPAddr{IP: net.ParseIP(deref(ip.PrivateAddress))}, HELO: d.Hostname}
-	if ip.Hostname != nil {
-		src.HELO = *ip.Hostname
+		return carrier.Source{}, port.Held("no source address was claimed for %s", item.ID)
 	}
 	return src, nil
 }
 
-// tlsPolicy is the MTA-STS policy of domain in enforce or testing mode,
-// nil for none.
-func (d *Deliverer) tlsPolicy(ctx context.Context, domain string) (*carrier.TLSPolicy, error) {
-	p, err := d.Policies.Lookup(ctx, domain)
+// Record stores out through the port, in one call with the outcomes of
+// the other deliveries that end meanwhile, and returns the port's error
+// for out.
+func (q *Queue) Record(ctx context.Context, item carrier.Item, out carrier.Outcome) error {
+	c := recordCall{attempt: port.Attempt{Item: item, Outcome: out}, done: make(chan error, 1)}
+	q.rec.Lock()
+	q.pending = append(q.pending, c)
+	if q.busy {
+		q.rec.Unlock()
+		err := <-c.done
+		q.forget(item, err)
+		return err
+	}
+	q.busy = true
+	for len(q.pending) > 0 {
+		batch := q.pending
+		q.pending = nil
+		q.rec.Unlock()
+		q.store(context.WithoutCancel(ctx), batch)
+		q.rec.Lock()
+	}
+	q.busy = false
+	q.rec.Unlock()
+	err := <-c.done
+	q.forget(item, err)
+	return err
+}
+
+func (q *Queue) store(ctx context.Context, batch []recordCall) {
+	attempts := make([]port.Attempt, len(batch))
+	for i, c := range batch {
+		attempts[i] = c.attempt
+	}
+	errs := q.port.Record(ctx, attempts)
+	for i, c := range batch {
+		var err error
+		if i < len(errs) {
+			err = errs[i]
+		}
+		c.done <- err
+	}
+}
+
+// forget drops the source of an item whose outcome is stored.
+func (q *Queue) forget(item carrier.Item, err error) {
 	if err != nil {
-		return nil, held("read the MTA-STS policy of %s: %v", domain, err)
+		return
 	}
-	if p == nil || p.Mode == mtasts.ModeNone {
-		return nil, nil
-	}
-	return &carrier.TLSPolicy{Type: carrier.PolicySTS, ID: p.ID, Enforce: p.Enforced(), MX: p.MX}, nil
+	q.mu.Lock()
+	delete(q.sources, sourceKey(item))
+	q.mu.Unlock()
 }
 
-// reserve picks an address of the pool at random among those under their
-// warm-up limit for today and counts the attempt against it. An address
-// past its warm-up is counted without a limit.
-func (d *Deliverer) reserve(ctx context.Context, ready []store.Ip) (store.Ip, bool, error) {
-	now := d.Now()
-	hour := ts(now.UTC().Truncate(time.Hour))
-	for _, i := range rand.Perm(len(ready)) { //nolint:gosec // G404: spreading mail over addresses needs no secrecy
-		ip := ready[i]
-		limit, warming := 0, false
-		if ip.State == "warming" && ip.WarmupStartedAt.Valid {
-			limit, warming = d.Warmup.Limit(d.Warmup.Day(ip.WarmupStartedAt.Time, now))
-		}
-		if !warming {
-			if err := store.New(d.Pool).AddIPSend(ctx, store.AddIPSendParams{IpID: ip.ID, Hour: hour}); err != nil {
-				return store.Ip{}, false, err
+// Beat records the node through h every interval until ctx ends; the
+// caller records it once first, so a refused start stops the process
+// before it claims. A beat the port refuses (port.ErrRefused), such as
+// for an id or an interface another live process holds, ends Beat with
+// that error, which stops this node.
+// When ctx ends, Beat marks the node stopped, so a process that replaces
+// it starts at once.
+func Beat(ctx context.Context, h port.Heartbeat, n port.Node, every time.Duration, log *slog.Logger) error {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			lctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer cancel()
+			if err := h.Leave(lctx, n); err != nil {
+				log.WarnContext(lctx, "delivery node stop", "node", n.ID, "error", err)
 			}
-			return ip, true, nil
+			return nil
+		case <-t.C:
 		}
-		took := false
-		err := pgx.BeginFunc(ctx, d.Pool, func(tx pgx.Tx) error {
-			q := store.New(tx)
-			if _, err := q.LockIP(ctx, ip.ID); err != nil {
-				return err
-			}
-			sent, err := q.IPSentSince(ctx, store.IPSentSinceParams{IpID: ip.ID, Since: ts(ips.DayStart(now))})
-			if err != nil || sent >= int64(limit) {
-				return err
-			}
-			took = true
-			return q.AddIPSend(ctx, store.AddIPSendParams{IpID: ip.ID, Hour: hour})
-		})
-		if err != nil {
-			return store.Ip{}, false, err
-		}
-		if took {
-			return ip, true, nil
+		moved, err := h.See(ctx, n)
+		switch {
+		case errors.Is(err, port.ErrRefused):
+			return err
+		case err != nil && ctx.Err() == nil:
+			log.WarnContext(ctx, "delivery node heartbeat", "node", n.ID, "error", err)
+		case moved > 0:
+			log.InfoContext(ctx, "delivery node owns more sending addresses", "node", n.ID, "interface", n.Interface, "addresses", moved)
 		}
 	}
-	return store.Ip{}, false, nil
-}
-
-// outcome is a temporary result the expiry turns into a bounce.
-type outcome struct {
-	typ            delivery.Type
-	reply          delivery.Reply
-	classification delivery.Classification
-	note           string
-}
-
-// expired turns the last temporary outcome into a bounce: the message is
-// older than GiveUpAfter. The last reply stays, so the reason the
-// receiving server kept giving is what the message shows.
-func expired(last outcome, after time.Duration) outcome {
-	r := last.reply
-	if last.note != "" {
-		r = delivery.Reply{Text: last.note}
-	}
-	if r.Code == 0 {
-		r.Text = "gave up after " + after.String() + ": " + r.Text
-	}
-	return outcome{typ: delivery.TypeBounced, reply: r, classification: delivery.Classification{
-		Failure: bounce.FailurePermanent, Category: bounce.CategoryExpired, Code: "4.4.7", RulesVersion: bounce.RulesVersion,
-	}}
-}
-
-func describe(r delivery.Reply) string {
-	if r.Code == 0 {
-		return r.Text
-	}
-	return strings.TrimSpace(strconv.Itoa(r.Code) + " " + r.Enhanced + " " + r.Text)
-}
-
-// TranscriptLine is one line of a recorded session, stored as JSON in
-// mta_sessions.transcript.
-type TranscriptLine struct {
-	From string   `json:"from"`
-	Text string   `json:"text"`
-	Ms   *float64 `json:"ms,omitempty"`
-}
-
-func redactor(addr string) func(string) string {
-	if addr == "" {
-		return func(s string) string { return s }
-	}
-	re := regexp.MustCompile("(?i)" + regexp.QuoteMeta(addr))
-	return func(s string) string { return re.ReplaceAllLiteralString(s, "<recipient>") }
-}
-
-func milliseconds(d time.Duration) float64 {
-	return float64(d.Round(100*time.Microsecond)) / float64(time.Millisecond)
-}
-
-func deref(s *string) string {
-	if s == nil {
-		return ""
-	}
-	return *s
 }

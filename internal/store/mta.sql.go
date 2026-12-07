@@ -12,94 +12,61 @@ import (
 )
 
 const addIPSend = `-- name: AddIPSend :exec
-INSERT INTO ip_sends (ip_id, hour, shard, sent) VALUES ($1, $2, pg_backend_pid() % 16, 1)
-ON CONFLICT (ip_id, hour, shard) DO UPDATE SET sent = ip_sends.sent + 1
+INSERT INTO ip_sends (ip_id, hour, shard, sent) VALUES ($1, $2, pg_backend_pid() % 16, $3)
+ON CONFLICT (ip_id, hour, shard) DO UPDATE SET sent = ip_sends.sent + EXCLUDED.sent
 `
 
 type AddIPSendParams struct {
 	IpID pgtype.UUID
 	Hour pgtype.Timestamptz
+	Sent int32
 }
 
 func (q *Queries) AddIPSend(ctx context.Context, arg AddIPSendParams) error {
-	_, err := q.db.Exec(ctx, addIPSend, arg.IpID, arg.Hour)
+	_, err := q.db.Exec(ctx, addIPSend, arg.IpID, arg.Hour, arg.Sent)
 	return err
 }
 
 const claimMTAQueue = `-- name: ClaimMTAQueue :many
-WITH busy AS (
-    SELECT pool_id, CASE WHEN mailbox = 'other' THEN recipient_domain ELSE mailbox END AS dest, count(*) AS n
-    FROM mta_queue
-    WHERE state = 'sending'
-    GROUP BY 1, 2
-), addresses AS (
-    SELECT p.id AS pool_id, greatest(1, count(ips.id)) AS n
-    FROM ip_pools p
-    LEFT JOIN ips ON ips.pool_id = p.id AND ips.state IN ('warming', 'active') AND ips.reverse_dns_at IS NOT NULL
-        AND ips.paused_at IS NULL AND ips.private_address IS NOT NULL
-    GROUP BY p.id
-), due AS (
-    SELECT id, pool_id, mailbox, CASE WHEN mailbox = 'other' THEN recipient_domain ELSE mailbox END AS dest, next_attempt_at
-    FROM mta_queue
-    WHERE state = 'queued' AND next_attempt_at <= $2::timestamptz
-        AND NOT EXISTS (SELECT 1 FROM mta_pauses p WHERE p.mailbox = mta_queue.mailbox)
-        AND NOT EXISTS (
-            SELECT 1 FROM mta_domain_holds h
-            WHERE h.sending_domain = mta_queue.sending_domain
-                AND h.provider = CASE WHEN mta_queue.mailbox = 'other' THEN mta_queue.recipient_domain ELSE mta_queue.mailbox END
-                AND h.until > $2::timestamptz
-        )
-        AND NOT EXISTS (
-            SELECT 1 FROM busy JOIN addresses a ON a.pool_id = busy.pool_id
-            WHERE busy.pool_id = mta_queue.pool_id
-                AND busy.dest = CASE WHEN mta_queue.mailbox = 'other' THEN mta_queue.recipient_domain ELSE mta_queue.mailbox END
-                AND busy.n >= 2 * a.n * coalesce(
-                    ($3::int[])[array_position($4::text[], mta_queue.mailbox)],
-                    $5::int
-                )
-        )
-    ORDER BY next_attempt_at
-    LIMIT $6
-    FOR UPDATE SKIP LOCKED
-), ranked AS (
-    SELECT due.id, due.pool_id, due.mailbox, due.dest, due.next_attempt_at, row_number() OVER (PARTITION BY pool_id, dest ORDER BY next_attempt_at) AS r
-    FROM due
-), allowed AS (
-    SELECT ranked.id
-    FROM ranked
-    LEFT JOIN busy ON busy.pool_id = ranked.pool_id AND busy.dest = ranked.dest
-    LEFT JOIN addresses a ON a.pool_id = ranked.pool_id
-    WHERE ranked.r + coalesce(busy.n, 0) <= 2 * coalesce(a.n, 1)
-        * coalesce(
-            ($3::int[])[array_position($4::text[], ranked.mailbox)],
-            $5::int
-        )
-    ORDER BY ranked.next_attempt_at
-    LIMIT $7
+WITH want AS (
+    SELECT unnest($3::uuid[]) AS pool_id, unnest($4::text[]) AS destination,
+        unnest($5::text[]) AS sending_domain, unnest($6::int[]) AS n
+), picked AS (
+    SELECT r.id FROM want w CROSS JOIN LATERAL (
+        SELECT q.id FROM mta_queue q
+        WHERE q.state = 'queued' AND q.pool_id = w.pool_id AND q.destination = w.destination AND q.sending_domain = w.sending_domain
+            AND q.next_attempt_at <= now()
+        ORDER BY q.next_attempt_at
+        LIMIT w.n
+        FOR UPDATE SKIP LOCKED
+    ) r
+    LIMIT $7::int
 )
-UPDATE mta_queue SET state = 'sending', attempts = attempts + 1, next_attempt_at = now() + make_interval(secs => $1::float8), claim = gen_random_uuid()::text
-WHERE id IN (SELECT id FROM allowed)
-RETURNING id, recipient, recipient_domain, mail_from, sending_domain, pool_id, raw, state, attempts, next_attempt_at, last_error, created_at, mailbox, claim
+UPDATE mta_queue SET state = 'sending', attempts = mta_queue.attempts + 1, next_attempt_at = now() + make_interval(secs => $1::float8),
+    claim = gen_random_uuid()::text, node_id = $2::text
+FROM picked
+WHERE mta_queue.id = picked.id
+RETURNING mta_queue.id, mta_queue.recipient, mta_queue.recipient_domain, mta_queue.mail_from, mta_queue.sending_domain, mta_queue.pool_id, mta_queue.state, mta_queue.attempts, mta_queue.next_attempt_at, mta_queue.last_error, mta_queue.created_at, mta_queue.mailbox, mta_queue.claim, mta_queue.node_id, mta_queue.body_id, mta_queue.destination
 `
 
 type ClaimMTAQueueParams struct {
-	LeaseSeconds     float64
-	Now              pgtype.Timestamptz
-	Connections      []int32
-	Mailboxes        []string
-	OtherConnections int32
-	Scan             int32
-	Max              int32
+	LeaseSeconds   float64
+	Node           string
+	Pools          []pgtype.UUID
+	Destinations   []string
+	SendingDomains []string
+	Counts         []int32
+	Max            int32
 }
 
 func (q *Queries) ClaimMTAQueue(ctx context.Context, arg ClaimMTAQueueParams) ([]MtaQueue, error) {
 	rows, err := q.db.Query(ctx, claimMTAQueue,
 		arg.LeaseSeconds,
-		arg.Now,
-		arg.Connections,
-		arg.Mailboxes,
-		arg.OtherConnections,
-		arg.Scan,
+		arg.Node,
+		arg.Pools,
+		arg.Destinations,
+		arg.SendingDomains,
+		arg.Counts,
 		arg.Max,
 	)
 	if err != nil {
@@ -116,7 +83,6 @@ func (q *Queries) ClaimMTAQueue(ctx context.Context, arg ClaimMTAQueueParams) ([
 			&i.MailFrom,
 			&i.SendingDomain,
 			&i.PoolID,
-			&i.Raw,
 			&i.State,
 			&i.Attempts,
 			&i.NextAttemptAt,
@@ -124,6 +90,9 @@ func (q *Queries) ClaimMTAQueue(ctx context.Context, arg ClaimMTAQueueParams) ([
 			&i.CreatedAt,
 			&i.Mailbox,
 			&i.Claim,
+			&i.NodeID,
+			&i.BodyID,
+			&i.Destination,
 		); err != nil {
 			return nil, err
 		}
@@ -135,50 +104,17 @@ func (q *Queries) ClaimMTAQueue(ctx context.Context, arg ClaimMTAQueueParams) ([
 	return items, nil
 }
 
-const claimMTAQueueRow = `-- name: ClaimMTAQueueRow :one
-UPDATE mta_queue SET state = 'sending', attempts = attempts + 1, next_attempt_at = now() + make_interval(secs => $2::float8), claim = gen_random_uuid()::text
-WHERE id = $1 AND state = 'queued'
-RETURNING id, recipient, recipient_domain, mail_from, sending_domain, pool_id, raw, state, attempts, next_attempt_at, last_error, created_at, mailbox, claim
-`
-
-type ClaimMTAQueueRowParams struct {
-	ID           pgtype.UUID
-	LeaseSeconds float64
-}
-
-func (q *Queries) ClaimMTAQueueRow(ctx context.Context, arg ClaimMTAQueueRowParams) (MtaQueue, error) {
-	row := q.db.QueryRow(ctx, claimMTAQueueRow, arg.ID, arg.LeaseSeconds)
-	var i MtaQueue
-	err := row.Scan(
-		&i.ID,
-		&i.Recipient,
-		&i.RecipientDomain,
-		&i.MailFrom,
-		&i.SendingDomain,
-		&i.PoolID,
-		&i.Raw,
-		&i.State,
-		&i.Attempts,
-		&i.NextAttemptAt,
-		&i.LastError,
-		&i.CreatedAt,
-		&i.Mailbox,
-		&i.Claim,
-	)
-	return i, err
-}
-
 const deleteMTAQueue = `-- name: DeleteMTAQueue :exec
-DELETE FROM mta_queue WHERE id = $1
+DELETE FROM mta_queue WHERE id = ANY($1::uuid[])
 `
 
-func (q *Queries) DeleteMTAQueue(ctx context.Context, id pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, deleteMTAQueue, id)
+func (q *Queries) DeleteMTAQueue(ctx context.Context, ids []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteMTAQueue, ids)
 	return err
 }
 
 const domainForSending = `-- name: DomainForSending :one
-SELECT id, name, dkim_selector, dkim_public_key, dkim_private_key, checked_at, last_check, created_at FROM domains WHERE name = ANY($1::text[])
+SELECT id, name, dkim_selector, dkim_public_key, dkim_private_key, checked_at, last_check, created_at, open_tracking, click_tracking, tracking_subdomain FROM domains WHERE name = ANY($1::text[])
 ORDER BY length(name) DESC
 LIMIT 1
 `
@@ -195,8 +131,61 @@ func (q *Queries) DomainForSending(ctx context.Context, names []string) (Domain,
 		&i.CheckedAt,
 		&i.LastCheck,
 		&i.CreatedAt,
+		&i.OpenTracking,
+		&i.ClickTracking,
+		&i.TrackingSubdomain,
 	)
 	return i, err
+}
+
+const expiredMTAQueue = `-- name: ExpiredMTAQueue :many
+SELECT id, recipient, recipient_domain, mail_from, sending_domain, pool_id, state, attempts, next_attempt_at, last_error, created_at, mailbox, claim, node_id, body_id, destination FROM mta_queue
+WHERE state = 'queued' AND created_at < now() - make_interval(secs => $1::float8)
+ORDER BY created_at
+LIMIT $2
+FOR UPDATE SKIP LOCKED
+`
+
+type ExpiredMTAQueueParams struct {
+	AfterSeconds float64
+	Max          int32
+}
+
+func (q *Queries) ExpiredMTAQueue(ctx context.Context, arg ExpiredMTAQueueParams) ([]MtaQueue, error) {
+	rows, err := q.db.Query(ctx, expiredMTAQueue, arg.AfterSeconds, arg.Max)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MtaQueue
+	for rows.Next() {
+		var i MtaQueue
+		if err := rows.Scan(
+			&i.ID,
+			&i.Recipient,
+			&i.RecipientDomain,
+			&i.MailFrom,
+			&i.SendingDomain,
+			&i.PoolID,
+			&i.State,
+			&i.Attempts,
+			&i.NextAttemptAt,
+			&i.LastError,
+			&i.CreatedAt,
+			&i.Mailbox,
+			&i.Claim,
+			&i.NodeID,
+			&i.BodyID,
+			&i.Destination,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getDefaultIPPool = `-- name: GetDefaultIPPool :one
@@ -211,7 +200,7 @@ func (q *Queries) GetDefaultIPPool(ctx context.Context) (IpPool, error) {
 }
 
 const getLocalMessage = `-- name: GetLocalMessage :one
-SELECT m.id, m.connection_id, m.provider_message_id, m.recipient, m.state, m.external, m.first_event_at, m.last_event_at, m.from_address, m.subject, m.header_message_id, m.sent_at, m.headers, m.region, m.identity, m.configuration_set, m.mailbox, m.sending_domain, m.last_reply_code, m.last_reply_enhanced, m.last_reply_category, m.last_reply_at, m.created_at, m.search_text, m.source_type, m.source_id, m.ip_pool_id FROM messages m
+SELECT m.id, m.connection_id, m.provider_message_id, m.recipient, m.state, m.external, m.first_event_at, m.last_event_at, m.from_address, m.subject, m.header_message_id, m.sent_at, m.headers, m.region, m.identity, m.configuration_set, m.mailbox, m.sending_domain, m.last_reply_code, m.last_reply_enhanced, m.last_reply_category, m.last_reply_at, m.created_at, m.source_type, m.source_id, m.ip_pool_id FROM messages m
 JOIN provider_connections c ON c.id = m.connection_id
 WHERE c.provider = 'afluem' AND m.provider_message_id = $1
 `
@@ -243,7 +232,6 @@ func (q *Queries) GetLocalMessage(ctx context.Context, providerMessageID string)
 		&i.LastReplyCategory,
 		&i.LastReplyAt,
 		&i.CreatedAt,
-		&i.SearchText,
 		&i.SourceType,
 		&i.SourceID,
 		&i.IpPoolID,
@@ -251,30 +239,75 @@ func (q *Queries) GetLocalMessage(ctx context.Context, providerMessageID string)
 	return i, err
 }
 
-const getMTAQueue = `-- name: GetMTAQueue :one
-SELECT id, recipient, recipient_domain, mail_from, sending_domain, pool_id, raw, state, attempts, next_attempt_at, last_error, created_at, mailbox, claim FROM mta_queue WHERE id = $1
+const getLocalMessageByID = `-- name: GetLocalMessageByID :one
+SELECT m.id, m.connection_id, m.provider_message_id, m.recipient, m.state, m.external, m.first_event_at, m.last_event_at, m.from_address, m.subject, m.header_message_id, m.sent_at, m.headers, m.region, m.identity, m.configuration_set, m.mailbox, m.sending_domain, m.last_reply_code, m.last_reply_enhanced, m.last_reply_category, m.last_reply_at, m.created_at, m.source_type, m.source_id, m.ip_pool_id FROM messages m
+JOIN provider_connections c ON c.id = m.connection_id
+WHERE c.provider = 'afluem' AND m.id = $1
 `
 
-func (q *Queries) GetMTAQueue(ctx context.Context, id pgtype.UUID) (MtaQueue, error) {
-	row := q.db.QueryRow(ctx, getMTAQueue, id)
-	var i MtaQueue
+func (q *Queries) GetLocalMessageByID(ctx context.Context, id pgtype.UUID) (Message, error) {
+	row := q.db.QueryRow(ctx, getLocalMessageByID, id)
+	var i Message
 	err := row.Scan(
 		&i.ID,
+		&i.ConnectionID,
+		&i.ProviderMessageID,
 		&i.Recipient,
-		&i.RecipientDomain,
-		&i.MailFrom,
-		&i.SendingDomain,
-		&i.PoolID,
-		&i.Raw,
 		&i.State,
-		&i.Attempts,
-		&i.NextAttemptAt,
-		&i.LastError,
-		&i.CreatedAt,
+		&i.External,
+		&i.FirstEventAt,
+		&i.LastEventAt,
+		&i.FromAddress,
+		&i.Subject,
+		&i.HeaderMessageID,
+		&i.SentAt,
+		&i.Headers,
+		&i.Region,
+		&i.Identity,
+		&i.ConfigurationSet,
 		&i.Mailbox,
-		&i.Claim,
+		&i.SendingDomain,
+		&i.LastReplyCode,
+		&i.LastReplyEnhanced,
+		&i.LastReplyCategory,
+		&i.LastReplyAt,
+		&i.CreatedAt,
+		&i.SourceType,
+		&i.SourceID,
+		&i.IpPoolID,
 	)
 	return i, err
+}
+
+const getMTABodies = `-- name: GetMTABodies :many
+SELECT id, raw, track_host, track_opens, track_clicks, created_at FROM mta_bodies WHERE id = ANY($1::uuid[])
+`
+
+func (q *Queries) GetMTABodies(ctx context.Context, ids []pgtype.UUID) ([]MtaBody, error) {
+	rows, err := q.db.Query(ctx, getMTABodies, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MtaBody
+	for rows.Next() {
+		var i MtaBody
+		if err := rows.Scan(
+			&i.ID,
+			&i.Raw,
+			&i.TrackHost,
+			&i.TrackOpens,
+			&i.TrackClicks,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getMailboxPause = `-- name: GetMailboxPause :one
@@ -288,9 +321,26 @@ func (q *Queries) GetMailboxPause(ctx context.Context, mailbox string) (MtaPause
 	return i, err
 }
 
+const getSourceHour = `-- name: GetSourceHour :one
+SELECT coalesce((SELECT sent FROM source_hours WHERE source_type = $1 AND source_id = $2 AND hour = $3), 0)::int
+`
+
+type GetSourceHourParams struct {
+	SourceType string
+	SourceID   string
+	Hour       pgtype.Timestamptz
+}
+
+func (q *Queries) GetSourceHour(ctx context.Context, arg GetSourceHourParams) (int32, error) {
+	row := q.db.QueryRow(ctx, getSourceHour, arg.SourceType, arg.SourceID, arg.Hour)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const holdMTADomain = `-- name: HoldMTADomain :exec
 INSERT INTO mta_domain_holds AS h (sending_domain, provider, since, until, rule, reply)
-VALUES ($1, $2, $3::timestamptz, $4::timestamptz, $5, $6)
+VALUES ($1, $2, now(), now() + make_interval(secs => $3::float8), $4, $5)
 ON CONFLICT (sending_domain, provider) DO UPDATE SET
     since = CASE WHEN h.until <= EXCLUDED.since THEN EXCLUDED.since ELSE h.since END,
     until = greatest(h.until, EXCLUDED.until),
@@ -300,8 +350,7 @@ ON CONFLICT (sending_domain, provider) DO UPDATE SET
 type HoldMTADomainParams struct {
 	SendingDomain string
 	Provider      string
-	Now           pgtype.Timestamptz
-	Until         pgtype.Timestamptz
+	PauseSeconds  float64
 	Rule          string
 	Reply         string
 }
@@ -310,8 +359,7 @@ func (q *Queries) HoldMTADomain(ctx context.Context, arg HoldMTADomainParams) er
 	_, err := q.db.Exec(ctx, holdMTADomain,
 		arg.SendingDomain,
 		arg.Provider,
-		arg.Now,
-		arg.Until,
+		arg.PauseSeconds,
 		arg.Rule,
 		arg.Reply,
 	)
@@ -334,9 +382,32 @@ func (q *Queries) IPSentSince(ctx context.Context, arg IPSentSinceParams) (int64
 	return column_1, err
 }
 
+const insertMTABody = `-- name: InsertMTABody :exec
+INSERT INTO mta_bodies (id, raw, track_host, track_opens, track_clicks) VALUES ($1, $2, $3, $4, $5)
+`
+
+type InsertMTABodyParams struct {
+	ID          pgtype.UUID
+	Raw         []byte
+	TrackHost   *string
+	TrackOpens  bool
+	TrackClicks bool
+}
+
+func (q *Queries) InsertMTABody(ctx context.Context, arg InsertMTABodyParams) error {
+	_, err := q.db.Exec(ctx, insertMTABody,
+		arg.ID,
+		arg.Raw,
+		arg.TrackHost,
+		arg.TrackOpens,
+		arg.TrackClicks,
+	)
+	return err
+}
+
 const insertMTAQueue = `-- name: InsertMTAQueue :one
-INSERT INTO mta_queue (id, recipient, recipient_domain, mailbox, mail_from, sending_domain, pool_id, raw, next_attempt_at, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)
+INSERT INTO mta_queue (id, recipient, recipient_domain, mailbox, destination, mail_from, sending_domain, pool_id, body_id, next_attempt_at, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $10::boolean THEN 'epoch'::timestamptz ELSE now() END, now())
 RETURNING id, recipient, recipient_domain, mail_from, sending_domain, pool_id, state, attempts, next_attempt_at, created_at
 `
 
@@ -345,11 +416,12 @@ type InsertMTAQueueParams struct {
 	Recipient       string
 	RecipientDomain string
 	Mailbox         string
+	Destination     string
 	MailFrom        string
 	SendingDomain   string
 	PoolID          pgtype.UUID
-	Raw             []byte
-	At              pgtype.Timestamptz
+	BodyID          pgtype.UUID
+	First           bool
 }
 
 type InsertMTAQueueRow struct {
@@ -371,11 +443,12 @@ func (q *Queries) InsertMTAQueue(ctx context.Context, arg InsertMTAQueueParams) 
 		arg.Recipient,
 		arg.RecipientDomain,
 		arg.Mailbox,
+		arg.Destination,
 		arg.MailFrom,
 		arg.SendingDomain,
 		arg.PoolID,
-		arg.Raw,
-		arg.At,
+		arg.BodyID,
+		arg.First,
 	)
 	var i InsertMTAQueueRow
 	err := row.Scan(
@@ -393,12 +466,7 @@ func (q *Queries) InsertMTAQueue(ctx context.Context, arg InsertMTAQueueParams) 
 	return i, err
 }
 
-const insertMTASession = `-- name: InsertMTASession :exec
-INSERT INTO mta_sessions (message_id, started_at, mx, ip, tls, reply_code, reply_enhanced, reply_category, reply_text, duration_ms, next_attempt_at, transcript)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-`
-
-type InsertMTASessionParams struct {
+type InsertMTASessionsParams struct {
 	MessageID     pgtype.UUID
 	StartedAt     pgtype.Timestamptz
 	Mx            string
@@ -411,24 +479,6 @@ type InsertMTASessionParams struct {
 	DurationMs    float64
 	NextAttemptAt pgtype.Timestamptz
 	Transcript    []byte
-}
-
-func (q *Queries) InsertMTASession(ctx context.Context, arg InsertMTASessionParams) error {
-	_, err := q.db.Exec(ctx, insertMTASession,
-		arg.MessageID,
-		arg.StartedAt,
-		arg.Mx,
-		arg.Ip,
-		arg.Tls,
-		arg.ReplyCode,
-		arg.ReplyEnhanced,
-		arg.ReplyCategory,
-		arg.ReplyText,
-		arg.DurationMs,
-		arg.NextAttemptAt,
-		arg.Transcript,
-	)
-	return err
 }
 
 const listMTASessions = `-- name: ListMTASessions :many
@@ -493,6 +543,64 @@ func (q *Queries) ListMailboxPauses(ctx context.Context) ([]MtaPause, error) {
 	return items, nil
 }
 
+const listNodeSendingIPs = `-- name: ListNodeSendingIPs :many
+SELECT id, pool_id, public_address, private_address, network_interface_id, allocation_id, association_id, state, allocated_at, reverse_dns_at, spf_at, blocklists_at, warmup_started_at, ptr, next_attempt_at, last_error, created_at, number, hostname, ptr_requested_at, managed_by, paused_at, paused_reason, warmed, node_id FROM ips
+WHERE pool_id = $1 AND state IN ('warming', 'active') AND reverse_dns_at IS NOT NULL AND paused_at IS NULL AND private_address IS NOT NULL
+    AND node_id = $2::text
+ORDER BY public_address
+`
+
+type ListNodeSendingIPsParams struct {
+	PoolID pgtype.UUID
+	Node   string
+}
+
+func (q *Queries) ListNodeSendingIPs(ctx context.Context, arg ListNodeSendingIPsParams) ([]Ip, error) {
+	rows, err := q.db.Query(ctx, listNodeSendingIPs, arg.PoolID, arg.Node)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Ip
+	for rows.Next() {
+		var i Ip
+		if err := rows.Scan(
+			&i.ID,
+			&i.PoolID,
+			&i.PublicAddress,
+			&i.PrivateAddress,
+			&i.NetworkInterfaceID,
+			&i.AllocationID,
+			&i.AssociationID,
+			&i.State,
+			&i.AllocatedAt,
+			&i.ReverseDnsAt,
+			&i.SpfAt,
+			&i.BlocklistsAt,
+			&i.WarmupStartedAt,
+			&i.Ptr,
+			&i.NextAttemptAt,
+			&i.LastError,
+			&i.CreatedAt,
+			&i.Number,
+			&i.Hostname,
+			&i.PtrRequestedAt,
+			&i.ManagedBy,
+			&i.PausedAt,
+			&i.PausedReason,
+			&i.Warmed,
+			&i.NodeID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPoolSources = `-- name: ListPoolSources :many
 SELECT s.pool_id, s.source_type, s.source_id, coalesce(k.name, '') AS name
 FROM pool_sources s
@@ -533,8 +641,44 @@ func (q *Queries) ListPoolSources(ctx context.Context, since pgtype.Timestamptz)
 	return items, nil
 }
 
+const listSendingDomains = `-- name: ListSendingDomains :many
+SELECT id, name, dkim_selector, dkim_public_key, dkim_private_key, checked_at, last_check, created_at, open_tracking, click_tracking, tracking_subdomain FROM domains WHERE name = ANY($1::text[])
+`
+
+func (q *Queries) ListSendingDomains(ctx context.Context, names []string) ([]Domain, error) {
+	rows, err := q.db.Query(ctx, listSendingDomains, names)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Domain
+	for rows.Next() {
+		var i Domain
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.DkimSelector,
+			&i.DkimPublicKey,
+			&i.DkimPrivateKey,
+			&i.CheckedAt,
+			&i.LastCheck,
+			&i.CreatedAt,
+			&i.OpenTracking,
+			&i.ClickTracking,
+			&i.TrackingSubdomain,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSendingIPs = `-- name: ListSendingIPs :many
-SELECT id, pool_id, public_address, private_address, network_interface_id, allocation_id, association_id, state, allocated_at, reverse_dns_at, spf_at, blocklists_at, warmup_started_at, ptr, ptr_checked_at, next_attempt_at, last_error, created_at, number, hostname, ptr_requested_at, managed_by, paused_at, paused_reason, warmed FROM ips
+SELECT id, pool_id, public_address, private_address, network_interface_id, allocation_id, association_id, state, allocated_at, reverse_dns_at, spf_at, blocklists_at, warmup_started_at, ptr, next_attempt_at, last_error, created_at, number, hostname, ptr_requested_at, managed_by, paused_at, paused_reason, warmed, node_id FROM ips
 WHERE pool_id = $1 AND state IN ('warming', 'active') AND reverse_dns_at IS NOT NULL AND paused_at IS NULL AND private_address IS NOT NULL
 ORDER BY public_address
 `
@@ -563,7 +707,6 @@ func (q *Queries) ListSendingIPs(ctx context.Context, poolID pgtype.UUID) ([]Ip,
 			&i.BlocklistsAt,
 			&i.WarmupStartedAt,
 			&i.Ptr,
-			&i.PtrCheckedAt,
 			&i.NextAttemptAt,
 			&i.LastError,
 			&i.CreatedAt,
@@ -574,6 +717,7 @@ func (q *Queries) ListSendingIPs(ctx context.Context, poolID pgtype.UUID) ([]Ip,
 			&i.PausedAt,
 			&i.PausedReason,
 			&i.Warmed,
+			&i.NodeID,
 		); err != nil {
 			return nil, err
 		}
@@ -596,15 +740,45 @@ func (q *Queries) LockIP(ctx context.Context, id pgtype.UUID) (pgtype.UUID, erro
 	return id_2, err
 }
 
-const lockMTAQueueClaim = `-- name: LockMTAQueueClaim :one
-SELECT claim FROM mta_queue WHERE id = $1 FOR UPDATE
+const lockMTAQueueRows = `-- name: LockMTAQueueRows :many
+SELECT id, recipient, recipient_domain, mail_from, sending_domain, pool_id, state, attempts, next_attempt_at, last_error, created_at, mailbox, claim, node_id, body_id, destination FROM mta_queue WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE
 `
 
-func (q *Queries) LockMTAQueueClaim(ctx context.Context, id pgtype.UUID) (*string, error) {
-	row := q.db.QueryRow(ctx, lockMTAQueueClaim, id)
-	var claim *string
-	err := row.Scan(&claim)
-	return claim, err
+func (q *Queries) LockMTAQueueRows(ctx context.Context, ids []pgtype.UUID) ([]MtaQueue, error) {
+	rows, err := q.db.Query(ctx, lockMTAQueueRows, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MtaQueue
+	for rows.Next() {
+		var i MtaQueue
+		if err := rows.Scan(
+			&i.ID,
+			&i.Recipient,
+			&i.RecipientDomain,
+			&i.MailFrom,
+			&i.SendingDomain,
+			&i.PoolID,
+			&i.State,
+			&i.Attempts,
+			&i.NextAttemptAt,
+			&i.LastError,
+			&i.CreatedAt,
+			&i.Mailbox,
+			&i.Claim,
+			&i.NodeID,
+			&i.BodyID,
+			&i.Destination,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const pauseMailbox = `-- name: PauseMailbox :one
@@ -625,6 +799,139 @@ func (q *Queries) PauseMailbox(ctx context.Context, arg PauseMailboxParams) (Mta
 	return i, err
 }
 
+const readyMTALanes = `-- name: ReadyMTALanes :many
+WITH RECURSIVE mine AS (
+    SELECT pool_id, count(*)::int AS addresses FROM ips
+    WHERE node_id = $2::text AND state IN ('warming', 'active') AND reverse_dns_at IS NOT NULL
+        AND paused_at IS NULL AND private_address IS NOT NULL
+    GROUP BY pool_id
+), cursors AS (
+    SELECT unnest($3::uuid[]) AS pool_id, unnest($4::text[]) AS destination,
+        unnest($5::text[]) AS sending_domain
+), head AS (
+    SELECT DISTINCT h.pool_id, h.destination, h.sending_domain
+    FROM mine m CROSS JOIN LATERAL (
+        SELECT q.pool_id, q.destination, q.sending_domain FROM mta_queue q
+        WHERE q.state = 'queued' AND q.pool_id = m.pool_id AND q.next_attempt_at <= now()
+        ORDER BY q.next_attempt_at
+        LIMIT $6::int
+    ) h
+), walk AS (
+    SELECT m.pool_id, l.destination, l.sending_domain, 1 AS step
+    FROM mine m
+    LEFT JOIN cursors c ON c.pool_id = m.pool_id
+    CROSS JOIN LATERAL (
+        SELECT q.destination, q.sending_domain FROM mta_queue q
+        WHERE q.state = 'queued' AND q.pool_id = m.pool_id
+            AND (q.destination, q.sending_domain) > (coalesce(c.destination, ''), coalesce(c.sending_domain, ''))
+        ORDER BY q.destination, q.sending_domain
+        LIMIT 1
+    ) l
+    UNION ALL
+    SELECT w.pool_id, l.destination, l.sending_domain, w.step + 1
+    FROM walk w CROSS JOIN LATERAL (
+        SELECT q.destination, q.sending_domain FROM mta_queue q
+        WHERE q.state = 'queued' AND q.pool_id = w.pool_id AND (q.destination, q.sending_domain) > (w.destination, w.sending_domain)
+        ORDER BY q.destination, q.sending_domain
+        LIMIT 1
+    ) l
+    WHERE w.step < $7::int
+), lanes AS (
+    SELECT pool_id, destination, sending_domain, bool_or(walked) AS walked
+    FROM (
+        SELECT pool_id, destination, sending_domain, true AS walked FROM walk
+        UNION ALL
+        SELECT pool_id, destination, sending_domain, false FROM head
+    ) u
+    GROUP BY 1, 2, 3
+), busy AS (
+    SELECT pool_id, destination, count(*)::int AS n FROM mta_queue
+    WHERE state = 'sending' AND node_id = $2::text
+    GROUP BY 1, 2
+)
+SELECT l.pool_id, l.destination::text AS destination, l.sending_domain::text AS sending_domain, l.walked::boolean AS walked,
+    m.addresses, coalesce(b.n, 0)::int AS sending,
+    coalesce(d.due, 0)::int AS due, d.due_at::timestamptz AS due_at, coalesce(d.mailbox, '')::text AS mailbox,
+    (EXISTS (SELECT 1 FROM mta_pauses p WHERE p.mailbox = d.mailbox)
+        OR EXISTS (SELECT 1 FROM mta_domain_holds h WHERE h.sending_domain = l.sending_domain AND h.provider = l.destination AND h.until > now())
+    )::boolean AS held
+FROM lanes l
+JOIN mine m ON m.pool_id = l.pool_id
+LEFT JOIN busy b ON b.pool_id = l.pool_id AND b.destination = l.destination
+LEFT JOIN LATERAL (
+    SELECT count(*) AS due, min(s.next_attempt_at) AS due_at, min(s.mailbox) AS mailbox FROM (
+        SELECT q.next_attempt_at, q.mailbox FROM mta_queue q
+        WHERE q.state = 'queued' AND q.pool_id = l.pool_id AND q.destination = l.destination AND q.sending_domain = l.sending_domain
+            AND q.next_attempt_at <= now()
+        ORDER BY q.next_attempt_at
+        LIMIT $1::int
+    ) s
+) d ON true
+ORDER BY l.pool_id, l.destination, l.sending_domain
+`
+
+type ReadyMTALanesParams struct {
+	Max                 int32
+	Node                string
+	AfterPools          []pgtype.UUID
+	AfterDestinations   []string
+	AfterSendingDomains []string
+	Head                int32
+	Walk                int32
+}
+
+type ReadyMTALanesRow struct {
+	PoolID        pgtype.UUID
+	Destination   string
+	SendingDomain string
+	Walked        bool
+	Addresses     int32
+	Sending       int32
+	Due           int32
+	DueAt         pgtype.Timestamptz
+	Mailbox       string
+	Held          bool
+}
+
+func (q *Queries) ReadyMTALanes(ctx context.Context, arg ReadyMTALanesParams) ([]ReadyMTALanesRow, error) {
+	rows, err := q.db.Query(ctx, readyMTALanes,
+		arg.Max,
+		arg.Node,
+		arg.AfterPools,
+		arg.AfterDestinations,
+		arg.AfterSendingDomains,
+		arg.Head,
+		arg.Walk,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReadyMTALanesRow
+	for rows.Next() {
+		var i ReadyMTALanesRow
+		if err := rows.Scan(
+			&i.PoolID,
+			&i.Destination,
+			&i.SendingDomain,
+			&i.Walked,
+			&i.Addresses,
+			&i.Sending,
+			&i.Due,
+			&i.DueAt,
+			&i.Mailbox,
+			&i.Held,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const reapMTAQueue = `-- name: ReapMTAQueue :execrows
 UPDATE mta_queue SET state = 'queued'
 WHERE state = 'sending' AND next_attempt_at < now()
@@ -638,20 +945,23 @@ func (q *Queries) ReapMTAQueue(ctx context.Context) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
-const rescheduleMTAQueue = `-- name: RescheduleMTAQueue :exec
-UPDATE mta_queue SET state = 'queued', next_attempt_at = $2, last_error = $3
+const rescheduleMTAQueue = `-- name: RescheduleMTAQueue :one
+UPDATE mta_queue SET state = 'queued', next_attempt_at = now() + make_interval(secs => $2::float8), last_error = $3
 WHERE id = $1
+RETURNING next_attempt_at
 `
 
 type RescheduleMTAQueueParams struct {
-	ID            pgtype.UUID
-	NextAttemptAt pgtype.Timestamptz
-	LastError     *string
+	ID           pgtype.UUID
+	DelaySeconds float64
+	LastError    *string
 }
 
-func (q *Queries) RescheduleMTAQueue(ctx context.Context, arg RescheduleMTAQueueParams) error {
-	_, err := q.db.Exec(ctx, rescheduleMTAQueue, arg.ID, arg.NextAttemptAt, arg.LastError)
-	return err
+func (q *Queries) RescheduleMTAQueue(ctx context.Context, arg RescheduleMTAQueueParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, rescheduleMTAQueue, arg.ID, arg.DelaySeconds, arg.LastError)
+	var next_attempt_at pgtype.Timestamptz
+	err := row.Scan(&next_attempt_at)
+	return next_attempt_at, err
 }
 
 const resumeMailbox = `-- name: ResumeMailbox :exec
@@ -664,17 +974,12 @@ func (q *Queries) ResumeMailbox(ctx context.Context, mailbox string) error {
 }
 
 const retryMailbox = `-- name: RetryMailbox :execrows
-UPDATE mta_queue SET next_attempt_at = $1
-WHERE state = 'queued' AND mailbox = $2 AND attempts > 0 AND next_attempt_at > $1
+UPDATE mta_queue SET next_attempt_at = now()
+WHERE state = 'queued' AND mailbox = $1 AND attempts > 0 AND next_attempt_at > now()
 `
 
-type RetryMailboxParams struct {
-	Now     pgtype.Timestamptz
-	Mailbox string
-}
-
-func (q *Queries) RetryMailbox(ctx context.Context, arg RetryMailboxParams) (int64, error) {
-	result, err := q.db.Exec(ctx, retryMailbox, arg.Now, arg.Mailbox)
+func (q *Queries) RetryMailbox(ctx context.Context, mailbox string) (int64, error) {
+	result, err := q.db.Exec(ctx, retryMailbox, mailbox)
 	if err != nil {
 		return 0, err
 	}
@@ -695,85 +1000,79 @@ func (q *Queries) ReturnSendTokens(ctx context.Context, arg ReturnSendTokensPara
 	return err
 }
 
-const setMessageOrigin = `-- name: SetMessageOrigin :one
-UPDATE messages SET source_type = $3, source_id = $4, ip_pool_id = $5
-WHERE connection_id = $1 AND provider_message_id = $2
-RETURNING id
+const returnSourceHour = `-- name: ReturnSourceHour :exec
+UPDATE source_hours SET sent = greatest(sent - $1::int, 0)
+WHERE source_type = $2 AND source_id = $3 AND hour = $4
 `
 
-type SetMessageOriginParams struct {
-	ConnectionID      pgtype.UUID
-	ProviderMessageID string
-	SourceType        *string
-	SourceID          *string
-	IpPoolID          pgtype.UUID
+type ReturnSourceHourParams struct {
+	N          int32
+	SourceType string
+	SourceID   string
+	Hour       pgtype.Timestamptz
 }
 
-func (q *Queries) SetMessageOrigin(ctx context.Context, arg SetMessageOriginParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, setMessageOrigin,
-		arg.ConnectionID,
-		arg.ProviderMessageID,
+func (q *Queries) ReturnSourceHour(ctx context.Context, arg ReturnSourceHourParams) error {
+	_, err := q.db.Exec(ctx, returnSourceHour,
+		arg.N,
 		arg.SourceType,
 		arg.SourceID,
-		arg.IpPoolID,
+		arg.Hour,
 	)
-	var id pgtype.UUID
-	err := row.Scan(&id)
-	return id, err
-}
-
-const sourceSendsSince = `-- name: SourceSendsSince :one
-SELECT count(*)::int AS sent, min(created_at)::timestamptz AS oldest FROM messages
-WHERE source_type = $1 AND source_id = $2 AND created_at > $3::timestamptz
-`
-
-type SourceSendsSinceParams struct {
-	SourceType *string
-	SourceID   *string
-	Since      pgtype.Timestamptz
-}
-
-type SourceSendsSinceRow struct {
-	Sent   int32
-	Oldest pgtype.Timestamptz
-}
-
-func (q *Queries) SourceSendsSince(ctx context.Context, arg SourceSendsSinceParams) (SourceSendsSinceRow, error) {
-	row := q.db.QueryRow(ctx, sourceSendsSince, arg.SourceType, arg.SourceID, arg.Since)
-	var i SourceSendsSinceRow
-	err := row.Scan(&i.Sent, &i.Oldest)
-	return i, err
+	return err
 }
 
 const takeSendTokens = `-- name: TakeSendTokens :one
 WITH cur AS (
-    SELECT least($2::float8, r.tokens + $3::float8 * greatest(extract(epoch FROM $1::timestamptz - r.updated_at), 0)) AS t
+    SELECT least($1::float8, r.tokens + $2::float8 * greatest(extract(epoch FROM now() - r.updated_at), 0)) AS t
     FROM mta_rate r WHERE r.singleton FOR UPDATE
 ), g AS (
-    SELECT t, least(floor(t)::int, $4::int) AS granted FROM cur
+    SELECT t, least(floor(t)::int, $3::int) AS granted FROM cur
 )
-UPDATE mta_rate SET tokens = g.t - g.granted, updated_at = greatest(mta_rate.updated_at, $1::timestamptz)
+UPDATE mta_rate SET tokens = g.t - g.granted, updated_at = greatest(mta_rate.updated_at, now())
 FROM g WHERE mta_rate.singleton
 RETURNING g.granted::int
 `
 
 type TakeSendTokensParams struct {
-	Now   pgtype.Timestamptz
 	Burst float64
 	Rate  float64
 	Want  int32
 }
 
 func (q *Queries) TakeSendTokens(ctx context.Context, arg TakeSendTokensParams) (int32, error) {
-	row := q.db.QueryRow(ctx, takeSendTokens,
-		arg.Now,
-		arg.Burst,
-		arg.Rate,
-		arg.Want,
-	)
+	row := q.db.QueryRow(ctx, takeSendTokens, arg.Burst, arg.Rate, arg.Want)
 	var g_granted int32
 	err := row.Scan(&g_granted)
 	return g_granted, err
+}
+
+const takeSourceHour = `-- name: TakeSourceHour :one
+INSERT INTO source_hours AS s (source_type, source_id, hour, sent) VALUES ($1, $2, $3, $4::int)
+ON CONFLICT (source_type, source_id, hour) DO UPDATE SET sent = s.sent + EXCLUDED.sent
+WHERE s.sent + EXCLUDED.sent <= $5::int
+RETURNING sent
+`
+
+type TakeSourceHourParams struct {
+	SourceType string
+	SourceID   string
+	Hour       pgtype.Timestamptz
+	N          int32
+	Max        int32
+}
+
+func (q *Queries) TakeSourceHour(ctx context.Context, arg TakeSourceHourParams) (int32, error) {
+	row := q.db.QueryRow(ctx, takeSourceHour,
+		arg.SourceType,
+		arg.SourceID,
+		arg.Hour,
+		arg.N,
+		arg.Max,
+	)
+	var sent int32
+	err := row.Scan(&sent)
+	return sent, err
 }
 
 const touchPoolSource = `-- name: TouchPoolSource :exec
@@ -800,17 +1099,17 @@ func (q *Queries) TouchPoolSource(ctx context.Context, arg TouchPoolSourceParams
 }
 
 const waitMTAQueue = `-- name: WaitMTAQueue :exec
-UPDATE mta_queue SET state = 'queued', attempts = attempts - 1, next_attempt_at = $2, last_error = $3
+UPDATE mta_queue SET state = 'queued', attempts = attempts - 1, next_attempt_at = now() + make_interval(secs => $2::float8), last_error = $3
 WHERE id = $1
 `
 
 type WaitMTAQueueParams struct {
-	ID            pgtype.UUID
-	NextAttemptAt pgtype.Timestamptz
-	LastError     *string
+	ID           pgtype.UUID
+	DelaySeconds float64
+	LastError    *string
 }
 
 func (q *Queries) WaitMTAQueue(ctx context.Context, arg WaitMTAQueueParams) error {
-	_, err := q.db.Exec(ctx, waitMTAQueue, arg.ID, arg.NextAttemptAt, arg.LastError)
+	_, err := q.db.Exec(ctx, waitMTAQueue, arg.ID, arg.DelaySeconds, arg.LastError)
 	return err
 }

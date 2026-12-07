@@ -26,49 +26,28 @@ func (q *Queries) CountOAuthGrants(ctx context.Context, now pgtype.Timestamptz) 
 
 const countUnusedOAuthClients = `-- name: CountUnusedOAuthClients :one
 SELECT count(*) FROM oauth_clients c
-WHERE NOT EXISTS (SELECT 1 FROM oauth_grants g WHERE g.client_id = c.id)
+WHERE c.created_at >= $1::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM oauth_grants g WHERE g.client_id = c.id)
 `
 
-func (q *Queries) CountUnusedOAuthClients(ctx context.Context) (int64, error) {
-	row := q.db.QueryRow(ctx, countUnusedOAuthClients)
+func (q *Queries) CountUnusedOAuthClients(ctx context.Context, since pgtype.Timestamptz) (int64, error) {
+	row := q.db.QueryRow(ctx, countUnusedOAuthClients, since)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
 }
 
-const deleteExpiredOAuthCodes = `-- name: DeleteExpiredOAuthCodes :exec
-DELETE FROM oauth_codes WHERE expires_at <= $1::timestamptz
+const deleteOAuthGrantTokens = `-- name: DeleteOAuthGrantTokens :exec
+DELETE FROM oauth_tokens WHERE grant_id = ANY($1::uuid[])
 `
 
-func (q *Queries) DeleteExpiredOAuthCodes(ctx context.Context, now pgtype.Timestamptz) error {
-	_, err := q.db.Exec(ctx, deleteExpiredOAuthCodes, now)
-	return err
-}
-
-const deleteRevokedOAuthTokens = `-- name: DeleteRevokedOAuthTokens :exec
-DELETE FROM oauth_tokens t USING oauth_grants g
-WHERE g.id = t.grant_id AND (g.revoked_at IS NOT NULL OR t.expires_at <= $1::timestamptz)
-`
-
-func (q *Queries) DeleteRevokedOAuthTokens(ctx context.Context, now pgtype.Timestamptz) error {
-	_, err := q.db.Exec(ctx, deleteRevokedOAuthTokens, now)
-	return err
-}
-
-const deleteStaleOAuthClients = `-- name: DeleteStaleOAuthClients :exec
-DELETE FROM oauth_clients c
-WHERE c.created_at < $1::timestamptz
-  AND NOT EXISTS (SELECT 1 FROM oauth_grants g WHERE g.client_id = c.id)
-  AND NOT EXISTS (SELECT 1 FROM oauth_codes o WHERE o.client_id = c.id)
-`
-
-func (q *Queries) DeleteStaleOAuthClients(ctx context.Context, before pgtype.Timestamptz) error {
-	_, err := q.db.Exec(ctx, deleteStaleOAuthClients, before)
+func (q *Queries) DeleteOAuthGrantTokens(ctx context.Context, grantIds []pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteOAuthGrantTokens, grantIds)
 	return err
 }
 
 const getOAuthAccess = `-- name: GetOAuthAccess :one
-SELECT g.id AS grant_id, g.scope, t.expires_at, c.id AS client_id, c.name AS client_name, u.id, u.email, u.name, u.role, u.password_hash, u.failed_logins, u.failed_since, u.created_at
+SELECT g.id AS grant_id, g.scope, t.expires_at, c.id AS client_id, c.name AS client_name, u.id, u.email, u.name, u.role, u.password_hash, u.created_at
 FROM oauth_tokens t
 JOIN oauth_grants g ON g.id = t.grant_id
 JOIN oauth_clients c ON c.id = g.client_id
@@ -99,8 +78,6 @@ func (q *Queries) GetOAuthAccess(ctx context.Context, tokenHash []byte) (GetOAut
 		&i.User.Name,
 		&i.User.Role,
 		&i.User.PasswordHash,
-		&i.User.FailedLogins,
-		&i.User.FailedSince,
 		&i.User.CreatedAt,
 	)
 	return i, err
@@ -373,9 +350,10 @@ func (q *Queries) RevokeOAuthGrant(ctx context.Context, arg RevokeOAuthGrantPara
 	return err
 }
 
-const revokeOAuthGrantsOf = `-- name: RevokeOAuthGrantsOf :exec
+const revokeOAuthGrantsOf = `-- name: RevokeOAuthGrantsOf :many
 UPDATE oauth_grants SET revoked_at = $3::timestamptz
 WHERE client_id = $1 AND user_id = $2 AND revoked_at IS NULL
+RETURNING id
 `
 
 type RevokeOAuthGrantsOfParams struct {
@@ -384,9 +362,24 @@ type RevokeOAuthGrantsOfParams struct {
 	At       pgtype.Timestamptz
 }
 
-func (q *Queries) RevokeOAuthGrantsOf(ctx context.Context, arg RevokeOAuthGrantsOfParams) error {
-	_, err := q.db.Exec(ctx, revokeOAuthGrantsOf, arg.ClientID, arg.UserID, arg.At)
-	return err
+func (q *Queries) RevokeOAuthGrantsOf(ctx context.Context, arg RevokeOAuthGrantsOfParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, revokeOAuthGrantsOf, arg.ClientID, arg.UserID, arg.At)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const takeOAuthCode = `-- name: TakeOAuthCode :one

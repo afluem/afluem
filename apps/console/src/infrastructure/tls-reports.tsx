@@ -133,7 +133,7 @@ export interface TlsReportsProps {
 /** The TLS reports senders send about mail to the instance's own inbound: whether they could use TLS as its MTA-STS policy asks. */
 export function TlsReports({ search, onSearchChange }: TlsReportsProps) {
   const window = search.window ?? "7d";
-  const reports = useQuery(tlsReportsQuery({ window, limit: 500 }));
+  const reports = useQuery(tlsReportsQuery({ window, limit: 100 }));
   const settings = useQuery(instanceSettingsQuery());
 
   useTitle("TLS reports");
@@ -151,7 +151,7 @@ export function TlsReports({ search, onSearchChange }: TlsReportsProps) {
       description={`What senders reported about TLS to this instance's inbound, the last ${range}.`}
       actions={
         <>
-          <ApiRequestButton requests={[read("/v1/tlsrpt/reports", { window, limit: 500 })]} />
+          <ApiRequestButton requests={[read("/v1/tlsrpt/reports", { window, limit: 100 })]} />
           <Segmented
             label="Range"
             value={window}
@@ -247,7 +247,7 @@ export function TlsReports({ search, onSearchChange }: TlsReportsProps) {
         <EmptyState
           icon={<Lock size={16} aria-hidden />}
           title="No TLS reports yet."
-          description="Senders that support TLS reporting send one report a day to tlsrpt@ the instance's hostname once the _smtp._tls records in Settings > Instance and each domain are published."
+          description="Senders that support TLS reporting send one report a day to tlsrpt@ the instance host name once the _smtp._tls records in Settings > Instance and each domain are published."
         />
       ) : (
         <>

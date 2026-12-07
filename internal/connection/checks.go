@@ -10,11 +10,8 @@ import (
 	"github.com/afluem/afluem/internal/provider/ses"
 )
 
-// Credentials of a connection.
-const (
-	CredentialsRole     = "role"
-	CredentialsInstance = "instance"
-)
+// CredentialsRole is the credentials of a connection that assumes a role.
+const CredentialsRole = "role"
 
 // Check statuses.
 const (

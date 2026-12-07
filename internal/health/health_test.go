@@ -32,8 +32,10 @@ func TestEndpoints(t *testing.T) {
 	if rec := get("/readyz"); rec.Code != 503 || !strings.Contains(rec.Body.String(), "connection refused") {
 		t.Errorf("readyz failing %d %s", rec.Code, rec.Body)
 	}
-	if rec := get("/livez"); rec.Code != 200 {
-		t.Errorf("livez must not depend on checks: %d", rec.Code)
+	for _, path := range []string{"/healthz", "/livez"} {
+		if rec := get(path); rec.Code != 200 {
+			t.Errorf("%s must not depend on checks: %d", path, rec.Code)
+		}
 	}
 	if rec := get("/metrics"); rec.Code != 200 || !strings.Contains(rec.Body.String(), "go_goroutines") {
 		t.Errorf("metrics %d", rec.Code)

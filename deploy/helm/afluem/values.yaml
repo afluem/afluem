@@ -1,37 +1,52 @@
 image:
   repository: ghcr.io/afluem/afluem
   tag: ""
+  digest: ""
   pullPolicy: IfNotPresent
 
-replicaCount: 1
+imagePullSecrets: []
 
 publicUrl: http://localhost:8080
+hostname: ""
+submissionHostname: ""
+acmeEmail: ""
+trustedProxies: []
 
 database:
   existingSecret: ""
   key: url
 
+secretKey:
+  existingSecret: ""
+  key: key
+
 migrations:
-  mode: boot
+  mode: job
   jobDeadlineSeconds: 600
+  backoffLimit: 3
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
 
 env: []
 
+podAnnotations: {}
+podLabels: {}
+
 terminationGracePeriodSeconds: 45
 
-service:
-  type: ClusterIP
-  port: 8080
-
-resources:
-  requests:
-    cpu: 100m
-    memory: 128Mi
-  limits:
-    memory: 512Mi
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
 
 podSecurityContext:
   runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
   seccompProfile:
     type: RuntimeDefault
 
@@ -40,27 +55,131 @@ securityContext:
   readOnlyRootFilesystem: true
   capabilities:
     drop: [ALL]
+    add: [NET_BIND_SERVICE]
 
-nodeSelector: {}
-tolerations: []
-affinity: {}
+topologySpread:
+  enabled: true
+  maxSkew: 1
 
-mta:
+networkPolicy:
   enabled: false
-  hostname: ""
-  acmeEmail: ""
+  metricsFrom: []
+
+metrics:
+  serviceMonitor:
+    enabled: false
+    interval: 30s
+    labels: {}
+
+edge:
+  enabled: true
+  replicas: 2
+  submissionPort: 2587
+  env: []
+  podAnnotations: {}
   resources:
     requests:
       cpu: 100m
       memory: 128Mi
     limits:
       memory: 512Mi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  topologySpreadConstraints: []
+  podDisruptionBudget:
+    enabled: true
+    maxUnavailable: 1
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 70
+  service:
+    type: ClusterIP
+    port: 80
+    annotations: {}
+  submission:
+    service:
+      enabled: false
+      type: LoadBalancer
+      port: 587
+      externalTrafficPolicy: ""
+      annotations: {}
+  ingress:
+    enabled: false
+    className: ""
+    annotations: {}
+    hosts: []
+    tls: []
+
+jobs:
+  enabled: true
+  replicas: 2
+  env: []
+  podAnnotations: {}
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  topologySpreadConstraints: []
+  podDisruptionBudget:
+    enabled: true
+    maxUnavailable: 1
+
+track:
+  enabled: false
+  replicas: 2
+  env: []
+  podAnnotations: {}
+  resources:
+    requests:
+      cpu: 100m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  topologySpreadConstraints: []
+  podDisruptionBudget:
+    enabled: true
+    maxUnavailable: 1
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 70
+  service:
+    type: ClusterIP
+    httpPort: 80
+    httpsPort: 443
+    externalTrafficPolicy: ""
+    annotations: {}
+
+delivery:
+  enabled: false
+  nodes: []
+  nodeLabel: afluem.com/delivery-node
+  adminPort: 9090
+  env: []
+  podAnnotations: {}
+  resources:
+    requests:
+      cpu: 250m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
   securityContext:
     allowPrivilegeEscalation: false
     readOnlyRootFilesystem: true
     capabilities:
       drop: [ALL]
       add: [NET_BIND_SERVICE]
-  nodeSelector: {}
   tolerations: []
-  affinity: {}
+  priorityClassName: ""

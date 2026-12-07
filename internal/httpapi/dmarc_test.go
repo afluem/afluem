@@ -67,7 +67,7 @@ func TestDmarcSourcesAndReports(t *testing.T) {
 	}
 	first, second, third := src.Data[0], src.Data[1], src.Data[2]
 	if first.Domain != "example.com" || first.DomainId != com.ID.String() || first.SourceIp != "203.0.113.7" || !first.Ours || first.Messages != 50 ||
-		first.Passed != 50 || first.DkimPassed != 50 || first.SpfPassed != 40 || first.Reporters != 2 || !first.LastSeen.Equal(now) {
+		first.Passed != 50 || first.DkimPassed != 50 || first.SpfPassed != 40 || first.Reporters != 2 || !first.LastSeenAt.Equal(now) {
 		t.Fatalf("ours %+v", first)
 	}
 	if second.Domain != "example.org" || second.SourceIp != "192.0.2.2" || second.Ours || second.Messages != 5 {
@@ -80,8 +80,13 @@ func TestDmarcSourcesAndReports(t *testing.T) {
 
 	src = DmarcSourceList{}
 	a.do(http.MethodGet, "/v1/dmarc/sources?window=30d&domain="+com.ID.String()+"&limit=1", "", http.StatusOK, &src)
-	if src.Window != DmarcWindowN30d || len(src.Data) != 1 || src.Data[0].SourceIp != "203.0.113.7" {
+	if src.Window != DmarcWindowN30d || len(src.Data) != 1 || src.Data[0].SourceIp != "203.0.113.7" || !src.HasMore || src.NextCursor == nil {
 		t.Fatalf("30d, one domain, limit 1 %+v", src)
+	}
+	var rest DmarcSourceList
+	a.do(http.MethodGet, "/v1/dmarc/sources?window=30d&domain="+com.ID.String()+"&limit=100&cursor="+*src.NextCursor, "", http.StatusOK, &rest)
+	if len(rest.Data) == 0 || rest.HasMore || rest.NextCursor != nil || rest.Data[0].SourceIp == "203.0.113.7" {
+		t.Fatalf("the next page %+v", rest)
 	}
 	src = DmarcSourceList{}
 	a.do(http.MethodGet, "/v1/dmarc/sources?window=30d", "", http.StatusOK, &src)
@@ -91,8 +96,17 @@ func TestDmarcSourcesAndReports(t *testing.T) {
 
 	var reps DmarcReportList
 	a.do(http.MethodGet, "/v1/dmarc/reports", "", http.StatusOK, &reps)
-	if len(reps.Data) != 3 {
+	if len(reps.Data) != 3 || reps.HasMore {
 		t.Fatalf("reports %+v", reps.Data)
+	}
+	var page DmarcReportList
+	a.do(http.MethodGet, "/v1/dmarc/reports?limit=2", "", http.StatusOK, &page)
+	if len(page.Data) != 2 || !page.HasMore || page.NextCursor == nil {
+		t.Fatalf("a page of 2 %+v", page)
+	}
+	a.do(http.MethodGet, "/v1/dmarc/reports?limit=2&cursor="+*page.NextCursor, "", http.StatusOK, &page)
+	if len(page.Data) != 1 || page.HasMore || page.Data[0].ReportId != "g-1" {
+		t.Fatalf("the last page %+v", page)
 	}
 	if ids := []string{reps.Data[0].ReportId, reps.Data[1].ReportId, reps.Data[2].ReportId}; strings.Join(ids, ",") != "g-2,y-1,g-1" {
 		t.Fatalf("order %v", ids)
@@ -108,7 +122,7 @@ func TestDmarcSourcesAndReports(t *testing.T) {
 		t.Fatalf("g-1 %+v", g1)
 	}
 
-	for _, q := range []string{"window=1d", "domain=nope", "limit=0", "limit=501"} {
+	for _, q := range []string{"window=1d", "domain=nope", "limit=0", "limit=101", "cursor=nope"} {
 		a.do(http.MethodGet, "/v1/dmarc/sources?"+q, "", http.StatusBadRequest, nil)
 		a.do(http.MethodGet, "/v1/dmarc/reports?"+q, "", http.StatusBadRequest, nil)
 	}

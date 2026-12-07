@@ -91,11 +91,11 @@ function Volume({ report }: { report?: MetricsReport }) {
   );
 }
 
-type BulkRow = { id: string; domain: string; provider: string; count: number };
+type BulkRow = { id: string; domain: string; mailbox: string; count: number };
 
 const BULK_COLUMNS: Column<BulkRow>[] = [
   { id: "domain", header: "From domain", width: 180, mono: true, cell: (r) => r.domain },
-  { id: "provider", header: "Provider", width: 140, cell: (r) => r.provider },
+  { id: "mailbox", header: "Mailbox", width: 140, cell: (r) => r.mailbox },
   {
     id: "volume",
     header: "Against 5,000",
@@ -123,23 +123,23 @@ const BULK_COLUMNS: Column<BulkRow>[] = [
 function BulkVolume({ search }: { search: MetricSearch }) {
   const base = {
     window: "24h" as const,
-    ...filtersOf({ ...search, provider: undefined }),
+    ...filtersOf({ ...search, mailbox: undefined }),
     metrics: ["sent" as const],
     group_by: "sending_domain" as const,
   };
-  const gmail = useQuery(metricsQuery({ ...base, provider: ["gmail"] }, true));
-  const outlook = useQuery(metricsQuery({ ...base, provider: ["outlook"] }, true));
+  const gmail = useQuery(metricsQuery({ ...base, mailbox: ["gmail"] }, true));
+  const outlook = useQuery(metricsQuery({ ...base, mailbox: ["outlook"] }, true));
   const rows: BulkRow[] = [
     ...(gmail.data?.rows ?? []).map((r) => ({
       id: `gmail-${r.key?.id}`,
       domain: r.key?.label ?? "",
-      provider: "Gmail",
+      mailbox: "Gmail",
       count: value(r.values, "sent") ?? 0,
     })),
     ...(outlook.data?.rows ?? []).map((r) => ({
       id: `outlook-${r.key?.id}`,
       domain: r.key?.label ?? "",
-      provider: "Outlook.com",
+      mailbox: "Outlook.com",
       count: value(r.values, "sent") ?? 0,
     })),
   ].sort((a, b) => b.count - a.count);
@@ -209,7 +209,7 @@ export function Sent({ search, onSearchChange }: MetricPageProps) {
         page="sent"
         search={search}
         onSearchChange={onSearchChange}
-        dimensions={["source", "sending_domain", "provider", "ip_pool"]}
+        dimensions={["source", "sending_domain", "mailbox", "ip_pool"]}
         metrics={["sent", "delivered_rate"]}
         columns={[
           SENT_COLUMN,

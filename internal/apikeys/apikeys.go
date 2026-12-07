@@ -26,9 +26,10 @@ var ErrName = errors.New("apikeys: name must be 1 to 64 characters")
 
 var prefixEncoding = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding)
 
-// Create stores a new key named name and returns it with the whole key,
-// which is never available again.
-func Create(ctx context.Context, q *store.Queries, name string, now time.Time) (store.ApiKey, string, error) {
+// Create stores a new key named name, owned by owner (invalid for none),
+// limited to limit messages an hour (nil for none), and returns it with
+// the whole key, which is never available again.
+func Create(ctx context.Context, db store.DBTX, name string, owner pgtype.UUID, limit *int32, now time.Time) (store.ApiKey, string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || len([]rune(name)) > 64 {
 		return store.ApiKey{}, "", ErrName
@@ -43,7 +44,9 @@ func Create(ctx context.Context, q *store.Queries, name string, now time.Time) (
 	}
 	prefix := "afl_" + prefixEncoding.EncodeToString(id)
 	key := prefix + "_" + base64.RawURLEncoding.EncodeToString(secret)
-	row, err := q.InsertAPIKey(ctx, store.InsertAPIKeyParams{Name: name, Prefix: prefix, SecretHash: Hash(key), At: pgtype.Timestamptz{Time: now, Valid: true}})
+	row, err := store.New(db).InsertAPIKey(ctx, store.InsertAPIKeyParams{
+		Name: name, Prefix: prefix, SecretHash: Hash(key), At: pgtype.Timestamptz{Time: now, Valid: true}, CreatedBy: owner, MessagesPerHour: limit,
+	})
 	if err != nil {
 		return store.ApiKey{}, "", err
 	}
@@ -64,21 +67,22 @@ var keyShape = regexp.MustCompile(`^(afl_[a-z2-7]{8})_[A-Za-z0-9_-]{43}$`)
 
 // Authenticate returns the active key the Authorization header carries
 // and records its use, to the minute.
-func Authenticate(ctx context.Context, q *store.Queries, header string, now time.Time) (store.ApiKey, error) {
+func Authenticate(ctx context.Context, db store.DBTX, header string, now time.Time) (store.ApiKey, error) {
 	scheme, key, ok := strings.Cut(strings.TrimSpace(header), " ")
 	if !ok || !strings.EqualFold(scheme, "Bearer") {
 		return store.ApiKey{}, ErrUnauthorized
 	}
-	return Verify(ctx, q, strings.TrimSpace(key), now)
+	return Verify(ctx, db, strings.TrimSpace(key), now)
 }
 
 // Verify returns the active key that key is and records its use, to the
 // minute.
-func Verify(ctx context.Context, q *store.Queries, key string, now time.Time) (store.ApiKey, error) {
+func Verify(ctx context.Context, db store.DBTX, key string, now time.Time) (store.ApiKey, error) {
 	m := keyShape.FindStringSubmatch(key)
 	if m == nil {
 		return store.ApiKey{}, ErrUnauthorized
 	}
+	q := store.New(db)
 	row, err := q.GetActiveAPIKeyByPrefix(ctx, m[1])
 	if errors.Is(err, pgx.ErrNoRows) {
 		return store.ApiKey{}, ErrUnauthorized

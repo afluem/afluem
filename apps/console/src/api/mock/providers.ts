@@ -22,7 +22,7 @@ import type {
   ProviderRegion,
   ProviderRegionList,
 } from "../types.ts";
-import { checkLimit, iso, pageOf } from "./wire.ts";
+import { checkLimit, iso, pageOf, uuidOf } from "./wire.ts";
 
 export const PRINCIPAL_ARN = "arn:aws:iam::111122223333:role/afluem";
 export const SEEDED_ACCOUNT = "123456789012";
@@ -141,7 +141,7 @@ const CONFIGURATION_SETS: ProviderConfigurationSet[] = [
   { name: "staging", region: "eu-west-1", default_for: 1, event_destinations: ["CloudWatch"] },
 ];
 
-const EVENTS: Omit<ProviderEvent, "id" | "at">[] = [
+const EVENTS: Omit<ProviderEvent, "id" | "occurred_at">[] = [
   {
     type: "DELIVERY",
     status: "delivered",
@@ -228,7 +228,7 @@ function seededConnection(now: number): Connection {
   const fixed = at + 8 * MINUTE;
   const latest = fixed + Math.floor((now - fixed) / SCHEDULE) * SCHEDULE;
   return {
-    id: "prv_01",
+    id: "00000001-0000-7000-8000-0000000000b1",
     createdAt: at,
     externalId: "afl-ext-4c1d9e7a2b6f",
     credentials: "role",
@@ -237,11 +237,37 @@ function seededConnection(now: number): Connection {
     regions: ["us-east-1", "eu-west-1"],
     verified: true,
     runs: [
-      { id: "run_01", at, trigger: "connect", denied: false, total: 7 },
-      { id: "run_02", at: at + 2 * MINUTE, trigger: "schedule", denied: true, total: 7 },
-      { id: "run_03", at: fixed, trigger: "schedule", denied: false, total: 7 },
+      {
+        id: "00000001-0000-7000-8000-0000000000f1",
+        at,
+        trigger: "connect",
+        denied: false,
+        total: 7,
+      },
+      {
+        id: "00000002-0000-7000-8000-0000000000f1",
+        at: at + 2 * MINUTE,
+        trigger: "schedule",
+        denied: true,
+        total: 7,
+      },
+      {
+        id: "00000003-0000-7000-8000-0000000000f1",
+        at: fixed,
+        trigger: "schedule",
+        denied: false,
+        total: 7,
+      },
       ...(latest > fixed
-        ? [{ id: "run_04", at: latest, trigger: "schedule" as const, denied: false, total: 8 }]
+        ? [
+            {
+              id: "00000004-0000-7000-8000-0000000000f1",
+              at: latest,
+              trigger: "schedule" as const,
+              denied: false,
+              total: 8,
+            },
+          ]
         : []),
       ...seededRuns,
     ],
@@ -332,7 +358,7 @@ export function createProviderConnection(
   if (request.provider !== "amazon_ses") throw new ApiError(400, "provider must be amazon_ses");
   const n = nextId;
   nextId += 1;
-  const id = `prv_${String(n).padStart(2, "0")}`;
+  const id = uuidOf(n, 0xb1);
   const hex = `${(n * 2_654_435_761).toString(16)}${(n * 40_503).toString(16)}`
     .padStart(24, "0")
     .slice(-24);
@@ -436,7 +462,7 @@ export function verifyProviderAccess(
   c.regions = [...new Set(request.regions)];
   const denied = !c.runs.some((r) => r.trigger === "connect");
   c.runs.push({
-    id: `run_${String(c.runs.length + 1).padStart(2, "0")}`,
+    id: uuidOf(c.runs.length + 1, 0xf1),
     at: now,
     trigger: "connect",
     denied,
@@ -500,7 +526,7 @@ function stream(c: Connection, s: Stream, now: number): ProviderEventStream {
       ? EVENTS.map((e, k) => ({
           ...e,
           id: `evt_${c.id}_${k + 1}`,
-          at: iso(at - Math.floor(k / 2)),
+          occurred_at: iso(at - Math.floor(k / 2)),
         }))
       : [],
   };
@@ -566,9 +592,6 @@ function detail(c: Connection, now: number): ProviderConnectionDetail {
     { id: "events", state: c.stream ? "on" : "not_set_up" },
     { id: "account_health", state: "on" },
     { id: "identities", state: "on" },
-    { id: "reputation", state: "not_set_up" },
-    { id: "dns_automation", state: "not_set_up" },
-    { id: "dedicated_ips", state: "not_set_up" },
   ];
   return {
     ...base(c),
@@ -595,7 +618,7 @@ export function checkProviderConnection(
   const c = find(id, now, seeded);
   if (!connected(c)) throw new ApiError(409, `${id} is not connected yet.`);
   const run: Run = {
-    id: `run_${String(c.runs.length + 1).padStart(2, "0")}`,
+    id: uuidOf(c.runs.length + 1, 0xf1),
     at: now,
     trigger: "verify_now",
     denied: false,

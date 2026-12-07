@@ -4,12 +4,16 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/afluem/afluem/internal/store"
 
 	"github.com/afluem/afluem/internal/connection/connectiontest"
 	"github.com/afluem/afluem/internal/ips"
 	"github.com/afluem/afluem/internal/ips/ipstest"
+	"github.com/afluem/afluem/internal/nodes"
 )
 
 func TestIPs(t *testing.T) {
@@ -22,7 +26,7 @@ func TestIPs(t *testing.T) {
 	if len(pools.Data) != 1 || pools.Data[0].Name != "default" || len(pools.Data[0].Ips) != 0 || pools.Data[0].Sources == nil {
 		t.Fatalf("pools %+v", pools.Data)
 	}
-	id := pools.Data[0].Id
+	id := pools.Data[0].Name
 
 	var added IpAddress
 	a.do(http.MethodPost, "/v1/ip-pools/"+id+"/ips", "", http.StatusCreated, &added)
@@ -37,7 +41,7 @@ func TestIPs(t *testing.T) {
 
 	var detail IpDetail
 	a.do(http.MethodGet, "/v1/ips/"+added.Address, "", http.StatusOK, &detail)
-	if detail.Pool.Name != "default" || detail.Helo != "mail.example.com" || detail.Providers == nil || detail.Blocklists == nil {
+	if detail.IpPool != "default" || detail.Helo != "mail.example.com" || detail.Mailboxes == nil || detail.Blocklists == nil {
 		t.Fatalf("detail %+v", detail)
 	}
 	a.do(http.MethodGet, "/v1/ip-pools", "", http.StatusOK, &pools)
@@ -61,7 +65,7 @@ func TestIPs(t *testing.T) {
 	name := ""
 	resolver := ipstest.Resolver{"_spf.mail.example.com": {"v=spf1 ip4:" + added.Address + " -all"}}
 	p := &ips.Provisioner{Pool: pool, Cloud: cloud, Resolver: resolver, Hostname: "mail.example.com",
-		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Interval: time.Second, Retry: time.Nanosecond, Warmup: ips.Warmup{50, 100}, Now: time.Now}
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Retry: time.Nanosecond, Warmup: ips.Warmup{50, 100}, Now: time.Now}
 	for range 20 {
 		if _, err := p.Step(t.Context()); err != nil {
 			t.Fatal(err)
@@ -99,9 +103,9 @@ func TestIPs(t *testing.T) {
 	if done.Sent24h != 7 || done.DeferredRate24h == nil || *done.DeferredRate24h != float32(2.0/11.0) {
 		t.Errorf("detail sent_24h %d, deferred rate %v", done.Sent24h, done.DeferredRate24h)
 	}
-	if len(done.Providers) != 2 || done.Providers[0].Provider.Id != "gmail" || done.Providers[0].Delivered != 8 || done.Providers[0].Deferred != 2 ||
-		done.Providers[1].Provider.Id != "other" || done.Providers[1].Returned != 1 {
-		t.Errorf("providers %+v", done.Providers)
+	if len(done.Mailboxes) != 2 || done.Mailboxes[0].Mailbox.Id != "gmail" || done.Mailboxes[0].Delivered != 8 || done.Mailboxes[0].Deferred != 2 ||
+		done.Mailboxes[1].Mailbox.Id != "other" || done.Mailboxes[1].Returned != 1 {
+		t.Errorf("mailboxes %+v", done.Mailboxes)
 	}
 	if done.WarmupDays == nil || len(*done.WarmupDays) != 1 || (*done.WarmupDays)[0].Day != 1 || (*done.WarmupDays)[0].DailyLimit != 50 ||
 		(*done.WarmupDays)[0].Sent != 7 || (*done.WarmupDays)[0].Date.Format(time.DateOnly) != time.Now().UTC().Format(time.DateOnly) {
@@ -126,7 +130,7 @@ func TestIPs(t *testing.T) {
 	var fresh IpAddress
 	a.do(http.MethodPost, "/v1/ip-pools/"+id+"/ips", "", http.StatusCreated, &fresh)
 	other := &ips.Provisioner{Pool: pool, Cloud: cloud, Resolver: resolver, Zones: []ips.Zone{{Name: "bl.example", Query: "bl.example"}},
-		Log: p.Log, Interval: time.Second, Retry: time.Hour, Now: func() time.Time { return time.Now().Add(time.Minute) }}
+		Log: p.Log, Retry: time.Hour, Now: func() time.Time { return time.Now().Add(time.Minute) }}
 	for range 3 {
 		if _, err := other.Step(t.Context()); err != nil {
 			t.Fatal(err)
@@ -144,6 +148,23 @@ func TestIPs(t *testing.T) {
 	a.do(http.MethodPost, "/v1/ip-pools/"+id+"/ips", "", http.StatusBadGateway, nil)
 	off := &api{t: t, h: New(Deps{Pool: pool}), pool: pool}
 	off.do(http.MethodPost, "/v1/ip-pools/"+id+"/ips", "", http.StatusServiceUnavailable, nil)
+
+	cloud.Fail["allocate"] = false
+	fleet := &api{t: t, h: New(Deps{Pool: pool, Hostname: "mail.example.com", IPs: ips.Fleet{Cloud: cloud, Pool: pool}}), pool: pool}
+	var noNode struct{ Detail string }
+	fleet.do(http.MethodPost, "/v1/ip-pools/"+id+"/ips", "", http.StatusConflict, &noNode)
+	if !strings.Contains(noNode.Detail, "AFLUEM_MODES including delivery") {
+		t.Fatalf("Add IP without a delivery node: %q", noNode.Detail)
+	}
+	if _, err := nodes.See(t.Context(), pool, nodes.Node{ID: "mta-1", Interface: "eni-7"}); err != nil {
+		t.Fatal(err)
+	}
+	var placed IpAddress
+	fleet.do(http.MethodPost, "/v1/ip-pools/"+id+"/ips", "", http.StatusCreated, &placed)
+	var owner, eni string
+	if err := pool.QueryRow(t.Context(), `SELECT node_id, network_interface_id FROM ips WHERE public_address = $1`, placed.Address).Scan(&owner, &eni); err != nil || owner != "mta-1" || eni != "eni-7" {
+		t.Fatalf("the new address is on %q of %q: %v", eni, owner, err)
+	}
 }
 
 func TestAdoptIp(t *testing.T) {
@@ -152,7 +173,7 @@ func TestAdoptIp(t *testing.T) {
 	a := &api{t: t, h: New(Deps{Pool: pool, Hostname: "mail.example.com", IPs: cloud}), pool: pool}
 	var pools IpPoolList
 	a.do(http.MethodGet, "/v1/ip-pools", "", http.StatusOK, &pools)
-	id := pools.Data[0].Id
+	id := pools.Data[0].Name
 
 	warmed := cloud.Foreign("198.51.100.20", true)
 	cloud.Reverse[warmed] = "mta7.example.org"
@@ -193,7 +214,7 @@ func TestIpPoolsMovePauseResume(t *testing.T) {
 	a := &api{t: t, h: New(Deps{Pool: pool, Hostname: "mail.example.com", IPs: cloud}), pool: pool}
 	var pools IpPoolList
 	a.do(http.MethodGet, "/v1/ip-pools", "", http.StatusOK, &pools)
-	def := pools.Data[0].Id
+	def := pools.Data[0].Name
 	var ip IpAddress
 	a.do(http.MethodPost, "/v1/ip-pools/"+def+"/ips", "", http.StatusCreated, &ip)
 
@@ -205,42 +226,57 @@ func TestIpPoolsMovePauseResume(t *testing.T) {
 	a.do(http.MethodPost, "/v1/ip-pools", `{"name":"bulk"}`, http.StatusConflict, nil)
 	a.do(http.MethodPost, "/v1/ip-pools", `{"name":"Bulk Mail"}`, http.StatusBadRequest, nil)
 
-	a.do(http.MethodPost, "/v1/ips/"+ip.Address+"/move", `{"pool_id":"`+bulk.Id+`"}`, http.StatusOK, nil)
+	a.do(http.MethodPost, "/v1/ips/"+ip.Address+"/move", `{"ip_pool":"bulk"}`, http.StatusOK, nil)
 	a.do(http.MethodGet, "/v1/ip-pools", "", http.StatusOK, &pools)
 	for _, p := range pools.Data {
 		if want := map[string]int{"bulk": 1, "default": 0}[p.Name]; len(p.Ips) != want {
 			t.Errorf("pool %s has %d addresses after the move, want %d", p.Name, len(p.Ips), want)
 		}
 	}
-	a.do(http.MethodPost, "/v1/ips/"+ip.Address+"/move", `{"pool_id":"00000000-0000-0000-0000-000000000000"}`, http.StatusNotFound, nil)
-	a.do(http.MethodPost, "/v1/ips/198.51.100.9/move", `{"pool_id":"`+bulk.Id+`"}`, http.StatusNotFound, nil)
-	a.do(http.MethodDelete, "/v1/ip-pools/"+bulk.Id, "", http.StatusConflict, nil)
+	var missing, notEmpty, taken struct{ Code string }
+	a.do(http.MethodPost, "/v1/ips/"+ip.Address+"/move", `{"ip_pool":"nope"}`, http.StatusUnprocessableEntity, &missing)
+	if missing.Code != "pool_not_found" {
+		t.Errorf("moving to an unknown pool: %+v", missing)
+	}
+	a.do(http.MethodPost, "/v1/ips/198.51.100.9/move", `{"ip_pool":"bulk"}`, http.StatusNotFound, nil)
+	a.do(http.MethodDelete, "/v1/ip-pools/bulk", "", http.StatusConflict, &notEmpty)
+	if notEmpty.Code != "pool_not_empty" {
+		t.Errorf("deleting a pool with addresses: %+v", notEmpty)
+	}
 	a.do(http.MethodDelete, "/v1/ip-pools/"+def, "", http.StatusConflict, nil)
+	a.do(http.MethodPost, "/v1/ip-pools", `{"name":"bulk"}`, http.StatusConflict, &taken)
+	if taken.Code != "pool_name_taken" {
+		t.Errorf("a second pool named bulk: %+v", taken)
+	}
 
 	var paused, again, resumed IpAddress
 	a.do(http.MethodPost, "/v1/ips/"+ip.Address+"/pause", `{"reason":"Listed on zen.spamhaus.org"}`, http.StatusOK, &paused)
-	if paused.State != IpStatePaused || paused.Paused == nil || deref(paused.Paused.Reason) != "Listed on zen.spamhaus.org" {
+	if paused.State != IpStatePaused || paused.PausedAt == nil || store.Deref(paused.PauseReason) != "Listed on zen.spamhaus.org" {
 		t.Fatalf("paused %+v", paused)
 	}
 	a.do(http.MethodPost, "/v1/ips/"+ip.Address+"/pause", "", http.StatusOK, &again)
-	if again.Paused == nil || !again.Paused.At.Equal(paused.Paused.At) || again.Paused.Reason != nil {
-		t.Errorf("pausing again %+v, want the first time kept", again.Paused)
+	if again.PausedAt == nil || !again.PausedAt.Equal(*paused.PausedAt) || again.PauseReason != nil {
+		t.Errorf("pausing again %+v, want the first time kept", again)
 	}
 	var detail IpDetail
 	a.do(http.MethodGet, "/v1/ips/"+ip.Address, "", http.StatusOK, &detail)
-	if detail.State != IpStatePaused || detail.Paused == nil {
+	if detail.State != IpStatePaused || detail.PausedAt == nil {
 		t.Errorf("detail of a paused address %+v", detail)
 	}
 	a.do(http.MethodPost, "/v1/ips/"+ip.Address+"/resume", "", http.StatusOK, &resumed)
-	if resumed.State != IpStateProvisioning || resumed.Paused != nil {
+	if resumed.State != IpStateProvisioning || resumed.PausedAt != nil {
 		t.Errorf("resumed %+v", resumed)
 	}
 	a.do(http.MethodPost, "/v1/ips/198.51.100.9/pause", "", http.StatusNotFound, nil)
 	a.do(http.MethodPost, "/v1/ips/198.51.100.9/resume", "", http.StatusNotFound, nil)
 
-	a.do(http.MethodPost, "/v1/ips/"+ip.Address+"/move", `{"pool_id":"`+def+`"}`, http.StatusOK, nil)
-	a.do(http.MethodDelete, "/v1/ip-pools/"+bulk.Id, "", http.StatusNoContent, nil)
-	a.do(http.MethodDelete, "/v1/ip-pools/"+bulk.Id, "", http.StatusNotFound, nil)
+	a.do(http.MethodPost, "/v1/ips/"+ip.Address+"/move", `{"ip_pool":"default"}`, http.StatusOK, nil)
+	a.do(http.MethodDelete, "/v1/ip-pools/bulk", "", http.StatusNoContent, nil)
+	var gone struct{ Code string }
+	a.do(http.MethodDelete, "/v1/ip-pools/bulk", "", http.StatusNotFound, &gone)
+	if gone.Code != "pool_not_found" {
+		t.Errorf("deleting an unknown pool: %+v", gone)
+	}
 }
 
 func TestGetIpShowsTheLastSevenDaysOfTheWarmup(t *testing.T) {

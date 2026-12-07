@@ -2,6 +2,7 @@ import { Alert, Button, Field, Input } from "@afluem/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useRef, useState } from "react";
 import { api, type SignUpPending, type User } from "../api/index.ts";
+import { errorText } from "../infrastructure/copy.ts";
 import { authStateQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
 import { LOGIN_PATH, OAUTH_ERROR, PROVIDER_LABEL, SIGNUP_PATH } from "./auth-model.ts";
@@ -149,12 +150,12 @@ export function AuthPage({
         >
           {verify.isError ? (
             <Alert tone="fail" title="The account was not created.">
-              {verify.error.message}
+              {errorText(verify.error)}
             </Alert>
           ) : null}
           {submit.isError ? (
             <Alert tone="fail" title="No new code was sent.">
-              {submit.error.message}
+              {errorText(submit.error)}
             </Alert>
           ) : null}
           <Field label="Code">
@@ -216,7 +217,7 @@ export function AuthPage({
             tone="fail"
             title={mode === "signup" ? "The account was not created." : "You were not logged in."}
           >
-            {submit.error.message}
+            {errorText(submit.error)}
           </Alert>
         ) : null}
         <Field label="Email">

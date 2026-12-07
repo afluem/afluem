@@ -2,13 +2,11 @@ package dmarc
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/afluem/afluem/internal/store"
@@ -33,7 +31,7 @@ func Store(ctx context.Context, pool *pgxpool.Pool, reports []Report, now time.T
 			}
 			id, err := q.InsertDMARCReport(ctx, store.InsertDMARCReportParams{
 				DomainID: d.ID, OrgName: r.OrgName, OrgEmail: r.Email, ReportID: r.ReportID,
-				BeginAt: ts(r.Begin), EndAt: ts(r.End), Policy: r.Policy, ReceivedAt: ts(now),
+				BeginAt: store.Time(r.Begin), EndAt: store.Time(r.End), Policy: r.Policy, ReceivedAt: store.Time(now),
 			})
 			if errors.Is(err, pgx.ErrNoRows) {
 				continue
@@ -42,19 +40,10 @@ func Store(ctx context.Context, pool *pgxpool.Pool, reports []Report, now time.T
 				return fmt.Errorf("dmarc: store the report: %w", err)
 			}
 			for _, x := range r.Records {
-				signatures, err := json.Marshal(nonNil(x.Signatures))
-				if err != nil {
-					return err
-				}
-				reasons, err := json.Marshal(nonNil(x.Reasons))
-				if err != nil {
-					return err
-				}
 				err = q.InsertDMARCRecord(ctx, store.InsertDMARCRecordParams{
 					ReportID: id, SourceIp: x.SourceIP, Count: int32(min(x.Count, 1<<31-1)), //nolint:gosec // G115: capped to int32 just before
 					Disposition: x.Disposition, Dkim: x.DKIM, Spf: x.SPF, HeaderFrom: x.HeaderFrom, EnvelopeFrom: x.EnvelopeFrom,
-					DkimDomain: x.DKIMDomain, SpfDomain: x.SPFDomain, DkimResult: x.DKIMResult, SpfResult: x.SPFResult,
-					DkimSignatures: signatures, OverrideReasons: reasons, AfluemSigned: x.SignedBy(d.Name, d.DkimSelector), ReceiverForwarded: x.ReceiverForwarded(),
+					AfluemSigned: x.SignedBy(d.Name, d.DkimSelector), ReceiverForwarded: x.ReceiverForwarded(),
 					AlignedSignature: x.AlignedSignature(), GoogleDefaultKey: x.GoogleDefaultKey(),
 				})
 				if err != nil {
@@ -88,12 +77,3 @@ func domainOf(ctx context.Context, q *store.Queries, r Report) (store.Domain, er
 	}
 	return store.Domain{}, pgx.ErrNoRows
 }
-
-func nonNil[T any](s []T) []T {
-	if s == nil {
-		return []T{}
-	}
-	return s
-}
-
-func ts(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }

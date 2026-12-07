@@ -1,1281 +1,349 @@
 # AGENTS.md
 
-Instructions for coding agents working on this repository.
+Instructions for coding agents working on this repository. The words
+below follow the glossary (`docs/src/content/docs/glossary.mdx`): role,
+delivery node, mailbox, provider, session, source, instance host name.
+Use them the same way in code, contract descriptions, console copy and
+docs.
 
 ## Commands
 
 Run `mise install` once; it pins Go, Node, pnpm, just and every tool.
-Every recipe runs through `mise exec`, so `just <recipe>` finds the pinned
-tools without shell activation; call tools directly only inside
-`mise exec --`.
+Every recipe runs through `mise exec`, so plain `just <recipe>` works
+without shell activation; call a tool directly only inside
+`mise exec --`. `just --list` describes each recipe.
 
-- `just setup`: install dependencies.
-- `just dev`: Postgres in Docker, the API with reload (air) on
-  :8080, the console (Vite) on :5173.
-- `just gen`: regenerate everything derived from a source of truth (see
-  Rules). Run it after changing `api/openapi.yaml`, `db/` or
-  `internal/config`.
-- `just check`: gofmt, go vet, golangci-lint, `go test -race` (needs
-  Docker for the database test), Biome, tsc, Vitest. Run it before and
-  after a change; a change is done when it passes. The code passes its
-  own time to queries (claim leases excepted, see Rules) while fixtures and column defaults use the
-  database's `now()`, so `connectiontest.Database` fails a test when the
-  container's clock is more than `database.MaxClockSkew` (2s) off the host's:
-  Docker Desktop's VM clock drifts after the host sleeps, and a restart
-  of Docker Desktop fixes it.
-- `just check-ci`: what CI runs: `check` plus generated-code drift, the
-  API breaking-change gate against `origin/main`, `go mod tidy -diff`,
-  govulncheck, the Helm chart and the docs.
-- `just load`: the send path load test (`internal/mta/load_test.go`,
-  skipped by `check`). It queues `AFLUEM_LOAD_MESSAGES` messages through
-  `Enqueuer` with `AFLUEM_LOAD_CALLERS` callers, then drains them with
-  `AFLUEM_LOAD_WORKERS` deliverers to a local MX (`AFLUEM_LOAD_MX_DELAY_MS`
-  holds each session, `AFLUEM_LOAD_PER_DOMAIN` sets `PerDomain`), with
-  messages taking turns among `AFLUEM_LOAD_SOURCES` API keys and
-  `AFLUEM_LOAD_POOLS` pools of one address each, and logs both rates,
-  the `delivery_rollups` rows and keys, and the five most
-  frequent `pg_stat_activity` waits of each phase.
-  Run it before and after a change to the queue, its queries or
-  indexes.
-- `just report-load`: the custom reports load test
-  (`internal/reports/load_test.go`, skipped by `check`). It fills 30 days
-  of delivery counters for `AFLUEM_REPORT_LOAD_KEYS` keys with
-  `AFLUEM_REPORT_LOAD_SHARDS` shard rows per 5-minute bucket, compacts
-  once, and logs the p50 and p95 of four reports over
-  `AFLUEM_REPORT_LOAD_RUNS` runs. Run it before and after a change to
-  `db/queries/reports.sql`, the rollup tables or `Compactor`.
-- `just build`, `just image`, `just docs` (the docs with reload at
-  http://localhost:4321/docs/).
+- `just check` before and after a change; a change is done when it
+  passes. It needs Docker (testcontainers).
+- `just check-ci` is what CI runs: `check` plus generated-code drift,
+  the API breaking-change gate against `origin/main`, `go mod tidy
+  -diff`, govulncheck, the docs build and `compose-check`.
+- `just gen` after changing `api/openapi.yaml`, `db/`,
+  `internal/config` or a metric.
+- `just fmt` when `check` names unformatted files.
+- `just load` (send path and claim cost, `internal/queue/load_test.go`)
+  before and after a change to the queue, its queries or its indexes.
+  `just report-load` (`internal/reports/load_test.go`) before and after
+  a change to `db/queries/reports.sql`, the rollup tables or
+  `Compactor`. Both print the database waits; their env vars are in the
+  test files.
+- `just dev` runs the default roles `edge,jobs` (API on :8080, console
+  on :5173) with no delivery node, so a test send there answers 409.
+- `just upgrade-check` and `just image-check` run in CI and on release
+  (`.github/scripts/upgrade-check.sh`, `deploy/helm/afluem/tests/image.test.mjs`).
 
-## Layout
+Test environment gotchas:
 
-- `cmd/afluem`: the binary (`serve`, `migrate`, `health`, `config`,
-  `version`).
-- `internal/app`: wiring of one process: config, logs, tracing, database,
-  migrations, the public and admin servers, the workers, shutdown.
-- `internal/delivery`: the provider-neutral model, without I/O: `Event`,
-  the message `State` and `Next` (a message only moves forward), and the
-  `Transport` and `EventSource` interfaces a provider plugin implements.
-- `internal/provider/ses`: the Amazon SES plugin: `Parse` for event
-  publishing records and notifications, raw or inside an SNS or
-  EventBridge envelope (fixtures in `testdata/`), the `Source` over a
-  `Queue`, and `SQSQueue`, which assumes the connection's role with its
-  external ID. Observe writes only `sqs:DeleteMessage`, after the event
-  is stored. `AWS` and
-  its `Reader` (`account.go`) are the read-only clients of the checks,
-  discovery and the event stream, one assumed-role session per role and
-  external ID.
-- `internal/connection`: the permission checks of a connection (`Probe`,
-  shared by Verify access, Verify now and the 15-minute `Checker` of the
-  worker), the stored check runs and the account health of each region,
-  the `AWS` interface the API and the checker read through (faked by
-  `connectiontest`), and the `Principal` (`AFLUEM_AWS_PRINCIPAL_ARN`, or
-  `sts:GetCallerIdentity` once).
-- `internal/ingest`: stores one event per transaction, idempotent on
-  (connection, key); updates the message with `delivery.Next`, fills its
-  empty mail columns (sender, subject, Message-ID, send time, headers,
-  region, identity, configuration set) from `delivery.Event.Mail` and the
-  event, and records suppressions; the Prometheus counters by provider.
-  `StoreIn` does the same inside a caller's transaction (the MTA queues a
-  row and its accepted event together).
-- `internal/requestlog`: the request log. `Capture` wraps `/v1` and
-  `/mcp`; handlers fill the request's `Note` (`requestlog.NoteOf(ctx)`):
-  `authenticate` sets the source `api_key` and the key, `sessions` the
-  user, `verifyAccess` the MCP client (keyed by client id, grant in
-  `Actor.Grant`) and its person, `toolError` the `/v1` status of a failed
-  tool (`Note.SetStatus`), `noting` the
-  operation (and `Skip` for the log's own reads), `SendEmail` the
-  messages. `internal/submission` records SMTP itself (`session.record`):
-  each `DATA`, a failed `AUTH`, a `MAIL` before `AUTH`, and a transaction
-  a refused `RCPT` abandoned. Bodies keep `Recorder.Limit()` bytes
-  (`AFLUEM_REQUEST_LOG_BODY_LIMIT`, 16 KiB by default, 0 none; SMTP cuts
-  the whole transcript); `RequestBody`, `ResponseBody`, `Query`,
-  `Headers` and `SMTPSession` redact secrets. `Recorder` writes batches
-  with `COPY` and drops when its buffer is full; `Partitions` keeps one
-  `request_logs` partition per UTC day and drops days older than
-  `AFLUEM_REQUEST_LOG_RETENTION`. Ids (`NewID`) carry their time to the
-  microsecond, so `GetRequestLog` reads one partition.
-- `internal/rollups`: `delivery_rollups`, the delivery counters of each
-  5-minute bucket, mailbox provider, sending domain, source
-  (`source_type`, `source_id`) and IP pool (`ip_pool`, empty for mail
-  Afluem did not queue), counted by event time (an accepted event is
-  sent, a delivered one a delivery with its latency bin and, from the own
-  MTA, its attempt bin and TLS, deferred, returned with its cause,
-  complained). The origin comes from `delivery.Event.Origin` on the
-  accepted event and from the message's columns after it; ingest adds
-  them in the event's transaction after the event's dedup.
-  `reply_rollups` counts each reply with a code per bucket, key, code,
-  enhanced code and category; on a bounce, ingest checks for an earlier
-  deferral of the message with the same category (`deferred_first`), and
-  a deferral that arrives after its bounce adds it then, so the count does
-  not depend on the order SQS delivers. The sources come from
-  `delivery_rollups`.
-  Both tables split each key into 16 `shard` rows,
-  `pg_backend_pid() % 16`, so concurrent transactions on one hot key (one
-  sending domain, one API key) do not wait on each other's row lock; one
-  transaction uses one connection, so it writes one shard. Every reader
-  sums the shards with `GROUP BY` (`ListRollups` too), and
-  `AddDeferredFirst` is an upsert on the writer's shard, not an `UPDATE`
-  of the key. `just load` prints the lock waits that showed the hot rows.
-  `delivery.MailboxOf` and `delivery.SendingDomain` are the one rule for
-  both keys. `Compactor` (`compact.go`, every 10 minutes in the worker
-  mode) keeps the 5-minute rows `Recent` (15 days, the 7-day window and
-  the 7 before it): older delivery and reply rows move into
-  `delivery_rollups_hourly` and `reply_rollups_hourly` a day of buckets
-  per statement (`MoveDeliveryRollups`: `DELETE ... RETURNING` feeding
-  the upsert, so a row is counted once and a late write to a moved hour
-  is added by the next pass), and hourly
-  and `ip_rollups` rows older than `AFLUEM_REPORTS_RETENTION` (396 days)
-  are deleted. Each
-  pass also copies the closed hours of the last `Refresh` (48h) of
-  delivery rows into hourly rows with `final = false`
-  (`CopyDeliveryRollups`, replacing the earlier copy) and sets
-  `rollup_state.delivery_hourly_until` in the same transaction; the move
-  of an hour replaces its copy and sets `final`. Readers of hourly
-  delivery rows take `final OR hour < mark` and the 5-minute rows from
-  the mark on,
-  never both for one hour; the mark is `delivery_hourly_until`, or
-  `reports.Settle` (1h) before the current hour when that is earlier, so
-  an event written late into the last closed hour counts at once.
-- `internal/reports`: the one reader of the delivery counters by
-  dimension. `Runner.Sums` reads a `Query` (range, slot, dimensions,
-  filters by provider id, sending domain, source id and pool name; an
-  unknown pool name matches nothing) in one read-only repeatable-read
-  transaction under `Timeout`, grouped only by the requested dimensions:
-  `DeliveryReport` (the hourly rows to the mark, then 5-minute rows)
-  when the range and the slot are whole hours, else
-  `DeliveryReportFiveMinutes`, so a range not on the hour, which only
-  the last 15 days allow, never skips its first partial hour. A `Key`
-  holds the pool by name, so a key is what its filter takes. `Peaks`
-  reads the 5-minute sent counts for `peak_per_minute`; `Names` labels
-  providers, API keys by name, Send test, Sign-up code and TLS report.
-  Custom reports: `Catalog` lists the datasets (`deliveries`: dimensions
-  `provider`, `sending_domain`, `source`, `ip_pool`, the metrics of
-  `internal/stats`; `replies` (`datasets.go`): `reply_rollups` and
-  `reply_rollups_hourly` in one statement (`ReplyReport`; the move deletes
-  what it sums, so no copy or mark), by provider, sending domain, code,
-  enhanced code and category, metrics `attempts` and `deferred_first`;
-  `ips`: `ip_rollups` by hour only (`IPReport`, no 5m), by public address,
-  provider and the pool the address is in now, metrics attempts,
-  outcomes and their rates over attempts; `dmarc` (`DMARCReport` over
-  `dmarc_records`) by sending domain, reporter, source address,
-  disposition, DKIM and SPF, with the pass rule of `DMARCSources`; and
-  `tls_reports` (`TLSReport` over `tlsrpt_received_policies`) by
-  reporter, policy domain and type. The two report datasets count by
-  day only (`Dataset.slot`) and place a report at `end_at - 1s`, within
-  the range by its end as `/v1/dmarc` and `/v1/tlsrpt` do); `requests`
-  (`RequestReport` over `request_rollups`, 5-minute counters that the
-  request log's `Recorder` adds in the transaction of each batch and the
-  compactor deletes after `AFLUEM_REPORTS_RETENTION`) by
-  `request_source`, `operation`, `status` (a filter also takes a class
-  such as 4xx) and `actor` (keyed by id, labelled by name), metrics
-  requests, succeeded, client and server errors, success rate and
-  average duration. Every
-  dataset and field has a `Label` for people; a metric also has its
-  unit, the `Group` a picker lists it under and `Better` (higher, lower
-  or none), which colors its change; `Dataset.Granularities` lists the
-  slots from `Dataset.slot` on. Every
-  report statement runs through `Runner.read`: read only, repeatable read, the timeout,
-  `work_mem` 64MB, no JIT, and `plan_cache_mode = force_custom_plan`,
-  because the generic plan pgx's prepared statements reach after 5 runs
-  cannot see that the range or the hourly mark leaves out most rows
-  (`just report-load` went from 481 to 168 ms p95). `Runner.Run`
-  validates a `Definition` (at most 2
-  dimensions, 32 metrics, `MaxPoints` cells, pool names that exist),
-  aligns its range to the granularity, reads `Sums`, then ranks dimension
-  values by the sort metric, keeps `Limit` and sums the rest into an
-  `other` row per slot. `Invalid` answers 400 and `TooLarge` 422 in
-  `internal/httpapi/reports.go` (`getReportCatalog`, `queryReport`).
-  A `replies` code filter also takes a class (`4xx`). Saved reports
-  (`internal/httpapi/saved_reports.go`, table `saved_reports`): the
-  definition is the `ReportQuery` JSON, checked on save and on change
-  with `reports.Validate`; private to its author or `shared`; the author
-  changes and deletes it, an admin any shared one (403 otherwise), and
-  another user's private report answers 404; at most 500 per instance
-  (409). `builtinReports` are five read-only reports with ids
-  `builtin-<slug>` (409 on change), listed first and run like the rest
-  (`runReport`). `exportReport` answers a run as CSV through
-  `reportTable` (`internal/httpapi/report_table.go`: time, each
-  dimension's label and `<dimension>_id`, each metric, `<metric>_previous`;
-  a text cell starting with `= + - @`, a tab or CR gets a leading `'`).
-  MCP tools `list_report_fields`, `query_report`, `list_reports` and
-  `run_report` answer the same table with the range and totals; they run
-  as the person who authorized the client, so they see the built-in and
-  shared reports and that person's own.
-- `internal/ips`: the instance's sending addresses on Amazon EC2. `Cloud`
-  (`EC2`: the SDK with the instance's role, the interface and region from
-  IMDSv2; faked by `ipstest`); `Allocate`, which Add IP calls: the row
-  first, then the secondary private address, the Elastic IP tagged
-  `afluem=sending` and `afluem-ip=<row id>`, and the association, each
-  recorded as it returns and undone (with the row) when a later one
-  fails; `Replace`, which releases an address whose reverse DNS was not
-  requested and allocates another; `Provisioner`, a worker that first
-  checks the address against DNS blocklists (`Check`, `Zones`: Spamhaus
-  ZEN through the DQS key, SpamCop, Barracuda, PSBL; rows in
-  `ip_blocklists`; a listed address waits for Replace), then names each address
-  `o<n>.<AFLUEM_HOSTNAME>` (`HostnameOf`, its PTR and HELO), asks EC2
-  for that reverse DNS once the name's A record is the address, and
-  records it after EC2 stops reporting it pending and DNS answers both
-  ways; `Reconciler`,
-  a worker that every 5 minutes records an allocation a crash left out
-  of its row (by the tag), drops rows that never got an Elastic IP, and
-  writes the rest to `ip_drift` (orphan, missing, association_lost,
-  orphan_private), which `listFindings` shows; it never releases
-  anything. `Discover` lists the Region's Elastic IPs no row records;
-  `Adopt` records one tagged `afluem=sending` (the role cannot tag an
-  existing address, so its owner tags it) with `managed_by = external`,
-  keeps its reverse DNS as its hostname, and never releases it; Replace
-  refuses adopted rows. Pools are created, deleted when empty (never
-  `default`), and addresses move between them, in `httpapi/ips.go`; a
-  pause is `paused_at` and `paused_reason`, apart from the lifecycle
-  `state`, and the API answers `paused` while it is set. Tables
-  `ip_pools` (a `default` pool), `ips`,
-  `ip_blocklists`, `ip_drift` and `ip_sends`. After the reverse DNS the
-  `Provisioner` waits until the TXT record `_spf.<AFLUEM_HOSTNAME>`
-  (`SPFHost`) holds the address in an `ip4` term or range (`SPFCovers`;
-  includes are not followed), with the whole record to publish
-  (`SPFRecord`, every recorded address) in `last_error`, and records
-  `spf_at`. Then it starts the warm-up: `state`
-  becomes `warming` with `warmup_started_at`, or `active` for an
-  address adopted with `warmed`; it turns `warming` into `active` after
-  the last day of `Warmup` (`AFLUEM_WARMUP_SCHEDULE`, the most messages
-  per UTC day from the day it starts, by default Twilio SendGrid's
-  generic schedule from 50 to 4,000,000). `ip_sends` counts the
-  attempts of each address per hour, and `ip_rollups` what each attempt
-  ended in (delivered, deferred, returned) per address, hour and mailbox
-  provider, added by the `mta.Deliverer` in the event's transaction.
-  Both split each key into 16 `shard` rows like the rollups in
-  `internal/rollups`, and every reader sums them; the warm-up limit
-  stays exact because it serializes on the address row (`LockIP`), not
-  on an `ip_sends` row.
-- `internal/secrets`: `Box` seals values kept in the database (AES-256-GCM
-  under `AFLUEM_SECRET_KEY`, a version byte, the storage label as
-  additional data so a value copied to another row does not open); nil
-  without the key, and what needs it answers 503.
-- `internal/domains`: the sending domains. `Add` generates an RSA 2048
-  DKIM key (selector `afl1`) and stores its private half sealed with the
-  domain name as label; `Expected` lists the records (SPF include of
-  `_spf.<AFLUEM_HOSTNAME>`, DKIM, DMARC with `rua=mailto:` the
-  `ReportAddress` `dmarc@<hostname>`, the `bounce` CNAME to the hostname,
-  `mta_sts` (CNAME `_mta-sts.bounce` to `_mta-sts.<hostname>`),
-  `mta_sts_host` (CNAME `mta-sts.bounce` to the hostname), `tls_rpt`
-  (CNAME `_smtp._tls.bounce` to `_smtp._tls.<hostname>`), and
-  `dmarc_report`, the absolute TXT
-  `<domain>._report._dmarc.<hostname>.` with `v=DMARC1`, only when the
-  domain and the hostname differ in organizational domain
-  (`publicsuffix`); a host ending in a dot is absolute in `FQDN`; no
-  tracking record until click tracking exists); `Check`
-  queries them, stores each state in `domain_records` and the questions
-  in `domains.last_check`; `Checker` checks what is 15 minutes old.
-  SPF passes when a single `v=spf1` record includes the instance's,
-  DKIM when `p=` is the domain's key, DMARC when a policy exists (the
-  rua is not checked), the report authorization when any `v=DMARC1`
-  exists, a CNAME when it targets its value; a missing DMARC or any
-  `dmarc_report`, `mta_sts`, `mta_sts_host` or `tls_rpt` state other than verified
-  warns.
-- `internal/dmarc`: `Parse` reads the aggregate reports of a message
-  (XML, gzip or zip, sniffed by their first bytes, in the body or any
-  MIME part; at most `MaxReportBytes` uncompressed, `MaxRecords` records,
-  32 parts); `Store` keeps them in `dmarc_reports` and `dmarc_records`
-  under the domain of the published policy, or the first header From
-  domain the instance has, skipping other domains and copies (unique on
-  domain, org and report id), with the raw SPF and DKIM results
-  (`spf_result`, `dkim_result`) next to the aligned ones. `Namer` (a
-  worker, every minute, 100 addresses, refresh 7 days, retry 1 hour)
-  stores each source IP's PTR in `dmarc_source_names`, `confirmed` only
-  when the name resolves back to the address; a failed lookup keeps the
-  previous name. `Identify` matches a PTR by label-boundary suffix
-  against `Catalog` (Afluem's own list; no ASN or other external data).
-  Records keep every DKIM signature with its selector
-  (`dkim_signatures`) and the override reasons (`override_reasons`), and
-  `Store` sets `afluem_signed` (`Record.SignedBy` the domain's selector)
-  and `receiver_forwarded` (`Record.ReceiverForwarded`: `forwarded`,
-  `trusted_forwarder`, `mailing_list`, or `local_policy` whose comment
-  starts `arc=pass`). `Classify` calls failing mail `forwarded` only on
-  that evidence, a `ForwardingOnly` source, or `afluem_signed` from a
-  `Mailbox` sender; otherwise `noncompliant` (the instance or a known
-  sender) or `threat`; passing mail is `compliant`. `Diagnose` names the
-  fix for non-compliant mail (`workspace_dkim` for a lone
-  `*.gappssmtp.com` signature from Google, `microsoft_auth`, `sender`,
-  `instance`). `dmarctest` builds reports for tests (`AuthSPF`,
-  `SPFDomain`, `AuthDKIM`, `DKIMDomain`, `Selector`, `Reason`,
-  `Comment`).
-  `/v1/dmarc/sources`, `/v1/dmarc/series` and `/v1/dmarc/reports`
-  (`internal/httpapi/dmarc.go`) read them by the report's end over 7d or
-  30d. Sources group `DMARCSourceEvidence` rows (by domain, IP, PTR and
-  the stored evidence flags) in Go: `dmarcEvidence` runs `Classify` and
-  `Diagnose` (the sender only from a confirmed PTR), each source gets
-  `classes`, the `fix` of most of its non-compliant messages, `sender`
-  and `ptr`; `totals` count every source before `class=` and `limit`.
-  The series (`DMARCDailyEvidence`) fills every UTC day of the window by
-  the day `end_at - 1s` falls in. MCP has `list_dmarc_sources` (with
-  `class`), `get_dmarc_series` and `list_dmarc_reports`. `/v1/tlsrpt/reports`
-  (`internal/httpapi/tlsrpt.go`) reads the received TLS reports the same
-  way, each with its policies and failure details; MCP has
-  `list_tls_reports`.
-- `internal/mta`: the instance's own MTA. `Enqueuer.Enqueue` takes an
-  unsigned RFC 5322 message and its recipients, refuses one with a CR
-  not followed by LF (`ErrBareCR`, which carrier refuses at delivery;
-  the API's builder writes CRLF, so only SMTP submission meets it), finds the From domain or
-  its closest parent among `domains`, signs with that domain's DKIM key
-  (relaxed/relaxed, rsa-sha256, `signedHeaders`), and in one transaction
-  writes one `mta_queue` row per recipient (envelope sender
-  `b+<row id>@bounce.<domain>`) and its accepted event through
-  `ingest.StoreIn` under the local connection. The local connection is
-  the `provider_connections` row with `provider = 'afluem'`, created on
-  first use (`EnsureLocalConnection`, through `localConnection`, which
-  reads it again when a concurrent transaction created it); `Message.Origin`
-  records `messages.source_type` and `source_id` on each recipient's
-  message (`SetMessageOrigin`, which returns `messages.id`), and
-  `Message.Within` runs in the queuing transaction with each `Queued`
-  row: `ID` is the queue row and the provider message id, `MessageID`
-  the message that `GET /v1/messages/{id}` and `POST /v1/emails` use; the SES columns are nullable for
-  it only (`provider_connections_account_fields`), and
-  `ListActiveProviderConnections` leaves it out. Delivery runs on
-  `github.com/afluem/carrier`: `Deliverer` builds one `carrier.Engine`
-  on first use (`setup`) over `Queue` (`queue.go`), the `carrier.Queue`
-  of `mta_queue` that `queue_test.go` checks with `carrier/queuetest`.
-  `Queue.Claim` takes back rows whose lease
-  (`AFLUEM_SEND_SENDING_TIMEOUT` in `next_attempt_at`) ran out, takes
-  tokens from the `mta_rate` bucket (`TakeSendTokens`, `Rate` from
-  `AFLUEM_SEND_MX_RATE`, 100 a second over every worker, a burst of one
-  second, the unused returned by `ReturnSendTokens`) and claims due rows
-  whose `mailbox` is not in `mta_pauses` and whose sending domain is not
-  held for their provider in `mta_domain_holds` (`FOR UPDATE SKIP
-  LOCKED`), oldest first from the `8 x max` oldest due rows of
-  destinations not yet at their limit, keeping each (pool, destination)
-  under twice `Deliverer.Connections` of its mailbox times the pool's
-  sending addresses (`addresses`), counting its rows already in
-  `sending` on every node (`mta_queue_sending` index); the destination
-  is the mailbox, or the recipient domain for `other`. A backlog to one
-  provider so takes only its share of a batch, and the other
-  destinations are claimed with it (carrier leaves fairness to the
-  claim); a destination at its limit leaves the scan, so a backlog
-  larger than the scan hides the others for one claim at most
-  ("a backlog at its cap"). `Record` writes that hold (`hold`, `HoldMTADomain`) when
-  carrier's `Outcome.Signal` names the domain rather than the address
-  (`carrier.ScopeDomain` with a pause, such as Gmail's 4.7.28 for a DKIM
-  domain), until the pause ends, keeping the later end; the provider is
-  `Provider(mailbox, recipient domain)`, so every path and node stops
-  that domain to that provider, while other domains and providers go on.
-  A domain signal without a pause (Gmail's authentication codes) holds
-  nothing.
-  `Deliverer.route` reads the row, picks a random address of its pool
-  whose reverse DNS is confirmed and that is not paused
-  (`ListSendingIPs`, only `warming` and `active`), reserves it under its
-  warm-up limit for the UTC day (the address row locked while its
-  `ip_sends` of the day are summed), and returns the `carrier.Source`:
-  the public address, the private one to dial from, its hostname for
-  EHLO. A pool with no address ready, an unreadable row or policy, and
-  the like return a `heldError`: the row waits `delivery.Backoff` with
-  the reason and no event; every address at its warm-up limit waits
-  until the next UTC midnight (`carrier.DeferUntil`). `tlsPolicy` turns
-  the domain's MTA-STS policy (`Deliverer.Policies`, `mtasts.Policies`
-  in production) in enforce or testing mode into a `carrier.TLSPolicy`.
-  The engine does the rest (carrier's README): MX hosts by preference,
-  IPv4 addresses for an IPv4 source, sessions reused per address and MX
-  up to the provider's messages per session, one path per (sending
-  address, provider by MX suffix or the MX site) with adaptive
-  connections under `carrier.DefaultProviders` (`PerProvider` and
-  `PerDomain` override the ceilings when set; `Connections` reports them
-  per mailbox for the sending limits endpoint), a pause of the path on a
-  throttle reply (Gmail 4.7.28 for 10 minutes), opportunistic TLS with a
-  clear-text retry after a broken handshake, `TLSRequired` and only the
-  hosts the policy names under an enforced MTA-STS policy, and the RFC
-  8460 result of each connection. The limits and pauses are per process.
-  `Queue.Record` stores each `carrier.Outcome` in one transaction: the
-  event through `ingest.StoreIn` (key `<type>:<row>:<attempts>`), and
-  when it is new, the outcome in `ip_rollups` of the address of
-  `Outcome.Source` and every session as an `mta_sessions` row (MX and
-  port, public address, TLS version, reply, duration, the transcript as
-  JSON with a `connect` line on a new connection and the enforced policy
-  line, the recipient address shown as `<recipient>` in the server's
-  lines, and the next try on the last session of a deferral); then
-  deletes a delivered or bounced row or reschedules a deferred one at
-  `Outcome.NotBefore` when set, else `delivery.Backoff` (the
-  equal-jitter doubling from `AFLUEM_SEND_RETRY_BASE` to
-  `AFLUEM_SEND_RETRY_MAX`). The decision reads `carrier.Outcome.Reason`
-  (`waits`): `paused-signal`, `paused-override`, `rate`, `timeout`,
-  `admit` and `canceled` wait until `NotBefore` (or the backoff) without
-  an event and without using a try (`WaitMTAQueue`), since the
-  recipient's server said nothing; any other reason, one carrier adds
-  later included, is a deferral or a bounce with its event. `last_error`
-  starts with the reason (`refused: 452 4.2.2 mailbox full`,
-  `route: warm-up limit`). Past `AFLUEM_SEND_GIVE_UP_AFTER` a deferral or a wait
-  bounces as expired (category `expired`, 4.4.7) with the last reply.
-  With `TLSReports`, each reported connection adds one to its UTC day's
-  `tlsrpt_results` row after the transaction: the RFC 8460 result type,
-  "" for a success (counted without address and host), `sts` with the
-  policy id, else `no-policy-found`. `DeliverNow` claims one queued row
-  by id and delivers it at once with `carrier.Item.Force`, through a
-  mailbox pause and the pause and rate carrier set on its path after a
-  signal, never a carrier `Override`'s, for a test send; the record is
-  written even when the caller's context ends. `Record` is idempotent,
-  as the carrier `Queue` contract asks: a row that already left the
-  queue ignores a later outcome (the conformance cases "recorded twice"
-  and "delivered after the lease", with `Harness.Expire`). Each claim
-  sets `mta_queue.claim` to a new token, handed out as
-  `carrier.Item.Claim`; `Record` locks the row (`LockMTAQueueClaim`) and
-  drops a deferral whose token is not the row's (`stale`), writing no
-  event and no expiry, while a delivery or a bounce still ends the row
-  ("a stale claim's deferral"). `Deliverer.Destination` is carrier's
-  `Engine.Destination`: nil refuses non-public MX addresses
-  (`carrier.PublicOnly`); tests on 127.0.0.1 set
-  `carriertest.AnyDestination`.
-- `internal/suppressions`: the suppression records of the instance
-  (`suppression_records`, tenant `default`) behind the
-  `github.com/afluem/suppression` `List`: `Store` meets the library's
-  store contract (`storetest`), and `New` takes a pool or a transaction,
-  so ingest records a hard bounce or a complaint on `*` in the event's
-  transaction and, when the event is the fact the record holds, sets its
-  `message_id` (a column the library does not write).
-- `internal/listeners`: `Beat` records an SMTP listener in `listeners`
-  at start and every interval; `Stale` (90s) is when
-  `/v1/settings/instance` shows it stopped.
-- `internal/mtasts`: MTA-STS (RFC 8461). `RecordID` reads the one
-  `v=STSv1` TXT record of `_mta-sts.<domain>`; `ParsePolicy` the policy
-  file; `Policies.Lookup` caches policies in `mta_sts_policies` for
-  `max_age`, keeps the cached one while the record keeps its id, is
-  missing or the fetch fails, and fetches with `webhooks.SafeClient`
-  (no private addresses, no redirects). `ststest.Certificate` issues a
-  test CA and server certificate. `Server` serves the instance's own
-  inbound policy (`PolicyText`: the mode, `mx` the hostname, `max_age`
-  one week; `PolicyID` hashes it; `Server.Mode` reads `StoredMode`, the
-  `mta_sts_settings` row, `DefaultMode` `testing` without one) at `mta-sts.<hostname>` and
-  `mta-sts.bounce.<domain>` for a domain `Known` (`domains.Known`) reports;
-  `Allowed` is also the certificate's host policy. `Records` are the MX,
-  `mta-sts` CNAME, `_mta-sts` TXT and `_smtp._tls` TXT (rua
-  `tlsrpt@<hostname>`) the hostname's zone needs, served
-  as `mta_sts` in `/v1/settings/instance` for the stored mode;
-  `PUT /v1/settings/mta-sts` (admin only, 409 without a hostname) calls
-  `SetMode`.
-- `internal/tlsrpt`: SMTP TLS Reporting (RFC 8460), on when
-  `AFLUEM_TLSRPT_FROM` is set (`Deliverer.TLSReports` counts; the worker
-  runs `Reporter`). `Reporter.Once` claims finished days per domain into
-  `tlsrpt_reports` (`ClaimTLSReports`, `ON CONFLICT DO NOTHING`, so
-  workers share it), reads `RUA` from `_smtp._tls.<domain>`, `Build`s the
-  JSON (the `sts` policy string from `mta_sts_policies` when its id is
-  still cached), queues `Message` through the `Enqueuer` with origin
-  `account`/`tlsrpt` and posts to `https:` destinations, then records
-  `sent` or `no_rua` and deletes the day's counts. A report that reached
-  no destination becomes `retry` (`RetryAfter` doubling, keeping the
-  counts) up to `MaxAttempts`, then `failed`; `ReclaimTLSReports` takes
-  back due retries and `sending` rows older than `Lease`. `Parse`
-  (`receive.go`) reads received reports (JSON or gzip, body or
-  attachment; `MaxReportBytes`, `MaxPolicies`, `MaxFailures`) and
-  `Store` keeps those about the instance's inbound.
-- `internal/inbound`: the port 25 listener (`smtp`, `starttls_optional`,
-  no AUTH, `MaxMessageBytes` 10 MiB) of the `submission` mode, on
-  `AFLUEM_INBOUND_ADDR`. RCPT takes only `ReturnPath`
-  (`b+<queue id>@bounce.<domain>`) of a local message
-  (`GetLocalMessage`) whose sending domain matches, else `550 5.1.1`.
-  RCPT also takes `domains.ReportAddress`, whose DATA goes to
-  `dmarc.Parse` and `dmarc.Store`, and `tlsrpt.Address`, whose DATA goes
-  to `tlsrpt.Parse` and `tlsrpt.Store` (`tlsrpt_received` and
-  `tlsrpt_received_policies`, only the hostname's and
-  `bounce.<domain>` policies of a `domains.Known` domain, once per
-  organization and report id). DATA parses `bounce.ParseDSN`; each `failed` recipient (matched by
-  address, or the only one) is stored through `ingest.StoreIn` as
-  `bounced` with key `dsn:<queue id>`, so it moves a delivered message
-  and suppresses a hard bounce; anything else is accepted and dropped.
-  RCPT also takes `FeedbackAddress` (`fbl@<hostname>`); a DATA to it or
-  to a return path that `arf.Parse` reads (multipart/report,
-  report-type `feedback-report`, RFC 5965) is a complaint, stored as
-  `complained` with key `fbl:<queue id>` and the report's
-  `Feedback-Type`, which suppresses the address with source
-  `fbl:<type>`. The message is the return path the report reached, else
-  the one `Report.ReturnPath` names (`Original-Mail-From`, else the
-  reported message's `Return-Path`); a report about mail the instance
-  did not send is dropped. `arftest.Report` builds reports for tests.
-- `internal/submission`: the SMTP submission listener (`go-smtp`) of the
-  `submission` mode, on `AFLUEM_SUBMISSION_ADDR`. `Server.Serve` records
-  the listener through `listeners.Beat`, closes the
-  `net.Listener` itself when its context ends, and offers AUTH PLAIN and LOGIN only after STARTTLS, with
-  the certificate from `Server.Certificate`; the password is an API key
-  (`apikeys.Verify`), the username is ignored. Before AUTH, MAIL answers
-  `530 5.7.0`. RCPT refuses a recipient suppressed on `*` with `550 5.7.1`,
-  checked as transactional mail. DATA reads the key again by prefix (a key
-  revoked during the session gets `535`, and a changed limit applies),
-  then queues through `Enqueuer.Enqueue` with origin `api_key` and the
-  key's hourly limit: over the limit is `451 4.7.1` with the seconds to
-  wait, an unknown or unverified From domain `550 5.7.1`, a bare CR
-  (`mta.ErrBareCR`) `550 5.6.0`, any other failure `451 4.3.0`. MAIL FROM is not checked; the From header picks
-  the domain, as in `POST /v1/emails`.
-- `internal/certs`: the ACME certificate of `AFLUEM_HOSTNAME`
-  (`golang.org/x/crypto/acme/autocert`). `Cache` keeps the account key,
-  the certificates and the HTTP-01 tokens in `acme_cache`, each sealed by
-  `AFLUEM_SECRET_KEY` with the label `acme:<key>`; `New` allows the
-  hostname, and the names its `also` func accepts, and renews 30 days
-  before expiry; `PointingHere` accepts a name only once it resolves to
-  an address of the hostname, so an SNI sent before the DNS record exists
-  orders nothing from the CA; `Hello` asks for the ECDSA
-  certificate (key `<hostname>`; autocert keeps an RSA one under
-  `<hostname>+rsa` for clients without ECDSA); `Current` reads the stored
-  one for `/v1/settings/instance`. The submission mode serves
-  `HTTPHandler` on `AFLUEM_ACME_HTTP_ADDR`, the MTA-STS policy with
-  TLS-ALPN-01 on `AFLUEM_HTTPS_ADDR`, and asks for the certificate at
-  start. The test issues one from Pebble (`PEBBLE_VA_ALWAYS_VALID`).
-- `internal/worker`: the `worker` mode: a supervisor that reads the active
-  `provider_connections` every minute and keeps one event source running
-  per connection (every 5 seconds it also stops a disconnected one and
-  starts a new one).
-- `internal/config`: the `Config` struct; its tags are the only definition
-  of each `AFLUEM_*` variable.
-- `internal/httpapi`: the API. `api.gen.go` is generated; `httpapi.go`
-  implements `StrictServerInterface`; `MCP` in `mcp.go` serves the MCP
-  server at `/mcp` (`github.com/modelcontextprotocol/go-sdk`, Streamable
-  HTTP, stateless, JSON responses) behind the SDK's
-  `auth.RequireBearerToken`: `verifyToken` takes only an OAuth access
-  token (below), which holds the scope `mcp` (`MCPScope`); an API key
-  gets 401. A 401 or 403 carries `WWW-Authenticate` with `resource_metadata`
-  pointing at `/.well-known/oauth-protected-resource/mcp` and
-  `scope="mcp"`. `OAuthMetadata` in `oauthmeta.go`, mounted at
-  `/.well-known/`, serves that protected resource metadata (RFC 9728;
-  also at `/.well-known/oauth-protected-resource`) and the authorization
-  server metadata (RFC 8414) at `/.well-known/oauth-authorization-server`,
-  all from `AFLUEM_PUBLIC_URL`: `/oauth/authorize`, `/oauth/token`,
-  `/oauth/register` and `/oauth/revoke`, PKCE `S256`, public clients
-  (`none`), scope `mcp`. `OAuth` in `oauthserver.go`, mounted at
-  `/oauth/`, serves `/oauth/authorize`, `/oauth/token`, `/oauth/revoke`
-  and `/oauth/register` (`oauthregister.go`, RFC 7591, no credentials):
-  `checkClientMetadata` takes 1 to 10 redirect URIs (`checkRedirectURI`:
-  https, http to a loopback host, or an app's scheme outside
-  `unsafeSchemes`; no fragment or user info; 2000 characters), auth
-  method `none`, the two grant types, `code`, scope `mcp` and a printable
-  name of 100 characters (`Unnamed client` when empty); errors are
-  `invalid_redirect_uri` or `invalid_client_metadata`. `addClient`
-  deletes clients older than a day with no grant or code, answers 429
-  `temporarily_unavailable` while `maxUnusedClients` (1000) have no
-  grant, and stores `cli_` and 22 random characters. Authorize checks
-  the client and that the redirect URI is one it registered
-  (`redirectMatches`: exact, or a loopback one on any port, RFC 8252
-  section 7.3; otherwise the browser goes to the consent
-  page with `error=invalid_client` and never to the URI), then
-  `response_type=code`, PKCE `S256` (a 43-character challenge), scope
-  empty or `mcp` and resource empty or `<public URL>/mcp` (otherwise
-  back to the client with the error, the state and `iss`, RFC 9207),
-  and sends the browser to the console's `/authorize` with the request.
-  `getOAuthConsent` and `answerOAuthConsent` (`/v1/oauth/consent`, a
-  session and the same-origin write check) check it again; allow stores
-  a code (`oauth_codes`, SHA-256, 10 minutes) for the person. Token and
-  revoke take a form with `client_id` from a public client and answer
-  with `no-store`. Token's `authorization_code` deletes the code as it
-  reads it, so a failed check also uses it up, then checks expiry,
-  client, redirect URI and `S256(code_verifier)`, and in one transaction
-  revokes the grants of the same client and person, adds an
-  `oauth_grants` row and issues a pair (`issue`: an access token, `aflo_`
-  and 43 characters, one hour, and a refresh token, `aflr_`, 30 days;
-  `oauth_tokens`, SHA-256). Its `refresh_token` locks the refresh token,
-  checks client, expiry and the grant, marks it `used_at` and issues a
-  new pair; a refresh token sent again after use revokes the whole grant
-  (Security BCP 4.14.2). Revoke (RFC 7009) revokes the grant of an access
-  or refresh token of the same client (another client gets
-  `invalid_client`, an unknown token 200). A revoked grant's tokens and
-  expired tokens are deleted (`DeleteRevokedOAuthTokens`). On `/mcp`,
-  `verifyAccess` takes an `aflo_` token not expired whose grant is not
-  revoked (`last_used_at` moves once a minute), and the tools run as the
-  person who authorized it (`userContext`). There is no tool that sends
-  mail: sending is `POST /v1/emails` and SMTP with an API key. Each
-  tool calls the `Server` operation of the same name with the person in
-  the context and answers its JSON body. Writes are limited to reversible
-  operations (add a domain, add or remove a suppression, pause, resume
-  or retry a provider's queue, pause or resume an address); removing or
-  pausing carries `destructiveHint` (`stops`), and IP move, replace,
-  adopt and add, pools, webhooks, keys and providers have no tool; a `badRequest`, `problem`,
-  `tooMany` or not implemented error is a tool error with its detail,
-  any other is logged and answered without it. The Providers operations are in
-  `providers.go`, the Messages operations in `messages.go`,
-  `getStatsMetrics` in `metrics.go` (`reports.Runner.Sums` by slot or by
-  one of provider, sending domain, source and pool, with the four
-  filters, and `Peaks` for the peak; `internal/stats` turns the sums into
-  rates, latency bins and interpolated percentiles),
-  `getDeliveryStats` and `listSourceStats` in `delivery_stats.go` (the
-  same slots for the window, the window before it and each bucket; the
-  top sources from `Sums` by source, most sent then most delivered, API
-  keys named from `api_keys`, all counted by event time),
-  `listReplyStats` in `replies.go` (`reply_rollups` by code, enhanced
-  code, category and mailbox provider; samples grouped from the latest
-  1,000 matching `delivery_events` for the rows shown), `getStatsQueue` in `queue.go` (the
-  deferred messages and the `mta_queue` rows by recipient domain and age
-  bucket, mapped to mailbox providers in Go; the rate from the rollups of
-  the last 10 minutes; `Deps.GiveUpAfter` is the queue lifetime),
-  `listFindings` in `findings.go` (computed on read from the connected
-  setups, their failing check runs and region health and the last hour
-  of rollups; thresholds are constants
-  there) and the Suppressions operations in
-  `suppressions.go`
-  (over `internal/suppressions`; `page` and `nextCursor` read and write
-  the offset cursor of a paged list), and the API keys operations in
-  `apikeys.go` (over `internal/apikeys`), and `sendEmail` in `emails.go`:
-  `authenticate`, a strict middleware, lets only that operation through
-  with an active key (`apikeys.Authenticate`: the prefix finds the row,
-  the SHA-256 is compared in constant time, `last_used_at` moves to the
-  minute; 401 with `WWW-Authenticate`), puts the key in the context;
-  `composeEmail` writes the message (quoted-printable, multipart/alternative
-  with both bodies, only `X-*` and `List-Unsubscribe*` extra headers, no
-  CR or LF in a header), the suppression list leaves out recipients by
-  `category` and `topic` (422 when none is left), and `Idempotency-Key`
-  stores the answer in `idempotency_keys` inside the queuing transaction,
-  so a concurrent duplicate hits the primary key (409) and a retry within
-  24 hours replays it (`Idempotent-Replayed: true`; a different body is
-  422); expired keys are deleted 100 at a time on each keyed send; a key's
-  `messages_per_hour` (`api_keys.messages_per_hour`, set on create or by
-  `updateApiKey`, where 0 clears it) goes to `mta.Origin`, and
-  `checkHourly` in the queuing transaction takes an advisory lock on the
-  source, counts its `messages` of the last hour (`SourceSendsSince`) and
-  refuses with `SourceLimitError`, answered 429 through `tooMany` with
-  `Retry-After` until the oldest of them leaves the hour; `New` takes its `Deps` (the pool,
-  the `connection.AWS` and the principal).
-- `internal/database`, `db/migrations`, `db/queries`, `internal/store`:
-  the pool, goose migrations (embedded), sqlc queries and their generated
-  code. `database.ClockSkew` measures the database clock against the
-  process's; `ClockWatch`, started in every mode by `app.Run`, exports it
-  each minute as `afluem_database_clock_skew_seconds` and warns once per
-  excursion past `MaxClockSkew` (2s), which `connectiontest.Database`
-  also enforces in tests.
-- `internal/web`: serves the console embedded from `internal/web/dist`
-  and `/config.js`.
-- `internal/health`, `internal/telemetry`, `internal/version`.
-- `apps/console`: the React console (Vite, TanStack Router and Query,
-  `@afluem/react`; pages named in the sidebar take a `PageIcon`, and
-  Lucide is for glyphs inside controls). `src/api` is its only door to
-  data; `src/infrastructure` and `src/settings` hold the pages of the
-  Infrastructure view and the settings area. `src/testing.tsx` holds the fixed clock and providers the page
-  tests share.
-- `packages/api-client`: the TypeScript client generated from the OpenAPI
-  file.
-- `deploy/`: Dockerfile, compose files, Helm chart.
-- `docs/`: the documentation, an Astro Starlight site (`astro.config.mjs`)
-  built with `base: "/docs"`. Pages are MDX under `src/content/docs/`, the
-  sidebar is in `astro.config.mjs`, the API reference is generated by
-  `starlight-openapi` from `api-reference/openapi.yaml`, and
-  `starlight-links-validator` fails the build on a broken internal link.
-  `scripts/csp.mjs` runs after the build and writes into each page a
-  Content-Security-Policy with the hash of every inline script and style.
-  `just build` and the image copy `docs/dist` into `internal/docsite/dist`,
-  embedded in the binary; `internal/docsite` serves it under `/docs/` on
-  the public port, so every instance serves the docs of its version.
-  `src/content/docs/console/` has one page per console page, its
-  sections as headings the console links to by anchor;
-  `src/content/docs/guides/` has the integration guides (send with the
-  API, send over SMTP, errors); code examples use only each language's
-  standard library, and frameworks (Nodemailer, Django, Rails) appear
-  as their settings.
-  The image's binary carries `cap_net_bind_service` (`setcap` in the
-  build stage), so the nonroot user binds ports 587 and 80 on the host's
-  network; dropping every capability makes its exec fail. `compose.yaml`
-  runs one container with `network_mode: host` (the MTA sends from each
-  address's private IP), `AFLUEM_MODES` from `.env` (default
-  `api,worker`) and PostgreSQL on 127.0.0.1. The chart runs `api,worker`,
-  or `api` plus a `mta` Deployment (`worker,submission`, `hostNetwork`,
-  one replica, `Recreate`) when `mta.enabled`; `just chart-check` renders
-  both.
-- `ee/`: enterprise code, under its own license once added.
+- `connectiontest.Database` fails a test when the database container's
+  clock is more than `connectiontest.MaxClockSkew` (2s) off the host's. Docker
+  Desktop's VM clock drifts after the host sleeps; restart Docker
+  Desktop.
+- A testcontainers "context deadline exceeded" while starting Postgres
+  is a flake; rerun once and say so.
+- Tests start PostgreSQL only through `pgtest.URL` (`internal/pgtest`);
+  `connectiontest.Database` migrates it.
 
 ## Rules
 
-- Sources of truth, each with generated output that CI compares:
-  `api/openapi.yaml` (Go server, TS client, `docs/api-reference`: the
-  operations without `x-stability-level: alpha`, by
-  `docs/scripts/public-openapi.mjs`), `db/` (`internal/store`),
-  `internal/config` (`.env.example`, `docs/src/snippets/configuration.mdx`),
-  `@afluem/brand` (`docs/src/assets/logo.svg`, `docs/public/favicon.svg`).
-  Never edit generated files.
-- The public API lives under `/v1` and changes only by addition; the
-  `api-breaking` recipe fails on a breaking change. Before the first
-  release, an intended break is accepted by naming its oasdiff check in
-  `api/oasdiff-levels.txt` (`--severity-levels`), with a
-  `type(scope)!:` commit; the gate compares with `origin/main`, so the
-  line is removed once `origin/main` holds the change.
-  Errors are RFC 9457 problem details.
-- A claim lease (`mta_queue`, `webhook_deliveries`,
-  `tlsrpt_reports`) is set and checked with the database's `now()`, never
-  with the code's time, so nodes whose clocks differ never take a row
-  another node still holds; the queries take the lease's length
-  (`lease_seconds`). Due times and other timestamps keep the code's time.
-- Migrations are forward-only goose SQL files, never edited after release.
-  A new file takes the next number. Each one must keep the previous
-  release working, because old pods keep serving while the new version
-  migrates: add columns and tables, backfill, and remove the old ones only
-  in a later release. Before the first release no pod runs an older
-  version, so a migration may drop what the code no longer uses at once:
-  `00064` dropped `sends`, `outbox`, `messages.outbox_id`, the send
-  columns of `provider_connections`, `mta_backoffs`, `suppressions`,
-  `source_rollups` and `api_keys.permission`. From the first release
-  on, the rule above holds.
-- A console page is designed contract first. Its operations go into
-  `api/openapi.yaml` with `x-stability-level: alpha`, which the
-  `api-breaking` gate skips, so the contract can still change; the Go
-  handler checks the parameters the generated code does not and answers
-  501 until it is built, and `just gen` leaves the operation out of the
-  API reference. Remove the marker once the server implements it.
-- A paged list takes the `PageLimit` and `Cursor` parameters and answers
-  `next_cursor`; `TopLimit` is for ranked stats. A parameter or enum two
-  operations share is one component, so the generated code has one type.
-- No Redis, broker or second service: PostgreSQL holds all state.
-- Code outside `ee/` is Apache-2.0 and never checks plans or license keys.
-- Dependencies: exact versions, published at least 14 days before they are
-  pinned (`minimumReleaseAge` in `pnpm-workspace.yaml` and `renovate.json`
-  enforces it). Afluem's own modules are exempt: `@afluem/*` packages and
-  `github.com/afluem/*` Go modules such as `github.com/afluem/bounce`.
+### Sources of truth
+
+- Each source has generated output that CI compares; never edit the
+  output:
+  - `api/openapi.yaml` -> Go server (`internal/httpapi/api.gen.go`), TS
+    client (`packages/api-client`), `docs/api-reference` (operations
+    without `x-stability-level: alpha`, `docs/scripts/public-openapi.mjs`).
+  - `db/` -> `internal/store` (sqlc).
+  - `internal/config` struct tags, the only definition of each `AFLUEM_*`
+    variable -> `.env.example`, `docs/src/snippets/configuration.mdx`.
+  - `internal/metrics`, `internal/metrics/dbstate` and the ingestion
+    counters (`internal/app/metricnames.go`) ->
+    `docs/src/snippets/metrics.txt` (`afluem metrics names`).
+  - `@afluem/brand` -> `docs/src/assets/logo.svg`, `docs/public/favicon.svg`.
+- An env var or port added, renamed or removed changes, in the same
+  change: `internal/config` (then `just gen`), `deploy/helm`,
+  `deploy/compose`, the docs, and the `afluem-terraform` repository.
+
+### API contract
+
+- The public API lives under `/v1` and changes only by addition;
+  `just api-breaking` fails on a break. Before the first release an
+  intended break names its oasdiff check in `api/oasdiff-levels.txt`
+  with a `type(scope)!:` commit; remove the line once `origin/main`
+  holds the change.
+- A console page is designed contract first: its operations enter
+  `api/openapi.yaml` with `x-stability-level: alpha` (skipped by the
+  gate, left out of the API reference), and the handler answers 501
+  until it is built. An implemented operation whose shape may still
+  change keeps the marker. No lint enforces it: check it in review.
+- Errors are RFC 9457 problems with a stable snake_case `code`
+  (`problem{status, code, detail}`; an empty code takes `codeOf`'s
+  general one). A new code goes into the `Problem.code` list and the
+  table in `docs/src/content/docs/guides/errors.mdx`. MCP tool errors
+  carry the same `status`, `code` and `detail` (`answerOf` is the one
+  error-to-status mapping).
+- Paged lists take `PageLimit` (1 to 100, default 25) and `Cursor`, and
+  answer `data`, `has_more`, `next_cursor`, and `total` only where a
+  count is cheap; an unknown cursor is 400. `TopLimit` is for ranked
+  stats. A parameter or enum two operations share is one component.
+  Times are `*_at`; a pool is referenced by name (`ip_pool`); ids are
+  UUIDs.
+- Roles of people: `adminOperations` (`internal/httpapi/roles.go`) lists
+  what only an admin may call; a member gets 403 `admin_required`
+  through the session middleware and the MCP tool wrapper alike. The
+  console hides or disables those actions with `useAdmin`.
+- MCP has no tool that sends mail, and writes only reversible changes;
+  a tool calls the `Server` operation of the same name as the person who
+  authorized the client. API keys authenticate only `POST /v1/emails`
+  and SMTP submission; the rest of `/v1` needs a console session, and
+  `/mcp` takes only OAuth access tokens.
+- `internal/httpapi` holds no business rule and no query: a handler
+  parses, calls one function of the domain package that owns the data
+  (`internal/connection`, `internal/ips`, `internal/auth`,
+  `internal/oauth`, `internal/messages`, ...), and translates its result
+  and sentinel errors to HTTP. No non-test file there calls `store.New`;
+  MCP tools reach the same functions through the `Server` operations.
+- `guard` (`internal/httpapi/guard.go`) is the only place a request is
+  authenticated, and runs before any body is decoded. Every 401 and 429
+  costs a token of `refusedLimit` per `clientip.Key`. The `sessions`
+  middleware refuses a cross-origin write.
+- Outbound HTTP to an address a user supplied (webhooks, MTA-STS
+  policies, TLS reports) goes through `webhooks.SafeClient`, which
+  refuses private addresses at dial time and follows no redirect.
+
+### Database
+
+- PostgreSQL holds all state: no Redis, broker or second service.
+- Migrations are forward-only goose files, never edited once released;
+  a new file takes the next number. From the first release on, each
+  must keep the previous release serving while it runs: add, backfill,
+  and drop only in a later release. Before the first release no older
+  pod runs, so an uncommitted migration may be rewritten and may drop at
+  once.
+- `internal/database/lint_test.go` checks every migration from
+  `lintFrom` on: indexes on existing tables only `CONCURRENTLY` in a
+  `-- +goose NO TRANSACTION` file after `DROP INDEX CONCURRENTLY IF
+  EXISTS`; no column type change, `SET NOT NULL`, constraint without
+  `NOT VALID`, volatile default, `VACUUM FULL`, `CLUSTER`, `LOCK TABLE`,
+  or disabled timeouts. An exception goes in `lintExceptions` with its
+  reason.
+- `Migrate` runs on its own 2-connection handle (`migrateConns`):
+  goose holds one connection and its lock table a second, so sharing
+  the pool deadlocked (`TestConcurrentMigrationsShareASmallPool`).
+- Claim leases (`mta_queue`, `webhook_deliveries`, `tlsrpt_reports`) are
+  set and compared with the database's `now()`, never the process's
+  time; queries take `lease_seconds`. Every time the queue compares with
+  `now()` is written from it: the due time of a new row, of a retry, a
+  wait or a put-back (queries take `delay_seconds`), the end of a domain
+  hold (`pause_seconds`) and the `mta_rate` bucket. A carrier
+  `NotBefore` becomes a delay from the process's clock.
+- A cross-replica job holds a `leases` row (`internal/lease`), never a
+  session advisory lock, so it works through PgBouncer in transaction
+  mode. Transaction-scoped advisory locks are fine.
+- Hot counter rows (`delivery_rollups`, `reply_rollups`, `ip_sends`,
+  `ip_rollups`) split each key into 16 `shard` rows by
+  `pg_backend_pid() % 16`; every reader sums the shards (`rolluptest.Sums`
+  in tests). Write an upsert on the writer's shard, never an `UPDATE` of
+  the key.
+- `messages`, `mta_sessions`, `message_engagement` and `delivery_events`
+  are partitioned by UTC day on their UUIDv7 message id; `tracking_events`
+  and `request_logs` by time. `internal/partitions` is the one helper;
+  ids come from `partitions.NewUUIDv7`. An own message's id is its
+  `mta_queue` id; `ingest.MessageID` derives a provider message's id.
+- `internal/retention` (jobs role) is the only code that deletes rows
+  for their age or expiry: it drops whole days and batch-deletes the
+  rest (sessions, sign-up and OAuth codes, expired OAuth tokens, unused
+  OAuth clients, TLS report states, forgotten delivery nodes among
+  them). A request ignores an expired row by its expiry column and
+  never deletes one; it deletes only rows it ends by key: a consumed
+  code, a revoked grant's tokens, a sent report's counts, a delivered
+  queue row, or the expired `Idempotency-Key` it replaces. Add a new
+  retention there.
+- Report statements run through `reports.Runner.read`
+  (`plan_cache_mode = force_custom_plan`, among others): pgx's generic
+  plan after 5 runs cannot see that the range excludes most rows.
+- Each list ordering has its own query (`ListMessagesNewest`,
+  `ListMessagesOldest`); no query orders by a parameter.
+
+### Delivery
+
+- `internal/queue` owns the queue schema (`mta_queue`, `mta_bodies`,
+  `mta_rate`, `mta_pauses`, `mta_domain_holds`) and its admin operations;
+  API handlers only translate its results and errors to HTTP.
+- `internal/mta` is the engine over `github.com/afluem/carrier` and
+  never touches the database; `internal/inbound` likewise. Both reach it
+  only through `internal/port` (`queue.Node` and `handoff.Store` are the
+  PostgreSQL side) and link no store, queue or pgx package
+  (`internal/port/deps_test.go`): metrics read from the database live in
+  `internal/metrics/dbstate`, the listener heartbeat in
+  `internal/listeners/beat`. The edge never dials an MX.
+- `Node.Record` keeps one transaction per row, `RecordParallel` at a
+  time: a batch in one transaction deadlocked nodes on shared rollup
+  rows under `just load`. A row's transaction holds everything its
+  outcome writes (event, address count, sessions in one COPY), so a
+  failed write loses nothing and the retry counts once
+  (`TestAFailedSessionWriteLosesNothing`); only the TLS report counts
+  are written after the batch. The addresses are read once per batch.
+  Record is idempotent and drops a deferral whose claim token is stale,
+  as carrier's `Queue` contract asks (`carrier/queuetest` runs in
+  `internal/queue/queue_test.go`).
+- A carrier `Outcome.Reason` in `waits` (`paused-signal`,
+  `paused-override`, `rate`, `timeout`, `admit`, `canceled`) waits
+  without an event and without using a try; any other reason is a
+  deferral or bounce with its event.
+- A delivery node claims only pools where it owns a ready address, and
+  sends only from its own addresses, so carrier's per-(address,
+  provider) limits hold across nodes. `nodes.See` refuses a second live
+  process with the same id or interface.
+- Every delivery event, from the own MTA, inbound DSNs, complaints or
+  a provider connection, is stored through `ingest.Ingester.Store` or `ingest.StoreIn`,
+  idempotent on (connection, key, message id); counters, suppressions
+  and webhook fan-out happen in that transaction.
+- Bodies are stored once (`mta_bodies`), and signed and link-rewritten
+  per recipient at claim (`internal/queue/build.go`).
+- Tests that deliver to 127.0.0.1 set `carriertest.AnyDestination`;
+  production refuses non-public MX addresses.
+
+### Code and repository
+
+- Code outside `ee/` is Apache-2.0 and never checks plans or license
+  keys.
+- Dependencies: exact versions published at least 14 days before they
+  are pinned (`minimumReleaseAge` in `pnpm-workspace.yaml` and
+  `renovate.json`). `@afluem/*` and `github.com/afluem/*` are exempt.
 - Commit titles are Conventional Commits; release-please computes the
-  version from them. Never edit `CHANGELOG.md` or
-  `.release-please-manifest.json` by hand.
+  version. Never edit `CHANGELOG.md` or `.release-please-manifest.json`.
 - Logs never contain secrets; configuration errors never echo values.
+  Request-log bodies pass through the redaction in `internal/requestlog`.
+- Values sealed in the database use `secrets.Box` with a storage label;
+  a new sealed column joins `internal/rekey` so key rotation reaches it.
+- Shared helpers have one home: `store.Time`/`Deref`/`Text`,
+  `clientip.Parse`/`Host`, `statuswriter.Writer`, `delivery.Classify`,
+  `delivery.MailboxOf`/`SendingDomain`, `listeners.SMTP`, `batch.Writer`,
+  `jobs.Every` (a refresh loop).
+  Reuse them instead of adding a copy.
+- Actions in `.github/workflows` are pinned by SHA with the version in
+  a comment.
+- The image's binary carries `cap_net_bind_service`; a container needs
+  `NET_BIND_SERVICE` in its bounding set (`cap_drop: ALL` plus `cap_add:
+  NET_BIND_SERVICE`) or its exec fails. `just image-check` catches a
+  chart that drops it.
+- Every chart value gets a test in `deploy/helm/afluem/tests/chart.test.mjs`;
+  `afluem.validate` in `_helpers.tpl` fails the render with the value to
+  set.
+
+## Where things are
+
+Read the package doc comment before changing a package; the list below
+only routes.
+
+- `cmd/afluem`: the binary. `internal/app`: wiring of one process and
+  its roles (`AFLUEM_MODES`), the database connection budget
+  (`Config.DatabaseConns`), listeners and shutdown.
+- `internal/config`: the `Config` struct and role checks (`roleErrors`).
+- `internal/httpapi`: the API (`httpapi.go` implements
+  `StrictServerInterface`), MCP (`mcp.go`), the OAuth server for MCP
+  (`oauth*.go`), auth and sign up (`auth.go`, `signup.go`, `oauth.go`),
+  limits (`guard.go`), one file per resource.
+- `internal/queue`, `internal/port`, `internal/mta`, `internal/nodes`,
+  `internal/handoff`: the send path (enqueue, claim, build, record,
+  expiry; node heartbeats and ownership).
+- `internal/inbound`, `internal/submission`, `internal/listeners`: the
+  SMTP listeners (port 25 and 587).
+- `internal/ingest`, `internal/delivery`, `internal/provider/ses`,
+  `internal/connection`, `internal/worker`: events from every source,
+  the provider-neutral model and the Amazon SES connection.
+- `internal/rollups`, `internal/reports`, `internal/stats`: counters,
+  custom reports and the metrics derived from them.
+- `internal/ips`, `internal/domains`, `internal/dmarc`, `internal/tlsrpt`,
+  `internal/mtasts`, `internal/arf`, `internal/certs`: sending
+  addresses on Amazon EC2, sending domains, reports, MTA-STS, complaints,
+  ACME (one orderer in the jobs role; every TLS role serves from
+  memory).
+- `internal/messages`, `internal/findings`: the stored message lists and
+  detail, and what needs an operator now.
+- `internal/track`, `internal/track/links`: open and click tracking;
+  `links` signs and rewrites with no I/O.
+- `internal/webhooks`, `internal/requestlog`, `internal/suppressions`,
+  `internal/apikeys`, `internal/auth`, `internal/oauth`.
+- `internal/jobs`, `internal/lease`, `internal/retention`,
+  `internal/partitions`, `internal/batch`, `internal/rekey`,
+  `internal/secrets`.
+- `internal/metrics`: every Prometheus metric (`afluem_*`, registered at
+  init); `internal/metrics/dbstate` holds the pool and scrape-time
+  database gauges. A metric name or label change is a contract change for
+  dashboards and `afluem-terraform`: `just gen` rewrites
+  `docs/src/snippets/metrics.txt`, which `afluem-terraform` pins as
+  `modules/observability/afluem-metrics.txt` and checks its alarms
+  against. A package that registers metrics of its own is added to
+  `MetricNames` (`internal/app/metricnames.go`); `TestRunServesMetrics`
+  fails when `/metrics` serves a name it lacks.
+- `internal/database`, `db/migrations`, `db/queries`, `internal/store`.
+- `apps/console`: the React console. `packages/api-client`: the
+  generated TS client.
+- `deploy/`: Dockerfile, `deploy/compose` (single host behind Caddy),
+  `deploy/helm/afluem` (one Deployment per role, one per delivery node).
+- `docs/`: the Astro Starlight site, embedded in the binary under
+  `/docs/` and published to https://docs.afluem.com per release.
+  `scripts/csp.mjs` adds a CSP hash per page; `starlight-links-validator`
+  fails on a broken internal link.
+- `.github/workflows`: `ci.yml`, `pr-title.yml`, `release.yml`
+  (release-please, GoReleaser, signed image and chart), `docs.yml`.
+- `ee/`: enterprise code, under its own license once added.
+
+## Docs
+
+- Every behavior change updates the page that describes it in the same
+  change: `docs/src/content/docs/self-hosting/architecture.mdx` for
+  internals and limits, `guides/` for integrators, `console/` for the
+  console, `glossary.mdx` for a new term.
+- `docs/src/content/docs/console/` has one page per console page, with
+  its sections as the headings the console links to by anchor.
+- Guide code examples use only each language's standard library;
+  frameworks appear as their settings.
 
 ## Console
 
-- The console follows `design.md` of `afluem/design-system`: a page
-  belongs to the Infrastructure view or to Settings, takes a free `G` letter,
-  and does not explain itself (labels, values, states, counts and failure
-  messages; no paragraph under a title, no "mock" or "preview" note). Only
-  built pages go into the sidebar, which always marks the page on screen,
-  so the way back is a sibling in it; a row or action links only to a page
-  that exists. A first load reserves the size of the loaded page.
-- Query strings repeat a key for a list (`status=deferred&status=returned`),
-  as the API reads them (`src/search.ts`). A list keeps its search,
-  filters, sort and `page` (the pages on screen, 25 rows each) in the URL,
-  validated by a parser such as `parseMessagesSearch`; a change other than
-  `page` starts again from page 1. The list fetches pages with a cursor
-  until it holds the pages the URL asks for (`useWantedPages` in
-  `src/queries.ts`).
-- The console reads data only through `src/api`: `Api` in `types.ts` has
-  one method per operationId, `http.ts` calls the server and `mock/`
-  answers from generated data. `api` in `index.ts` takes the operations
-  in `SERVED` (those the contract no longer marks alpha; a test compares
-  them) from the server and the rest from the mock when `apiSource` says
-  `server`: `api` in `/config.js`, which the binary sets to `server`, or
-  `?api=server|mock`. The Vite dev server, the tests and any `?scenario=`
-  stay on the mock. Nothing else imports `mock/`.
-  `?scenario=empty|error|slow|all-clear|update|first-run` reaches every
-  state in development (`src/api/scenario.ts`); `first-run` is `empty`
-  on a new instance: no provider connected, no domain, no sending
-  address (the SPF record warns), no API key, only what is added by
-  hand (`seeded()` in `mock/index.ts`).
+The console follows `design.md` of `afluem/design-system`.
+
+- A page belongs to the Infrastructure view or to Settings and takes a
+  free `G` letter. It does not explain itself: labels, values, states,
+  counts and failure messages, no paragraph under a title, no "mock" or
+  "preview" note. Only built pages enter the sidebar; a row or action
+  links only to a page that exists. A first load reserves the size of
+  the loaded page.
+- Data comes only through `src/api`: `Api` in `types.ts` has one method
+  per operationId; `http.ts` calls the server, `mock/` answers from
+  generated data, and nothing else imports `mock/`. A production build
+  takes the source from `/config.js` (missing means server) and ignores
+  the URL; dev and tests use the mock unless `?api=server`.
+  `?scenario=` (`src/api/scenario.ts`) reaches every state in dev.
+- A list keeps its search, filters, sort and `page` in the URL, read by a
+  parser such as `parseMessagesSearch`; a change other than `page`
+  restarts at page 1. Query strings repeat a key for a list
+  (`src/search.ts`).
+- Every Infrastructure page shows its `/v1` requests (`ApiRequestButton`,
+  built from the same query objects with `read` and `write` in
+  `api-requests.ts`), ends with `DocsFooter`, and takes every docs link
+  from `src/docs.ts`. `docs.test.ts` fails when a page has no docs page
+  or a link names a missing page or anchor: a new console page needs its
+  docs page.
+- Times print through `when` (`when.tsx`, UTC with local time on hover);
+  record pages copy ids, hosts, addresses and DNS values.
+- Charts draw data in the design system's neutral ink; status colors
+  only mark a deferral or a return; airmail never draws data.
+- Live pages show `LiveState` and pause through `useLivePause`.
+- Sample people in the mock are invented, such as Ana Souza.
 
 ### The mock
 
 - Every answer is computed from one log of the last 14 days
-  (`mock/engine.ts`: one column per field, rebuilt once a minute, the same
-  for the same minute), so the Overview, the metric pages, the queue, the
-  replies and Messages count the same messages. `mock/catalog.ts` holds
-  the sources, providers, replies and people it draws from; `mock/wire.ts`
-  the timestamps and cursor pages of its answers. It refuses a fixed range
-  the server refuses.
-- Every message leaves from one address of its pool (`ipOf` in
-  `mock/engine.ts`), so the IP pages, the message and the `ip` filter
-  count the same mail. A message that causes a suppression (`suppressionOf`
-  in `mock/messages.ts`) goes to an address of its own, so no later
-  message reaches a suppressed address.
-- The request log (`mock/request-logs.ts`, `listRequestLogs` and
-  `getRequestLog`, which the server also answers) is built from the same
-  log: each message a key queued is one request (`POST /v1/emails`, or an
-  SMTP `DATA` for `smtp-relay-01`) whose id is `req_` and the message's,
-  naming it in `message_ids`, so the 2xx `api_key` and `smtp` requests of
-  a range count what Messages counts. Each hour adds requests that queued
-  nothing (`synthetics`): console calls of Ana and Tiago on weekdays from
-  8 to 20 UTC, MCP tool calls of Claude Code (last 26 hours) and Cursor
-  (3 days to 20 hours ago), and failures: a 401 without an actor, a 422
-  from prod-auth, a 429 from prod-renewals and an SMTP 535. Headers that
-  carry secrets show `[redacted]`. The server will keep the log
-  `AFLUEM_REQUEST_LOG_RETENTION` (21 days by default).
-- Send test (`mock/test-sends.ts`) answers with a session for the address:
-  an address starting `nobody` or holding `bounce` returns, a domain ending
-  `onmicrosoft.com` defers, the rest are delivered. Check DNS now does the
-  same for a domain.
-- Until the page reloads the mock keeps what it creates and changes: the
-  test messages (so their link opens), the queue actions
-  (`mock/queue-control.ts`), the webhook and suppression actions
-  (`mock/webhooks.ts`, `mock/suppressions.ts`) and the provider
-  connections (`mock/providers.ts`).
-- Providers (`mock/providers.ts`): Amazon SES account `123456789012` is
-  connected in Observe since a day ago, in `us-east-1` (production) and
-  `eu-west-1` (sandbox). A new connection's first Verify access finds
-  `ses:GetConfigurationSetEventDestinations` denied and the next one
-  passes; its event stream reports the first event from its second read.
-  The server implements these operations; the mock answers as it does.
-
-### Infrastructure view
-
-The sidebar (`views()` in `src/router.tsx`) is three groups (`{ group }`
-entries): Now (Overview, Messages, Queues), Delivery (Metrics, DMARC under `A`) and Setup
-(Domains, IPs and pools, Suppressions, Webhooks). Send test is the primary
-action, on the Overview and under `C`. Its foot (`instance-health.tsx`,
-from `/v1/instance`) shows the host name, version, each listener, the
-queue (warn once the oldest message waited 3 hours) and the database
-size. Every page ends with `DocsFooter` (`src/docs-footer.tsx`), which
-prints and links its docs page (`/docs/console/<page>`) in a new tab,
-in the app and in Settings. Every link to the documentation comes from
-`src/docs.ts`, under the instance's own `/docs/` (Vite forwards `/docs`
-to the API in development): `DOCS` for pages and anchors, `PAGE_DOCS`
-for the docs page of each sidebar and Settings page id. `docs.test.ts`
-fails when a page in `CONSOLE_PAGES` (`src/router.tsx`) has no entry, or
-when a link names a docs page or heading anchor that the MDX under
-`docs/src/content/docs/` lacks; a new page needs its docs page. The
-command menu lists the main ones under Docs.
-
-A link to the page on screen (a tab, a filter) and a page's own search
-change keep the scroll (`splitHref` and `resetScroll: false` in
-`src/router.tsx`); a link to another page starts at the top. A path the console does not have (a removed page's bookmark) shows
-`NotFound` in the shell, with a link to the Overview.
-
-Every Infrastructure page shows its work: the code button in its header
-and the `.` key (`ApiRequestButton` in `api-request.tsx`) open the design
-system's `RequestSheet` with the `/v1` requests behind the view, the
-filters of the URL applied, as `curl` against the console's origin with
-the key in `AFLUEM_API_KEY`; each page builds its list with `read` and
-`write` (`api-requests.ts`) from the same query objects its queries
-send, reads first, then what its actions write. A record page sets
-`sticky` on `PageHeader` with its primary action as `stickyAction`, copies
-its ids, hosts, addresses and DNS values (`copy` on `KeyValue`) and prints
-times through `when` (`when.tsx`, the design system's `Timestamp`: UTC,
-with the full date, local time and age on hover). The main list of a
-list page takes J and K (`LinkList` `navigation`). The live pages
-(Overview, Queues, a provider's queue, Metrics) show `LiveState` with
-`updatedAt` from the query's `dataUpdatedAt`, and its button pauses the
-refetch (`useLivePause` in `live.ts`; `useHeld` keeps a snapshot the
-sidebar still refreshes, such as `/v1/stats/queue`; `MetricLiveProvider`
-holds the pause for the metric pages). Charts draw data in
-the design system's neutral ink, and the status colors only for what is
-a deferral or a return; airmail never draws data.
-
-- Overview: reads `/v1/stats/delivery`, `/v1/stats/sources`,
-  `/v1/stats/queue`, `/v1/stats/replies` and `/v1/findings`, live every
-  30 seconds. Set up sending (`setup.tsx`, `setupSteps` in
-  `setup-model.ts`, from `/v1/settings/instance`, `/v1/ip-pools`,
-  `/v1/domains`, `/v1/api-keys` and the 7-day sent count) lists the
-  steps to the first email (the instance's name and certificate, a
-  sending address, the instance's SPF record, a sending domain, an API
-  key, the first email), each done, the instance's work (a provisioning
-  address), a fix or to do, with the action that does it and, for the SPF record,
-  the domain and the key, the docs section after it; the first
-  email has Send test only once the rest is done, and the first step with
-  an action takes the primary button. The Docs card beside it links the
-  quickstart, the Set up sending section, sending from code and over SMTP, MCP and the API
-  reference. While a step other than the first email is left, the page
-  holds only these two; while only the first email is left they open
-  the page; once it is sent they leave. A `StatusLine` opens
-  the page: `mailStatus` in `overview-model.ts` says "All clear.", "Mail
-  is leaving." or "Mail is leaving, except to <providers>." from the
-  findings about receiving providers and the paused queues, with what
-  waits and for how long. A finding about a receiving provider follows
-  as an alert that opens its queue. Each metric opens its tab of Metrics;
-  the Volume chart follows. The other findings are Setup to fix (its
-  description links how each is fixed in the docs), a
-  `LinkList` whose rows open where each is fixed: a domain, an IP, a
-  webhook endpoint, a provider connection's settings page (subject type
-  `connection`); it warns about an endpoint only while failed tries keep
-  it off. Then Providers, each receiving provider's queue state from
-  `/v1/stats/queue` opening its queue, with All queues. Last, Replies (the codes other than 2xx, with the accepted
-  count in the line above) or Sources (a `LinkList` of each source with
-  its kind and delivered and returned shares, `sourceLine`, opening its
-  messages).
-- Metrics (`/infrastructure/metrics/sent`, `delivered`, `deferred`,
-  `returned`), built on `MetricPage` and `Breakdown` in `metric-page.tsx`:
-  the metrics as tabs with their sparklines. The range (a window, or whole
-  UTC days picked on the calendar of `RangePicker`, within the last 7 days
-  the API takes), the filters (provider, sending domain, source, IP pool),
-  the comparison and the breakdown dimension (picked in the "By" menu of
-  Breakdown) live in the URL; a range that ends now refreshes until its
-  `LiveState` pauses it (`useMetricLive`) (`metric-model.ts`)
-  with the names the API takes, and Messages opens with the same range and
-  filters. A breakdown row adds its value as a filter. On Deferred, a
-  finding about a receiving provider shows as an alert that opens its
-  queue, as on the Overview. Deferred reads the
-  deferrals over the range; what waits now is Queues.
-- Messages (`messages.tsx`): a `LinkList` of recipients, each with its
-  subject, the reply of a message not delivered, its status and time,
-  under a count of the list (`messagesCount`), the search marked in each
-  row (`Highlight`); J and K move through the rows (`LinkList`
-  `navigation`) and Space opens the focused one in a `Peek` beside the
-  list (`MessagePeek`: recipient, subject, status, id to copy, accepted
-  time, last reply, provider, source and Open), which J and K carry along
-  and Escape closes. A row opens the message
-  (`message.tsx`, `/infrastructure/messages/<id>` and `/headers`, from
-  `/v1/messages/{id}`): an alert for a deferred or returned message
-  (`messageIssue`; a deferred one links its provider's queue,
-  `queuePath`), when it was accepted, its attempts and when it ended or
-  tries next, the steps, each session's receipt (the last one open while
-  not delivered), the message and delivery facts, and the headers, open
-  on `/headers`. The list it came from stays in the URL, so the page
-  shows its position and J and K open the next and previous message of
-  that list. A message read from a
-  provider in Observe carries `observed` (provider, region, identity,
-  configuration set) and no source, IP pool, attempts or sessions;
-  `SourceText` (`source.tsx`) shows "Amazon SES, <region>" in place of the
-  source. `sent` is a message a provider accepted without a delivery yet;
-  `STATUS_WORD` and `STATUS_KIND` in `messages-model.ts` are the one map
-  of each status's word and `Status` kind. The server answers
-  `listMessages` and `getMessage` from `messages`, and `getMessage` adds
-  the `mta_sessions` of a message the instance sent itself, numbered
-  oldest first, with `ip` from the last one: a message is created
-  at its send time (or its first event), its state maps to sent,
-  delivered (complained and unsubscribed too), deferred or returned
-  (bounced, rejected). Ingest and the MTA store on the row what
-  the list filters and shows: `mailbox` (`delivery.MailboxOf`),
-  `sending_domain` (`delivery.SendingDomain`) and the latest reply;
-  `created_at` and `search_text` are generated columns. The filters are
-  one SQL function, `messages_matching` (migration `00009`), that the
-  list, the count and the neighbors call, and a trigram index
-  (`pg_trgm`, migration `00010`) serves its search. Each order has its own
-  query (`ListMessagesNewest`, `ListMessagesOldest`), so no query orders
-  by a parameter. `total` and a position are counted up to 10,000
-  (`total_capped`, `capped`), which the list shows as "10,000+" through
-  `LoadMore`'s `totalCapped` (`useWantedPages` passes it on) and the
-  message page as "N of 10,000+"; the neighbors come from the
-  `created_at` index around the message. With 5 million messages in 24 hours the
-  count takes about 3 ms and a search about 25 ms (EXPLAIN ANALYZE on
-  2026-12-01). A sent message carries its source (`messages.source_type`
-  and `source_id`: an API key by its name, a test send as Send test) and
-  IP pool (`ip_pool_id`), which `messages_matching` filters by source id
-  and pool name (indexes `messages_source`, `messages_ip_pool`); the IP
-  filter matches no message until sends record it.
-- Queues (`queues.tsx`, from `/v1/stats/queue`), whose count the sidebar
-  shows: the counts, a `LinkList` of providers, each with what waits and
-  the floor of its oldest age bucket (`providerLine` in
-  `queues-model.ts`), its state (Paused, Waiting, Clear) and its rate
-  against its limit, then the age matrix. A provider opens its queue
-  (`queue.tsx`, `/infrastructure/queues/<provider>`): an alert while it is
-  paused, its findings, counts, the 4xx replies of the last 24 hours,
-  ages, and a `LinkList` of the deferred messages with their tries, last
-  reply and next try, each opening the message within that list (J and K
-  move through them). Both pause their live refresh from `LiveState`. Retry now (`/v1/queues/{provider}/retry`) moves the next try of
-  each to now; Pause and Resume (`/pause`, `/resume`) hold and release the
-  provider. A paused provider has no next try, refuses Retry now and shows
-  as paused in Queues. The three actions are served: they act on the
-  instance's own delivery queue (`mta_queue.mailbox`, `mta_pauses`); the
-  snapshot counts `mta_queue` rows in place of the local connection's
-  deferred messages.
-- Domains (`domains.tsx`, `domain.tsx`, from `/v1/domains`, read from the
-  server): the list (`LinkList`) shows each sending domain's name and
-  status only, each row a link to the domain, under how many need a fix.
-  A domain opens with what is wrong (`domainIssue`: the records that stop
-  mail or bounces, or that cost deliverability, or what to publish first
-  while pending), the mail it sent in 24 hours, then its records in three
-  `RECORD_GROUPS` (Authentication; Bounces and links; Inbound security and
-  reports), each record with what it does (`RECORD_PURPOSE`) and its state,
-  open when it is not verified, with what to publish and what DNS
-  returned; then the last check, and Check DNS now runs one. The records
-  are SPF, DKIM, DMARC, Return-Path, MTA-STS, TLS reports (and DMARC
-  reports, the `dmarc_report` authorization, when it has one). A domain's SPF only includes the instance's
-  (`include:_spf.<hostname>`), so adding an address changes no domain's
-  record. The mock also has a tracking record, the CNAME
-  `click.<domain>` to `track.<hostname>`, which only warns when missing;
-  the server has none until click tracking exists.
-  Add domain (`POST /v1/domains`) takes a domain or a subdomain such as
-  `news.example.net`, creates it pending and opens it.
-- DMARC (`dmarc.tsx`, `dmarc-model.ts`, from `/v1/dmarc/sources`,
-  `/v1/dmarc/series` and `/v1/dmarc/reports`, read from the server): the
-  URL keeps the window (`7d` default, `30d`), a domain, the tab (`tab=`,
-  `noncompliant` default) and the ranking (`view=`, `source` default,
-  `domain`, `reporter`). Metrics, a stacked bar chart of the four classes
-  by day (today left out while nothing reported it), and a ranking with
-  each row's pass rate. `groupSources` puts a domain's sources in one row
-  for the instance, one per known sender and one per unknown address;
-  the tabs list the rows with mail in their class, each opening to its
-  addresses (reverse DNS, what receivers did) and a note: the fix text
-  for non-compliant mail, the catalog text for a threat. Rates read
-  neutral from `PASSING` (98%), `warn` from half and `fail` under it. A
-  domain whose latest report publishes `p=none` while mail fails it gets
-  a warning. A domain's page links to it (`dmarcHref`). The mock (`api/mock/dmarc.ts`) builds daily reports from
-  three reporters for example.com and example.net (example.org publishes
-  no DMARC record): the instance's addresses, Google Workspace without
-  its own DKIM (`workspace_dkim`), SendGrid set up in part (`sender`), a
-  Google forward and spoofers; each sender's failing mail takes its
-  class, and `getDmarcSeries` sums the same rows by day.
-- TLS reports (`tls-reports.tsx`, `tls-reports-model.ts`, from
-  `/v1/tlsrpt/reports` and the MTA-STS mode of `/v1/settings/instance`,
-  read from the server; key `l`): a failure leads as an alert in words
-  (`failureWords` of the RFC 8460 result type, the host, who reported
-  it, and whether the policy mode let the senders deliver) with Instance
-  settings; without one, an MTA-STS policy in testing says when to
-  enforce. Then sessions, the share that succeeded, failures and their
-  types, and the MTA-STS mode; Reporters (`reporterRows`: each
-  organization's sessions, failures and newest report) and Failures by
-  type (`failureRows`: one row per result type and host with the
-  sessions, the sending IP and the last day), and every report, one row
-  per report and policy, behind a disclosure. The window (`7d` default,
-  `30d`) is in the URL; without reports the page shows only how they
-  start. The mock
-  (`api/mock/tlsrpt.ts`) has two reporters about the hostname and
-  `bounce.example.com`, one day with expired-certificate failures.
-- Reports (`reports.tsx`, `report.tsx`, `reports-model.ts`, from
-  `/v1/reports`, the catalog and `/v1/reports/query`, read from the
-  server; key `b`): the list, a `LinkList` per group (Built in, Shared
-  with the instance, Yours; `REPORT_GROUPS`) with each report's
-  description, author and last change (`reportLine`), and
-  `/infrastructure/reports/<id>` (`new` for a new one), which runs the
-  definition on each change. The definition is the design system's
-  `DefinitionBar` under the header, each `DefinitionItem` naming its
-  choice with the catalog's labels
-  (`labelOf`): the dataset (keeping the metrics, dimensions and filters
-  the new one has, `changeDataset`), the metrics (an `OptionPicker` by
-  the catalog's groups, at least one, `setMetrics`), the split (up to
-  two dimensions, a third taking the second's place, `setDimensions`),
-  the time (Total or a granularity the dataset counts by;
-  `granularitiesOf` repeats the server's finest slot per dataset), the
-  filters and the comparison with the previous period. A filter is a
-  chip whose values come from an `OptionPicker` of the dimension's values
-  in the range under the other filters, ranked by the charted metric
-  (`setFilter`; none removes it); "+ Filter" offers the dimensions not
-  filtered yet. The range is the platform's `RangePicker` in the header:
-  the windows of `reportPresets`, or whole UTC days within the 395 days
-  the counters keep (`reportPickable`, `setRange`). With several metrics,
-  each metric's total and change is a `Metric` that picks the chart;
-  with one, `MetricHero` holds it. The chart (`reportChart`) draws that
-  metric over time with a granularity: the total, or the largest value
-  of the first dimension as the neutral line and the next three as
-  `context` lines named at their ends (`other` left out), with the
-  period before as a ghost line when there is one line; without a
-  granularity it is `RankedBars` of each row (`rankedRows`: both
-  dimensions named, filled against the largest row or against 100% for a
-  rate, the period before marked); none with neither. The rows follow in
-  a table whose metric cells carry their change against the period
-  before (`cellChange`, colored by the catalog's `better`). Save changes
-  an editable report's definition; the more menu holds Details (name,
-  description and sharing), Save as copy, Export CSV and Delete, which
-  asks first; a report the user cannot change offers Save as copy, a new
-  one Save report. Export CSV links to `/v1/reports/<id>/export` when
-  `apiSource` is
-  `server`. The mock (`api/mock/reports.ts`) copies the server's catalog
-  and checks and keeps saved reports in memory; `deliveries` counts the
-  messages of the log of `mock/engine.ts` with `measure` and `keyOf` of
-  `mock/stats.ts`, as the metric pages do, and the other datasets answer
-  numbers hashed from the definition.
-- IPs and pools (`ips.tsx`, from `/v1/ip-pools`): one `Section` per pool
-  with its sources and 24-hour sent count, and a `LinkList` of its
-  addresses, each with its PTR and either its 24-hour sent count and
-  deferral rate, its warm-up day, its pause or its provisioning step
-  (`ipLine` in `ips-model.ts`); the header counts the addresses whose PTR
-  needs a fix, and an empty pool offers Delete. The page and every IP operation are served: the
-  warm-up of a `warming` address, `sent_24h` from `ip_sends`,
-  `deferred_rate_24h` and an address's providers from `ip_rollups`, its
-  last 7 warm-up days (`warmup_days`), and the sources that sent through
-  a pool in the last 24 hours from `pool_sources` (written by the
-  Enqueuer after its transaction, at most once a minute per pool and
-  source, so concurrent sends do not wait on one row). An address opens `ip.tsx` (`/infrastructure/ips/<address>`,
-  from `/v1/ips/{address}`): its state beside the address, an alert while
-  it is paused, the provisioning steps or its 24-hour metrics, the warm-up
-  (progress, today against the limit, the end date and the last days),
-  Reputation and DNS (blocklists, PTR and HELO, opened when one needs a
-  fix), what each provider did with its mail, and Messages filtered by
-  `ip`. Add IP (`POST /v1/ip-pools/{id}/ips`) asks only for the pool: the
-  instance allocates the address, sets its PTR, adds it to the instance's
-  SPF record (the operator publishes it), checks the blocklists and
-  starts its warm-up; the
-  address is `provisioning`, with those steps, until the warm-up starts,
-  and its page opens to follow them.
-- Suppressions (`suppressions.tsx`, from `/v1/suppressions`): the records
-  that stop mail to an address (`LinkList`), newest first, each with its
-  topic, when it was added and its reason, searchable by address and
-  filtered by one reason in a menu that counts each (`counts`, the
-  active records that match the search whatever the reason filter). An
-  address opens `suppression.tsx` (`/infrastructure/suppressions/<address>`,
-  from `/v1/suppressions/{recipient}`): its state beside it, how many
-  messages it got in 7 days, whether a transactional and a marketing
-  message would go out now, and why: each record open with its evidence
-  in a sentence (`evidenceText`: the enhanced status code of a bounce, a
-  complaint report, the one-click unsubscribe or the note of a manual
-  record), the message that made it, its source, when it was added and
-  when it expires. Add address (`POST /v1/suppressions`) adds a manual
-  record for all mail or marketing; Remove
-  (`DELETE /v1/suppressions/{recipient}?topic=`) revokes the active
-  records of the address on that topic, kept as evidence, after a dialog
-  that names the mail sent again. The server answers these four
-  operations; a record that a bounce or complaint caused names its
-  message (`message_id`, the `messages` row).
-- Webhooks (`webhooks.tsx`, `webhook.tsx`, `webhook-delivery.tsx`, from
-  `/v1/webhooks`): the list (`LinkList`) shows each endpoint's URL, its
-  events and how it delivered in 24 hours or when and why it was disabled.
-  An endpoint opens with why it is disabled, when it is, its deliveries,
-  successes and last delivery of 24 hours, its deliveries (one line each:
-  when, the answer and how long it took, the try), filtered by status in
-  a segmented control, and its settings, with the signature header as the
-  server sends it (`SIGNATURE_HEADER`, `webhook-signature`); a delivery
-  shows each try, the request as sent and the response as received. Disable and Enable
-  (`/v1/webhooks/{id}/disable`, `/enable`) turn an endpoint off and on,
-  with Undo; events while it is off are not sent and its pending tries
-  stop. Redeliver now (`.../deliveries/{delivery_id}/redeliver`) adds one
-  attempt outside the schedule, marked as redelivered; a disabled endpoint
-  refuses it. Add endpoint (URL, events, `message.*` by default) shows the
-  signing secret once in a `SecretDialog`; Remove asks first. Served: the
-  endpoints (`internal/httpapi/webhooks.go`, `webhooks` table): list, get,
-  create, delete, disable (keeps the first time and reason) and enable;
-  the URL must be https without credentials, and a host of localhost, or
-  a literal `webhooks.Blocked` refuses (loopback, link-local,
-  unspecified, multicast, and private unless
-  `AFLUEM_WEBHOOK_ALLOW_PRIVATE`), is refused; the secret
-  (`whsec_` and 32 bytes in base64) is sealed with `AFLUEM_SECRET_KEY`
-  under the label `webhook:<id>` (503 without the key), and only its hint
-  is shown again; at most 20 endpoints (409). Delivery
-  (`internal/webhooks`): `ingest.StoreIn` calls `webhooks.FanOut`, which
-  queues one `webhook_deliveries` row per enabled endpoint whose events
-  match (`TypeOf`: bounced and rejected are `message.returned`, accepted
-  sends nothing), with the payload built in SQL; `Sender` (worker mode)
-  reaps stalled rows, fails expired ones, deletes rows older than 72
-  hours, claims due ones with `SKIP LOCKED`, signs them (`Sign`, Standard
-  Webhooks) and records each try in `webhook_attempts`; `Schedule` is 0,
-  2m, 30m, 6h and 24h after the event, `Retry-After` can push a try later,
-  and the fifth failure disables the endpoint (`failing`). `SafeClient`
-  refuses `Blocked` addresses at dial time (`Sender.AllowPrivate` and
-  `Deps.WebhookAllowPrivate` carry the opt-in) and follows no redirect. The
-  delivery list (last 24 hours; `retrying` is the `queued` and `sending`
-  states), detail (the request and response of the last try) and
-  Redeliver (`Sender.Deliver` with `redelivered`, outside the schedule:
-  a failure keeps the state, only tries that are not redeliveries count
-  toward `Schedule`, 409 on a disabled endpoint) are in
-  `internal/httpapi/webhook_deliveries.go`; `deliveries_24h`,
-  `success_rate_24h` (delivered over all) and `last_delivery_at` come from
-  `WebhookStats`.
-- Developers (`developers.tsx`, `developers-model.ts`, `G` then `V`) has
-  two tabs. Overview shows the API base URL (the console's origin), the
-  SMTP host, port 587 and STARTTLS (the username is ignored, an API key
-  is the password), the MCP URL, the `curl` of `keySnippets`, and the
-  failed requests of 24 hours (`listRequestLogs` with `status=4xx,5xx`,
-  limit 5). Logs (`/infrastructure/developers/logs`) lists the request
-  log in a `LinkList` with the search, Source, Status, actor and range
-  in the URL (`parseRequestLogsSearch`); a row reads `POST /v1/emails`,
-  `SMTP AUTH` or `MCP list_domains` (`requestLine`), who made it
-  (`actorText`), the status, duration and time, and `Space` peeks. A
-  request (`.../logs/{id}`) shows the request and response as text
-  (`requestText`, `responseText`), its facts, its actor with a link to
-  all of its requests, and the messages it queued. The server answers
-  both operations (`internal/httpapi/requestlogs.go`).
-- Send test (`infrastructure/send-test.tsx`, `POST /v1/test-sends`): To
-  (an `EmailInput` that offers the instance's domains after "@"), From
-  (postmaster at the hostname and at each domain that is not pending) and
-  IP pool; while it sends, the stages of the session; then the stamp, the
-  message it made, how long it took and the session receipt. The server
-  answers it (`httpapi/testsend.go`): it finds the pool by name (404),
-  refuses a pool with no address ready to send (409) and a From outside
-  the instance's domains (422), queues a short message through
-  `mta.Enqueuer`, delivers it with `Deliverer.DeliverNow` within 45
-  seconds and answers the last recorded session; without
-  `AFLUEM_SECRET_KEY` it answers 503. A deferred test stays in the queue
-  like any other message. The dialog offers the instance's pools from
-  `listIpPools`.
-
-### Settings
-
-`/settings` (`G S` or Settings in the view menu) renders `SettingsShell`
-in place of the sidebar; "Back to app" and `Esc` return to the last page
-outside it.
-
-- Infrastructure: Instance and Sending limits, both read only,
-  Providers and API keys. Instance (`settings/instance.tsx`, from
-  `/v1/settings/instance`: hostname, version, listeners with TLS and
-  authentication, certificate, queue lifetime and retries, the SPF record
-  `_spf.<hostname>` with every sending address, the MTA-STS mode, id
-  and hostname records to publish, with a confirmed switch between
-  `testing` and `enforce`, the database; the
-  server answers it from `AFLUEM_HOSTNAME`, the send settings and
-  `pg_database_size`, with no listener and the SPF record built from
-  every recorded address, `warn` while there is none; the console reads it from
-  the server) and Sending
-  limits (`settings/sending-limits.tsx`, from
-  `/v1/settings/sending-limits`, served by `internal/httpapi/limits.go`
-  from the `Deps.Deliverer` settings: `messages_per_second` is
-  `AFLUEM_SEND_MX_RATE` (0 for no limit), `connections` the batch size of one
-  worker, `connections_in_use` the `mta_queue` rows in `sending`,
-  `rate_last_minute` the own MTA's non-accepted events of the last minute
-  over 60; providers are the five known mailboxes and any other recipient
-  domain with a session, sorted after them, each with `Connections`, its
-  sessions and its events of the last minute; sources are the
-  active API keys with `messages_per_hour` and their messages of the last
-  hour).
-- API keys (`settings/api-keys.tsx`, `/settings/api-keys`, from
-  `/v1/api-keys`, served): each key by name and prefix (`afl_<8>_...`),
-  active or revoked, its hourly limit, created and last used; Create key
-  takes a name and an optional messages per hour and shows the whole
-  key once in a `SecretDialog`, with how to use it (`keySnippets` in
-  `settings/key-snippets.ts`: `curl` to `/v1/emails` from a verified
-  domain to the signed-in user and SMTP on 587, the key always as
-  `$AFLUEM_API_KEY`; no MCP snippet, MCP signs in over OAuth) and
-  the docs of the tab shown, Limit sets it (`updateApiKey`; empty sends 0, which
-  removes it), and Revoke asks first. The server
-  (`internal/apikeys`, `internal/httpapi/apikeys.go`) stores only the
-  SHA-256 of the key (`api_keys.secret_hash`); keys authenticate only
-  `POST /v1/emails` and SMTP submission (`internal/submission`), where
-  `last_used_at` is set, never the MCP server; the rest of `/v1` needs a
-  console session.
-- MCP (`settings/mcp.tsx`, `/settings/mcp`, the client tab as `client`
-  and `page` in the URL; `listMcpClients` lists the grants not revoked
-  with a token not expired, newest first, and `disconnectMcpClient`
-  revokes one, 403 to anyone but its person or an admin, 404 to an
-  unknown or revoked id; `internal/httpapi/mcpclients.go`): the server URL
-  (`<origin>/mcp`), one tab per client (`mcpGuides` in
-  `settings/mcp-model.ts`: Claude Code, Claude, Cursor, VS Code, Other)
-  with its steps, each adding only the URL and signing in over OAuth in
-  the browser, never a key or token; prompts to test the connection; and
-  the connected clients, each with who authorized it, when and its last
-  use, Disconnect for that person or an admin, after a confirmation.
-- Sign up settings (`settings/sign-up.tsx`, `/settings/sign-up`, from
-  `/v1/settings/sign-up`, served): the allowed domains, comma separated,
-  and the address codes come from, with the reason the instance cannot
-  send a code; only the admin saves (`updateSignUpSettings` answers 403
-  to a member, 422 to a sender outside the sending domains).
-- Allow a client (`auth/consent-page.tsx`, `/authorize`, outside the
-  shell like Log in; `parseConsentSearch` in `auth/consent-model.ts`
-  reads the request `/oauth/authorize` passed on): the client's name,
-  the signed-in email, the host the browser returns to and what the
-  access allows, then Allow or Deny (`answerOAuthConsent`), whose
-  `redirect_to` the browser follows out of the console. Signed out, it
-  keeps its URL in `sessionStorage` (`rememberReturn`) and goes to Log
-  in; the `/` route takes it back once (`takeReturn`, only a
-  `/authorize?` path), after a password or a GitHub or Google sign-in.
-- Sign up and Log in (`auth/auth-page.tsx`, `/signup` and `/login`,
-  outside the shell; `Root` renders them, and `SignedIn` reads `/v1/me`
-  and sends a 401 to Log in, or to Sign up while `/v1/auth/state` says
-  `setup_required`): email first, Continue with Email, then the password;
-  provider buttons and the "or" divider show only for the providers
-  `/v1/auth/state` lists. The shell shows the user of the session, and
-  Log out ends it. The server (`internal/auth`: Argon2id PHC strings, at
-  most 4 hashes at once, a fixed decoy hash for unknown emails; session
-  tokens of 32 random bytes, `sessions.token_hash` their SHA-256;
-  `internal/httpapi/auth.go`): `sessions` is a strict middleware that
-  answers 403 to a write whose `Origin` is neither the request host nor
-  `AFLUEM_PUBLIC_URL`'s (or whose `Sec-Fetch-Site` is cross-site or
-  same-site), and 401 to every operation but `publicOperations` without
-  a live session (7 days idle, 30 days at most; `last_seen_at` moves at
-  most once a minute); handlers set the cookie through the `cookieJar`
-  in the context. `signUp` creates the first admin under an advisory
-  lock (`InsertFirstAdmin` inserts only while `users` is empty); after
-  that (`internal/httpapi/signup.go`) it answers 202 and queues a
-  6-digit code (`signup_codes.code_hash`, the SHA-256 of email and code;
-  15 minutes, 5 attempts, one email a minute; source `account`, id
-  `signup`) when the domain is in `signup_domains` and `codeBlocker`
-  finds the sender of `signup_settings` in a sending domain and a ready
-  address in the default pool; `verifySignUp` creates the member and
-  the session. When sign up is past the first admin, the page shows the
-  code step, and `/v1/auth/state` `signup_open` decides whether Log in
-  offers Sign up. GitHub and Google (`internal/oauth`, `Deps.OAuth` from
-  `AFLUEM_{GITHUB,GOOGLE}_CLIENT_{ID,SECRET}`;
-  `internal/httpapi/oauth.go`): `startOAuth` redirects with a state and
-  a PKCE S256 challenge kept in the `afluem_oauth` cookie (path
-  `/v1/auth/`, 10 minutes); `finishOAuth` checks the provider and the
-  state, exchanges the code, reads the verified email, and signs in by
-  `identities` (provider, subject), else by email, linking, else creates
-  the first admin or a member of an allowed domain; it redirects to `/`
-  or to `/login?error=` `oauth_failed`, `no_verified_email` or
-  `signup_closed`, which Log in shows (`OAUTH_ERROR`). Tests point the
-  providers at a fake `httptest` server. `logIn` answers 429 after 10 failures in 15 minutes
-  (`users.failed_logins`, `failed_since`). Tests without a database pass
-  `Deps.Session`; `api.do` signs up the first admin, or logs in as it,
-  and sends the cookie and `Origin`.
-- Providers (`settings/providers.tsx`, `/settings/providers`, from
-  `/v1/providers`): one row per region of each connection (mode,
-  production or sandbox, health, queue lag, last event) and its account
-  health (24-hour quota, max send rate, bounce and complaint rates as
-  `ShareBar`s), with `page` in the URL. `C` and Connect a provider open
-  `settings/provider-connect.tsx` (`/settings/providers/connect`, the
-  access tab as `access`): one page from Provider and mode, Access
-  (`POST /v1/providers` gives the external ID and principal; Terraform,
-  CloudFormation and Manual tabs; Verify access, `/verify`, a
-  `Checklist` whose failure blocks the next step), Discovery
-  (`/discovery`), Event stream (`PUT /event-stream`) to the first event
-  (`GET /event-stream`, polled every 2 seconds), its progress a
-  `Timeline` in the panel. A connection (`settings/provider.tsx`,
-  `/settings/providers/<id>`, from `/v1/providers/{id}`) shows its
-  regions, event stream, permission checks (Verify now, `/check`),
-  and capabilities;
-  Disconnect (`/disconnect`) asks for the account ID.
+  (`mock/engine.ts`), so every page counts the same messages; a new mock
+  answer derives from it rather than inventing numbers. `mock/catalog.ts`
+  holds what it draws from, `mock/wire.ts` the ids (UUIDs), timestamps
+  and cursor pages.
+- Every message leaves from one address of its pool (`ipOf`), and a
+  message that causes a suppression goes to an address of its own.
+- The mock refuses what the server refuses, and keeps what the user
+  creates or changes until the page reloads.
+- `?scenario=first-run` is a new instance: nothing connected or added
+  (`seeded()` in `mock/index.ts`).

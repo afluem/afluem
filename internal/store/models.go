@@ -25,34 +25,33 @@ type ApiKey struct {
 	LastUsedAt      pgtype.Timestamptz
 	RevokedAt       pgtype.Timestamptz
 	MessagesPerHour *int32
+	CreatedBy       pgtype.UUID
 }
 
 type DeliveryEvent struct {
-	ID                 int64
-	ConnectionID       pgtype.UUID
-	Key                string
-	Source             string
-	Type               string
-	ProviderMessageID  string
-	Recipient          string
-	OccurredAt         pgtype.Timestamptz
-	ReceivedAt         pgtype.Timestamptz
-	ReplyCode          *int32
-	ReplyEnhanced      *string
-	ReplyText          *string
-	RemoteMta          *string
-	BounceType         *string
-	BounceSubtype      *string
-	FeedbackType       *string
-	Failure            *string
-	Category           *string
-	Retry              *string
-	Suppression        *string
-	ClassificationCode *string
-	RulesVersion       *int32
-	Region             *string
-	Identity           *string
-	ConfigurationSet   *string
+	ID                int64
+	MessageID         pgtype.UUID
+	ConnectionID      pgtype.UUID
+	Key               string
+	Source            string
+	Type              string
+	ProviderMessageID string
+	Recipient         string
+	OccurredAt        pgtype.Timestamptz
+	ReceivedAt        pgtype.Timestamptz
+	ReplyCode         *int32
+	ReplyEnhanced     *string
+	ReplyText         *string
+	BounceType        *string
+	FeedbackType      *string
+	Failure           *string
+	Category          *string
+	Retry             *string
+	Suppression       *string
+	RulesVersion      *int32
+	Region            *string
+	Identity          *string
+	ConfigurationSet  *string
 }
 
 type DeliveryRollup struct {
@@ -136,12 +135,6 @@ type DmarcRecord struct {
 	Spf               string
 	HeaderFrom        string
 	EnvelopeFrom      string
-	DkimDomain        string
-	SpfDomain         string
-	DkimResult        string
-	SpfResult         string
-	DkimSignatures    []byte
-	OverrideReasons   []byte
 	AfluemSigned      bool
 	ReceiverForwarded bool
 	AlignedSignature  bool
@@ -169,14 +162,17 @@ type DmarcSourceName struct {
 }
 
 type Domain struct {
-	ID             pgtype.UUID
-	Name           string
-	DkimSelector   string
-	DkimPublicKey  string
-	DkimPrivateKey []byte
-	CheckedAt      pgtype.Timestamptz
-	LastCheck      []byte
-	CreatedAt      pgtype.Timestamptz
+	ID                pgtype.UUID
+	Name              string
+	DkimSelector      string
+	DkimPublicKey     string
+	DkimPrivateKey    []byte
+	CheckedAt         pgtype.Timestamptz
+	LastCheck         []byte
+	CreatedAt         pgtype.Timestamptz
+	OpenTracking      bool
+	ClickTracking     bool
+	TrackingSubdomain string
 }
 
 type DomainRecord struct {
@@ -184,6 +180,19 @@ type DomainRecord struct {
 	Kind     string
 	State    string
 	Found    *string
+}
+
+type EngagementRollup struct {
+	Hour          pgtype.Timestamptz
+	SendingDomain string
+	SourceType    string
+	SourceID      string
+	Opens         int64
+	UniqueOpens   int64
+	MachineOpens  int64
+	Clicks        int64
+	UniqueClicks  int64
+	MachineClicks int64
 }
 
 type IdempotencyKey struct {
@@ -223,7 +232,6 @@ type Ip struct {
 	BlocklistsAt       pgtype.Timestamptz
 	WarmupStartedAt    pgtype.Timestamptz
 	Ptr                *string
-	PtrCheckedAt       pgtype.Timestamptz
 	NextAttemptAt      pgtype.Timestamptz
 	LastError          *string
 	CreatedAt          pgtype.Timestamptz
@@ -234,6 +242,7 @@ type Ip struct {
 	PausedAt           pgtype.Timestamptz
 	PausedReason       *string
 	Warmed             bool
+	NodeID             *string
 }
 
 type IpBlocklist struct {
@@ -274,6 +283,12 @@ type IpSend struct {
 	Shard int16
 }
 
+type Lease struct {
+	Name      string
+	Holder    string
+	ExpiresAt pgtype.Timestamptz
+}
+
 type Listener struct {
 	Name            string
 	Address         string
@@ -308,10 +323,34 @@ type Message struct {
 	LastReplyCategory *string
 	LastReplyAt       pgtype.Timestamptz
 	CreatedAt         pgtype.Timestamptz
-	SearchText        *string
 	SourceType        *string
 	SourceID          *string
 	IpPoolID          pgtype.UUID
+}
+
+type MessageEngagement struct {
+	MessageID     pgtype.UUID
+	Opens         int32
+	Clicks        int32
+	MachineOpens  int32
+	MachineClicks int32
+	OpenedAt      pgtype.Timestamptz
+	ClickedAt     pgtype.Timestamptz
+	LastEventAt   pgtype.Timestamptz
+}
+
+type MessageID struct {
+	Old pgtype.UUID
+	New interface{}
+}
+
+type MtaBody struct {
+	ID          pgtype.UUID
+	Raw         []byte
+	TrackHost   *string
+	TrackOpens  bool
+	TrackClicks bool
+	CreatedAt   pgtype.Timestamptz
 }
 
 type MtaDomainHold struct {
@@ -321,6 +360,15 @@ type MtaDomainHold struct {
 	Until         pgtype.Timestamptz
 	Rule          string
 	Reply         string
+}
+
+type MtaNode struct {
+	ID                 string
+	Instance           pgtype.UUID
+	NetworkInterfaceID *string
+	StartedAt          pgtype.Timestamptz
+	SeenAt             pgtype.Timestamptz
+	Settings           []byte
 }
 
 type MtaPause struct {
@@ -335,7 +383,6 @@ type MtaQueue struct {
 	MailFrom        string
 	SendingDomain   string
 	PoolID          pgtype.UUID
-	Raw             []byte
 	State           string
 	Attempts        int32
 	NextAttemptAt   pgtype.Timestamptz
@@ -343,6 +390,9 @@ type MtaQueue struct {
 	CreatedAt       pgtype.Timestamptz
 	Mailbox         string
 	Claim           *string
+	NodeID          *string
+	BodyID          pgtype.UUID
+	Destination     string
 }
 
 type MtaRate struct {
@@ -352,7 +402,7 @@ type MtaRate struct {
 }
 
 type MtaSession struct {
-	ID            int64
+	ID            *int64
 	MessageID     pgtype.UUID
 	StartedAt     pgtype.Timestamptz
 	Mx            string
@@ -592,6 +642,13 @@ type SignupSetting struct {
 	UpdatedAt pgtype.Timestamptz
 }
 
+type SourceHour struct {
+	SourceType string
+	SourceID   string
+	Hour       pgtype.Timestamptz
+	Sent       int32
+}
+
 type SuppressionRecord struct {
 	Tenant     string
 	Recipient  string
@@ -648,14 +705,25 @@ type TlsrptResult struct {
 	Sessions   int64
 }
 
+type TrackingEvent struct {
+	ID          int64
+	At          pgtype.Timestamptz
+	QueueID     pgtype.UUID
+	Type        string
+	Link        *int32
+	Url         *string
+	UserAgent   string
+	Ip          string
+	Machine     *string
+	ProcessedAt pgtype.Timestamptz
+}
+
 type User struct {
 	ID           pgtype.UUID
 	Email        string
 	Name         string
 	Role         string
 	PasswordHash *string
-	FailedLogins int32
-	FailedSince  pgtype.Timestamptz
 	CreatedAt    pgtype.Timestamptz
 }
 

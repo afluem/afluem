@@ -185,7 +185,7 @@ export function Returned({ search, onSearchChange }: MetricPageProps) {
         page="returned"
         search={search}
         onSearchChange={onSearchChange}
-        dimensions={["provider", "source", "sending_domain", "ip_pool"]}
+        dimensions={["mailbox", "source", "sending_domain", "ip_pool"]}
         metrics={["returned_rate", "sent", "returned"]}
         columns={[
           SENT_COLUMN,

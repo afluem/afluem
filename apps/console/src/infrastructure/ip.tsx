@@ -22,20 +22,20 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Clock, CloudOff, RefreshCw, Send } from "lucide-react";
 import { useState } from "react";
 import { ApiError, api, type IpDetail } from "../api/index.ts";
-import { findingsQuery, ipQuery } from "../queries.ts";
+import { findingsQuery, ipQuery, nodesQuery, useAdmin } from "../queries.ts";
 import { useTitle } from "../title.ts";
 import { ApiRequestButton } from "./api-request.tsx";
 import { read, segment, write } from "./api-requests.ts";
-import { failure } from "./copy.ts";
+import { errorText, failure } from "./copy.ts";
 import { MoveIp, PauseIp, ResumeIp } from "./ip-actions.tsx";
 import { IpStatus } from "./ips.tsx";
-import { IPS_PATH, STEP, warmupEnds } from "./ips-model.ts";
+import { IPS_PATH, nodeOf, STEP, warmupEnds } from "./ips-model.ts";
 import { listHref, stamp } from "./messages-model.ts";
 import { formatCount, formatPercent } from "./metric-model.ts";
 import { placeholder } from "./placeholder.tsx";
 import { when } from "./when.tsx";
 
-type ProviderRow = IpDetail["providers"][number];
+type MailboxRow = IpDetail["mailboxes"][number];
 type WarmupDay = NonNullable<IpDetail["warmup_days"]>[number];
 type Step = NonNullable<IpDetail["provisioning"]>[number];
 
@@ -59,11 +59,11 @@ const stepItem = (s: Step, d: IpDetail): TimelineItem => ({
   time: s.finished_at ? when(s.finished_at, s.finished_at.slice(11, 19)) : undefined,
 });
 
-const total = (r: ProviderRow) => r.delivered + r.deferred + r.returned;
+const total = (r: MailboxRow) => r.delivered + r.deferred + r.returned;
 const share = (n: number, of: number) => (of === 0 ? "-" : `${formatPercent(n / of)}%`);
 
-const PROVIDER_COLUMNS: Column<ProviderRow>[] = [
-  { id: "provider", header: "Provider", cell: (r) => r.provider.label },
+const MAILBOX_COLUMNS: Column<MailboxRow>[] = [
+  { id: "mailbox", header: "Mailbox", cell: (r) => r.mailbox.label },
   {
     id: "sent",
     header: "Sent",
@@ -164,11 +164,11 @@ function ReplaceIp({ d, onReplaced }: { d: IpDetail; onReplaced?: (address: stri
         <Dialog.Body className="af-form">
           <Dialog.Title>{`Replace ${d.address}?`}</Dialog.Title>
           <Dialog.Description>
-            {`Afluem releases this Elastic IP to Amazon EC2 and allocates another in ${d.pool.name}. The address does not come back. Replace works only until its reverse DNS is requested.`}
+            {`Afluem releases this Elastic IP to Amazon EC2 and allocates another in ${d.ip_pool}. The address does not come back. Replace works only until its reverse DNS is requested.`}
           </Dialog.Description>
           {replace.isError ? (
             <Alert tone="fail" title="The address was not replaced.">
-              {replace.error.message}
+              {errorText(replace.error)}
             </Alert>
           ) : null}
         </Dialog.Body>
@@ -216,15 +216,16 @@ export const ipRequests = (address: string, d?: IpDetail) => {
   return [
     read(at),
     read("/v1/findings"),
+    read("/v1/nodes"),
     ...(d && d.state !== "provisioning"
-      ? [write("POST", `${at}/${d.paused ? "resume" : "pause"}`)]
+      ? [write("POST", `${at}/${d.paused_at ? "resume" : "pause"}`)]
       : []),
     write("POST", `${at}/move`),
     ...(d && replaceable(d) ? [write("POST", `${at}/replace`)] : []),
   ];
 };
 
-/** One sending address: its warm-up, its reputation and DNS, and what each provider did with its mail. */
+/** One sending address: its warm-up, its reputation and DNS, and what each mailbox did with its mail. */
 export function IpPage({
   address,
   onReplaced,
@@ -234,11 +235,14 @@ export function IpPage({
 }) {
   const ip = useQuery(ipQuery(address));
   const findings = useQuery(findingsQuery());
+  const nodes = useQuery(nodesQuery());
+  const admin = useAdmin();
   const d = ip.data;
+  const node = d ? nodeOf(d, nodes.data?.data) : undefined;
   const notes = (findings.data?.data ?? []).filter(
     (f) => f.subject.type === "ip" && f.subject.name === address,
   );
-  const rows = d?.providers ?? [];
+  const rows = d?.mailboxes ?? [];
   const all = rows.reduce((n, r) => n + total(r), 0);
   const sum = (k: "delivered" | "deferred" | "returned") => rows.reduce((n, r) => n + r[k], 0);
   const back = { label: "IPs and pools", href: IPS_PATH };
@@ -286,7 +290,7 @@ export function IpPage({
         status={d ? <IpStatus ip={d} /> : null}
         description={
           d
-            ? `In pool ${d.pool.name}, ${
+            ? `In pool ${d.ip_pool}, ${d.node ? `on node ${d.node}` : "on no node yet"}, ${
                 d.managed_by === "external"
                   ? "adopted, released only by its owner"
                   : "allocated by Afluem"
@@ -296,9 +300,15 @@ export function IpPage({
         actions={
           <>
             <ApiRequestButton requests={ipRequests(address, d)} />
-            {d && replaceable(d) ? <ReplaceIp d={d} onReplaced={onReplaced} /> : null}
-            {d ? <MoveIp ip={d} pool={d.pool.id} /> : null}
-            {d && !provisioning ? d.paused ? <ResumeIp ip={d} /> : <PauseIp ip={d} /> : null}
+            {admin && d && replaceable(d) ? <ReplaceIp d={d} onReplaced={onReplaced} /> : null}
+            {admin && d ? <MoveIp ip={d} pool={d.ip_pool} /> : null}
+            {admin && d && !provisioning ? (
+              d.paused_at ? (
+                <ResumeIp ip={d} />
+              ) : (
+                <PauseIp ip={d} />
+              )
+            ) : null}
             <Button render={<a href={listHref({ window: "24h", ip: [address] })} />}>
               Messages
               <ArrowRight size={16} aria-hidden />
@@ -306,9 +316,14 @@ export function IpPage({
           </>
         }
       />
-      {d?.paused ? (
+      {d && node?.kind === "fail" ? (
+        <Alert tone="warn" title={`${address} sends nothing while its node is stopped.`}>
+          {`Node ${node.word}. Start it again, or start another delivery node on its network interface.`}
+        </Alert>
+      ) : null}
+      {d?.paused_at ? (
         <Alert tone="info" title={`${address} sends nothing until it is resumed.`}>
-          {`Paused ${stamp(d.paused.at)} UTC${d.paused.reason ? `, ${d.paused.reason}` : ""}`}
+          {`Paused ${stamp(d.paused_at)} UTC${d.pause_reason ? `, ${d.pause_reason}` : ""}`}
         </Alert>
       ) : null}
       {notes.length > 0 ? (
@@ -437,15 +452,15 @@ export function IpPage({
       ) : null}
       {provisioning ? null : (
         <Section
-          title="By provider"
-          description="What each mailbox provider did with mail from this address in the last 24 hours."
+          title="By mailbox"
+          description="What each mailbox did with mail from this address in the last 24 hours."
         >
           <DataTable
-            label={`Mail from ${address} by provider`}
-            columns={PROVIDER_COLUMNS}
+            label={`Mail from ${address} by mailbox`}
+            columns={MAILBOX_COLUMNS}
             rows={rows}
-            rowKey={(r) => r.provider.id}
-            {...(d ? {} : placeholder(PROVIDER_COLUMNS, 5))}
+            rowKey={(r) => r.mailbox.id}
+            {...(d ? {} : placeholder(MAILBOX_COLUMNS, 5))}
             empty={
               d ? (
                 <EmptyState

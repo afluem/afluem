@@ -3,8 +3,10 @@ package requestlog
 import (
 	"bytes"
 	"io"
-	"net"
 	"net/http"
+
+	"github.com/afluem/afluem/internal/clientip"
+	"github.com/afluem/afluem/internal/statuswriter"
 )
 
 // Capture records each request next answers with source, unless a handler
@@ -20,28 +22,28 @@ func Capture(rec *Recorder, source string, next http.Handler) http.Handler {
 		if r.Body != nil {
 			r.Body = &teeBody{ReadCloser: r.Body, buf: in}
 		}
-		out := &writer{ResponseWriter: w, status: http.StatusOK, body: capped{limit: rec.Limit()}}
+		body := &capped{limit: rec.Limit()}
+		out := &statuswriter.Writer{ResponseWriter: w, Tee: body}
 		next.ServeHTTP(out, r.WithContext(WithNote(r.Context(), note)))
 		e := Entry{
-			At:             start,
-			Source:         source,
-			Method:         r.Method,
-			Path:           r.URL.Path,
-			Status:         out.status,
-			Duration:       rec.now().Sub(start),
-			IP:             host(r.RemoteAddr),
-			UserAgent:      clean(r.UserAgent()),
-			Query:          Query(r.URL.RawQuery),
-			RequestHeaders: Headers(r.Header),
-			RequestBody:    RequestBody(in.buf.String()),
-			RequestCut:     in.cut,
-			ResponseBody:   ResponseBody(out.body.buf.String()),
-			ResponseCut:    out.body.cut,
+			At:              start,
+			Source:          source,
+			Method:          r.Method,
+			Path:            r.URL.Path,
+			Status:          out.Status(),
+			Duration:        rec.now().Sub(start),
+			IP:              clientip.Host(r.RemoteAddr),
+			UserAgent:       clean(r.UserAgent()),
+			Query:           Query(r.URL.RawQuery),
+			RequestHeaders:  Headers(r.Header),
+			RequestBody:     RequestBody(in.buf.String()),
+			RequestCut:      in.cut,
+			ResponseBody:    ResponseBody(body.buf.String()),
+			ResponseCut:     body.cut,
+			ResponseHeaders: Headers(w.Header()),
 		}
-		if out.header != nil {
-			e.ResponseHeaders = Headers(out.header)
-		} else {
-			e.ResponseHeaders = Headers(w.Header())
+		if note.sends() && !rec.SendBodies {
+			e.RequestBody, e.RequestCut = "", e.RequestBody != "" || e.RequestCut
 		}
 		if !note.apply(&e) {
 			return
@@ -49,14 +51,6 @@ func Capture(rec *Recorder, source string, next http.Handler) http.Handler {
 		e.ID = NewID(e.At)
 		rec.Record(e)
 	})
-}
-
-func host(addr string) string {
-	h, _, err := net.SplitHostPort(addr)
-	if err != nil {
-		return addr
-	}
-	return h
 }
 
 // capped keeps the first limit bytes written to it and whether more came.
@@ -87,39 +81,4 @@ func (t *teeBody) Read(p []byte) (int, error) {
 		_, _ = t.buf.Write(p[:n])
 	}
 	return n, err
-}
-
-type writer struct {
-	http.ResponseWriter
-	status int
-	header http.Header
-	wrote  bool
-	body   capped
-}
-
-func (w *writer) WriteHeader(code int) {
-	if !w.wrote {
-		w.wrote = true
-		w.status = code
-		w.header = w.ResponseWriter.Header().Clone()
-	}
-	w.ResponseWriter.WriteHeader(code)
-}
-
-func (w *writer) Write(p []byte) (int, error) {
-	if !w.wrote {
-		w.WriteHeader(http.StatusOK)
-	}
-	_, _ = w.body.Write(p)
-	return w.ResponseWriter.Write(p)
-}
-
-// Unwrap lets http.ResponseController reach Flush and deadlines.
-func (w *writer) Unwrap() http.ResponseWriter { return w.ResponseWriter }
-
-// Flush passes a flush through, for a streamed response.
-func (w *writer) Flush() {
-	if f, ok := w.ResponseWriter.(http.Flusher); ok {
-		f.Flush()
-	}
 }

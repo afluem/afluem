@@ -20,11 +20,17 @@ test("the URL keeps known sources and status classes and drops the rest", () => 
       q: " emails ",
       source: ["mcp", "cron", "mcp"],
       status: "4xx",
-      actor: "usr_01",
+      actor: "00000001-0000-7000-8000-0000000000e1",
       start: "2026-11-30T10:00Z",
       page: "1",
     }),
-  ).toEqual({ window: "7d", q: "emails", source: ["mcp"], status: ["4xx"], actor: "usr_01" });
+  ).toEqual({
+    window: "7d",
+    q: "emails",
+    source: ["mcp"],
+    status: ["4xx"],
+    actor: "00000001-0000-7000-8000-0000000000e1",
+  });
 });
 
 test("a change starts from the first page, and a window drops the fixed range", () => {
@@ -47,14 +53,18 @@ test("a change starts from the first page, and a window drops the fixed range", 
 });
 
 test("a row reads as its request, its actor and its status", () => {
-  const base = { id: "req_1", at: "2026-11-30T10:00:00Z", duration_ms: 84 };
+  const base = { id: "req_1", received_at: "2026-11-30T10:00:00Z", duration_ms: 84 };
   const api = {
     ...base,
     source: "api_key" as const,
     method: "POST",
     path: "/v1/emails",
     status: 202,
-    actor: { type: "api_key" as const, id: "key_01", name: "prod-billing" },
+    actor: {
+      type: "api_key" as const,
+      id: "00000001-0000-7000-8000-0000000000a1",
+      name: "prod-billing",
+    },
   };
   expect(requestLine(api)).toBe("POST /v1/emails");
   expect(actorText(api)).toBe("prod-billing");
@@ -72,7 +82,7 @@ test("a row reads as its request, its actor and its status", () => {
     ...api,
     actor: {
       type: "mcp_client" as const,
-      id: "mcp_03",
+      id: "00000003-0000-7000-8000-0000000000c1",
       name: "Claude Code",
       on_behalf_of: "ana@example.com",
     },
@@ -101,7 +111,7 @@ test("a row reads as its request, its actor and its status", () => {
 test("the exchange prints as HTTP, or as the SMTP session", () => {
   const http = {
     id: "req_1",
-    at: "2026-11-30T10:00:00Z",
+    received_at: "2026-11-30T10:00:00Z",
     duration_ms: 84,
     source: "console" as const,
     method: "GET",

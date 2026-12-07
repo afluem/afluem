@@ -113,12 +113,28 @@ test("a new event stream reports its first event from its second read", () => {
 });
 
 test("Verify now adds a run, and Disconnect needs the account ID", () => {
-  const runs = getProviderConnection("prv_01", NOW, true).checks.length;
-  expect(checkProviderConnection("prv_01", NOW, true).checks).toHaveLength(runs + 1);
-  expect(refusal(() => disconnectProviderConnection("prv_01", "210987654321", NOW, true))).toBe(
-    422,
-  );
-  expect(refusal(() => disconnectProviderConnection("prv_01", "1234", NOW, true))).toBe(400);
-  disconnectProviderConnection("prv_01", "123456789012", NOW, true);
-  expect(refusal(() => getProviderConnection("prv_01", NOW, true))).toBe(404);
+  const runs = getProviderConnection("00000001-0000-7000-8000-0000000000b1", NOW, true).checks
+    .length;
+  expect(
+    checkProviderConnection("00000001-0000-7000-8000-0000000000b1", NOW, true).checks,
+  ).toHaveLength(runs + 1);
+  expect(
+    refusal(() =>
+      disconnectProviderConnection(
+        "00000001-0000-7000-8000-0000000000b1",
+        "210987654321",
+        NOW,
+        true,
+      ),
+    ),
+  ).toBe(422);
+  expect(
+    refusal(() =>
+      disconnectProviderConnection("00000001-0000-7000-8000-0000000000b1", "1234", NOW, true),
+    ),
+  ).toBe(400);
+  disconnectProviderConnection("00000001-0000-7000-8000-0000000000b1", "123456789012", NOW, true);
+  expect(
+    refusal(() => getProviderConnection("00000001-0000-7000-8000-0000000000b1", NOW, true)),
+  ).toBe(404);
 });

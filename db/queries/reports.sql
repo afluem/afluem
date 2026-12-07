@@ -1,6 +1,6 @@
 -- name: DeliveryReport :many
 SELECT date_bin(make_interval(secs => sqlc.arg(slot_seconds)::float8), r.t, sqlc.arg(range_from)::timestamptz)::timestamptz AS slot,
-    (CASE WHEN sqlc.arg(by_provider)::boolean THEN mailbox ELSE '' END)::text AS mailbox,
+    (CASE WHEN sqlc.arg(by_mailbox)::boolean THEN mailbox ELSE '' END)::text AS mailbox,
     (CASE WHEN sqlc.arg(by_domain)::boolean THEN sending_domain ELSE '' END)::text AS sending_domain,
     (CASE WHEN sqlc.arg(by_source)::boolean THEN source_type ELSE '' END)::text AS source_type,
     (CASE WHEN sqlc.arg(by_source)::boolean THEN source_id ELSE '' END)::text AS source_id,
@@ -52,7 +52,7 @@ GROUP BY 1, 2, 3, 4, 5, 6;
 
 -- name: DeliveryReportFiveMinutes :many
 SELECT date_bin(make_interval(secs => sqlc.arg(slot_seconds)::float8), r.t, sqlc.arg(range_from)::timestamptz)::timestamptz AS slot,
-    (CASE WHEN sqlc.arg(by_provider)::boolean THEN mailbox ELSE '' END)::text AS mailbox,
+    (CASE WHEN sqlc.arg(by_mailbox)::boolean THEN mailbox ELSE '' END)::text AS mailbox,
     (CASE WHEN sqlc.arg(by_domain)::boolean THEN sending_domain ELSE '' END)::text AS sending_domain,
     (CASE WHEN sqlc.arg(by_source)::boolean THEN source_type ELSE '' END)::text AS source_type,
     (CASE WHEN sqlc.arg(by_source)::boolean THEN source_id ELSE '' END)::text AS source_id,
@@ -113,7 +113,7 @@ ORDER BY bucket;
 
 -- name: ReplyReport :many
 SELECT date_bin(make_interval(secs => sqlc.arg(slot_seconds)::float8), r.t, sqlc.arg(range_from)::timestamptz)::timestamptz AS slot,
-    (CASE WHEN sqlc.arg(by_provider)::boolean THEN mailbox ELSE '' END)::text AS mailbox,
+    (CASE WHEN sqlc.arg(by_mailbox)::boolean THEN mailbox ELSE '' END)::text AS mailbox,
     (CASE WHEN sqlc.arg(by_domain)::boolean THEN sending_domain ELSE '' END)::text AS sending_domain,
     (CASE WHEN sqlc.arg(by_code)::boolean THEN code ELSE 0 END)::integer AS code,
     (CASE WHEN sqlc.arg(by_enhanced)::boolean THEN enhanced ELSE '' END)::text AS enhanced,
@@ -146,7 +146,7 @@ GROUP BY 1, 2, 3, 4, 5, 6;
 -- name: IPReport :many
 SELECT date_bin(make_interval(secs => sqlc.arg(slot_seconds)::float8), r.hour, sqlc.arg(range_from)::timestamptz)::timestamptz AS slot,
     (CASE WHEN sqlc.arg(by_ip)::boolean THEN coalesce(i.public_address, '') ELSE '' END)::text AS ip,
-    (CASE WHEN sqlc.arg(by_provider)::boolean THEN r.mailbox ELSE '' END)::text AS mailbox,
+    (CASE WHEN sqlc.arg(by_mailbox)::boolean THEN r.mailbox ELSE '' END)::text AS mailbox,
     (CASE WHEN sqlc.arg(by_pool)::boolean THEN p.name ELSE '' END)::text AS ip_pool,
     sum(r.delivered)::bigint AS delivered,
     sum(r.deferred)::bigint AS deferred,

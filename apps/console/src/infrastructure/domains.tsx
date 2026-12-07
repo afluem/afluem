@@ -1,7 +1,7 @@
 import { EmptyState, LinkList, PageHeader, Status } from "@afluem/react";
 import { useQuery } from "@tanstack/react-query";
 import { Clock, CloudOff, Globe } from "lucide-react";
-import { domainsQuery } from "../queries.ts";
+import { domainsQuery, useAdmin } from "../queries.ts";
 import { useTitle } from "../title.ts";
 import { ApiRequestButton } from "./api-request.tsx";
 import { read, write } from "./api-requests.ts";
@@ -11,6 +11,7 @@ import { AddDomain } from "./setup-actions.tsx";
 
 /** Every domain the instance sends from and its status; each row opens the domain. */
 export function Domains({ onAdded }: { onAdded?: (id: string) => void } = {}) {
+  const admin = useAdmin();
   const domains = useQuery(domainsQuery());
   const data = domains.data?.data;
 
@@ -25,7 +26,7 @@ export function Domains({ onAdded }: { onAdded?: (id: string) => void } = {}) {
         actions={
           <>
             <ApiRequestButton requests={[read("/v1/domains"), write("POST", "/v1/domains")]} />
-            <AddDomain onAdded={onAdded} />
+            {admin ? <AddDomain onAdded={onAdded} /> : null}
           </>
         }
       />

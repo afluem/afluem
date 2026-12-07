@@ -13,9 +13,9 @@ import (
 
 const addTLSResult = `-- name: AddTLSResult :exec
 INSERT INTO tlsrpt_results (day, domain, policy_type, policy_id, result, sending_ip, mx_host, sessions)
-VALUES ($1, $2, $3, $4, $5, $6, $7, 1)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT (day, domain, policy_type, policy_id, result, sending_ip, mx_host)
-DO UPDATE SET sessions = tlsrpt_results.sessions + 1
+DO UPDATE SET sessions = tlsrpt_results.sessions + EXCLUDED.sessions
 `
 
 type AddTLSResultParams struct {
@@ -26,6 +26,7 @@ type AddTLSResultParams struct {
 	Result     string
 	SendingIp  string
 	MxHost     string
+	Sessions   int64
 }
 
 func (q *Queries) AddTLSResult(ctx context.Context, arg AddTLSResultParams) error {
@@ -37,6 +38,7 @@ func (q *Queries) AddTLSResult(ctx context.Context, arg AddTLSResultParams) erro
 		arg.Result,
 		arg.SendingIp,
 		arg.MxHost,
+		arg.Sessions,
 	)
 	return err
 }
@@ -237,16 +239,17 @@ const listReceivedTLSReports = `-- name: ListReceivedTLSReports :many
 SELECT id, org_name, contact, report_id, begin_at, end_at, received_at FROM tlsrpt_received
 WHERE end_at > $1::timestamptz
 ORDER BY end_at DESC, org_name, id
-LIMIT $2
+LIMIT $3 OFFSET $2
 `
 
 type ListReceivedTLSReportsParams struct {
 	RangeFrom pgtype.Timestamptz
+	Skip      int32
 	Max       int32
 }
 
 func (q *Queries) ListReceivedTLSReports(ctx context.Context, arg ListReceivedTLSReportsParams) ([]TlsrptReceived, error) {
-	rows, err := q.db.Query(ctx, listReceivedTLSReports, arg.RangeFrom, arg.Max)
+	rows, err := q.db.Query(ctx, listReceivedTLSReports, arg.RangeFrom, arg.Skip, arg.Max)
 	if err != nil {
 		return nil, err
 	}
@@ -318,15 +321,6 @@ func (q *Queries) ListTLSResults(ctx context.Context, arg ListTLSResultsParams) 
 		return nil, err
 	}
 	return items, nil
-}
-
-const pruneTLSReports = `-- name: PruneTLSReports :exec
-DELETE FROM tlsrpt_reports WHERE day < $1::date
-`
-
-func (q *Queries) PruneTLSReports(ctx context.Context, before pgtype.Date) error {
-	_, err := q.db.Exec(ctx, pruneTLSReports, before)
-	return err
 }
 
 const reclaimTLSReports = `-- name: ReclaimTLSReports :many

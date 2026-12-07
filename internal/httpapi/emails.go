@@ -19,46 +19,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/afluem/suppression"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/afluem/afluem/internal/apikeys"
-	"github.com/afluem/afluem/internal/mta"
+	"github.com/afluem/afluem/internal/ips"
+	"github.com/afluem/afluem/internal/queue"
 	"github.com/afluem/afluem/internal/requestlog"
 	"github.com/afluem/afluem/internal/store"
-	"github.com/afluem/afluem/internal/suppressions"
 )
 
-const idempotencyWindow = 24 * time.Hour
-
 type apiKeyContext struct{}
-
-// authenticate lets SendEmail through only with an active API key, which
-// it puts in the context; every other operation passes unchanged.
-func authenticate(srv Server) StrictMiddlewareFunc {
-	return func(f StrictHandlerFunc, operationID string) StrictHandlerFunc {
-		if operationID != "SendEmail" {
-			return f
-		}
-		return func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-			note := requestlog.NoteOf(ctx)
-			note.SetSource(requestlog.SourceAPIKey)
-			key, err := apikeys.Authenticate(ctx, store.New(srv.pool), r.Header.Get("Authorization"), time.Now())
-			if errors.Is(err, apikeys.ErrUnauthorized) {
-				w.Header().Set("WWW-Authenticate", `Bearer realm="afluem"`)
-				return nil, problem{http.StatusUnauthorized, "send an active API key as Authorization: Bearer <key>"}
-			}
-			if err != nil {
-				return nil, fmt.Errorf("authenticate: %w", err)
-			}
-			note.SetActor(requestlog.Actor{Type: requestlog.ActorAPIKey, ID: key.ID.String(), Name: key.Name})
-			return f(context.WithValue(ctx, apiKeyContext{}, key), w, r, request)
-		}
-	}
-}
 
 var extraHeader = regexp.MustCompile(`^(X-[A-Za-z0-9-]+|List-Unsubscribe|List-Unsubscribe-Post)$`)
 
@@ -66,7 +35,7 @@ var extraHeader = regexp.MustCompile(`^(X-[A-Za-z0-9-]+|List-Unsubscribe|List-Un
 func (s Server) SendEmail(ctx context.Context, req SendEmailRequestObject) (SendEmailResponseObject, error) {
 	key, ok := ctx.Value(apiKeyContext{}).(store.ApiKey)
 	if !ok {
-		return nil, problem{http.StatusUnauthorized, "send an active API key as Authorization: Bearer <key>"}
+		return nil, problem{http.StatusUnauthorized, "", errNoKey.Error()}
 	}
 	b := req.Body
 	if b == nil {
@@ -81,98 +50,51 @@ func (s Server) SendEmail(ctx context.Context, req SendEmailRequestObject) (Send
 	}
 	body, _ := json.Marshal(b)
 	hash := sha256.Sum256(body)
-	now := time.Now()
-	q := store.New(s.pool)
-	if idem != "" {
-		prior, err := q.GetIdempotencyKey(ctx, store.GetIdempotencyKeyParams{ApiKeyID: key.ID, Key: idem, Since: ts(now.Add(-idempotencyWindow))})
-		switch {
-		case err == nil:
-			return replay(prior, hash[:])
-		case !errors.Is(err, pgx.ErrNoRows):
-			return nil, fmt.Errorf("send email: idempotency: %w", err)
-		}
-	}
-
-	raw, to, err := composeEmail(b, now)
+	raw, to, err := composeEmail(b, time.Now())
 	if err != nil {
 		return nil, err
 	}
 	if s.instance.Enqueuer == nil {
-		return nil, problem{http.StatusServiceUnavailable, "sending needs AFLUEM_SECRET_KEY to sign with the domain's DKIM key"}
+		return nil, problem{http.StatusServiceUnavailable, codeSecretKeyMissing, "sending needs AFLUEM_SECRET_KEY to sign with the domain's DKIM key"}
 	}
-	var poolID pgtype.UUID
-	if b.IpPool != nil && *b.IpPool != "" {
-		pool, err := q.GetIPPoolByName(ctx, *b.IpPool)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, unprocessable("no IP pool named " + *b.IpPool)
-		}
-		if err != nil {
-			return nil, fmt.Errorf("send email: pool: %w", err)
-		}
-		poolID = pool.ID
-	}
-
-	out := EmailQueued{Data: []QueuedEmail{}, Suppressed: []SuppressedRecipient{}}
-	list := suppressions.New(s.pool)
-	var send []string
-	for _, rcpt := range to {
-		d, err := list.Check(ctx, suppression.Request{
-			Tenant: suppressions.Tenant, Recipient: rcpt, Topic: deref(b.Topic),
-			Transactional: b.Category == nil || *b.Category != EmailRequestCategoryMarketing,
-		})
-		if err != nil {
-			return nil, badRequest(err.Error())
-		}
-		if d.Status == suppression.StatusSuppressed && len(d.Matches) > 0 {
-			out.Suppressed = append(out.Suppressed, SuppressedRecipient{To: rcpt, Reason: SuppressionReason(d.Matches[0].Reason)})
-			continue
-		}
-		send = append(send, rcpt)
-	}
-	if len(send) == 0 {
-		return nil, unprocessable("every recipient is suppressed: " + suppressedList(out.Suppressed))
-	}
-
-	_, err = s.instance.Enqueuer.Enqueue(ctx, mta.Message{
-		Raw: raw, To: send, PoolID: poolID,
-		Origin: mta.Origin{Type: string(SourceTypeApiKey), ID: key.ID.String(), MessagesPerHour: int(deref(key.MessagesPerHour))},
-		Within: func(ctx context.Context, tx pgx.Tx, queued []mta.Queued) error {
-			for _, row := range queued {
-				out.Data = append(out.Data, QueuedEmail{Id: row.MessageID, To: row.Recipient})
-			}
-			if idem == "" {
-				return nil
-			}
-			tq := store.New(tx)
-			before := ts(now.Add(-idempotencyWindow))
-			if err := tq.DeleteExpiredIdempotencyKey(ctx, store.DeleteExpiredIdempotencyKeyParams{ApiKeyID: key.ID, Key: idem, Before: before}); err != nil {
-				return err
-			}
-			if err := tq.DeleteExpiredIdempotencyKeys(ctx, before); err != nil {
-				return err
-			}
-			response, err := json.Marshal(out)
-			if err != nil {
-				return err
-			}
-			return tq.InsertIdempotencyKey(ctx, store.InsertIdempotencyKeyParams{ApiKeyID: key.ID, Key: idem, RequestHash: hash[:], Response: response, At: ts(now)})
-		},
+	res, err := s.instance.Enqueuer.Submit(ctx, queue.Submission{
+		Key: key, Raw: raw, To: to, Pool: store.Deref(b.IpPool), Topic: store.Deref(b.Topic),
+		Transactional: b.Category == nil || *b.Category != EmailRequestCategoryMarketing,
+		Idempotency:   idem, Hash: hash[:],
 	})
-	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23505" {
-		return nil, conflict("another request with this Idempotency-Key is still running or just finished; retry to read its answer")
-	}
-	if limit, ok := errors.AsType[*mta.SourceLimitError](err); ok {
+	if limit, ok := errors.AsType[*queue.SourceLimitError](err); ok {
 		return nil, tooMany{limit.Error(), int(math.Ceil(limit.RetryAfter.Seconds()))}
 	}
+	if bad, ok := errors.AsType[*queue.SuppressionError](err); ok {
+		return nil, badRequest(bad.Error())
+	}
 	switch {
-	case errors.Is(err, mta.ErrUnknownDomain):
+	case errors.Is(err, ips.ErrPoolNotFound):
+		return nil, poolError(*b.IpPool, http.StatusUnprocessableEntity, err)
+	case errors.Is(err, queue.ErrKeyReused):
+		return nil, unprocessable(err.Error()[len("queue: "):])
+	case errors.Is(err, queue.ErrKeyBusy):
+		return nil, conflict(err.Error()[len("queue: "):] + "; retry to read its answer")
+	case errors.Is(err, queue.ErrAllSuppressed):
+		return nil, unprocessable("every recipient is suppressed: " + suppressedList(res.Suppressed))
+	case errors.Is(err, queue.ErrUnknownDomain):
 		return nil, unprocessable(err.Error())
-	case errors.Is(err, mta.ErrTooLarge):
-		return nil, problem{http.StatusRequestEntityTooLarge, err.Error()}
-	case errors.Is(err, mta.ErrRecipient), errors.Is(err, mta.ErrFrom), errors.Is(err, mta.ErrBareCR):
+	case errors.Is(err, queue.ErrTooLarge):
+		return nil, problem{http.StatusRequestEntityTooLarge, "", err.Error()}
+	case errors.Is(err, queue.ErrRecipient), errors.Is(err, queue.ErrFrom), errors.Is(err, queue.ErrBareCR):
 		return nil, badRequest(err.Error())
 	case err != nil:
 		return nil, fmt.Errorf("send email: %w", err)
+	}
+	out := EmailQueued{Data: make([]QueuedEmail, 0, len(res.Data)), Suppressed: make([]SuppressedRecipient, 0, len(res.Suppressed))}
+	for _, a := range res.Data {
+		out.Data = append(out.Data, QueuedEmail{Id: a.ID, To: a.To})
+	}
+	for _, r := range res.Suppressed {
+		out.Suppressed = append(out.Suppressed, SuppressedRecipient{To: r.To, Reason: SuppressionReason(r.Reason)})
+	}
+	if res.Replayed {
+		return SendEmail202JSONResponse{Body: out, Headers: SendEmail202ResponseHeaders{IdempotentReplayed: new("true")}}, nil
 	}
 	for _, m := range out.Data {
 		requestlog.NoteOf(ctx).AddMessages(m.Id)
@@ -180,25 +102,13 @@ func (s Server) SendEmail(ctx context.Context, req SendEmailRequestObject) (Send
 	return SendEmail202JSONResponse{Body: out}, nil
 }
 
-func replay(prior store.IdempotencyKey, hash []byte) (SendEmailResponseObject, error) {
-	if !bytes.Equal(prior.RequestHash, hash) {
-		return nil, unprocessable("this Idempotency-Key was used with a different request in the last 24 hours")
-	}
-	var out EmailQueued
-	if err := json.Unmarshal(prior.Response, &out); err != nil {
-		return nil, fmt.Errorf("send email: stored answer: %w", err)
-	}
-	return SendEmail202JSONResponse{Body: out, Headers: SendEmail202ResponseHeaders{IdempotentReplayed: new("true")}}, nil
-}
-
-func suppressedList(s []SuppressedRecipient) string {
+func suppressedList(s []queue.Suppressed) string {
 	parts := make([]string, len(s))
 	for i, r := range s {
-		parts[i] = r.To + " (" + string(r.Reason) + ")"
+		parts[i] = r.To + " (" + r.Reason + ")"
 	}
 	return strings.Join(parts, ", ")
 }
-
 func address(field, value string) (*mail.Address, error) {
 	a, err := mail.ParseAddress(value)
 	if err != nil || !strings.Contains(a.Address, "@") {
@@ -247,7 +157,7 @@ func composeEmail(b *EmailRequest, now time.Time) ([]byte, []string, error) {
 	if err := oneLine("subject", subject); err != nil {
 		return nil, nil, err
 	}
-	html, text := deref(b.Html), deref(b.Text)
+	html, text := store.Deref(b.Html), store.Deref(b.Text)
 	if html == "" && text == "" {
 		return nil, nil, badRequest("html or text is required")
 	}

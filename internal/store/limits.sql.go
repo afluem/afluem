@@ -11,31 +11,30 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const aPIKeySendsSince = `-- name: APIKeySendsSince :many
-SELECT k.id, k.name, k.messages_per_hour,
-    (SELECT count(*) FROM messages m
-     WHERE m.source_type = 'api_key' AND m.source_id = k.id::text AND m.created_at > $1::timestamptz)::int AS sent
+const aPIKeySendsThisHour = `-- name: APIKeySendsThisHour :many
+SELECT k.id, k.name, k.messages_per_hour, coalesce(h.sent, 0)::int AS sent
 FROM api_keys k
+LEFT JOIN source_hours h ON h.source_type = 'api_key' AND h.source_id = k.id::text AND h.hour = $1::timestamptz
 WHERE k.revoked_at IS NULL
 ORDER BY k.created_at, k.id
 `
 
-type APIKeySendsSinceRow struct {
+type APIKeySendsThisHourRow struct {
 	ID              pgtype.UUID
 	Name            string
 	MessagesPerHour *int32
 	Sent            int32
 }
 
-func (q *Queries) APIKeySendsSince(ctx context.Context, since pgtype.Timestamptz) ([]APIKeySendsSinceRow, error) {
-	rows, err := q.db.Query(ctx, aPIKeySendsSince, since)
+func (q *Queries) APIKeySendsThisHour(ctx context.Context, hour pgtype.Timestamptz) ([]APIKeySendsThisHourRow, error) {
+	rows, err := q.db.Query(ctx, aPIKeySendsThisHour, hour)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []APIKeySendsSinceRow
+	var items []APIKeySendsThisHourRow
 	for rows.Next() {
-		var i APIKeySendsSinceRow
+		var i APIKeySendsThisHourRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Name,

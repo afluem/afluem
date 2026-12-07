@@ -1,0 +1,71 @@
+{{- if .Values.delivery.enabled }}
+{{- $ctx := dict "root" . "component" "delivery" "role" .Values.delivery }}
+{{- range .Values.delivery.nodes }}
+{{- $node := dict "afluem.com/node" .name }}
+{{- $pod := merge (dict "extraLabels" $node) $ctx }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "afluem.name" (list $ (printf "delivery-%s" .name)) }}
+  labels:
+    {{- include "afluem.labels" $ctx | nindent 4 }}
+    afluem.com/node: {{ .name }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "afluem.selector" $ctx | nindent 6 }}
+      afluem.com/node: {{ .name }}
+  template:
+    metadata:
+      {{- include "afluem.podMeta" $pod | nindent 6 }}
+    spec:
+      {{- include "afluem.podCommon" $ctx | nindent 6 }}
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      {{- with $.Values.delivery.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      nodeSelector:
+        {{- toYaml (.nodeSelector | default (dict $.Values.delivery.nodeLabel .name)) | nindent 8 }}
+      {{- with $.Values.delivery.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: afluem
+          image: {{ include "afluem.image" $ }}
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          args: ["serve"]
+          env:
+            {{- include "afluem.commonEnv" $ctx | nindent 12 }}
+            - name: AFLUEM_NODE_ID
+              value: {{ .name | quote }}
+            {{- with .networkInterface }}
+            - name: AFLUEM_EC2_NETWORK_INTERFACE
+              value: {{ . | quote }}
+            {{- end }}
+            - name: AFLUEM_ADMIN_ADDR
+              value: {{ printf ":%d" (int $.Values.delivery.adminPort) | quote }}
+            {{- with include "afluem.extraEnv" $ctx | trim }}
+            {{- . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: smtp
+              containerPort: 25
+            - name: acme
+              containerPort: 80
+            - name: https
+              containerPort: 443
+            - name: admin
+              containerPort: {{ $.Values.delivery.adminPort }}
+          {{- include "afluem.probes" $ctx | nindent 10 }}
+          securityContext:
+            {{- toYaml $.Values.delivery.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml $.Values.delivery.resources | nindent 12 }}
+{{- end }}
+{{- end }}

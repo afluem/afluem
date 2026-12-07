@@ -45,7 +45,7 @@ func TestSavedReportsAreSharedOrPrivateAndBuiltInsRun(t *testing.T) {
 
 	var list SavedReportList
 	bia.do(http.MethodGet, "/v1/reports", "", http.StatusOK, &list)
-	if len(list.Data) != len(builtinReports) || !list.Data[0].Builtin || list.Data[0].Editable || list.Data[0].Id != "builtin-deliveries-by-provider" {
+	if len(list.Data) != len(builtinReports) || !list.Data[0].Builtin || list.Data[0].Editable || list.Data[0].Id != "00000000-0000-7000-8000-000000000001" {
 		t.Fatalf("built-ins %+v", list.Data)
 	}
 	if _, err := pool.Exec(t.Context(), `INSERT INTO delivery_rollups (bucket, mailbox, sending_domain, sent, delivered) VALUES ($1, 'gmail', 'example.com', 10, 9)`,
@@ -54,12 +54,12 @@ func TestSavedReportsAreSharedOrPrivateAndBuiltInsRun(t *testing.T) {
 	}
 	for _, b := range builtinReports {
 		var res ReportResult
-		bia.do(http.MethodPost, "/v1/reports/builtin-"+b.slug+"/run", "", http.StatusOK, &res)
+		bia.do(http.MethodPost, "/v1/reports/"+b.id+"/run", "", http.StatusOK, &res)
 	}
-	admin.do(http.MethodPatch, "/v1/reports/builtin-tls-by-provider", `{"name":"Mine"}`, http.StatusConflict, nil)
+	admin.do(http.MethodPatch, "/v1/reports/00000000-0000-7000-8000-000000000004", `{"name":"Mine"}`, http.StatusConflict, nil)
 
 	var private, shared SavedReport
-	bia.do(http.MethodPost, "/v1/reports", `{"name":"Gmail week","definition":{"dataset":"deliveries","metrics":["sent"],"window":"7d","filters":{"provider":["gmail"]}}}`, http.StatusCreated, &private)
+	bia.do(http.MethodPost, "/v1/reports", `{"name":"Gmail week","definition":{"dataset":"deliveries","metrics":["sent"],"window":"7d","filters":{"mailbox":["gmail"]}}}`, http.StatusCreated, &private)
 	bia.do(http.MethodPost, "/v1/reports", `{"name":"Codes","shared":true,"definition":{"dataset":"replies","metrics":["attempts"],"dimensions":["code"],"window":"24h"}}`, http.StatusCreated, &shared)
 	if !private.Editable || private.Shared || private.Author == nil || *private.Author != "Bia Rocha" || private.CreatedAt == nil {
 		t.Fatalf("private %+v", private)
@@ -106,16 +106,16 @@ func TestExportReportAnswersCSV(t *testing.T) {
 		t.Fatal(err)
 	}
 	var r SavedReport
-	a.do(http.MethodPost, "/v1/reports", `{"name":"=Week, by provider","definition":{"dataset":"deliveries","metrics":["sent","delivered_rate"],"dimensions":["provider"],"window":"24h","compare":"previous_period","limit":1}}`, http.StatusCreated, &r)
+	a.do(http.MethodPost, "/v1/reports", `{"name":"=Week, by mailbox","definition":{"dataset":"deliveries","metrics":["sent","delivered_rate"],"dimensions":["mailbox"],"window":"24h","compare":"previous_period","limit":1}}`, http.StatusCreated, &r)
 
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/v1/reports/"+r.Id+"/export?format=csv", nil)
 	req.AddCookie(a.cookie)
 	a.h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/csv") || rec.Header().Get("Content-Disposition") != `attachment; filename="week-by-provider.csv"` {
+	if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/csv") || rec.Header().Get("Content-Disposition") != `attachment; filename="week-by-mailbox.csv"` {
 		t.Fatalf("%d %v", rec.Code, rec.Header())
 	}
-	want := "provider,provider_id,sent,delivered_rate,sent_previous,delivered_rate_previous\r\n" +
+	want := "mailbox,mailbox_id,sent,delivered_rate,sent_previous,delivered_rate_previous\r\n" +
 		"Gmail,gmail,10,0.9,0,\r\n" +
 		"other,,4,0.5,0,\r\n"
 	if got := rec.Body.String(); got != want {
@@ -123,7 +123,7 @@ func TestExportReportAnswersCSV(t *testing.T) {
 	}
 
 	a.do(http.MethodGet, "/v1/reports/"+r.Id+"/export?format=xlsx", "", http.StatusBadRequest, nil)
-	a.do(http.MethodGet, "/v1/reports/builtin-returned-by-cause/export", "", http.StatusOK, nil)
+	a.do(http.MethodGet, "/v1/reports/00000000-0000-7000-8000-000000000002/export", "", http.StatusOK, nil)
 }
 
 func TestCSVCellsDoNotRunAsFormulas(t *testing.T) {

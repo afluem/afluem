@@ -535,8 +535,7 @@ export function Breakdown({
   metrics: MetricName[];
   columns: BreakdownColumn[];
 }) {
-  const by =
-    search.by && dimensions.includes(search.by) ? search.by : (dimensions[0] ?? "provider");
+  const by = search.by && dimensions.includes(search.by) ? search.by : (dimensions[0] ?? "mailbox");
   const compare = search.compare !== "off";
   const report = useQuery(
     metricsQuery(

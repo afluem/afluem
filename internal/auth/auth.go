@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"golang.org/x/crypto/argon2"
+
+	"github.com/afluem/afluem/internal/store"
 )
 
 const (
@@ -24,6 +26,10 @@ const (
 	MaxAge      = 30 * 24 * time.Hour
 	MinPassword = 12
 	MaxPassword = 256
+	// UnusedClient is how long an OAuth client that nobody authorized
+	// stays registered: retention deletes it after, and registration
+	// counts only the younger ones against its limit.
+	UnusedClient = 24 * time.Hour
 
 	argonTime    = 3
 	argonMemory  = 64 * 1024
@@ -132,3 +138,10 @@ func CodeHash(email, code string) []byte {
 	h := sha256.Sum256([]byte(email + "\x00" + code))
 	return h[:]
 }
+
+// RoleAdmin is the role of a person who may change the instance; any
+// other user is a member.
+const RoleAdmin = "admin"
+
+// Admin reports whether u is an admin.
+func Admin(u store.User) bool { return u.Role == RoleAdmin }

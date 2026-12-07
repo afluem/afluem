@@ -19,7 +19,13 @@ import {
 } from "@afluem/react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, ChevronDown, ChevronUp, Clock, CloudOff } from "lucide-react";
-import { ApiError, type MessageDetail, type Session } from "../api/index.ts";
+import {
+  ApiError,
+  type EngagementEvent,
+  type EngagementMachine,
+  type MessageDetail,
+  type Session,
+} from "../api/index.ts";
 import { messageQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
 import { ApiRequestButton } from "./api-request.tsx";
@@ -64,6 +70,33 @@ function SourceName({ m }: { m: MessageDetail }) {
 const sessionTitle = (s: Session) =>
   `Attempt ${s.number}: ${s.reply ? replyCode(s.reply) : "no reply"}`;
 
+const MACHINE: Record<EngagementMachine, string> = {
+  apple_mpp: "Apple Mail Privacy Protection",
+  scanner: "a link scanner",
+  prefetch: "a prefetch",
+};
+
+/** One open or click: who made it, as far as the request tells, and the link. */
+export function engagementItem(e: EngagementEvent, k: number): TimelineItem {
+  const who = e.machine ? `By ${MACHINE[e.machine]}` : (e.user_agent ?? "");
+  const where = e.ip ? `, from ${e.ip}` : "";
+  return {
+    id: `${e.type}-${k}`,
+    status: e.machine ? "waiting" : "ok",
+    title: e.type === "opened" ? "Opened" : `Clicked link ${(e.link ?? 0) + 1}`,
+    detail:
+      e.type === "clicked" ? (
+        <>
+          <span className="af-mono break-all">{e.url}</span>. {who}
+          {where}
+        </>
+      ) : (
+        `${who}${where}`
+      ),
+    time: when(e.occurred_at),
+  };
+}
+
 function timeline(m: MessageDetail): TimelineItem[] {
   const items: TimelineItem[] = [
     {
@@ -74,17 +107,17 @@ function timeline(m: MessageDetail): TimelineItem[] {
         : `Read from ${observedName(m) ?? "a provider"}`,
       detail: m.source ? (
         <>
-          <SourceName m={m} />, {m.message_id}
+          <SourceName m={m} />, {m.header_message_id}
         </>
       ) : (
-        m.message_id
+        m.header_message_id
       ),
       time: when(m.created_at),
     },
     {
       id: "queued",
       status: m.status === "deferred" ? "waiting" : "ok",
-      title: `Queued for ${m.provider.label}`,
+      title: `Queued for ${m.mailbox.label}`,
       detail: `Pool ${m.ip_pool}, IP ${m.ip}`,
       time: when(m.created_at),
     },
@@ -98,6 +131,8 @@ function timeline(m: MessageDetail): TimelineItem[] {
   ];
   if (m.status === "delivered") {
     items.push({ id: "end", status: "ok", title: "Delivered", time: when(m.finished_at) });
+    const events = m.engagement?.events ?? [];
+    items.push(...[...events].reverse().map(engagementItem));
   } else if (m.status === "returned") {
     const cause = m.last_reply?.category;
     items.push({
@@ -174,8 +209,8 @@ function Facts({ m }: { m: MessageDetail }) {
         <KeyValue
           items={[
             {
-              label: "Provider",
-              value: <a href={queuePath(m.provider.id)}>{m.provider.label}</a>,
+              label: "Mailbox",
+              value: <a href={queuePath(m.mailbox.id)}>{m.mailbox.label}</a>,
             },
             { label: "MX", value: last?.mx ?? "-", mono: true, copy: Boolean(last?.mx) },
             {
@@ -237,6 +272,17 @@ function Numbers({ m }: { m?: MessageDetail }) {
         }
       />
       <Metric label={end.label} value={end.value} detail={end.detail} />
+      {m?.engagement ? (
+        <Metric
+          label="Opens and clicks"
+          value={`${formatCount(m.engagement.opens)} / ${formatCount(m.engagement.clicks)}`}
+          detail={
+            m.engagement.opened_at
+              ? `first open ${stamp(m.engagement.opened_at).slice(6)}`
+              : "no open by a person"
+          }
+        />
+      ) : null}
     </Metrics>
   );
 }
@@ -348,8 +394,8 @@ export function Message({ id, tab, search, onNavigate }: MessageProps) {
           title={issue.title}
           action={
             m.status === "deferred" ? (
-              <Button size="sm" render={<a href={queuePath(m.provider.id)} />}>
-                {`${m.provider.label} queue`}
+              <Button size="sm" render={<a href={queuePath(m.mailbox.id)} />}>
+                {`${m.mailbox.label} queue`}
                 <ArrowRight size={16} aria-hidden />
               </Button>
             ) : undefined

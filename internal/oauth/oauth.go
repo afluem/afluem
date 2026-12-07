@@ -1,5 +1,7 @@
 // Package oauth signs people in with GitHub and Google through the OAuth
-// 2.0 authorization code flow, and reads the verified email of each.
+// 2.0 authorization code flow, and reads the verified email of each. It
+// also keeps the instance's own authorization server for MCP clients
+// (server.go): registered clients, codes, grants and their tokens.
 package oauth
 
 import (

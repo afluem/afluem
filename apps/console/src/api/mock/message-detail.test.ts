@@ -62,3 +62,27 @@ test("opened from a list, a message knows where it sits and its neighbors", () =
 test("an unknown id answers 404", () => {
   expect(() => messageDetail(log, "msg_ZZZZZZ001", {})).toThrow(ApiError);
 });
+
+test("a delivered message from a tracking domain may carry opens and clicks, machine ones apart", () => {
+  const all = Array.from({ length: log.size }, (_, i) => i)
+    .filter((i) => log.status[i] === DELIVERED)
+    .slice(-400)
+    .map((i) => messageDetail(log, words(log, i).id, {}));
+  const engaged = all.filter((m) => m.engagement);
+  expect(engaged.length).toBeGreaterThan(10);
+  expect(engaged.every((m) => m.dkim_domain === "example.com")).toBe(true);
+  for (const m of engaged) {
+    const e = m.engagement;
+    if (!e) continue;
+    expect(e.opens + e.clicks).toBe(e.events.length);
+    const times = e.events.map((x) => Date.parse(x.occurred_at));
+    expect(times).toEqual([...times].sort((a, b) => b - a));
+    expect(Math.max(...times)).toBeLessThanOrEqual(log.now * 1000);
+    expect(Math.min(...times)).toBeGreaterThan(Date.parse(m.finished_at ?? ""));
+    const person = e.events.filter((x) => !x.machine && x.type === "opened").at(-1);
+    expect(e.opened_at).toBe(person?.occurred_at);
+  }
+  expect(engaged.some((m) => m.engagement?.events.some((x) => x.machine === "apple_mpp"))).toBe(
+    true,
+  );
+});

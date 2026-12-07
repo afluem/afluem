@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/afluem/afluem/internal/store"
+
 	"github.com/afluem/afluem/internal/connection/connectiontest"
 	"github.com/afluem/afluem/internal/delivery"
 )
@@ -73,8 +75,8 @@ func TestMessages(t *testing.T) {
 			t.Fatalf("returned %+v", l)
 		}
 		m := l.Data[0]
-		if m.Status != MessageStatusReturned || m.From != "news@mail.example.com" || m.Provider.Id != "other" || m.Source != nil || m.IpPool != nil || m.Attempts != nil ||
-			m.Observed == nil || m.Observed.Provider != ProviderKindAmazonSes || m.Observed.Region != "us-east-1" || deref(m.Observed.ConfigurationSet) != "prod" ||
+		if m.Status != MessageStatusReturned || m.From != "news@mail.example.com" || m.Mailbox.Id != "other" || m.Source != nil || m.IpPool != nil || m.Attempts != nil ||
+			m.Observed == nil || m.Observed.Provider != ProviderKindAmazonSes || m.Observed.Region != "us-east-1" || store.Deref(m.Observed.ConfigurationSet) != "prod" ||
 			m.LastReply == nil || m.LastReply.Code != 550 || m.LastReply.Category == nil || *m.LastReply.Category != ReplyCategoryRecipientUnknown {
 			t.Fatalf("message %+v", m)
 		}
@@ -84,15 +86,19 @@ func TestMessages(t *testing.T) {
 		for path, want := range map[string][]string{
 			"/v1/messages?status=sent":                                 {"new"},
 			"/v1/messages?status=sent&status=deferred":                 {"new", "wait"},
-			"/v1/messages?q=INVOICE":                                   {"new", "wait"},
-			"/v1/messages?q=novembro+ana":                              {"old"},
-			"/v1/messages?provider=gmail&provider=yahoo":               {"wait", "old"},
-			"/v1/messages?provider=other":                              {"bounce"},
-			"/v1/messages?provider=microsoft_365":                      {},
+			"/v1/messages?q=YOUR":                                      {"new", "wait"},
+			"/v1/messages?q=invoice":                                   {},
+			"/v1/messages?q=ANA%40":                                    {"old"},
+			"/v1/messages?q=wait%40example.com":                        {"wait"},
+			"/v1/messages?q=ses-bounce":                                {"bounce"},
+			"/v1/messages?mailbox=gmail&mailbox=yahoo":                 {"wait", "old"},
+			"/v1/messages?mailbox=other":                               {"bounce"},
+			"/v1/messages?mailbox=microsoft_365":                       {},
 			"/v1/messages?sending_domain=Example.com":                  {"new", "wait"},
 			"/v1/messages?source=key_01":                               {},
 			"/v1/messages?q=%25":                                       {},
-			"/v1/messages?q=" + ids["wait"][:8]:                        {"wait"},
+			"/v1/messages?q=" + ids["wait"]:                            {"wait"},
+			"/v1/messages?q=" + ids["wait"][:8]:                        {},
 			"/v1/messages?window=1h&start=" + now.Format(time.RFC3339): nil,
 		} {
 			if want == nil {
@@ -118,20 +124,20 @@ func TestMessages(t *testing.T) {
 	t.Run("get answers the headers and the neighbors in the list", func(t *testing.T) {
 		var d MessageDetail
 		a.do(http.MethodGet, "/v1/messages/"+ids["wait"], "", http.StatusOK, &d)
-		if d.MessageId != "<wait@example.com>" || len(d.Headers) != 1 || d.Headers[0].Value != "Your invoice" || len(d.Sessions) != 0 || d.FinishedAt != nil {
+		if d.HeaderMessageId != "<wait@example.com>" || len(d.Headers) != 1 || d.Headers[0].Value != "Your invoice" || len(d.Sessions) != 0 || d.FinishedAt != nil {
 			t.Fatalf("detail %+v", d)
 		}
-		if n := d.Neighbors; n == nil || n.Position != 2 || n.Total != 4 || deref(n.PreviousId) != ids["new"] || deref(n.NextId) != ids["bounce"] {
+		if n := d.Neighbors; n == nil || n.Position != 2 || n.Total != 4 || store.Deref(n.PreviousId) != ids["new"] || store.Deref(n.NextId) != ids["bounce"] {
 			t.Fatalf("neighbors %+v", d.Neighbors)
 		}
 		var searched MessageDetail
-		a.do(http.MethodGet, "/v1/messages/"+ids["wait"]+"?q=invoice", "", http.StatusOK, &searched)
+		a.do(http.MethodGet, "/v1/messages/"+ids["wait"]+"?q=your", "", http.StatusOK, &searched)
 		if n := searched.Neighbors; n == nil || n.Position != 2 || n.Total != 2 || n.NextId != nil {
 			t.Fatalf("neighbors within a search %+v", searched.Neighbors)
 		}
 		var oldest MessageDetail
 		a.do(http.MethodGet, "/v1/messages/"+ids["wait"]+"?sort=created_at", "", http.StatusOK, &oldest)
-		if n := oldest.Neighbors; n == nil || n.Position != 3 || n.Total != 4 || deref(n.PreviousId) != ids["bounce"] || deref(n.NextId) != ids["new"] {
+		if n := oldest.Neighbors; n == nil || n.Position != 3 || n.Total != 4 || store.Deref(n.PreviousId) != ids["bounce"] || store.Deref(n.NextId) != ids["new"] {
 			t.Fatalf("neighbors oldest first %+v", oldest.Neighbors)
 		}
 		var delivered MessageDetail
@@ -151,7 +157,7 @@ func TestMessages(t *testing.T) {
 		}
 		var d MessageDetail
 		a.do(http.MethodGet, "/v1/messages/"+ids["wait"], "", http.StatusOK, &d)
-		if len(d.Sessions) != 2 || deref(d.Ip) != "203.0.113.11" {
+		if len(d.Sessions) != 2 || store.Deref(d.Ip) != "203.0.113.11" {
 			t.Fatalf("sessions %+v, ip %v", d.Sessions, d.Ip)
 		}
 		first, last := d.Sessions[0], d.Sessions[1]
@@ -163,7 +169,7 @@ func TestMessages(t *testing.T) {
 			first.Transcript[1].Ms == nil || *first.Transcript[1].Ms != 12.4 {
 			t.Fatalf("first transcript %+v", first.Transcript)
 		}
-		if last.Number != 2 || deref(last.Tls) != "TLS 1.3" || last.Reply == nil || last.Reply.Category != nil || last.NextAttemptAt != nil || last.Transcript == nil {
+		if last.Number != 2 || store.Deref(last.Tls) != "TLS 1.3" || last.Reply == nil || last.Reply.Category != nil || last.NextAttemptAt != nil || last.Transcript == nil {
 			t.Fatalf("last session %+v", last)
 		}
 	})

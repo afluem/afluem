@@ -6,12 +6,12 @@ package requestlog
 
 import (
 	"context"
-	"crypto/rand"
-	"math/big"
-	"strconv"
-	"strings"
 	"sync"
 	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/afluem/afluem/internal/partitions"
 )
 
 // Sources of a request.
@@ -65,34 +65,20 @@ type Entry struct {
 	ResponseCut     bool
 }
 
-const stampWidth = 12
-
-// NewID returns an id that carries at to the microsecond, so a lookup by
-// id reads one partition: req_, 12 base-36 digits of at, 8 random ones.
+// NewID returns a UUIDv7 of the millisecond of at, so a lookup by id
+// reads one partition.
 func NewID(at time.Time) string {
-	stamp := strconv.FormatInt(at.UnixMicro(), 36)
-	var b strings.Builder
-	b.WriteString("req_")
-	b.WriteString(strings.Repeat("0", max(0, stampWidth-len(stamp))))
-	b.WriteString(stamp)
-	for range 8 {
-		n, _ := rand.Int(rand.Reader, big.NewInt(36))
-		b.WriteString(strconv.FormatInt(n.Int64(), 36))
-	}
-	return b.String()
+	return partitions.NewUUIDv7(at).String()
 }
 
-// AtOf returns the time an id of NewID carries.
+// AtOf returns the millisecond an id of NewID carries.
 func AtOf(id string) (time.Time, bool) {
-	rest, ok := strings.CutPrefix(id, "req_")
-	if !ok || len(rest) != stampWidth+8 {
+	u, err := uuid.Parse(id)
+	if err != nil || u.Version() != 7 {
 		return time.Time{}, false
 	}
-	micros, err := strconv.ParseInt(rest[:stampWidth], 36, 64)
-	if err != nil || micros <= 0 {
-		return time.Time{}, false
-	}
-	return time.UnixMicro(micros).UTC(), true
+	sec, nsec := u.Time().UnixTime()
+	return time.Unix(sec, nsec).UTC().Truncate(time.Millisecond), true
 }
 
 type noteKey struct{}
@@ -106,6 +92,7 @@ type Note struct {
 	actor     Actor
 	messages  []string
 	skip      bool
+	send      bool
 	status    int
 }
 
@@ -170,6 +157,23 @@ func (n *Note) AddMessages(ids ...string) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	n.messages = append(n.messages, ids...)
+}
+
+// MarkSend says the request carries a message to send, whose body the log
+// keeps only when the recorder's SendBodies is set.
+func (n *Note) MarkSend() {
+	if n == nil {
+		return
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.send = true
+}
+
+func (n *Note) sends() bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.send
 }
 
 // Skip leaves the request out of the log.

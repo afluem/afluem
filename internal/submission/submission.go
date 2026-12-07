@@ -23,8 +23,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/afluem/afluem/internal/apikeys"
+	"github.com/afluem/afluem/internal/clientip"
 	"github.com/afluem/afluem/internal/listeners"
-	"github.com/afluem/afluem/internal/mta"
+	"github.com/afluem/afluem/internal/listeners/beat"
+	"github.com/afluem/afluem/internal/queue"
 	"github.com/afluem/afluem/internal/requestlog"
 	"github.com/afluem/afluem/internal/store"
 	"github.com/afluem/afluem/internal/suppressions"
@@ -36,7 +38,7 @@ const MaxRecipients = 50
 // Server takes submissions on one listener.
 type Server struct {
 	Pool     *pgxpool.Pool
-	Enqueuer *mta.Enqueuer
+	Enqueuer *queue.Enqueuer
 	// Hostname is the name the listener gives in its greeting.
 	Hostname string
 	// Certificate returns the certificate STARTTLS presents.
@@ -53,33 +55,11 @@ type Server struct {
 
 // Serve accepts connections on l until ctx ends.
 func (s *Server) Serve(ctx context.Context, l net.Listener) error {
-	srv := smtp.NewServer(backend{s})
-	srv.Domain = s.Hostname
-	srv.TLSConfig = &tls.Config{GetCertificate: s.Certificate, MinVersion: tls.VersionTLS12}
-	srv.MaxMessageBytes = mta.MaxSize
-	srv.MaxRecipients = MaxRecipients
-	srv.ReadTimeout = 5 * time.Minute
-	srv.WriteTimeout = time.Minute
-	srv.ErrorLog = logger{s.Log}
-	stop := context.AfterFunc(ctx, func() {
-		_ = l.Close()
-		_ = srv.Close()
+	srv := listeners.SMTP{Name: "submission", Hostname: s.Hostname, Certificate: s.Certificate, MaxMessageBytes: queue.MaxSize, MaxRecipients: MaxRecipients, Log: s.Log}
+	return srv.Serve(ctx, l, backend{s}, func() {
+		beat.Beat(ctx, s.Pool, l, listeners.Listener{Name: "submission", TLS: "starttls_required", Auth: "required", MaxMessageBytes: queue.MaxSize}, s.Heartbeat, s.Now, s.Log)
 	})
-	defer stop()
-	listeners.Beat(ctx, s.Pool, l, listeners.Listener{Name: "submission", TLS: "starttls_required", Auth: "required", MaxMessageBytes: mta.MaxSize}, s.Heartbeat, s.Now, s.Log)
-	err := srv.Serve(l)
-	if ctx.Err() != nil || errors.Is(err, smtp.ErrServerClosed) {
-		return nil
-	}
-	return fmt.Errorf("submission: %w", err)
 }
-
-type logger struct{ log *slog.Logger }
-
-func (l logger) Printf(format string, v ...any) {
-	l.log.Warn("submission", "error", fmt.Sprintf(format, v...))
-}
-func (l logger) Println(v ...any) { l.log.Warn("submission", "error", fmt.Sprint(v...)) }
 
 type backend struct{ s *Server }
 
@@ -114,7 +94,7 @@ func (s *session) Auth(mech string) (sasl.Server, error) {
 			return &smtp.SMTPError{Code: 503, EnhancedCode: smtp.EnhancedCode{5, 5, 1}, Message: "Already authenticated"}
 		}
 		started := s.s.Now()
-		key, err := apikeys.Verify(context.Background(), store.New(s.s.Pool), password, s.s.Now())
+		key, err := apikeys.Verify(context.Background(), s.s.Pool, password, s.s.Now())
 		if errors.Is(err, apikeys.ErrUnauthorized) {
 			s.record(started, "AUTH", s.prelude(), smtp.ErrAuthFailed, nil)
 			return smtp.ErrAuthFailed
@@ -190,15 +170,19 @@ func (s *session) record(started time.Time, op string, lines []string, err error
 	status, answer := reply(err)
 	limit := s.s.Requests.Limit()
 	body := strings.Join(lines, "\n")
-	if data != nil {
+	dropped := false
+	if data != nil && !s.s.Requests.SendBodies {
+		body += "\nDATA"
+		dropped = true
+	} else if data != nil {
 		body += "\nDATA\n"
 		if room := max(limit-len(body), 0); len(data) > room {
 			data = data[:room+1]
 		}
 		body += strings.ReplaceAll(string(data), "\r\n", "\n")
 	}
-	cut := len(body) > limit
-	if cut {
+	cut := dropped || len(body) > limit
+	if len(body) > limit {
 		body = body[:limit]
 	}
 	e := requestlog.Entry{
@@ -207,9 +191,7 @@ func (s *session) record(started time.Time, op string, lines []string, err error
 		ResponseBody: answer, RequestHeaders: map[string]string{}, ResponseHeaders: map[string]string{}, MessageIDs: ids,
 	}
 	if addr := s.conn.Conn().RemoteAddr(); addr != nil {
-		if host, _, err := net.SplitHostPort(addr.String()); err == nil {
-			e.IP = host
-		}
+		e.IP = clientip.Host(addr.String())
 	}
 	if s.key != nil {
 		e.Actor = requestlog.Actor{Type: requestlog.ActorAPIKey, ID: s.key.ID.String(), Name: s.key.Name}
@@ -268,7 +250,7 @@ func (s *session) Data(r io.Reader) error {
 	return err
 }
 
-func (s *session) data(raw []byte) ([]mta.Queued, error) {
+func (s *session) data(raw []byte) ([]queue.Queued, error) {
 	key, err := store.New(s.s.Pool).GetActiveAPIKeyByPrefix(context.Background(), s.key.Prefix)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && key.ID != s.key.ID) {
 		s.key = nil
@@ -279,28 +261,28 @@ func (s *session) data(raw []byte) ([]mta.Queued, error) {
 		return nil, errTry
 	}
 	s.key = &key
-	queued, err := s.s.Enqueuer.Enqueue(context.Background(), mta.Message{
+	queued, err := s.s.Enqueuer.Enqueue(context.Background(), queue.Message{
 		Raw: raw, To: s.to,
-		Origin: mta.Origin{Type: "api_key", ID: s.key.ID.String(), MessagesPerHour: int(deref(s.key.MessagesPerHour))},
+		Origin: queue.Origin{Type: "api_key", ID: s.key.ID.String(), MessagesPerHour: int(store.Deref(s.key.MessagesPerHour))},
 	})
 	return queued, replyOf(err, s.s.Log)
 }
 
 // replyOf maps an Enqueue error to the SMTP reply the client gets.
 func replyOf(err error, log *slog.Logger) error {
-	if limit, ok := errors.AsType[*mta.SourceLimitError](err); ok {
+	if limit, ok := errors.AsType[*queue.SourceLimitError](err); ok {
 		return &smtp.SMTPError{Code: 451, EnhancedCode: smtp.EnhancedCode{4, 7, 1}, Message: fmt.Sprintf("%s; retry in %d seconds", limit.Error(), int(math.Ceil(limit.RetryAfter.Seconds())))}
 	}
 	switch {
 	case err == nil:
 		return nil
-	case errors.Is(err, mta.ErrUnknownDomain), errors.Is(err, mta.ErrFrom):
+	case errors.Is(err, queue.ErrUnknownDomain), errors.Is(err, queue.ErrFrom):
 		return &smtp.SMTPError{Code: 550, EnhancedCode: smtp.EnhancedCode{5, 7, 1}, Message: oneLine(err)}
-	case errors.Is(err, mta.ErrRecipient):
+	case errors.Is(err, queue.ErrRecipient):
 		return &smtp.SMTPError{Code: 550, EnhancedCode: smtp.EnhancedCode{5, 1, 3}, Message: oneLine(err)}
-	case errors.Is(err, mta.ErrTooLarge):
+	case errors.Is(err, queue.ErrTooLarge):
 		return smtp.ErrDataTooLarge
-	case errors.Is(err, mta.ErrBareCR):
+	case errors.Is(err, queue.ErrBareCR):
 		return &smtp.SMTPError{Code: 550, EnhancedCode: smtp.EnhancedCode{5, 6, 0}, Message: oneLine(err)}
 	}
 	log.Error("submission: enqueue", "error", err)
@@ -326,12 +308,4 @@ func (s *session) abandon() {
 		s.record(s.started, "RCPT", s.lines, s.refused, nil)
 	}
 	s.from, s.refused = "", nil
-}
-
-func deref[T any](p *T) T {
-	var zero T
-	if p == nil {
-		return zero
-	}
-	return *p
 }

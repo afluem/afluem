@@ -13,8 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/testcontainers/testcontainers-go"
-	"github.com/testcontainers/testcontainers-go/modules/postgres"
+	"github.com/afluem/afluem/internal/pgtest"
 
 	"github.com/afluem/afluem/internal/config"
 	"github.com/afluem/afluem/internal/database"
@@ -22,20 +21,10 @@ import (
 )
 
 func TestDatabaseLifecycle(t *testing.T) {
-	if testing.Short() {
-		t.Skip("needs Docker")
-	}
-	ctx := context.Background()
-	pg, err := postgres.Run(ctx, "postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328", postgres.BasicWaitStrategies())
-	testcontainers.CleanupContainer(t, pg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	url, err := pg.ConnectionString(ctx, "sslmode=disable")
-	if err != nil {
-		t.Fatal(err)
-	}
-	pool, err := database.Open(ctx, url)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	url := pgtest.URL(t)
+	pool, err := database.Open(ctx, url, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +100,7 @@ func TestServeRunsWorkersUntilShutdown(t *testing.T) {
 }
 
 func TestPublicHandlerServesMCP(t *testing.T) {
-	h := publicHandler(config.Config{PublicURL: "http://localhost:8080"}, httpapi.Deps{PublicURL: "http://localhost:8080"})
+	h := publicHandler(config.Config{PublicURL: "http://localhost:8080"}, nil, httpapi.Deps{PublicURL: "http://localhost:8080"})
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)))
 	metadata := "http://localhost:8080/.well-known/oauth-protected-resource/mcp"
@@ -140,7 +129,7 @@ func TestPublicHandlerServesMCP(t *testing.T) {
 }
 
 func TestPublicHandlerServesDocs(t *testing.T) {
-	h := publicHandler(config.Config{PublicURL: "http://localhost:8080"}, httpapi.Deps{})
+	h := publicHandler(config.Config{PublicURL: "http://localhost:8080"}, nil, httpapi.Deps{})
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/docs", nil))
 	if rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != "/docs/" {
@@ -150,5 +139,27 @@ func TestPublicHandlerServesDocs(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/docs/", nil))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'") || strings.Contains(rec.Body.String(), "window.__AFLUEM__") {
 		t.Fatalf("GET /docs/: %d %v", rec.Code, rec.Header())
+	}
+}
+
+func TestPublicHandlerAnswersACMEChallengesOfTheSubmissionName(t *testing.T) {
+	challenges := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "token "+strings.TrimPrefix(r.URL.Path, "/.well-known/acme-challenge/"))
+	})
+	h := publicHandler(config.Config{PublicURL: "http://localhost:8080"}, challenges, httpapi.Deps{PublicURL: "http://localhost:8080"})
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/.well-known/acme-challenge/abc", nil))
+	if rec.Code != http.StatusOK || rec.Body.String() != "token abc" {
+		t.Fatalf("challenge: %d %q", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/.well-known/oauth-authorization-server", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("the OAuth metadata next to the challenges: %d", rec.Code)
+	}
+	rec = httptest.NewRecorder()
+	publicHandler(config.Config{PublicURL: "http://localhost:8080"}, nil, httpapi.Deps{}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/.well-known/acme-challenge/abc", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("a challenge without SMTP submission: %d", rec.Code)
 	}
 }

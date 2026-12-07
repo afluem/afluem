@@ -178,7 +178,7 @@ export function replyStats(log: Log, query: ReplyQuery): ReplyStatsList {
         enhanced_code: r?.enhanced,
         count: row.count,
         last_seen_at: iso(row.last),
-        top_provider: {
+        top_mailbox: {
           id: PROVIDERS[top]?.id ?? "other",
           label: PROVIDERS[top]?.label ?? "Other",
         },
@@ -306,7 +306,7 @@ export function measure(log: Log, indexes: number[], names: MetricName[]): Metri
 
 export function keyOf(log: Log, i: number, dimension: MetricDimension) {
   const source = SOURCES[log.source[i] ?? 0];
-  if (dimension === "provider") {
+  if (dimension === "mailbox") {
     const p = PROVIDERS[log.provider[i] ?? 0];
     return { id: p?.id ?? "other", label: p?.label ?? "Other" };
   }
@@ -424,12 +424,11 @@ export function metricsReport(log: Log, query: MetricsQuery): MetricsReport {
 export function queueSnapshot(log: Log, filters: Filters = {}): QueueSnapshot {
   const indexes = select(log, 0, log.now + 1, filters);
   const queued = indexes.filter((i) => log.status[i] === DEFERRED);
-  const providers = PROVIDERS.map((p) => ({
-    provider: { id: p.id, label: p.label },
+  const mailboxes = PROVIDERS.map((p) => ({
+    mailbox: { id: p.id, label: p.label },
     total: 0,
     counts: AGE_BUCKETS.map(() => 0),
     rate_per_minute: 0,
-    ...(p.limitPerMinute ? { limit_per_minute: p.limitPerMinute } : {}),
     ...(pausedAt(p.id) !== undefined ? { paused_at: iso(pausedAt(p.id) ?? 0) } : {}),
   }));
   let oldest = 0;
@@ -440,7 +439,7 @@ export function queueSnapshot(log: Log, filters: Filters = {}): QueueSnapshot {
     oldest = Math.max(oldest, age);
     if ((log.attempts[i] ?? 0) === 0) neverAttempted += 1;
     if (QUEUE_LIFETIME - age < 24 * 3600) expiring += 1;
-    const row = providers[log.provider[i] ?? 0];
+    const row = mailboxes[log.provider[i] ?? 0];
     if (!row) continue;
     row.total += 1;
     const bucket = AGE_BUCKETS.findIndex(
@@ -450,25 +449,21 @@ export function queueSnapshot(log: Log, filters: Filters = {}): QueueSnapshot {
   }
   for (const i of indexes) {
     if ((log.created[i] ?? 0) < log.now - 600) continue;
-    const row = providers[log.provider[i] ?? 0];
+    const row = mailboxes[log.provider[i] ?? 0];
     if (row) row.rate_per_minute += 0.1;
   }
   return {
-    as_of: iso(log.now),
+    computed_at: iso(log.now),
     total: queued.length,
     never_attempted: neverAttempted,
     retrying: queued.length - neverAttempted,
     oldest_seconds: oldest,
     expiring_24h: expiring,
     age_buckets: AGE_BUCKETS,
-    providers: providers
+    mailboxes: mailboxes
       .map((p) => ({ ...p, rate_per_minute: Math.round(p.rate_per_minute * 10) / 10 }))
       .filter(
-        (p) =>
-          p.total > 0 ||
-          p.limit_per_minute !== undefined ||
-          p.paused_at !== undefined ||
-          filters.provider?.includes(p.provider.id),
+        (p) => p.total > 0 || p.paused_at !== undefined || filters.mailbox?.includes(p.mailbox.id),
       )
       .sort((a, b) => b.total - a.total),
   };

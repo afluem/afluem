@@ -11,17 +11,20 @@ Every error of `/v1` answers a problem document (RFC 9457) with
   "type": "about:blank",
   "title": "Unprocessable Entity",
   "status": 422,
+  "code": "unprocessable",
   "detail": "every recipient is suppressed: ana@example.org (hard_bounce)",
   "instance": "/v1/emails"
 }
 ```
 
 - `status` repeats the HTTP status, and `title` is its name.
+- `code` says what went wrong in snake_case and stays the same across
+  releases; branch on it. Each status has a general code, and some
+  errors a more precise one, listed under [Codes](#codes).
 - `detail` says what to change, in a sentence meant for a person; log
   it, but do not branch on its text, which can change between versions.
 - `instance` is the path of the request.
-- `type` is `about:blank` for every error, so the status is what code
-  branches on.
+- `type` is `about:blank` for every error.
 
 ## Statuses of a send
 
@@ -39,8 +42,9 @@ calls.
 - 409: another request with the same `Idempotency-Key` is still running.
   Retry after a second; once the first request has queued, the retry
   answers its answer.
-- 413: the composed message is larger than 10 MiB. Send less, or link
-  to large files.
+- 413: the composed message is larger than 10 MiB, or the request body
+  larger than about 14.3 MiB, read before anything else. Send less, or
+  link to large files.
 - 422: the request is valid but cannot be sent: the From domain is not
   a sending domain, the IP pool does not exist, every recipient is
   suppressed, or the `Idempotency-Key` was used with another body. Fix
@@ -48,7 +52,8 @@ calls.
   message.
 - 429: the key's `messages_per_hour` would be passed, and nothing was
   queued; the answer carries `Retry-After` in seconds. Wait that long,
-  then retry.
+  then retry. A 429 also comes after 20 refused keys from one client
+  address in a short time, with `Retry-After` as well.
 - 500: the instance failed; the answer has no `detail`, and the
   instance's log has the error. Retry with the same `Idempotency-Key`.
 - 503: the instance cannot sign, because `AFLUEM_SECRET_KEY` is not set.
@@ -68,6 +73,39 @@ answer and queues nothing again.
 | 503 | Only after the operator sets `AFLUEM_SECRET_KEY`. |
 | 400, 401, 413, 422 | No: the same request gets the same answer. |
 
+## Codes
+
+New codes may appear; a client that meets one it does not know falls
+back on the status.
+
+| Code | Status | Meaning |
+| --- | --- | --- |
+| `invalid_request` | 400 | A parameter or field the operation does not take; `detail` names it. |
+| `unauthenticated` | 401 | No valid session cookie, or for a send no valid API key. |
+| `forbidden` | 403 | The request is not allowed. |
+| `admin_required` | 403 | Only an admin may do this, such as changing IPs, pools, domains, providers, webhooks, queues, suppressions, MTA-STS or sign up. |
+| `origin_refused` | 403 | A change did not come from the instance's own origin. |
+| `signup_closed` | 403 | Sign up is closed to this address, or the instance cannot send the code. |
+| `not_found` | 404 | The id or the path names nothing. |
+| `pool_not_found` | 404, 422 | No IP pool has this name: 404 when the path names it, 422 when the body does. |
+| `method_not_allowed` | 405 | The path exists, but not with that method. |
+| `conflict` | 409 | The request conflicts with the instance's state, such as an `Idempotency-Key` still running. |
+| `pool_name_taken` | 409 | Another pool has this name. |
+| `pool_not_empty` | 409 | The pool has addresses or mail waiting, or is the default. |
+| `no_live_node` | 409 | No live delivery node can take the address or the test send. |
+| `no_ready_address` | 409 | The pool has no address ready to send the test. |
+| `queue_paused` | 409 | The mailbox's queue is paused; resume it to retry its mail. |
+| `already_suppressed` | 409 | The address already has a record on this topic. |
+| `domain_exists` | 409 | The domain is already on this instance. |
+| `payload_too_large` | 413 | The body or the composed message is too large. |
+| `unprocessable` | 422 | The request is well formed but cannot be done, such as a From domain that is not a sending domain. |
+| `rate_limited` | 429 | Too many requests, or a key's hourly limit; `Retry-After` says when to try again. |
+| `internal_error` | 500 | The instance failed; its log has the error. |
+| `not_implemented` | 501 | The instance does not do this yet. |
+| `upstream_failed` | 502 | Amazon EC2 or Amazon SES answered an error. |
+| `unavailable` | 503 | The operation needs something the instance lacks. |
+| `secret_key_missing` | 503 | The operation needs `AFLUEM_SECRET_KEY`. |
+
 ## The rest of the API
 
 Every other `/v1` operation is the console's: it takes the session
@@ -76,11 +114,12 @@ cookie of a signed-in person, not an API key. Its errors add:
 | Status | Why |
 | --- | --- |
 | 401 | `sign in to use the API`: no session, or it expired. Log in answers 401 when the email or the password is wrong. |
-| 403 | A request that changes something came from another origin than the instance's `AFLUEM_PUBLIC_URL`, or the person is not allowed, such as a change only the admin makes. |
-| 404 | The id names nothing, such as a domain that was deleted. A path the API does not have also answers 404, with no `detail`. |
+| 403 | A request that changes something came from another origin than the instance's `AFLUEM_PUBLIC_URL` (`origin_refused`), or the person is a member and the change is one only an admin makes (`admin_required`). A member reads everything, sends, and manages their own API keys, MCP clients and reports. |
+| 404 | The id names nothing, such as a mistyped message id, or a message whose day the retention dropped. A path the API does not have also answers 404, with no `detail`. |
 | 405 | The path exists, but not with that method; no `detail`. |
-| 429 | Too many failed logins; the answer says when to try again. |
-| 502 | A test send reached no receiving server; `detail` says why. |
+| 413 | The body is larger than 1 MiB. |
+| 429 | Too many attempts from this client address: wrong passwords for one email, log in, sign up or code tries, requests without a session, or requests whose session or key was refused. `Retry-After` says how many seconds to wait. |
+| 502 | Amazon EC2 or Amazon SES answered an error to a call the operation needed; `detail` names it. |
 | 503 | The operation needs something the instance lacks, such as `AFLUEM_SECRET_KEY` for webhooks and test sends, or Amazon EC2 to add an address. |
 
 An API key sent to these operations answers 401: a key only sends.
@@ -88,10 +127,10 @@ An API key sent to these operations answers 401: a key only sends.
 ## MCP tools
 
 An MCP tool that fails answers 200 with `isError: true`, as the protocol
-asks; its text is the `detail` the same operation answers on `/v1`, or a
-fixed sentence for a 500. The request log records it
-with the status the same operation answers on `/v1`, such as 404 for a
-domain that does not exist.
+asks; its text is a JSON object with the `status`, `code` and `detail`
+the same operation answers on `/v1`, such as
+`{"status":404,"code":"not_found","detail":"no domain ..."}`, with a
+fixed `detail` for a 500. The request log records it with that status.
 
 ## Find a failed request
 

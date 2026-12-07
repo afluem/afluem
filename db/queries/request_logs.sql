@@ -40,7 +40,8 @@ SELECT count(*) FROM (
 ) AS matched;
 
 -- name: GetRequestLog :one
-SELECT * FROM request_logs WHERE at = $1 AND id = $2;
+SELECT * FROM request_logs
+WHERE at >= sqlc.arg(at)::timestamptz AND at < sqlc.arg(at)::timestamptz + interval '1 millisecond' AND id = sqlc.arg(id);
 
 -- name: AddRequestRollups :exec
 INSERT INTO request_rollups (bucket, source, operation, status, actor_type, actor_id, actor_name, requests, duration_ms)

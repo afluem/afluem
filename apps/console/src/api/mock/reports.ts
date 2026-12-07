@@ -15,7 +15,7 @@ import type {
 } from "../types.ts";
 import { type Filters, type Log, select } from "./engine.ts";
 import { keyOf, measure } from "./stats.ts";
-import { iso } from "./wire.ts";
+import { iso, uuidOf } from "./wire.ts";
 
 /** The server's catalog, as GET /v1/reports/catalog answers it. */
 export const CATALOG: ReportCatalog = {
@@ -28,10 +28,9 @@ export const CATALOG: ReportCatalog = {
       granularities: ["5m", "hour", "day", "week", "month"],
       dimensions: [
         {
-          name: "provider",
-          label: "Provider",
-          description:
-            "Mailbox provider of the recipient, such as gmail; other for every domain not known.",
+          name: "mailbox",
+          label: "Mailbox",
+          description: "Mailbox of the recipient, such as gmail; other for every domain not known.",
         },
         {
           name: "sending_domain",
@@ -274,10 +273,9 @@ export const CATALOG: ReportCatalog = {
       granularities: ["5m", "hour", "day", "week", "month"],
       dimensions: [
         {
-          name: "provider",
-          label: "Provider",
-          description:
-            "Mailbox provider of the recipient, such as gmail; other for every domain not known.",
+          name: "mailbox",
+          label: "Mailbox",
+          description: "Mailbox of the recipient, such as gmail; other for every domain not known.",
         },
         {
           name: "sending_domain",
@@ -323,7 +321,7 @@ export const CATALOG: ReportCatalog = {
       name: "ips",
       label: "IP addresses",
       description:
-        "What each delivery attempt from a sending address ended in, by hour, mailbox provider and address. An address counts in the pool it is in now.",
+        "What each delivery attempt from a sending address ended in, by hour, mailbox and address. An address counts in the pool it is in now.",
       granularities: ["hour", "day", "week", "month"],
       dimensions: [
         {
@@ -332,10 +330,9 @@ export const CATALOG: ReportCatalog = {
           description: "Public sending address.",
         },
         {
-          name: "provider",
-          label: "Provider",
-          description:
-            "Mailbox provider of the recipient, such as gmail; other for every domain not known.",
+          name: "mailbox",
+          label: "Mailbox",
+          description: "Mailbox of the recipient, such as gmail; other for every domain not known.",
         },
         {
           name: "ip_pool",
@@ -628,6 +625,76 @@ export const CATALOG: ReportCatalog = {
         },
       ],
     },
+    {
+      name: "engagement",
+      label: "Opens and clicks",
+      description:
+        "Opens and clicks of the mail of domains with tracking on, counted at the hour each happened. Opens and clicks count every one; a machine's (Apple Mail Privacy Protection, a link scanner, a prefetch) also counts apart, and unique counts the messages a person opened or clicked for the first time.",
+      granularities: ["hour", "day", "week", "month"],
+      dimensions: [
+        {
+          name: "sending_domain",
+          label: "Sending domain",
+          description: "Domain the message was sent from.",
+        },
+        { name: "source", label: "Source", description: "API key that handed the message in." },
+      ],
+      metrics: [
+        {
+          name: "opens",
+          label: "Opens",
+          description: "Loads of the open pixel, machine ones included.",
+          unit: "count",
+          group: "Engagement",
+        },
+        {
+          name: "unique_opens",
+          label: "Unique opens",
+          description: "Messages a person opened for the first time.",
+          unit: "count",
+          group: "Engagement",
+          better: "higher",
+        },
+        {
+          name: "machine_opens",
+          label: "Machine opens",
+          description: "Opens by Apple Mail Privacy Protection, a scanner or a prefetch.",
+          unit: "count",
+          group: "Engagement",
+        },
+        {
+          name: "clicks",
+          label: "Clicks",
+          description: "Clicks on tracked links, machine ones included.",
+          unit: "count",
+          group: "Engagement",
+        },
+        {
+          name: "unique_clicks",
+          label: "Unique clicks",
+          description: "Messages a person clicked a link of for the first time.",
+          unit: "count",
+          group: "Engagement",
+          better: "higher",
+        },
+        {
+          name: "machine_clicks",
+          label: "Machine clicks",
+          description: "Clicks by a link scanner or a prefetch.",
+          unit: "count",
+          group: "Engagement",
+          better: "lower",
+        },
+        {
+          name: "click_to_open_rate",
+          label: "Click-to-open rate",
+          description: "Unique clicks divided by unique opens.",
+          unit: "ratio",
+          group: "Rates",
+          better: "higher",
+        },
+      ],
+    },
   ],
 };
 
@@ -652,15 +719,22 @@ const SLOTS: Record<NonNullable<ReportQuery["granularity"]>, number> = {
 };
 
 /** The coarsest slot each dataset counts by. */
-const MIN_SLOT: Record<string, number> = { ips: HOUR, dmarc: DAY, tls_reports: DAY };
+const MIN_SLOT: Record<string, number> = {
+  ips: HOUR,
+  dmarc: DAY,
+  tls_reports: DAY,
+  engagement: HOUR,
+};
 
 type Value = { key: string; label: string };
 
 const VALUES: Record<string, Value[]> = {
-  provider: [
+  mailbox: [
     { key: "gmail", label: "Gmail" },
-    { key: "outlook", label: "Outlook" },
+    { key: "outlook", label: "Outlook.com" },
     { key: "yahoo", label: "Yahoo" },
+    { key: "icloud", label: "Apple iCloud" },
+    { key: "proton", label: "Proton" },
     { key: "other", label: "Other" },
   ],
   sending_domain: [
@@ -668,8 +742,8 @@ const VALUES: Record<string, Value[]> = {
     { key: "news.example.com", label: "news.example.com" },
   ],
   source: [
-    { key: "key_billing", label: "billing" },
-    { key: "key_onboarding", label: "onboarding" },
+    { key: "00000001-0000-7000-8000-0000000000a1", label: "prod-billing" },
+    { key: "00000002-0000-7000-8000-0000000000a1", label: "prod-auth" },
   ],
   ip_pool: [
     { key: "default", label: "default" },
@@ -737,9 +811,9 @@ const VALUES: Record<string, Value[]> = {
     { key: "535", label: "535" },
   ],
   actor: [
-    { key: "key_01", label: "prod-billing" },
+    { key: "00000001-0000-7000-8000-0000000000a1", label: "prod-billing" },
     { key: "cli_7Kq2mXo9TbR4vWc1nZy8aD", label: "Claude Code" },
-    { key: "usr_01", label: "ana@example.com" },
+    { key: "00000001-0000-7000-8000-0000000000e1", label: "ana@example.com" },
   ],
 };
 
@@ -837,7 +911,7 @@ function deliveriesReport(
   const span = end - start;
   const compare = q.compare === "previous_period";
   const filters: Filters = {};
-  for (const d of ["provider", "sending_domain", "source", "ip_pool"] as const) {
+  for (const d of ["mailbox", "sending_domain", "source", "ip_pool"] as const) {
     const keep = q.filters?.[d];
     if (keep?.length) filters[d] = keep;
   }
@@ -1018,20 +1092,19 @@ export function queryReport(q: ReportQuery, now: number, fresh: boolean, log?: L
 
 const BUILTIN_REPORTS: Omit<SavedReport, "shared" | "builtin" | "editable">[] = [
   {
-    id: "builtin-deliveries-by-provider",
-    name: "Deliveries by provider",
-    description:
-      "What each mailbox provider did with the mail of the last 7 days, against the 7 before.",
+    id: "00000000-0000-7000-8000-000000000001",
+    name: "Deliveries by mailbox",
+    description: "What each mailbox did with the mail of the last 7 days, against the 7 before.",
     definition: {
       dataset: "deliveries",
       metrics: ["sent", "delivered_rate", "deferred_rate", "returned_rate", "latency_p95"],
-      dimensions: ["provider"],
+      dimensions: ["mailbox"],
       window: "7d",
       compare: "previous_period",
     },
   },
   {
-    id: "builtin-returned-by-cause",
+    id: "00000000-0000-7000-8000-000000000002",
     name: "Returned by cause",
     description: "Returns of the last 30 days by day, split by recipient, policy and expiry.",
     definition: {
@@ -1048,31 +1121,31 @@ const BUILTIN_REPORTS: Omit<SavedReport, "shared" | "builtin" | "editable">[] = 
     },
   },
   {
-    id: "builtin-deferrals-by-reply-code",
+    id: "00000000-0000-7000-8000-000000000003",
     name: "Deferrals by reply code",
-    description: "The 4xx replies of the last 7 days by code and provider.",
+    description: "The 4xx replies of the last 7 days by code and mailbox.",
     definition: {
       dataset: "replies",
       metrics: ["attempts"],
-      dimensions: ["code", "provider"],
+      dimensions: ["code", "mailbox"],
       window: "7d",
       filters: { code: ["4xx"] },
       limit: 20,
     },
   },
   {
-    id: "builtin-tls-by-provider",
-    name: "TLS by provider",
-    description: "The share of deliveries over TLS of the last 30 days by mailbox provider.",
+    id: "00000000-0000-7000-8000-000000000004",
+    name: "TLS by mailbox",
+    description: "The share of deliveries over TLS of the last 30 days by mailbox.",
     definition: {
       dataset: "deliveries",
       metrics: ["tls_rate", "delivered_tls"],
-      dimensions: ["provider"],
+      dimensions: ["mailbox"],
       window: "30d",
     },
   },
   {
-    id: "builtin-dmarc-pass-by-source",
+    id: "00000000-0000-7000-8000-000000000005",
     name: "DMARC pass rate by source",
     description:
       "The addresses that sent mail as the instance's domains in the last 30 days, the least passing first.",
@@ -1102,7 +1175,7 @@ export function resetSavedReports(seed = true) {
   saved = seed
     ? [
         {
-          id: "rep_gmail_week",
+          id: uuidOf(1, 0, "b"),
           name: "Gmail week",
           description: "Gmail's deliveries by day.",
           definition: {
@@ -1110,7 +1183,7 @@ export function resetSavedReports(seed = true) {
             metrics: ["sent", "delivered_rate"],
             granularity: "day",
             window: "7d",
-            filters: { provider: ["gmail"] },
+            filters: { mailbox: ["gmail"] },
           },
           shared: true,
           builtin: false,
@@ -1148,7 +1221,7 @@ export function createReport(input: SavedReportInput, now: number): SavedReport 
   const description = input.description ?? "";
   checkSaved(input.name, description, input.definition);
   const r: SavedReport = {
-    id: `rep_${next++}`,
+    id: uuidOf(1, next++, "b"),
     name: input.name,
     description,
     definition: input.definition,

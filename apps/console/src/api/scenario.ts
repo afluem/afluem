@@ -1,4 +1,4 @@
-export const SCENARIOS = ["empty", "error", "slow", "all-clear", "update", "first-run"] as const;
+export const SCENARIOS = ["empty", "error", "slow", "all-clear", "first-run"] as const;
 
 export type Scenario = (typeof SCENARIOS)[number];
 

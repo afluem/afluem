@@ -204,7 +204,8 @@ Delivery happens after the answer, and the key cannot read a message
 back. To learn the outcome in code, subscribe a
 [webhook](/docs/console/webhooks/) to `message.delivered`,
 `message.deferred`, `message.returned`, `message.complained` and
-`message.unsubscribed`.
+`message.unsubscribed`; with [tracking](/docs/guides/tracking/) on for
+the domain, `message.opened` and `message.clicked` too.
 
 ## Suppressed recipients
 
@@ -238,6 +239,7 @@ status.
 ## Limits
 
 A key can carry `messages_per_hour` (Settings > API keys), counted by
-recipient over the last hour; a request that would pass it answers 429
-and queues none of its recipients. The instance-wide limits are under
+recipient in each UTC clock hour; a request that would pass it answers
+429 with `Retry-After` until the next hour and queues none of its
+recipients. The instance-wide limits are under
 [Settings > Sending limits](/docs/console/settings/sending-limits/).

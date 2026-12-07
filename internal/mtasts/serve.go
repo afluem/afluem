@@ -27,10 +27,6 @@ const PolicyPath = "/.well-known/mta-sts.txt"
 // to undo enforce within days.
 const ServedMaxAge = 7 * 24 * time.Hour
 
-// DefaultMode is the mode of the policy the instance serves until an
-// admin changes it.
-const DefaultMode = ModeTesting
-
 // StoredMode reads the mode of the policy the instance serves.
 func StoredMode(pool *pgxpool.Pool) func(context.Context) (Mode, error) {
 	return func(ctx context.Context) (Mode, error) {

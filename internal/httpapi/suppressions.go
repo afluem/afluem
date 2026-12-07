@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
-	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -17,6 +16,10 @@ import (
 	"github.com/afluem/afluem/internal/suppressions"
 )
 
+// maxOffset is the largest offset a cursor holds, so an offset plus a
+// page fits an int32.
+const maxOffset = 1 << 30
+
 // page reads the limit and the cursor of a paged list: the offset of its
 // first row and the number of rows.
 func page(limit *int, cursor *string) (offset, n int, err error) {
@@ -26,7 +29,7 @@ func page(limit *int, cursor *string) (offset, n int, err error) {
 	if cursor != nil && *cursor != "" {
 		b, derr := base64.RawURLEncoding.DecodeString(*cursor)
 		v, cerr := strconv.Atoi(string(b))
-		if derr != nil || cerr != nil || v < 0 {
+		if derr != nil || cerr != nil || v < 0 || v > maxOffset {
 			return 0, 0, badRequest("cursor is not a next_cursor of this list")
 		}
 		offset = v
@@ -58,57 +61,23 @@ func (s Server) ListSuppressions(ctx context.Context, req ListSuppressionsReques
 			reasons = append(reasons, string(r))
 		}
 	}
-	q := store.New(s.pool)
-	search := strings.TrimSpace(deref(req.Params.Q))
-	total, err := q.CountActiveSuppressionRecords(ctx, store.CountActiveSuppressionRecordsParams{Tenants: suppressions.Tenants, Q: search, Reasons: reasons})
-	if err != nil {
-		return nil, fmt.Errorf("count suppressions: %w", err)
-	}
-	rows, err := q.ListActiveSuppressionRecords(ctx, store.ListActiveSuppressionRecordsParams{
-		Tenants: suppressions.Tenants, Q: search, Reasons: reasons,
-		RowLimit: int32(limit), RowOffset: int32(min(offset, int(total))), //nolint:gosec // G115: limit is at most 100 and offset at most the count
-	})
-	if err != nil {
-		return nil, fmt.Errorf("list suppressions: %w", err)
-	}
-	counts, err := suppressionCounts(ctx, q, search)
+	p, err := suppressions.List(ctx, s.pool, store.Deref(req.Params.Q), reasons, offset, limit)
 	if err != nil {
 		return nil, err
 	}
-	out := ListSuppressions200JSONResponse{Total: int(total), Data: []Suppression{}, Counts: counts}
-	for _, r := range rows {
-		out.Data = append(out.Data, suppressionOf(suppressions.RecordOf(r), r.MessageID))
+	out := ListSuppressions200JSONResponse{Total: p.Total, Data: []Suppression{}, Counts: SuppressionCounts{
+		HardBounce: p.ByReason[string(SuppressionReasonHardBounce)],
+		Complaint:  p.ByReason[string(SuppressionReasonComplaint)],
+		Manual:     p.ByReason[string(SuppressionReasonManual)],
+	}}
+	for _, n := range p.ByReason {
+		out.Counts.All += n
 	}
-	if end := offset + len(rows); end < int(total) {
+	for _, r := range p.Records {
+		out.Data = append(out.Data, suppressionOf(r.Record, r.MessageID))
+	}
+	if end := offset + len(p.Records); end < p.Total {
 		out.HasMore, out.NextCursor = true, nextCursor(end)
-	}
-	return out, nil
-}
-
-// suppressionCounts counts the active records that match search by
-// reason, whatever the reason filter, so each choice of the filter shows
-// what it would list.
-func suppressionCounts(ctx context.Context, q *store.Queries, search string) (SuppressionCounts, error) {
-	rows, err := q.CountActiveSuppressionRecordsByReason(ctx, store.CountActiveSuppressionRecordsByReasonParams{Tenants: suppressions.Tenants, Q: search})
-	if err != nil {
-		return SuppressionCounts{}, fmt.Errorf("count suppressions by reason: %w", err)
-	}
-	var out SuppressionCounts
-	for _, r := range rows {
-		n := int(r.Records)
-		out.All += n
-		switch SuppressionReason(r.Reason) {
-		case SuppressionReasonHardBounce:
-			out.HardBounce = n
-		case SuppressionReasonSoftBounce:
-			out.SoftBounce = n
-		case SuppressionReasonComplaint:
-			out.Complaint = n
-		case SuppressionReasonUnsubscribe:
-			out.Unsubscribe = n
-		case SuppressionReasonManual:
-			out.Manual = n
-		}
 	}
 	return out, nil
 }
@@ -120,31 +89,20 @@ func (s Server) GetSuppression(ctx context.Context, req GetSuppressionRequestObj
 	if err != nil {
 		return nil, notFound(req.Recipient + " is not suppressed")
 	}
-	list := suppressions.New(s.pool)
-	rows, err := store.New(s.pool).FindSuppressionRecords(ctx, store.FindSuppressionRecordsParams{Recipient: recipient, Tenants: []string{suppressions.Tenant}})
-	if err != nil {
-		return nil, fmt.Errorf("get suppression: %w", err)
-	}
-	if len(rows) == 0 {
+	l, err := suppressions.Get(ctx, s.pool, recipient, time.Now())
+	if errors.Is(err, suppressions.ErrNotSuppressed) {
 		return nil, notFound(recipient + " is not suppressed")
 	}
-	out := GetSuppression200JSONResponse{Recipient: recipient, Records: []Suppression{}}
-	now := time.Now()
-	for _, row := range rows {
-		if r := suppressions.RecordOf(row); r.Active(now) {
-			out.Records = append(out.Records, suppressionOf(r, row.MessageID))
-		}
-	}
-	transactional, err := list.Check(ctx, suppression.Request{Tenant: suppressions.Tenant, Recipient: recipient, Transactional: true})
 	if err != nil {
-		return nil, fmt.Errorf("check transactional: %w", err)
+		return nil, err
 	}
-	marketing, err := list.Check(ctx, suppression.Request{Tenant: suppressions.Tenant, Recipient: recipient})
-	if err != nil {
-		return nil, fmt.Errorf("check marketing: %w", err)
+	out := GetSuppression200JSONResponse{
+		Recipient: recipient, Records: []Suppression{},
+		Transactional: SuppressionDetailTransactional(l.Transactional), Marketing: SuppressionDetailMarketing(l.Marketing),
 	}
-	out.Transactional = SuppressionDetailTransactional(transactional.Status)
-	out.Marketing = SuppressionDetailMarketing(marketing.Status)
+	for _, r := range l.Records {
+		out.Records = append(out.Records, suppressionOf(r.Record, r.MessageID))
+	}
 	return out, nil
 }
 
@@ -159,33 +117,14 @@ func (s Server) AddSuppression(ctx context.Context, req AddSuppressionRequestObj
 	if err != nil {
 		return nil, badRequest("recipient must be an email address")
 	}
-	topic := strings.TrimSpace(b.Topic)
-	if topic == "" {
-		topic = suppression.AllMail
-	}
-	list := suppressions.New(s.pool)
-	all, err := list.Records(ctx, suppressions.Tenant, recipient)
-	if err != nil {
-		return nil, fmt.Errorf("add suppression: %w", err)
-	}
-	now := time.Now()
-	for _, r := range all {
-		if r.Topic == topic && r.Active(now) {
-			return nil, problem{http.StatusConflict, recipient + " already has a record on this topic"}
-		}
-	}
-	r, err := list.Suppress(ctx, suppression.Record{
-		Tenant:    suppressions.Tenant,
-		Recipient: recipient,
-		Topic:     topic,
-		Reason:    suppression.ReasonManual,
-		Source:    strings.TrimSpace(deref(b.Note)),
-	})
-	if errors.Is(err, suppression.ErrInvalidRecord) || errors.Is(err, suppression.ErrInvalidScope) {
-		return nil, badRequest("topic must be *, *marketing or a topic name, and the note printable text")
-	}
-	if err != nil {
-		return nil, fmt.Errorf("add suppression: %w", err)
+	r, err := suppressions.Add(ctx, s.pool, recipient, b.Topic, store.Deref(b.Note), time.Now())
+	switch {
+	case errors.Is(err, suppressions.ErrAlreadySuppressed):
+		return nil, problem{http.StatusConflict, codeAlreadySuppressed, recipient + " already has a record on this topic"}
+	case errors.Is(err, suppressions.ErrInvalid):
+		return nil, badRequest(err.Error()[len("suppressions: "):])
+	case err != nil:
+		return nil, err
 	}
 	return AddSuppression201JSONResponse(suppressionOf(r, pgtype.UUID{})), nil
 }
@@ -198,24 +137,12 @@ func (s Server) RemoveSuppression(ctx context.Context, req RemoveSuppressionRequ
 	if err != nil {
 		return nil, notFound("no record for " + req.Recipient + " on " + req.Params.Topic)
 	}
-	list := suppressions.New(s.pool)
-	all, err := list.Records(ctx, suppressions.Tenant, recipient)
-	if err != nil {
-		return nil, fmt.Errorf("remove suppression: %w", err)
-	}
-	removed := 0
-	now := time.Now()
-	for _, r := range all {
-		if r.Topic != req.Params.Topic || !r.Active(now) {
-			continue
-		}
-		if _, err := list.Revoke(ctx, r.Key()); err != nil {
-			return nil, fmt.Errorf("remove suppression: %w", err)
-		}
-		removed++
-	}
-	if removed == 0 {
+	err = suppressions.Remove(ctx, s.pool, recipient, req.Params.Topic, time.Now())
+	if errors.Is(err, suppressions.ErrNoRecord) {
 		return nil, notFound("no record for " + recipient + " on " + req.Params.Topic)
+	}
+	if err != nil {
+		return nil, err
 	}
 	return RemoveSuppression204Response{}, nil
 }
@@ -229,10 +156,10 @@ func suppressionOf(r suppression.Record, message pgtype.UUID) Suppression {
 		CreatedAt:  r.CreatedAt,
 	}
 	if r.Source != "" {
-		out.Evidence = strp(r.Source)
+		out.Evidence = store.Text(r.Source)
 	}
 	if message.Valid {
-		out.MessageId = strp(message.String())
+		out.MessageId = store.Text(message.String())
 	}
 	if !r.ExpiresAt.IsZero() {
 		e := r.ExpiresAt

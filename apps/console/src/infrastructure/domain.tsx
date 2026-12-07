@@ -20,8 +20,9 @@ import { stringifySearch } from "../search.ts";
 import { useTitle } from "../title.ts";
 import { ApiRequestButton } from "./api-request.tsx";
 import { read, segment, write } from "./api-requests.ts";
-import { failure } from "./copy.ts";
+import { errorText, failure } from "./copy.ts";
 import { dmarcHref } from "./dmarc-model.ts";
+import { DomainTracking } from "./domain-tracking.tsx";
 import {
   DOMAIN_STATUS,
   DOMAINS_PATH,
@@ -42,6 +43,7 @@ export const domainRequests = (id: string, name?: string) => [
   read(`/v1/domains/${segment(id)}`),
   ...(name ? [read("/v1/stats/metrics", { ...STATS, sending_domain: name })] : []),
   write("POST", `/v1/domains/${segment(id)}/check`),
+  write("PATCH", `/v1/domains/${segment(id)}`),
 ];
 
 function checkLines(d: DomainDetail): ReceiptLine[] {
@@ -209,7 +211,7 @@ export function DomainPage({ id }: { id: string }) {
       />
       {check.isError ? (
         <Alert tone="fail" title="The check did not run.">
-          {check.error.message}
+          {errorText(check.error)}
         </Alert>
       ) : null}
       {issue ? (
@@ -262,6 +264,7 @@ export function DomainPage({ id }: { id: string }) {
           </Section>
         );
       })}
+      {d ? <DomainTracking domain={d} /> : null}
       {d?.last_check ? (
         <Section
           title="Last check"

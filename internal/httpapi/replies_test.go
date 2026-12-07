@@ -44,15 +44,15 @@ func TestReplyStats(t *testing.T) {
 		if i == 2 {
 			text = "550 5.1.1 User unknown"
 		}
-		if _, err := pool.Exec(t.Context(), `INSERT INTO delivery_events (connection_id, key, source, type, provider_message_id, recipient, occurred_at, reply_code, reply_enhanced, reply_text)
-			VALUES ($1, $2, 'ses', 'bounced', $2, $3, $4, 550, '5.1.1', $5)`, conn, "k"+rcpt, rcpt, base.Add(time.Duration(i)*time.Second), text); err != nil {
+		if _, err := pool.Exec(t.Context(), `INSERT INTO delivery_events (message_id, connection_id, key, source, type, provider_message_id, recipient, occurred_at, reply_code, reply_enhanced, reply_text)
+			VALUES (uuidv7(), $1, $2, 'ses', 'bounced', $2, $3, $4, 550, '5.1.1', $5)`, conn, "k"+rcpt, rcpt, base.Add(time.Duration(i)*time.Second), text); err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	var all ReplyStatsList
 	a.do(http.MethodGet, "/v1/stats/replies?window=24h", "", http.StatusOK, &all)
-	if len(all.Data) != 3 || all.Data[0].Code != 451 || all.Data[0].Count != 4 || all.Data[0].TopProvider == nil || all.Data[0].TopProvider.Id != "gmail" ||
+	if len(all.Data) != 3 || all.Data[0].Code != 451 || all.Data[0].Count != 4 || all.Data[0].TopMailbox == nil || all.Data[0].TopMailbox.Id != "gmail" ||
 		all.Data[0].Category == nil || *all.Data[0].Category != ReplyCategoryMailboxFull || all.Data[2].Code != 250 || all.Data[2].Category != nil {
 		t.Fatalf("replies %+v", all.Data)
 	}
@@ -75,7 +75,7 @@ func TestReplyStats(t *testing.T) {
 
 	for path, want := range map[string]int{
 		"/v1/stats/replies?class=deferred":                  1,
-		"/v1/stats/replies?provider=other":                  1,
+		"/v1/stats/replies?mailbox=other":                   1,
 		"/v1/stats/replies?sending_domain=News.Example.com": 1,
 		"/v1/stats/replies?limit=1":                         1,
 		"/v1/stats/replies?source=key_01":                   0,

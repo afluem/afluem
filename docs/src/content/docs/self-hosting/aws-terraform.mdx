@@ -1,0 +1,56 @@
+---
+title: AWS with Terraform
+description: Run Afluem on Amazon Web Services with the afluem-terraform modules.
+---
+
+The [afluem-terraform](https://github.com/afluem/afluem-terraform)
+repository holds Terraform modules that deploy one complete instance on
+AWS, one role per service:
+
+| Role | Runs on |
+|---|---|
+| `edge` | ECS Fargate tasks behind a Network Load Balancer: HTTPS for the console, `/v1` and `/mcp`, port 80 for ACME, and 587 for SMTP submission |
+| `track` | ECS Fargate tasks behind their own Network Load Balancer, which passes TLS through on 443 |
+| `jobs` | ECS Fargate tasks with no listener |
+| `delivery` | One EC2 instance per node in a public subnet, on the host network, with its own network interface for the sending addresses and their Elastic IPs |
+| PostgreSQL 18 | Amazon RDS, Multi-AZ, with point-in-time recovery |
+
+The modules also create the network, the secrets
+(`AFLUEM_SECRET_KEY` and `AFLUEM_DATABASE_URL`, encrypted with a KMS
+key), the Route 53 records (the host names, MX, MTA-STS, TLS reports and
+the instance's SPF record), the log groups and the alarms. One call of
+its `afluem` module is one instance.
+
+## Before the first apply
+
+- Ask AWS to lift the port 25 restriction and raise the Elastic IP quota
+  in the Region; without the first, mail to MX hosts times out. The
+  repository's runbooks have the request.
+- Have a Route 53 hosted zone for the instance's names. The modules
+  point `track.<hostname>` at the track load balancer, the name every
+  customer tracking subdomain CNAMEs to.
+- Pick a release and its image digest from the
+  [releases page](https://github.com/afluem/afluem/releases): the modules
+  run the image by digest.
+
+## Deploy
+
+The repository's README has the steps: copy the example backend and
+variables of `environments/production`, set the zone, the names, the
+release and the digest, then review the plan. The repository has no
+apply recipe; apply from your CI or terminal after reviewing the plan.
+
+After the first apply:
+
+- escrow `AFLUEM_SECRET_KEY` apart from the database backups
+  ([Backup and restore](/docs/self-hosting/backup/));
+- add sending addresses on IPs and pools; each goes to the delivery node
+  with the fewest addresses, and warms up as
+  [Amazon EC2](/docs/self-hosting/amazon-ec2/#warm-up) describes.
+
+## Upgrade
+
+The modules define a one-off `afluem migrate` task; the repository's
+upgrade runbook runs it with the new release before the services roll,
+so the old tasks keep serving on the new schema as
+[Upgrading](/docs/self-hosting/upgrading/) describes.

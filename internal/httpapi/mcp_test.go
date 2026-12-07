@@ -12,12 +12,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/afluem/afluem/internal/oauth"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	authpkg "github.com/afluem/afluem/internal/auth"
 	"github.com/afluem/afluem/internal/connection/connectiontest"
 	"github.com/afluem/afluem/internal/domains"
-	"github.com/afluem/afluem/internal/mta"
+	"github.com/afluem/afluem/internal/queue"
 	"github.com/afluem/afluem/internal/requestlog"
 	"github.com/afluem/afluem/internal/secrets"
 )
@@ -46,7 +48,7 @@ func grant(t *testing.T, a *api, expires time.Duration) string {
 	if a.cookie == nil {
 		a.signIn()
 	}
-	token := AccessTokenPrefix + strings.Repeat("T", 43)
+	token := oauth.AccessTokenPrefix + strings.Repeat("T", 43)
 	if _, err := a.pool.Exec(t.Context(), `
 WITH c AS (
   INSERT INTO oauth_clients (id, name, redirect_uris, created_at) VALUES ('cli_test', 'Test', ARRAY['http://127.0.0.1/cb'], now()) RETURNING id
@@ -64,7 +66,7 @@ INSERT INTO oauth_tokens (token_hash, grant_id, kind, expires_at) SELECT $1, g.i
 // new grant's access token.
 func regrant(t *testing.T, a *api) string {
 	t.Helper()
-	token := AccessTokenPrefix + strings.Repeat("U", 43)
+	token := oauth.AccessTokenPrefix + strings.Repeat("U", 43)
 	if _, err := a.pool.Exec(t.Context(), `
 WITH g AS (
   INSERT INTO oauth_grants (client_id, user_id, scope, created_at)
@@ -99,7 +101,7 @@ func startMCP(t *testing.T) *mcpServer {
 		t.Fatal(err)
 	}
 	requests := requestlog.NewRecorder(pool, slog.New(slog.DiscardHandler), 4096)
-	d := Deps{Pool: pool, Requests: requests, Secrets: box, Hostname: "mail.example.com", PublicURL: "https://mail.example.com/", Enqueuer: &mta.Enqueuer{Pool: pool, Secrets: box, Now: time.Now}}
+	d := Deps{Pool: pool, Requests: requests, Secrets: box, Hostname: "mail.example.com", PublicURL: "https://mail.example.com/", Enqueuer: &queue.Enqueuer{Pool: pool, Secrets: box, Now: time.Now}}
 	srv := httptest.NewServer(MCP(d))
 	t.Cleanup(srv.Close)
 	m := &mcpServer{t: t, a: &api{t: t, pool: pool, h: New(d)}, url: srv.URL, requests: requests}
@@ -148,7 +150,7 @@ func TestMCPTakesOnlyAnOAuthAccessToken(t *testing.T) {
 	if code, got := m.answer(""); code != http.StatusUnauthorized || !strings.Contains(got, `resource_metadata="https://mail.example.com/.well-known/oauth-protected-resource/mcp"`) {
 		t.Errorf("no token: %d %q", code, got)
 	}
-	for name, token := range map[string]string{"an API key": m.sender.Key, "an unknown token": AccessTokenPrefix + strings.Repeat("A", 43)} {
+	for name, token := range map[string]string{"an API key": m.sender.Key, "an unknown token": oauth.AccessTokenPrefix + strings.Repeat("A", 43)} {
 		if code, got := m.answer(token); code != http.StatusUnauthorized || got != challenge {
 			t.Errorf("%s: %d %q", name, code, got)
 		}
@@ -202,7 +204,7 @@ func TestMCPTools(t *testing.T) {
 	if err := json.Unmarshal([]byte(text), &domainList); isErr || err != nil || len(domainList.Data) != 1 || domainList.Data[0].Name != "example.com" {
 		t.Fatalf("list_domains %v %s", isErr, text)
 	}
-	if text, isErr = call(t, cs, "get_domain", map[string]any{"id": "missing"}); !isErr || !strings.Contains(text, "domain") {
+	if text, isErr = call(t, cs, "get_domain", map[string]any{"id": "missing"}); !isErr || !strings.Contains(text, `{"status":404,"code":"not_found","detail":`) {
 		t.Fatalf("get_domain missing: %v %s", isErr, text)
 	}
 
@@ -219,6 +221,27 @@ func TestMCPTools(t *testing.T) {
 	}
 	if text, isErr = call(t, cs, "list_messages", map[string]any{"window": "30d"}); !isErr || !strings.Contains(text, "window") {
 		t.Fatalf("bad window: %v %s", isErr, text)
+	}
+	for _, args := range []map[string]any{
+		{"mailbox": []string{"other"}, "sending_domain": []string{"example.com"}, "source": []string{m.sender.Id}, "sort": "created_at"},
+		{"ip_pool": []string{"default"}, "window": "1h"},
+	} {
+		text, isErr = call(t, cs, "list_messages", args)
+		if err := json.Unmarshal([]byte(text), &msgs); isErr || err != nil || len(msgs.Data) != 1 {
+			t.Errorf("list_messages %v: %v %s", args, isErr, text)
+		}
+	}
+	for _, args := range []map[string]any{{"engagement": []string{"opened"}}, {"mailbox": []string{"gmail"}}, {"ip_pool": []string{"bulk"}}} {
+		text, isErr = call(t, cs, "list_messages", args)
+		if err := json.Unmarshal([]byte(text), &msgs); isErr || err != nil || len(msgs.Data) != 0 {
+			t.Errorf("list_messages %v: %v %s", args, isErr, text)
+		}
+	}
+	if text, isErr = call(t, cs, "list_messages", map[string]any{"engagement": []string{"replied"}}); !isErr || !strings.Contains(text, `"code":"invalid_request"`) {
+		t.Errorf("a bad engagement filter: %v %s", isErr, text)
+	}
+	if text, isErr = call(t, cs, "list_suppressions", map[string]any{"reason": []string{"soft_bounce"}}); !isErr || !strings.Contains(text, "hard_bounce, complaint or manual") {
+		t.Errorf("a bad reason filter: %v %s", isErr, text)
 	}
 	text, isErr = call(t, cs, "list_source_stats", map[string]any{"window": "1h"})
 	var sources SourceStatsList
@@ -243,12 +266,12 @@ func TestMCPTools(t *testing.T) {
 	if text, isErr := call(t, cs, "list_tls_reports", map[string]any{"window": "30d"}); isErr || !strings.Contains(text, `"window":"30d"`) || !strings.Contains(text, `"data":[]`) {
 		t.Errorf("list_tls_reports: %v %s", isErr, text)
 	}
-	text, isErr = call(t, cs, "get_queue", map[string]any{"provider": []string{"other"}, "sending_domain": []string{"example.com"}})
+	text, isErr = call(t, cs, "get_queue", map[string]any{"mailbox": []string{"other"}, "sending_domain": []string{"example.com"}})
 	var queue QueueSnapshot
-	if err := json.Unmarshal([]byte(text), &queue); isErr || err != nil || queue.Total != 1 || len(queue.Providers) != 1 || queue.Providers[0].Provider.Id != "other" {
+	if err := json.Unmarshal([]byte(text), &queue); isErr || err != nil || queue.Total != 1 || len(queue.Mailboxes) != 1 || queue.Mailboxes[0].Mailbox.Id != "other" {
 		t.Fatalf("get_queue %v %s", isErr, text)
 	}
-	if text, isErr = call(t, cs, "get_queue", map[string]any{"provider": []string{"gmail"}}); isErr || !strings.Contains(text, `"total":0`) {
+	if text, isErr = call(t, cs, "get_queue", map[string]any{"mailbox": []string{"gmail"}}); isErr || !strings.Contains(text, `"total":0`) {
 		t.Errorf("get_queue for gmail: %v %s", isErr, text)
 	}
 	if text, isErr = call(t, cs, "get_queue", map[string]any{"sending_domain": []string{"example.net"}}); isErr || !strings.Contains(text, `"total":0`) {
@@ -314,26 +337,38 @@ func TestMCPWriteTools(t *testing.T) {
 	fails("remove_suppression", map[string]any{"recipient": "ana@example.org", "topic": "*"}, "ana@example.org")
 	ok("get_suppression", map[string]any{"recipient": "bia@example.org"}, "*marketing")
 
-	ok("pause_queue", map[string]any{"provider": "gmail"}, `"paused_at"`)
-	fails("retry_queue", map[string]any{"provider": "gmail"}, "is paused")
-	ok("get_queue", map[string]any{"provider": []string{"gmail"}}, `"paused_at"`)
-	ok("resume_queue", map[string]any{"provider": "gmail"}, `"id":"gmail"`)
-	ok("retry_queue", map[string]any{"provider": "gmail"}, `"retried":0`)
-	if text, _ := call(t, cs, "get_queue", map[string]any{"provider": []string{"gmail"}}); strings.Contains(text, `"paused_at"`) {
+	ok("pause_queue", map[string]any{"mailbox": "gmail"}, `"paused_at"`)
+	fails("retry_queue", map[string]any{"mailbox": "gmail"}, `"code":"queue_paused"`)
+	ok("get_queue", map[string]any{"mailbox": []string{"gmail"}}, `"paused_at"`)
+	ok("resume_queue", map[string]any{"mailbox": "gmail"}, `"id":"gmail"`)
+	ok("retry_queue", map[string]any{"mailbox": "gmail"}, `"retried":0`)
+	if text, _ := call(t, cs, "get_queue", map[string]any{"mailbox": []string{"gmail"}}); strings.Contains(text, `"paused_at"`) {
 		t.Errorf("gmail still paused: %s", text)
 	}
-	fails("pause_queue", map[string]any{"provider": "aol"}, "no mailbox provider aol")
+	fails("pause_queue", map[string]any{"mailbox": "aol"}, "no mailbox aol")
 
 	fails("pause_ip", map[string]any{"address": "203.0.113.9"}, "no sending address 203.0.113.9")
 	if _, err := m.a.pool.Exec(t.Context(), `INSERT INTO ips (pool_id, network_interface_id, public_address) SELECT id, 'eni-1', '203.0.113.9' FROM ip_pools WHERE name = 'default'`); err != nil {
 		t.Fatal(err)
 	}
-	ok("pause_ip", map[string]any{"address": "203.0.113.9", "reason": "Listed on zen.spamhaus.org"}, `"reason":"Listed on zen.spamhaus.org"`)
+	ok("pause_ip", map[string]any{"address": "203.0.113.9", "reason": "Listed on zen.spamhaus.org"}, `"pause_reason":"Listed on zen.spamhaus.org"`)
 	ok("get_ip", map[string]any{"address": "203.0.113.9"}, `"state":"paused"`)
 	ok("resume_ip", map[string]any{"address": "203.0.113.9"}, "203.0.113.9")
 	if text, _ := call(t, cs, "get_ip", map[string]any{"address": "203.0.113.9"}); strings.Contains(text, `"paused"`) {
 		t.Errorf("address still paused: %s", text)
 	}
+
+	if _, err := m.a.pool.Exec(t.Context(), `UPDATE users SET role = 'member'`); err != nil {
+		t.Fatal(err)
+	}
+	for name, args := range map[string]map[string]any{
+		"add_domain": {"name": "example.org"}, "add_suppression": {"recipient": "dora@example.org"},
+		"remove_suppression": {"recipient": "bia@example.org", "topic": "*marketing"}, "pause_queue": {"mailbox": "gmail"},
+		"resume_queue": {"mailbox": "gmail"}, "retry_queue": {"mailbox": "gmail"}, "pause_ip": {"address": "203.0.113.9"}, "resume_ip": {"address": "203.0.113.9"},
+	} {
+		fails(name, args, `{"status":403,"code":"admin_required"`)
+	}
+	ok("get_suppression", map[string]any{"recipient": "bia@example.org"}, "*marketing")
 }
 
 func TestMCPReportTools(t *testing.T) {
@@ -349,22 +384,22 @@ func TestMCPReportTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	var shared, private SavedReport
-	m.a.do(http.MethodPost, "/v1/reports", `{"name":"Shared","shared":true,"definition":{"dataset":"deliveries","metrics":["sent"],"dimensions":["provider"],"window":"24h"}}`, http.StatusCreated, &shared)
+	m.a.do(http.MethodPost, "/v1/reports", `{"name":"Shared","shared":true,"definition":{"dataset":"deliveries","metrics":["sent"],"dimensions":["mailbox"],"window":"24h"}}`, http.StatusCreated, &shared)
 	m.a.do(http.MethodPost, "/v1/reports", `{"name":"Private","definition":{"dataset":"deliveries","metrics":["sent"],"window":"24h"}}`, http.StatusCreated, &private)
 
 	text, isErr := call(t, cs, "list_report_fields", map[string]any{})
 	if isErr || !strings.Contains(text, `"tls_reports"`) {
 		t.Fatalf("list_report_fields: %s", text)
 	}
-	text, isErr = call(t, cs, "query_report", map[string]any{"dataset": "deliveries", "metrics": []string{"sent"}, "dimensions": []string{"provider"}, "window": "24h"})
-	if isErr || !strings.Contains(text, `"columns":["provider","provider_id","sent"]`) || !strings.Contains(text, `"rows":[["Gmail","gmail","10"]]`) {
+	text, isErr = call(t, cs, "query_report", map[string]any{"dataset": "deliveries", "metrics": []string{"sent"}, "dimensions": []string{"mailbox"}, "window": "24h"})
+	if isErr || !strings.Contains(text, `"columns":["mailbox","mailbox_id","sent"]`) || !strings.Contains(text, `"rows":[["Gmail","gmail","10"]]`) {
 		t.Fatalf("query_report: %s", text)
 	}
 	if text, isErr = call(t, cs, "query_report", map[string]any{"dataset": "deliveries", "metrics": []string{"opens"}, "window": "24h"}); !isErr || !strings.Contains(text, "opens") {
 		t.Fatalf("query_report with an unknown metric: %v %s", isErr, text)
 	}
 	text, isErr = call(t, cs, "list_reports", map[string]any{})
-	if isErr || !strings.Contains(text, shared.Id) || !strings.Contains(text, private.Id) || !strings.Contains(text, "builtin-tls-by-provider") {
+	if isErr || !strings.Contains(text, shared.Id) || !strings.Contains(text, private.Id) || !strings.Contains(text, "00000000-0000-7000-8000-000000000004") {
 		t.Fatalf("list_reports: %s", text)
 	}
 	if text, isErr = call(t, cs, "run_report", map[string]any{"id": shared.Id}); isErr || !strings.Contains(text, `["Gmail","gmail","10"]`) {
@@ -376,10 +411,10 @@ func TestMCPReportTools(t *testing.T) {
 	bia := member(t, m.a)
 	var hers SavedReport
 	bia.do(http.MethodPost, "/v1/reports", `{"name":"Hers","definition":{"dataset":"deliveries","metrics":["sent"],"window":"24h"}}`, http.StatusCreated, &hers)
-	if text, isErr = call(t, cs, "run_report", map[string]any{"id": hers.Id}); !isErr || text != "no such report" {
+	if text, isErr = call(t, cs, "run_report", map[string]any{"id": hers.Id}); !isErr || text != `{"status":404,"code":"not_found","detail":"no such report"}` {
 		t.Fatalf("run_report of another person's private report: %v %s", isErr, text)
 	}
-	if text, isErr = call(t, cs, "run_report", map[string]any{"id": "builtin-deliveries-by-provider"}); isErr || !strings.Contains(text, "sent_previous") {
+	if text, isErr = call(t, cs, "run_report", map[string]any{"id": "00000000-0000-7000-8000-000000000001"}); isErr || !strings.Contains(text, "sent_previous") {
 		t.Fatalf("run_report of a built-in: %s", text)
 	}
 }

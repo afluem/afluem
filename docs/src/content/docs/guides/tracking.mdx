@@ -1,0 +1,109 @@
+---
+title: Open and click tracking
+description: Count opens and clicks of a domain's HTML mail on its own tracking subdomain, read them per message, in Reports and in webhooks.
+---
+
+Tracking is per domain and off until you turn it on. It counts opens and
+clicks of the HTML mail an API key sends from the domain, over the API or
+SMTP, on a subdomain of the domain itself, such as `click.example.com`,
+so links in your mail point at your own name.
+
+## Turn it on
+
+1. Open the domain under Domains and turn on **Track opens**, **Track
+   clicks** or both. Change **Tracking subdomain** first if `click` is
+   taken.
+2. Publish the Tracking record the domain now asks for, a CNAME:
+
+   | Type | Host | Value |
+   | --- | --- | --- |
+   | CNAME | `click` | `track.mail.example.com` |
+
+   The value is `track.` and the instance's `AFLUEM_HOSTNAME`.
+3. **Check DNS now**. When the record matches, the state turns Active
+   and `click.example.com` gets a certificate: from the proxy in front
+   on its first visit, as Caddy does in the Docker Compose deployment,
+   or from the instance's jobs role when the track role serves TLS
+   itself (`AFLUEM_TRACK_TLS_ADDR`), within a minute.
+
+Until the record matches, mail goes out untracked and the domain only
+warns. The console makes the change with
+[`PATCH /v1/domains/{id}`](/docs/api-reference/), signed in as a user;
+every field is optional:
+
+```json
+{ "tracking": { "opens": true, "clicks": true, "subdomain": "click" } }
+```
+
+The answer is the domain with `tracking.state` (`off`, `pending` or
+`active`) and the Tracking record in `dns_records`.
+
+## What changes in the message
+
+When the message is queued, each http or https link in its HTML part
+becomes `https://click.example.com/c/<token>`, and an invisible
+1 by 1 image `https://click.example.com/o/<token>` goes before
+`</body>`. Each recipient gets their own links, so each open and click
+names its message. These stay as written:
+
+- the plain-text part and attachments;
+- `mailto:` and `tel:` links, anchors such as `#top`, relative links and
+  template placeholders;
+- unsubscribe links: any address containing `unsubscribe` and the
+  addresses of the `List-Unsubscribe` header;
+- any link marked `data-afluem-track="false"`:
+
+```html
+<a href="https://example.com/account" data-afluem-track="false">Your account</a>
+```
+
+The token carries the address it redirects to, signed by the instance,
+so the redirect works while the database is down and goes nowhere the
+instance did not sign: a changed token answers 404. Links keep working
+as long as the key that signed them stays in `AFLUEM_SECRET_KEY`, also
+after a rotation puts a new key first. A link longer than 1400 bytes is
+left untracked.
+
+## Machines
+
+Apple Mail Privacy Protection loads every image when the mail arrives,
+and security scanners follow links before a person does. Such opens and
+clicks are recorded with a `machine` value, `apple_mpp`, `scanner` or
+`prefetch`, and counted apart: they never count as unique, and the
+message shows them by name.
+
+## Read the results
+
+- Messages: a message lists each open and click after Delivered, with
+  the link, the user agent and the address, and `GET /v1/messages/{id}`
+  answers them in `engagement`.
+- Reports: the Opens and clicks dataset counts opens, unique opens,
+  clicks, unique clicks, machine opens and clicks and the click-to-open
+  rate by hour, sending domain and API key. Unique counts the messages a
+  person opened or clicked for the first time.
+- Webhooks: subscribe to `message.opened` and `message.clicked`, or to
+  `message.*`. Each arrives a few seconds after the event:
+
+```json
+{
+  "type": "message.clicked",
+  "timestamp": "2026-12-06T14:03:11Z",
+  "data": {
+    "event_id": "81234",
+    "message_id": "0f3c...",
+    "recipient": "ana@example.com",
+    "from": "news@example.com",
+    "subject": "December news",
+    "url": "https://example.com/pricing",
+    "link": 0,
+    "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    "ip": "198.51.100.24"
+  }
+}
+```
+
+`link` counts the message's `<a href>` links from 0. Opens and clicks
+are kept as long as messages (`AFLUEM_MESSAGE_RETENTION`), and the
+report counters as long as reports (`AFLUEM_REPORTS_RETENTION`).
+[Architecture](/docs/self-hosting/architecture/#open-and-click-tracking)
+covers the track role, its ports and its metrics.

@@ -6,6 +6,7 @@ import type {
   IpDetail,
   IpPool,
   IpPoolList,
+  NodeList,
 } from "../types.ts";
 import { IPS, type MockIp, PROVIDERS, SOURCES, WARMUP } from "./catalog.ts";
 import { DEFERRED, deferralAttempts, ipOf, type Log, RETURNED } from "./engine.ts";
@@ -14,10 +15,18 @@ import { iso } from "./wire.ts";
 
 const DAY = 86_400;
 
-const POOLS = [
-  { id: "pool_01", name: "transactional" },
-  { id: "pool_02", name: "bulk" },
-];
+const POOLS = [{ name: "transactional" }, { name: "bulk" }];
+
+/** The delivery node that owns each address, as AFLUEM_NODE_ID names it. */
+export const NODE_OF: Record<string, string> = {
+  "203.0.113.24": "mta-1",
+  "203.0.113.25": "mta-1",
+  "203.0.113.26": "mta-2",
+  "203.0.113.27": "mta-2",
+};
+
+const unknownPool = (name: string, status: 404 | 422) =>
+  new ApiError(status, `no IP pool named ${name}`, { code: "pool_not_found" });
 
 /** Pools moved to and pauses set from the console, kept apart from the catalog the log is built from. */
 const moved = new Map<string, string>();
@@ -120,8 +129,9 @@ function toAddress(log: Log, ip: MockIp, now = log.now): IpAddress {
     ...(ptr ? { ptr } : {}),
     ptr_state: ptr ? "matches" : "missing",
     state: pause ? "paused" : steps ? "provisioning" : ip.warmup ? "warming" : "active",
+    ...(NODE_OF[ip.address] ? { node: NODE_OF[ip.address] } : {}),
     ...(pause
-      ? { paused: { at: iso(pause.at), ...(pause.reason ? { reason: pause.reason } : {}) } }
+      ? { paused_at: iso(pause.at), ...(pause.reason ? { pause_reason: pause.reason } : {}) }
       : {}),
     ...(steps ? { provisioning: steps } : {}),
     ...(ip.warmup && !steps ? { warmup: ip.warmup } : {}),
@@ -134,7 +144,6 @@ function toAddress(log: Log, ip: MockIp, now = log.now): IpAddress {
 export function ipPools(log: Log, now = log.now, seeded = true): IpPoolList {
   return {
     data: POOLS.map((pool) => ({
-      id: pool.id,
       name: pool.name,
       sources: SOURCES.filter((s) => s.pool === pool.name).map((s) => ({
         type: s.type,
@@ -148,11 +157,10 @@ export function ipPools(log: Log, now = log.now, seeded = true): IpPoolList {
   };
 }
 
-/** One address: its DNS, warm-up by day, what each provider did with its mail, and the blocklists. */
+/** One address: its DNS, warm-up by day, what each mailbox did with its mail, and the blocklists. */
 export function ipDetail(log: Log, address: string, now = log.now): IpDetail {
   const ip = all().find((x) => x.address === address);
   if (!ip) throw new ApiError(404, `No IP ${address} on this instance.`);
-  const pool = POOLS.find((p) => p.name === poolOf(ip)) ?? { id: "", name: poolOf(ip) };
   const t = tally(log).get(ip.address);
   const today = log.now - (log.now % DAY);
   const warmupDays =
@@ -177,12 +185,12 @@ export function ipDetail(log: Log, address: string, now = log.now): IpDetail {
       : undefined;
   return {
     ...toAddress(log, ip, now),
-    pool,
+    ip_pool: poolOf(ip),
     helo: ip.addedAt === undefined ? "mail.example.com" : (ip.ptr ?? "mail.example.com"),
     ...(warmupDays ? { warmup_days: warmupDays } : {}),
-    providers: PROVIDERS.map((p, k) => {
+    mailboxes: PROVIDERS.map((p, k) => {
       const [delivered = 0, deferred = 0, returned = 0] = t?.providers[k] ?? [];
-      return { provider: { id: p.id, label: p.label }, delivered, deferred, returned };
+      return { mailbox: { id: p.id, label: p.label }, delivered, deferred, returned };
     }).filter((r) => r.delivered + r.deferred + r.returned > 0),
     blocklists:
       (provisioning(ip, now)?.find((x) => x.step === "blocklists")?.state ?? "done") !== "done"
@@ -199,9 +207,9 @@ export function ipDetail(log: Log, address: string, now = log.now): IpDetail {
  * Adds an address to a pool: the instance takes the next free address, checks the blocklists,
  * names it o<n>.mail.example.com in reverse DNS, and starts its warm-up at 50 a day.
  */
-export function addIp(log: Log, poolId: string, now: number): IpAddress {
-  const pool = POOLS.find((p) => p.id === poolId);
-  if (!pool) throw new ApiError(404, `No pool ${poolId}.`);
+export function addIp(log: Log, name: string, now: number): IpAddress {
+  const pool = POOLS.find((p) => p.name === name);
+  if (!pool) throw unknownPool(name, 404);
   const taken = new Set(all().map((ip) => ip.address));
   let last = 28;
   while (taken.has(`203.0.113.${last}`)) last += 1;
@@ -237,8 +245,7 @@ export function replaceIp(log: Log, address: string, now: number): IpAddress {
       409,
       "ips: the address has reverse DNS; release it outside Afluem once its record is removed",
     );
-  const pool = POOLS.find((p) => p.name === poolOf(ip));
-  const next = addIp(log, pool?.id ?? "", now);
+  const next = addIp(log, poolOf(ip), now);
   added.splice(k, 1);
   return next;
 }
@@ -279,9 +286,9 @@ export function discoveredIps(): DiscoveredIpList {
 }
 
 /** Adopts a discovered address into a pool; it keeps its reverse DNS name. */
-export function adoptIp(log: Log, poolId: string, allocationId: string, now: number): IpAddress {
-  const pool = POOLS.find((p) => p.id === poolId);
-  if (!pool) throw new ApiError(404, `No pool ${poolId}.`);
+export function adoptIp(log: Log, name: string, allocationId: string, now: number): IpAddress {
+  const pool = POOLS.find((p) => p.name === name);
+  if (!pool) throw unknownPool(name, 404);
   const d = DISCOVERED.find((x) => x.allocation_id === allocationId);
   if (!d) throw new ApiError(404, "ips: no Elastic IP with that allocation ID in the Region");
   if (all().some((ip) => ip.address === d.address))
@@ -314,29 +321,29 @@ export function createIpPool(name: string): IpPool {
       "a pool name is lowercase letters, digits and hyphens, at most 63, starting with a letter or digit",
     );
   if (POOLS.some((p) => p.name === name))
-    throw new ApiError(409, `a pool is already named ${name}`);
-  const pool = { id: `pool_${String(POOLS.length + 1).padStart(2, "0")}`, name };
-  POOLS.push(pool);
-  return { ...pool, sources: [], ips: [] };
+    throw new ApiError(409, `a pool is already named ${name}`, { code: "pool_name_taken" });
+  POOLS.push({ name });
+  return { name, sources: [], ips: [] };
 }
 
 /** Deletes a pool with no addresses and no sources. */
-export function deleteIpPool(id: string): void {
-  const k = POOLS.findIndex((p) => p.id === id);
+export function deleteIpPool(name: string): void {
+  const k = POOLS.findIndex((p) => p.name === name);
   const pool = POOLS[k];
-  if (!pool) throw new ApiError(404, `no IP pool ${id}`);
+  if (!pool) throw unknownPool(name, 404);
   if (all().some((ip) => poolOf(ip) === pool.name) || SOURCES.some((s) => s.pool === pool.name))
     throw new ApiError(
       409,
       "the pool has addresses or mail waiting in its queue, or is the default pool; move its addresses first",
+      { code: "pool_not_empty" },
     );
   POOLS.splice(k, 1);
 }
 
 /** Moves an address to another pool. */
-export function moveIp(log: Log, address: string, poolId: string, now: number): IpAddress {
-  const pool = POOLS.find((p) => p.id === poolId);
-  if (!pool) throw new ApiError(404, `no IP pool ${poolId}`);
+export function moveIp(log: Log, address: string, name: string, now: number): IpAddress {
+  const pool = POOLS.find((p) => p.name === name);
+  if (!pool) throw unknownPool(name, 422);
   const ip = findIp(address);
   moved.set(address, pool.name);
   return toAddress(log, ip, now);
@@ -359,4 +366,30 @@ export function resumeIp(log: Log, address: string, now: number): IpAddress {
   const ip = findIp(address);
   paused.delete(address);
   return toAddress(log, ip, now);
+}
+
+/** The delivery nodes: mta-1 and mta-2 beat every 30 seconds; mta-3 stopped an hour ago. */
+export function listNodes(now: number): NodeList {
+  const settings = {
+    batch: 50,
+    messages_per_second: 50,
+    sessions_per_mailbox: 0,
+    sessions_per_domain: 5,
+  };
+  const owned = (id: string) => all().filter((ip) => NODE_OF[ip.address] === id).length;
+  return {
+    data: [
+      { id: "mta-1", interface: "eni-0a1b2c3d4e5f60718", seen: now - (now % 30) },
+      { id: "mta-2", interface: "eni-0b2c3d4e5f6071829", seen: now - (now % 30) - 12 },
+      { id: "mta-3", interface: "eni-0c3d4e5f607182930", seen: now - 3600 },
+    ].map((n) => ({
+      id: n.id,
+      live: now - n.seen < 90,
+      started_at: iso(now - 6 * DAY - 3 * 3600),
+      last_seen_at: iso(n.seen),
+      interface: n.interface,
+      settings,
+      addresses: owned(n.id),
+    })),
+  };
 }

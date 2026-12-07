@@ -36,11 +36,6 @@ type Store struct {
 	q *store.Queries
 }
 
-// NewStore returns a Store over db.
-func NewStore(db store.DBTX) Store {
-	return Store{q: store.New(db)}
-}
-
 // Find returns every record of recipient in tenants.
 func (s Store) Find(ctx context.Context, recipient string, tenants []string) ([]suppression.Record, error) {
 	if err := ctx.Err(); err != nil {

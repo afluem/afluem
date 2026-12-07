@@ -14,14 +14,16 @@ test("lists each endpoint, linked to its page", async () => {
   const list = screen.getByRole("list", { name: "Webhooks" });
   const row = (await within(list).findByText("https://crm.example.net/hooks/afluem")).closest("a");
   expect(row?.textContent).toMatch(/disabled \d\d:\d\d UTC after 5 failed triesDisabled$/);
-  expect(row?.getAttribute("href")).toBe("/infrastructure/webhooks/wh_02");
+  expect(row?.getAttribute("href")).toBe(
+    "/infrastructure/webhooks/00000002-0000-7000-a000-000000000a11",
+  );
   expect(screen.getByText("2 endpoints receive this instance's events, 1 disabled")).toBeTruthy();
 });
 
 test("an endpoint shows its deliveries and settings, filtered by status", async () => {
   wrap(
     <WebhookPage
-      id="wh_01"
+      id="00000001-0000-7000-a000-000000000a11"
       search={{ status: ["retrying"] }}
       onSearchChange={() => {}}
       onRemoved={() => {}}
@@ -40,24 +42,33 @@ test("an endpoint shows its deliveries and settings, filtered by status", async 
 
 test("a delivery shows its attempts, the request and the response", async () => {
   const id =
-    listWebhookDeliveries(logAt(NOW), "wh_01", { status: ["retrying"], limit: 1 }).data[0]?.id ??
-    "";
-  wrap(<WebhookDeliveryPage id="wh_01" deliveryId={id} />);
+    listWebhookDeliveries(logAt(NOW), "00000001-0000-7000-a000-000000000a11", {
+      status: ["retrying"],
+      limit: 1,
+    }).data[0]?.id ?? "";
+  wrap(<WebhookDeliveryPage id="00000001-0000-7000-a000-000000000a11" deliveryId={id} />);
   expect(await screen.findByText("Attempt 1: 503")).toBeTruthy();
   expect(screen.getByText(/^Request, attempt \d$/)).toBeTruthy();
   expect(screen.getByText(/^Response, 503 in/)).toBeTruthy();
 });
 
 test("an unknown delivery says so", async () => {
-  wrap(<WebhookDeliveryPage id="wh_01" deliveryId="whd_01NOPED" />);
+  wrap(
+    <WebhookDeliveryPage
+      id="00000001-0000-7000-a000-000000000a11"
+      deliveryId="00000000-0001-7000-a000-000000000000"
+    />,
+  );
   expect(await screen.findByText("This delivery is not in the last 24 hours.")).toBeTruthy();
 });
 
 test("Redeliver now on a retrying delivery records a manual attempt", async () => {
   const id =
-    listWebhookDeliveries(logAt(NOW), "wh_01", { status: ["retrying"], limit: 1 }).data[0]?.id ??
-    "";
-  wrap(<WebhookDeliveryPage id="wh_01" deliveryId={id} />);
+    listWebhookDeliveries(logAt(NOW), "00000001-0000-7000-a000-000000000a11", {
+      status: ["retrying"],
+      limit: 1,
+    }).data[0]?.id ?? "";
+  wrap(<WebhookDeliveryPage id="00000001-0000-7000-a000-000000000a11" deliveryId={id} />);
   const button = await screen.findByRole("button", { name: "Redeliver now" });
   await vi.waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(button);
@@ -65,7 +76,14 @@ test("Redeliver now on a retrying delivery records a manual attempt", async () =
 });
 
 test("Disable marks the endpoint as disabled by hand", async () => {
-  wrap(<WebhookPage id="wh_01" search={{}} onSearchChange={() => {}} onRemoved={() => {}} />);
+  wrap(
+    <WebhookPage
+      id="00000001-0000-7000-a000-000000000a11"
+      search={{}}
+      onSearchChange={() => {}}
+      onRemoved={() => {}}
+    />,
+  );
   fireEvent.click(await screen.findByRole("button", { name: "Disable" }));
   expect(await screen.findByText(/was disabled by hand at/)).toBeTruthy();
   fireEvent.click(await screen.findByRole("button", { name: "Enable" }));
@@ -87,6 +105,17 @@ test("Add endpoint shows the signing secret once and lists the new endpoint", as
     "disabled",
     true,
   );
+  for (const type of [
+    "message.delivered",
+    "message.deferred",
+    "message.returned",
+    "message.complained",
+    "message.unsubscribed",
+    "message.opened",
+    "message.clicked",
+  ]) {
+    expect(within(dialog).getByRole("checkbox", { name: new RegExp(`^${type}`) })).toBeTruthy();
+  }
 
   fireEvent.change(url, { target: { value: "http://hooks.example.org/x" } });
   fireEvent.click(within(dialog).getByRole("button", { name: "Add endpoint" }));
@@ -106,11 +135,20 @@ test("Add endpoint shows the signing secret once and lists the new endpoint", as
 
 test("Remove asks first, then leaves the endpoint's page", async () => {
   const onRemoved = vi.fn();
-  wrap(<WebhookPage id="wh_02" search={{}} onSearchChange={() => {}} onRemoved={onRemoved} />);
+  wrap(
+    <WebhookPage
+      id="00000002-0000-7000-a000-000000000a11"
+      search={{}}
+      onSearchChange={() => {}}
+      onRemoved={onRemoved}
+    />,
+  );
   fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
   const dialog = await screen.findByRole("dialog");
   expect(within(dialog).getByText("Remove crm.example.net?")).toBeTruthy();
   fireEvent.click(within(dialog).getByRole("button", { name: "Remove endpoint" }));
   await waitFor(() => expect(onRemoved).toHaveBeenCalled());
-  expect(listWebhooks(logAt(NOW)).data.map((w) => w.id)).toEqual(["wh_01"]);
+  expect(listWebhooks(logAt(NOW)).data.map((w) => w.id)).toEqual([
+    "00000001-0000-7000-a000-000000000a11",
+  ]);
 });

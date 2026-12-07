@@ -7,11 +7,12 @@ import (
 	"time"
 
 	"github.com/afluem/afluem/internal/certs"
-	"github.com/afluem/afluem/internal/listeners"
+	"github.com/afluem/afluem/internal/database"
+	"github.com/afluem/afluem/internal/listeners/beat"
 	"github.com/afluem/afluem/internal/mtasts"
+	"github.com/afluem/afluem/internal/queue"
 
 	"github.com/afluem/afluem/internal/ips"
-	"github.com/afluem/afluem/internal/store"
 	"github.com/afluem/afluem/internal/version"
 )
 
@@ -21,14 +22,13 @@ import (
 // the hostname once one was issued; the SPF record lists every sending
 // address.
 func (s Server) GetInstanceSettings(ctx context.Context, _ GetInstanceSettingsRequestObject) (GetInstanceSettingsResponseObject, error) {
-	q := store.New(s.pool)
-	db, err := q.DatabaseSize(ctx)
+	dbName, dbSize, err := database.Size(ctx, s.pool)
 	if err != nil {
-		return nil, fmt.Errorf("instance settings: %w", err)
+		return nil, err
 	}
-	addrs, err := q.ListIPAddresses(ctx)
+	spf, addrs, err := ips.SPF(ctx, s.pool)
 	if err != nil {
-		return nil, fmt.Errorf("instance settings: addresses: %w", err)
+		return nil, err
 	}
 	d := s.instance
 	out := GetInstanceSettings200JSONResponse{
@@ -40,12 +40,12 @@ func (s Server) GetInstanceSettings(ctx context.Context, _ GetInstanceSettingsRe
 	out.Queue.LifetimeSeconds = int(s.giveUp.Seconds())
 	out.Queue.FirstRetrySeconds = int(d.RetryBase.Seconds())
 	out.Queue.MaxRetrySeconds = int(d.RetryMax.Seconds())
-	out.Spf.Value = ips.SPFRecord(addrs)
+	out.Spf.Value = spf
 	out.Spf.Status = CheckStatusOk
 	switch {
 	case d.Hostname == "":
 		out.Spf.Status = CheckStatusFail
-	case len(addrs) == 0:
+	case addrs == 0:
 		out.Spf.Status = CheckStatusWarn
 	}
 	if d.Hostname != "" {
@@ -56,13 +56,13 @@ func (s Server) GetInstanceSettings(ctx context.Context, _ GetInstanceSettingsRe
 		}
 		out.MtaSts = mtaSTSSettings(d.Hostname, mode)
 	}
-	rows, err := q.ListListeners(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("instance settings: listeners: %w", err)
-	}
 	now := time.Now()
+	rows, err := beat.List(ctx, s.pool, now)
+	if err != nil {
+		return nil, err
+	}
 	for _, r := range rows {
-		state := listenerState(r.SeenAt.Time, now)
+		state := listenerState(r)
 		out.Listeners = append(out.Listeners, ListenerSettings{
 			Name: ListenerSettingsName(r.Name), Address: r.Address, Port: int(r.Port), Tls: ListenerSettingsTls(r.Tls),
 			Auth: ListenerSettingsAuth(r.Auth), MaxMessageBytes: int(r.MaxMessageBytes), State: state,
@@ -75,23 +75,21 @@ func (s Server) GetInstanceSettings(ctx context.Context, _ GetInstanceSettingsRe
 		}
 		if leaf != nil {
 			out.Certificate = &struct {
-				Issuer   string      `json:"issuer"`
-				Names    []string    `json:"names"`
-				NotAfter time.Time   `json:"not_after"`
-				Status   CheckStatus `json:"status"`
-			}{Issuer: leaf.Issuer.CommonName, Names: leaf.DNSNames, NotAfter: leaf.NotAfter.UTC(), Status: certificateStatus(leaf.NotAfter, now)}
+				ExpiresAt time.Time   `json:"expires_at"`
+				Issuer    string      `json:"issuer"`
+				Names     []string    `json:"names"`
+				Status    CheckStatus `json:"status"`
+			}{ExpiresAt: leaf.NotAfter.UTC(), Issuer: leaf.Issuer.CommonName, Names: leaf.DNSNames, Status: certificateStatus(leaf.NotAfter, now)}
 		}
 	}
-	out.Database.Name = db.Name
-	out.Database.SizeBytes = int(db.SizeBytes)
+	out.Database.Name = dbName
+	out.Database.SizeBytes = int(dbSize)
 	out.Database.Status = CheckStatusOk
 	return out, nil
 }
 
-// listenerState is stopped once no process reported the listener for
-// listeners.Stale.
-func listenerState(seen, now time.Time) ListenerState {
-	if now.Sub(seen) > listeners.Stale {
+func listenerState(l beat.Seen) ListenerState {
+	if !l.Listening {
 		return ListenerStateStopped
 	}
 	return ListenerStateListening
@@ -104,28 +102,18 @@ const queueWarnAfter = 3 * time.Hour
 // GetInstance answers the state of the instance for the console's
 // sidebar: its listeners, what waits in the queue and the database size.
 func (s Server) GetInstance(ctx context.Context, _ GetInstanceRequestObject) (GetInstanceResponseObject, error) {
-	q := store.New(s.pool)
 	now := time.Now().UTC()
 	out := GetInstance200JSONResponse{Hostname: s.instance.Hostname, Version: version.String(), Listeners: []Listener{}}
-	rows, err := q.ListListeners(ctx)
+	rows, err := beat.List(ctx, s.pool, now)
 	if err != nil {
-		return nil, fmt.Errorf("instance: listeners: %w", err)
+		return nil, err
 	}
 	for _, r := range rows {
-		out.Listeners = append(out.Listeners, Listener{Name: ListenerName(r.Name), Port: int(r.Port), State: listenerState(r.SeenAt.Time, now)})
-	}
-	waiting, err := q.QueueWaiting(ctx, store.QueueWaitingParams{
-		Now: ts(now), AgeBounds: []float64{}, ExpiringBefore: ts(now), SendingDomains: []string{},
-	})
-	if err != nil {
-		return nil, fmt.Errorf("instance: queue: %w", err)
+		out.Listeners = append(out.Listeners, Listener{Name: ListenerName(r.Name), Port: int(r.Port), State: listenerState(r)})
 	}
 	var oldest time.Time
-	for _, r := range waiting {
-		out.Queue.Messages += int(r.Waiting)
-		if oldest.IsZero() || r.Oldest.Time.Before(oldest) {
-			oldest = r.Oldest.Time
-		}
+	if out.Queue.Messages, oldest, err = queue.Depth(ctx, s.pool, now); err != nil {
+		return nil, err
 	}
 	if !oldest.IsZero() {
 		out.Queue.OldestSeconds = int(now.Sub(oldest).Seconds())
@@ -134,11 +122,11 @@ func (s Server) GetInstance(ctx context.Context, _ GetInstanceRequestObject) (Ge
 	if time.Duration(out.Queue.OldestSeconds)*time.Second >= queueWarnAfter {
 		out.Queue.Status = CheckStatusWarn
 	}
-	db, err := q.DatabaseSize(ctx)
+	_, size, err := database.Size(ctx, s.pool)
 	if err != nil {
-		return nil, fmt.Errorf("instance: database: %w", err)
+		return nil, err
 	}
-	out.Database.SizeBytes = int(db.SizeBytes)
+	out.Database.SizeBytes = int(size)
 	return out, nil
 }
 
@@ -166,14 +154,10 @@ func mtaSTSSettings(hostname string, mode mtasts.Mode) *InstanceMtaSts {
 	return out
 }
 
-// UpdateMtaStsSettings sets the mode of the inbound's MTA-STS policy;
-// only an admin may.
+// UpdateMtaStsSettings sets the mode of the inbound's MTA-STS policy.
 func (s Server) UpdateMtaStsSettings(ctx context.Context, req UpdateMtaStsSettingsRequestObject) (UpdateMtaStsSettingsResponseObject, error) {
-	if user, _ := ctx.Value(userContext{}).(store.User); user.Role != string(UserRoleAdmin) {
-		return nil, problem{http.StatusForbidden, "only the admin may change the MTA-STS policy"}
-	}
 	if s.instance.Hostname == "" {
-		return nil, problem{http.StatusConflict, "set AFLUEM_HOSTNAME: the policy names it as the MX"}
+		return nil, problem{http.StatusConflict, "", "set AFLUEM_HOSTNAME: the policy names it as the MX"}
 	}
 	if req.Body == nil || !req.Body.Mode.Valid() {
 		return nil, badRequest("mode must be one of testing, enforce")

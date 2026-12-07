@@ -9,6 +9,7 @@ import (
 
 	"github.com/afluem/afluem/internal/connection/connectiontest"
 	"github.com/afluem/afluem/internal/rollups"
+	"github.com/afluem/afluem/internal/rollups/rolluptest"
 	"github.com/afluem/afluem/internal/store"
 )
 
@@ -76,12 +77,12 @@ func TestShardedRollupsSum(t *testing.T) {
 	}
 
 	q := store.New(pool)
-	span := store.ListRollupsParams{RangeFrom: bucket, RangeTo: pgtype.Timestamptz{Time: k.Bucket.Add(time.Hour), Valid: true}}
-	list, err := q.ListRollups(t.Context(), span)
-	if err != nil || len(list) != 1 {
-		t.Fatalf("ListRollups %d rows %v", len(list), err)
+	span := store.ReplyGroupsParams{RangeFrom: bucket, RangeTo: pgtype.Timestamptz{Time: k.Bucket.Add(time.Hour), Valid: true}}
+	sums, err := rolluptest.Sums(t.Context(), q, span.RangeFrom.Time, span.RangeTo.Time)
+	if err != nil || len(sums) != 1 {
+		t.Fatalf("%d keys %v", len(sums), err)
 	}
-	if _, c := rollups.Row(list[0]); c.Sent != 3 || c.Delivered != 3 {
+	if c := sums[rollups.Key{Bucket: k.Bucket.UTC(), Mailbox: k.Mailbox, SendingDomain: k.SendingDomain}]; c.Sent != 3 || c.Delivered != 3 {
 		t.Errorf("summed counts %+v", c)
 	}
 	replies, err := q.ReplyGroups(t.Context(), store.ReplyGroupsParams{RangeFrom: span.RangeFrom, RangeTo: span.RangeTo, CodeFrom: 500, CodeTo: 599, Mailboxes: []string{}, SendingDomains: []string{}})
@@ -99,7 +100,7 @@ func TestShardedIPCountsSum(t *testing.T) {
 	a, b := twoShards(t, pool)
 	hour := pgtype.Timestamptz{Time: time.Now().UTC().Truncate(time.Hour), Valid: true}
 	for _, q := range []*store.Queries{a, b, b} {
-		if err := q.AddIPSend(t.Context(), store.AddIPSendParams{IpID: ip, Hour: hour}); err != nil {
+		if err := q.AddIPSend(t.Context(), store.AddIPSendParams{IpID: ip, Hour: hour, Sent: 1}); err != nil {
 			t.Fatal(err)
 		}
 		if err := q.AddIPOutcome(t.Context(), store.AddIPOutcomeParams{IpID: ip, Hour: hour, Mailbox: "gmail", Delivered: 1}); err != nil {
@@ -129,7 +130,7 @@ func TestShardedIPCountsSum(t *testing.T) {
 	if out, err := q.ListIPOutcomesSince(t.Context(), since); err != nil || len(out) != 1 || out[0].Deferred != 1 || out[0].Attempts != 4 {
 		t.Errorf("ListIPOutcomesSince %+v %v", out, err)
 	}
-	if p, err := q.ListIPProviders(t.Context(), store.ListIPProvidersParams{IpID: ip, Since: since}); err != nil || len(p) != 1 || p[0].Delivered != 3 || p[0].Deferred != 1 {
-		t.Errorf("ListIPProviders %+v %v", p, err)
+	if p, err := q.ListIPMailboxes(t.Context(), store.ListIPMailboxesParams{IpID: ip, Since: since}); err != nil || len(p) != 1 || p[0].Delivered != 3 || p[0].Deferred != 1 {
+		t.Errorf("ListIPMailboxes %+v %v", p, err)
 	}
 }

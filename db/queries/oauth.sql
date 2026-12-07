@@ -8,9 +8,6 @@ VALUES ($1, $2, $3, $4, $5, $6, $7);
 -- name: TakeOAuthCode :one
 DELETE FROM oauth_codes WHERE code_hash = $1 RETURNING *;
 
--- name: DeleteExpiredOAuthCodes :exec
-DELETE FROM oauth_codes WHERE expires_at <= sqlc.arg(now)::timestamptz;
-
 -- name: InsertOAuthGrant :one
 INSERT INTO oauth_grants (client_id, user_id, scope, created_at)
 VALUES ($1, $2, $3, $4)
@@ -50,13 +47,13 @@ WHERE t.token_hash = $1;
 -- name: RevokeOAuthGrant :exec
 UPDATE oauth_grants SET revoked_at = sqlc.arg(at)::timestamptz WHERE id = $1 AND revoked_at IS NULL;
 
--- name: RevokeOAuthGrantsOf :exec
+-- name: RevokeOAuthGrantsOf :many
 UPDATE oauth_grants SET revoked_at = sqlc.arg(at)::timestamptz
-WHERE client_id = $1 AND user_id = $2 AND revoked_at IS NULL;
+WHERE client_id = $1 AND user_id = $2 AND revoked_at IS NULL
+RETURNING id;
 
--- name: DeleteRevokedOAuthTokens :exec
-DELETE FROM oauth_tokens t USING oauth_grants g
-WHERE g.id = t.grant_id AND (g.revoked_at IS NOT NULL OR t.expires_at <= sqlc.arg(now)::timestamptz);
+-- name: DeleteOAuthGrantTokens :exec
+DELETE FROM oauth_tokens WHERE grant_id = ANY(sqlc.arg(grant_ids)::uuid[]);
 
 -- name: GetOAuthGrant :one
 SELECT * FROM oauth_grants WHERE id = $1;
@@ -79,12 +76,7 @@ LIMIT sqlc.arg(row_limit) OFFSET sqlc.arg(row_offset);
 -- name: InsertOAuthClient :exec
 INSERT INTO oauth_clients (id, name, redirect_uris, created_at) VALUES ($1, $2, $3, $4);
 
--- name: DeleteStaleOAuthClients :exec
-DELETE FROM oauth_clients c
-WHERE c.created_at < sqlc.arg(before)::timestamptz
-  AND NOT EXISTS (SELECT 1 FROM oauth_grants g WHERE g.client_id = c.id)
-  AND NOT EXISTS (SELECT 1 FROM oauth_codes o WHERE o.client_id = c.id);
-
 -- name: CountUnusedOAuthClients :one
 SELECT count(*) FROM oauth_clients c
-WHERE NOT EXISTS (SELECT 1 FROM oauth_grants g WHERE g.client_id = c.id);
+WHERE c.created_at >= sqlc.arg(since)::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM oauth_grants g WHERE g.client_id = c.id);

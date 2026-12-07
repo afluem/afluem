@@ -12,7 +12,7 @@ import (
 )
 
 const getDomain = `-- name: GetDomain :one
-SELECT id, name, dkim_selector, dkim_public_key, dkim_private_key, checked_at, last_check, created_at FROM domains WHERE id = $1
+SELECT id, name, dkim_selector, dkim_public_key, dkim_private_key, checked_at, last_check, created_at, open_tracking, click_tracking, tracking_subdomain FROM domains WHERE id = $1
 `
 
 func (q *Queries) GetDomain(ctx context.Context, id pgtype.UUID) (Domain, error) {
@@ -27,12 +27,15 @@ func (q *Queries) GetDomain(ctx context.Context, id pgtype.UUID) (Domain, error)
 		&i.CheckedAt,
 		&i.LastCheck,
 		&i.CreatedAt,
+		&i.OpenTracking,
+		&i.ClickTracking,
+		&i.TrackingSubdomain,
 	)
 	return i, err
 }
 
 const getDomainByName = `-- name: GetDomainByName :one
-SELECT id, name, dkim_selector, dkim_public_key, dkim_private_key, checked_at, last_check, created_at FROM domains WHERE name = $1
+SELECT id, name, dkim_selector, dkim_public_key, dkim_private_key, checked_at, last_check, created_at, open_tracking, click_tracking, tracking_subdomain FROM domains WHERE name = $1
 `
 
 func (q *Queries) GetDomainByName(ctx context.Context, name string) (Domain, error) {
@@ -47,6 +50,9 @@ func (q *Queries) GetDomainByName(ctx context.Context, name string) (Domain, err
 		&i.CheckedAt,
 		&i.LastCheck,
 		&i.CreatedAt,
+		&i.OpenTracking,
+		&i.ClickTracking,
+		&i.TrackingSubdomain,
 	)
 	return i, err
 }
@@ -55,7 +61,7 @@ const insertDomain = `-- name: InsertDomain :one
 INSERT INTO domains (name, dkim_selector, dkim_public_key, dkim_private_key)
 VALUES ($1, $2, $3, $4)
 ON CONFLICT (name) DO NOTHING
-RETURNING id, name, dkim_selector, dkim_public_key, dkim_private_key, checked_at, last_check, created_at
+RETURNING id, name, dkim_selector, dkim_public_key, dkim_private_key, checked_at, last_check, created_at, open_tracking, click_tracking, tracking_subdomain
 `
 
 type InsertDomainParams struct {
@@ -82,6 +88,9 @@ func (q *Queries) InsertDomain(ctx context.Context, arg InsertDomainParams) (Dom
 		&i.CheckedAt,
 		&i.LastCheck,
 		&i.CreatedAt,
+		&i.OpenTracking,
+		&i.ClickTracking,
+		&i.TrackingSubdomain,
 	)
 	return i, err
 }
@@ -116,7 +125,7 @@ func (q *Queries) ListDomainRecords(ctx context.Context, ids []pgtype.UUID) ([]D
 }
 
 const listDomains = `-- name: ListDomains :many
-SELECT id, name, dkim_selector, dkim_public_key, dkim_private_key, checked_at, last_check, created_at FROM domains ORDER BY name
+SELECT id, name, dkim_selector, dkim_public_key, dkim_private_key, checked_at, last_check, created_at, open_tracking, click_tracking, tracking_subdomain FROM domains ORDER BY name
 `
 
 func (q *Queries) ListDomains(ctx context.Context) ([]Domain, error) {
@@ -137,6 +146,9 @@ func (q *Queries) ListDomains(ctx context.Context) ([]Domain, error) {
 			&i.CheckedAt,
 			&i.LastCheck,
 			&i.CreatedAt,
+			&i.OpenTracking,
+			&i.ClickTracking,
+			&i.TrackingSubdomain,
 		); err != nil {
 			return nil, err
 		}
@@ -149,7 +161,7 @@ func (q *Queries) ListDomains(ctx context.Context) ([]Domain, error) {
 }
 
 const listDomainsDue = `-- name: ListDomainsDue :many
-SELECT id, name, dkim_selector, dkim_public_key, dkim_private_key, checked_at, last_check, created_at FROM domains WHERE checked_at IS NULL OR checked_at < $1::timestamptz
+SELECT id, name, dkim_selector, dkim_public_key, dkim_private_key, checked_at, last_check, created_at, open_tracking, click_tracking, tracking_subdomain FROM domains WHERE checked_at IS NULL OR checked_at < $1::timestamptz
 ORDER BY checked_at NULLS FIRST
 LIMIT $2
 `
@@ -177,6 +189,9 @@ func (q *Queries) ListDomainsDue(ctx context.Context, arg ListDomainsDueParams) 
 			&i.CheckedAt,
 			&i.LastCheck,
 			&i.CreatedAt,
+			&i.OpenTracking,
+			&i.ClickTracking,
+			&i.TrackingSubdomain,
 		); err != nil {
 			return nil, err
 		}
@@ -190,7 +205,7 @@ func (q *Queries) ListDomainsDue(ctx context.Context, arg ListDomainsDueParams) 
 
 const setDomainChecked = `-- name: SetDomainChecked :one
 UPDATE domains SET checked_at = $2, last_check = $3 WHERE id = $1
-RETURNING id, name, dkim_selector, dkim_public_key, dkim_private_key, checked_at, last_check, created_at
+RETURNING id, name, dkim_selector, dkim_public_key, dkim_private_key, checked_at, last_check, created_at, open_tracking, click_tracking, tracking_subdomain
 `
 
 type SetDomainCheckedParams struct {
@@ -211,6 +226,9 @@ func (q *Queries) SetDomainChecked(ctx context.Context, arg SetDomainCheckedPara
 		&i.CheckedAt,
 		&i.LastCheck,
 		&i.CreatedAt,
+		&i.OpenTracking,
+		&i.ClickTracking,
+		&i.TrackingSubdomain,
 	)
 	return i, err
 }

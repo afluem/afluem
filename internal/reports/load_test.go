@@ -85,7 +85,7 @@ FROM generate_series($1::timestamptz - interval '30 days', $1::timestamptz - int
 	t.Logf("report load: %d keys, %d shards; %d 5-minute rows, %d hourly rows, loaded in %s", keys, shards, five, hourly, time.Since(began).Round(time.Second))
 
 	began = time.Now()
-	c := &rollups.Compactor{Pool: pool, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Retention: 396 * 24 * time.Hour, Now: func() time.Time { return now }}
+	c := &rollups.Compactor{Pool: pool, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: func() time.Time { return now }}
 	if _, err := c.Once(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -106,11 +106,11 @@ FROM generate_series($1::timestamptz - interval '30 days', $1::timestamptz - int
 		name string
 		def  reports.Definition
 	}{
-		{"30d, provider x source, by day", reports.Definition{Window: "30d", Dimensions: []string{"provider", "source"}, Granularity: reports.GranularityDay}},
-		{"30d, provider x sending_domain, total", reports.Definition{Window: "30d", Dimensions: []string{"provider", "sending_domain"}}},
+		{"30d, mailbox x source, by day", reports.Definition{Window: "30d", Dimensions: []string{"mailbox", "source"}, Granularity: reports.GranularityDay}},
+		{"30d, mailbox x sending_domain, total", reports.Definition{Window: "30d", Dimensions: []string{"mailbox", "sending_domain"}}},
 		{"7d, ip_pool, by hour", reports.Definition{Window: "7d", Dimensions: []string{"ip_pool"}, Granularity: reports.GranularityHour}},
-		{"24h, provider, by 5m, previous period", reports.Definition{Window: "24h", Dimensions: []string{"provider"}, Granularity: reports.Granularity5m, ComparePrevious: true}},
-		{"replies, 30d, code x provider, by day", reports.Definition{Dataset: reports.Replies, Metrics: []string{"attempts"}, Window: "30d", Dimensions: []string{"code", "provider"}, Granularity: reports.GranularityDay}},
+		{"24h, mailbox, by 5m, previous period", reports.Definition{Window: "24h", Dimensions: []string{"mailbox"}, Granularity: reports.Granularity5m, ComparePrevious: true}},
+		{"replies, 30d, code x mailbox, by day", reports.Definition{Dataset: reports.Replies, Metrics: []string{"attempts"}, Window: "30d", Dimensions: []string{"code", "mailbox"}, Granularity: reports.GranularityDay}},
 		{"replies, 7d, code, by hour", reports.Definition{Dataset: reports.Replies, Metrics: []string{"attempts"}, Window: "7d", Dimensions: []string{"code"}, Granularity: reports.GranularityHour}},
 	} {
 		def := c.def

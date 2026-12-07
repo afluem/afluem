@@ -28,9 +28,9 @@ trust policy names it.
   becomes the ARN of its role; STS does not report a role path, so a role
   with a path needs the variable.
 
-The API and the worker use the same credentials: the API runs Verify
-access, Discovery and the event stream reads, and the worker reads the
-queue and runs the checks every 15 minutes.
+The `edge` and `jobs` roles use the same credentials: the edge runs
+Verify access, Discovery and the event stream reads, and the `jobs` role
+reads the queue and runs the checks every 15 minutes.
 
 ## The role
 
@@ -88,8 +88,7 @@ Permissions policy. Every action is a read or a list, except
 The policy that Connect a provider shows also grants
 `ses:GetConfigurationSet`, `cloudwatch:GetMetricData` and
 `route53:ListHostedZonesByName`. This version does not call them yet:
-it computes the bounce and complaint rates from the events it stores, and
-reports Reputation and DNS automation as not set up.
+it computes the bounce and complaint rates from the events it stores.
 
 When the instance runs in the same AWS account as SES, choose instance
 credentials instead: attach the permissions policy to the instance's own

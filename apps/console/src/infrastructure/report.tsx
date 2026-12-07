@@ -54,7 +54,7 @@ import { reportCatalogQuery, reportQuery, reportRunQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
 import { ApiRequestButton } from "./api-request.tsx";
 import { read, segment, write } from "./api-requests.ts";
-import { failure } from "./copy.ts";
+import { errorText, failure } from "./copy.ts";
 import { fromFormTime, toFormTime } from "./metric-model.ts";
 import {
   bucketText,
@@ -139,7 +139,7 @@ function SaveForm({
         <Dialog.Title>{title}</Dialog.Title>
         {error ? (
           <Alert tone="fail" title="The report was not saved.">
-            {error.message}
+            {errorText(error)}
           </Alert>
         ) : null}
         <Field label="Name">
@@ -204,7 +204,11 @@ function DeleteDialog({
       return queryClient.invalidateQueries({ queryKey: ["reports", "saved"] });
     },
     onError: (error: Error) =>
-      toast.add({ kind: "fail", title: "The report was not deleted.", description: error.message }),
+      toast.add({
+        kind: "fail",
+        title: "The report was not deleted.",
+        description: errorText(error),
+      }),
   });
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -499,7 +503,11 @@ export function ReportPage({ id, onSaved, onRemoved }: ReportPageProps) {
       return refresh();
     },
     onError: (error: Error) =>
-      toast.add({ kind: "fail", title: "The report was not saved.", description: error.message }),
+      toast.add({
+        kind: "fail",
+        title: "The report was not saved.",
+        description: errorText(error),
+      }),
   });
 
   useTitle(report?.name ?? (isNew ? "New report" : "Report"));
@@ -780,7 +788,7 @@ export function ReportPage({ id, onSaved, onRemoved }: ReportPageProps) {
       </Toolbar>
       {run.isError ? (
         <Alert tone="fail" title="The report did not run.">
-          {run.error.message}
+          {errorText(run.error)}
         </Alert>
       ) : null}
       {definition.metrics.length > 1 ? (

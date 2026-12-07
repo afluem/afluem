@@ -9,12 +9,11 @@ import {
   Metrics,
   PageHeader,
   Section,
-  ShareBar,
   Status,
 } from "@afluem/react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, CircleCheck, Clock, CloudOff, Pause } from "lucide-react";
-import type { QueueProviderRow } from "../api/index.ts";
+import type { QueueMailboxRow } from "../api/index.ts";
 import { findingsQuery, queueQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
 import { ApiRequestButton } from "./api-request.tsx";
@@ -24,16 +23,16 @@ import { liveState, useHeld, useLivePause } from "./live.ts";
 import { MESSAGES_PATH } from "./messages-model.ts";
 import { formatCount } from "./metric-model.ts";
 import { formatAge } from "./overview-model.ts";
-import { providerLine, queueState, queueSummary, rateLine } from "./queues-model.ts";
+import { mailboxLine, queueState, queueSummary, rateLine } from "./queues-model.ts";
 
 export const QUEUES_PATH = "/infrastructure/queues";
 
-export const queuePath = (provider: string) => `${QUEUES_PATH}/${provider}`;
+export const queuePath = (mailbox: string) => `${QUEUES_PATH}/${mailbox}`;
 
 const time = (iso: string) => iso.slice(11, 19);
 
-/** The state of a provider's queue as a status. */
-export function QueueStatus({ row }: { row: QueueProviderRow }) {
+/** The state of a mailbox's queue as a status. */
+export function QueueStatus({ row }: { row: QueueMailboxRow }) {
   const s = queueState(row);
   return (
     <Status
@@ -51,22 +50,11 @@ export function QueueStatus({ row }: { row: QueueProviderRow }) {
   );
 }
 
-function Rate({ row }: { row: QueueProviderRow }) {
-  const share = row.limit_per_minute ? row.rate_per_minute / row.limit_per_minute : 0;
-  return (
-    <span className="hidden w-[220px] sm:block">
-      {row.limit_per_minute ? (
-        <ShareBar value={share} tone={share > 0.85 ? "warn" : "neutral"}>
-          {rateLine(row)}
-        </ShareBar>
-      ) : (
-        <span className="af-mono text-ink-muted">{rateLine(row)}</span>
-      )}
-    </span>
-  );
+function Rate({ row }: { row: QueueMailboxRow }) {
+  return <span className="af-mono hidden w-[220px] text-ink-muted sm:block">{rateLine(row)}</span>;
 }
 
-/** What waits in the queue now: how much, how old, for which provider, and how fast it may go out. */
+/** What waits in the queue now: how much, how old, for which mailbox, and how fast it may go out. */
 /** What the queues page reads. */
 export const queuesRequests = () => [read("/v1/stats/queue"), read("/v1/findings")];
 
@@ -76,9 +64,9 @@ export function Queues() {
   const findings = useQuery(findingsQuery());
   const q = useHeld(queue.data, live.paused);
   const updatedAt = useHeld(queue.dataUpdatedAt, live.paused);
-  const providerFindings = (findings.data?.data ?? []).filter((f) => f.subject.type === "provider");
-  const providers = q?.providers ?? [];
-  const waiting = providers.filter((row) => row.total > 0);
+  const mailboxFindings = (findings.data?.data ?? []).filter((f) => f.subject.type === "mailbox");
+  const mailboxes = q?.mailboxes ?? [];
+  const waiting = mailboxes.filter((row) => row.total > 0);
   const buckets = q?.age_buckets ?? [];
 
   useTitle("Queues");
@@ -94,7 +82,7 @@ export function Queues() {
           {q ? (
             <LiveState
               state={liveState(live.paused, queue.error)}
-              at={time(q.as_of)}
+              at={time(q.computed_at)}
               updatedAt={updatedAt}
               onToggle={live.toggle}
             />
@@ -124,9 +112,9 @@ export function Queues() {
   return (
     <>
       {header}
-      {providerFindings.length > 0 ? (
+      {mailboxFindings.length > 0 ? (
         <Attention
-          items={providerFindings.map((f) => ({
+          items={mailboxFindings.map((f) => ({
             id: f.id,
             tone: f.severity,
             title: f.title,
@@ -138,7 +126,7 @@ export function Queues() {
         <Metric
           label="In queue"
           value={formatCount(q?.total)}
-          detail={q ? `${formatCount(waiting.length)} providers` : "\u00a0"}
+          detail={q ? `${formatCount(waiting.length)} mailboxes` : "\u00a0"}
         />
         <Metric
           label="Oldest"
@@ -157,10 +145,10 @@ export function Queues() {
         />
       </Metrics>
       <Section
-        title="Providers"
-        description="What waits for each receiving provider, and what it takes a minute against its limit over the last 10 minutes."
+        title="Mailboxes"
+        description="What waits for each mailbox, and what it took a minute over the last 10 minutes."
       >
-        {q && providers.length === 0 ? (
+        {q && mailboxes.length === 0 ? (
           <EmptyState
             icon={<CircleCheck size={16} aria-hidden />}
             title="Nothing is waiting."
@@ -168,14 +156,14 @@ export function Queues() {
           />
         ) : (
           <LinkList
-            label="Providers"
+            label="Mailboxes"
             aria-busy={!q}
             navigation
-            rows={providers.map((row) => ({
-              id: row.provider.id,
-              href: queuePath(row.provider.id),
-              title: row.provider.label,
-              detail: providerLine(row, buckets),
+            rows={mailboxes.map((row) => ({
+              id: row.mailbox.id,
+              href: queuePath(row.mailbox.id),
+              title: row.mailbox.label,
+              detail: mailboxLine(row, buckets),
               end: (
                 <span className="inline-flex items-center gap-6">
                   <QueueStatus row={row} />
@@ -187,14 +175,14 @@ export function Queues() {
         )}
       </Section>
       {q && q.total > 0 ? (
-        <Section title="Age" description="How long the messages for each provider have waited.">
+        <Section title="Age" description="How long the messages for each mailbox have waited.">
           <AgeMatrix
-            label="Messages in queue by provider and age"
-            rowHeader="Provider"
+            label="Messages in queue by mailbox and age"
+            rowHeader="Mailbox"
             columns={buckets.map((b) => b.label)}
             rows={waiting.map((row) => ({
-              id: row.provider.id,
-              label: row.paused_at ? `${row.provider.label}, paused` : row.provider.label,
+              id: row.mailbox.id,
+              label: row.paused_at ? `${row.mailbox.label}, paused` : row.mailbox.label,
               values: row.counts,
             }))}
             total

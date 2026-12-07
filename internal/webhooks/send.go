@@ -33,8 +33,11 @@ import (
 const (
 	requestTimeout = 15 * time.Second
 	bodyLimit      = 4096
-	retention      = 72 * time.Hour
 )
+
+// Retention is how long a webhook delivery and its attempts stay; the
+// retention job deletes older ones.
+const Retention = 72 * time.Hour
 
 // Errors of an attempt that got no response, as the API names them.
 const (
@@ -113,7 +116,10 @@ type Header struct {
 	Value string `json:"value"`
 }
 
-// Sender delivers queued webhooks.
+// Sender delivers queued webhooks. Each enabled endpoint has its own
+// loop, so a slow endpoint delays only its own deliveries: the loop claims
+// up to PerEndpoint due deliveries of its endpoint, sends them at once,
+// and claims again without waiting while the claim comes back full.
 type Sender struct {
 	Pool    *pgxpool.Pool
 	Secrets *secrets.Box
@@ -122,11 +128,20 @@ type Sender struct {
 	// AllowPrivate lets SafeClient reach private addresses.
 	AllowPrivate bool
 	Log          *slog.Logger
-	Interval     time.Duration
-	Batch        int
-	Concurrency  int
-	Lease        time.Duration
-	Now          func() time.Time
+	// Interval is how often an endpoint with nothing due looks again, and
+	// how often stalled and expired deliveries are settled.
+	Interval time.Duration
+	// PerEndpoint is the most deliveries of one endpoint a process sends
+	// at once.
+	PerEndpoint int
+	// Concurrency is the most deliveries a process sends at once over all
+	// its endpoints.
+	Concurrency int
+	Lease       time.Duration
+	Now         func() time.Time
+
+	slots chan struct{}
+	ready sync.Once
 }
 
 func (s *Sender) client() *http.Client {
@@ -136,19 +151,54 @@ func (s *Sender) client() *http.Client {
 	return SafeClient(s.AllowPrivate)
 }
 
-// Run sends due deliveries every Interval until ctx ends.
+func (s *Sender) start() {
+	s.ready.Do(func() {
+		s.Client = s.client()
+		s.slots = make(chan struct{}, max(s.Concurrency, 1))
+	})
+}
+
+// Run sends due deliveries until ctx ends: every Interval it settles
+// stalled and expired deliveries and starts or stops one loop per enabled
+// endpoint.
 func (s *Sender) Run(ctx context.Context) error {
 	if s.Secrets == nil {
 		s.Log.InfoContext(ctx, "webhooks are not sent: AFLUEM_SECRET_KEY is not set")
 		<-ctx.Done()
 		return nil
 	}
-	s.Client = s.client()
+	s.start()
+	loops := map[pgtype.UUID]context.CancelFunc{}
+	var wg sync.WaitGroup
+	defer func() {
+		for _, stop := range loops {
+			stop()
+		}
+		wg.Wait()
+	}()
 	t := time.NewTicker(s.Interval)
 	defer t.Stop()
 	for {
-		if _, err := s.Once(ctx); err != nil && ctx.Err() == nil {
+		ids, err := s.settle(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.Log.ErrorContext(ctx, "webhooks", "error", err)
+		}
+		if err == nil {
+			enabled := map[pgtype.UUID]bool{}
+			for _, id := range ids {
+				enabled[id] = true
+				if loops[id] == nil {
+					lctx, stop := context.WithCancel(ctx)
+					loops[id] = stop
+					wg.Go(func() { s.endpoint(lctx, id) })
+				}
+			}
+			for id, stop := range loops {
+				if !enabled[id] {
+					stop()
+					delete(loops, id)
+				}
+			}
 		}
 		select {
 		case <-ctx.Done():
@@ -158,33 +208,55 @@ func (s *Sender) Run(ctx context.Context) error {
 	}
 }
 
-// Once reclaims stalled deliveries, fails expired ones, drops old ones and
-// sends the due ones; it reports how many it sent.
-func (s *Sender) Once(ctx context.Context) (int, error) {
+// endpoint sends the deliveries of one endpoint until ctx ends.
+func (s *Sender) endpoint(ctx context.Context, id pgtype.UUID) {
+	for ctx.Err() == nil {
+		n, err := s.wave(ctx, id)
+		if err != nil && ctx.Err() == nil {
+			s.Log.ErrorContext(ctx, "webhooks", "webhook", id.String(), "error", err)
+		}
+		if err == nil && n >= max(s.PerEndpoint, 1) {
+			continue
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(s.Interval):
+		}
+	}
+}
+
+// settle reclaims stalled deliveries and fails expired ones, and returns
+// the enabled endpoints.
+func (s *Sender) settle(ctx context.Context) ([]pgtype.UUID, error) {
 	q := store.New(s.Pool)
-	now := s.Now()
-	at := pgtype.Timestamptz{Time: now, Valid: true}
 	if _, err := q.ReapWebhookDeliveries(ctx); err != nil {
-		return 0, fmt.Errorf("webhooks: reap: %w", err)
+		return nil, fmt.Errorf("webhooks: reap: %w", err)
 	}
-	if _, err := q.ExpireWebhookDeliveries(ctx, at); err != nil {
-		return 0, fmt.Errorf("webhooks: expire: %w", err)
+	if _, err := q.ExpireWebhookDeliveries(ctx, pgtype.Timestamptz{Time: s.Now(), Valid: true}); err != nil {
+		return nil, fmt.Errorf("webhooks: expire: %w", err)
 	}
-	if _, err := q.DeleteOldWebhookDeliveries(ctx, pgtype.Timestamptz{Time: now.Add(-retention), Valid: true}); err != nil {
-		return 0, fmt.Errorf("webhooks: clean up: %w", err)
+	ids, err := q.ListDeliveringWebhooks(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("webhooks: endpoints: %w", err)
 	}
-	due, err := q.ClaimWebhookDeliveries(ctx, store.ClaimWebhookDeliveriesParams{
-		Now: at, LeaseSeconds: s.Lease.Seconds(), Max: int32(s.Batch), //nolint:gosec // G115: Batch is a small configured size
+	return ids, nil
+}
+
+// wave claims up to PerEndpoint due deliveries of the endpoint id, sends
+// them at once within Concurrency, and returns how many it claimed.
+func (s *Sender) wave(ctx context.Context, id pgtype.UUID) (int, error) {
+	due, err := store.New(s.Pool).ClaimWebhookDeliveries(ctx, store.ClaimWebhookDeliveriesParams{
+		WebhookID: id, Now: pgtype.Timestamptz{Time: s.Now(), Valid: true}, LeaseSeconds: s.Lease.Seconds(),
+		Max: int32(min(max(s.PerEndpoint, 1), 1<<16)), //nolint:gosec // G115: clamped
 	})
 	if err != nil {
 		return 0, fmt.Errorf("webhooks: claim: %w", err)
 	}
 	var wg sync.WaitGroup
-	sem := make(chan struct{}, max(s.Concurrency, 1))
 	for _, d := range due {
-		sem <- struct{}{}
+		s.slots <- struct{}{}
 		wg.Go(func() {
-			defer func() { <-sem }()
+			defer func() { <-s.slots }()
 			if _, err := s.Deliver(ctx, d, false); err != nil && ctx.Err() == nil {
 				s.Log.ErrorContext(ctx, "webhook delivery", "delivery", d.ID.String(), "error", err)
 			}
@@ -311,8 +383,8 @@ func (s *Sender) record(ctx context.Context, d store.WebhookDelivery, w store.We
 		state, next, failing := outcome(cur, int(scheduled)+1, a, started, redelivered)
 		if err := q.InsertWebhookAttempt(ctx, store.InsertWebhookAttemptParams{
 			DeliveryID: d.ID, Number: number, StartedAt: pgtype.Timestamptz{Time: started, Valid: true}, DurationMs: ms,
-			ResponseCode: optional(int32(a.Code)), Error: text(a.Error), Redelivered: redelivered, RetryAfterSeconds: optional(int32(a.RetryAfter)), //nolint:gosec // G115: HTTP codes and seconds
-			RequestHeaders: reqHeaders, ResponseStatus: text(a.Status), ResponseHeaders: respHeaders, ResponseBody: text(a.Body),
+			ResponseCode: optional(int32(a.Code)), Error: store.Text(a.Error), Redelivered: redelivered, RetryAfterSeconds: optional(int32(a.RetryAfter)), //nolint:gosec // G115: HTTP codes and seconds
+			RequestHeaders: reqHeaders, ResponseStatus: store.Text(a.Status), ResponseHeaders: respHeaders, ResponseBody: store.Text(a.Body),
 		}); err != nil {
 			return fmt.Errorf("webhooks: record attempt: %w", err)
 		}
@@ -360,11 +432,4 @@ func optional(n int32) *int32 {
 		return nil
 	}
 	return &n
-}
-
-func text(s string) *string {
-	if s == "" {
-		return nil
-	}
-	return &s
 }

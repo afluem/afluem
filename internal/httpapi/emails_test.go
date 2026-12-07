@@ -17,7 +17,7 @@ import (
 
 	"github.com/afluem/afluem/internal/connection/connectiontest"
 	"github.com/afluem/afluem/internal/domains"
-	"github.com/afluem/afluem/internal/mta"
+	"github.com/afluem/afluem/internal/queue"
 	"github.com/afluem/afluem/internal/secrets"
 )
 
@@ -35,7 +35,7 @@ func newSender(t *testing.T, enqueue bool) *sender {
 	}
 	d := Deps{Pool: pool, Secrets: box, Hostname: "mail.example.com"}
 	if enqueue {
-		d.Enqueuer = &mta.Enqueuer{Pool: pool, Secrets: box, Now: time.Now}
+		d.Enqueuer = &queue.Enqueuer{Pool: pool, Secrets: box, Now: time.Now}
 	}
 	s := &sender{api: &api{t: t, pool: pool, h: New(d)}}
 	s.do(http.MethodPost, "/v1/api-keys", `{"name":"billing"}`, http.StatusCreated, &s.key)
@@ -122,10 +122,10 @@ func TestSendEmailQueuesEachRecipientAndLeavesOutTheSuppressed(t *testing.T) {
 		t.Fatalf("suppressed %+v", out.Suppressed)
 	}
 	var raw string
-	if err := s.pool.QueryRow(t.Context(), `SELECT convert_from(raw, 'UTF8') FROM mta_queue WHERE id::text = (SELECT provider_message_id FROM messages WHERE id = $1)`, out.Data[0].Id).Scan(&raw); err != nil {
+	if err := s.pool.QueryRow(t.Context(), `SELECT convert_from(b.raw, 'UTF8') FROM mta_queue q JOIN mta_bodies b ON b.id = q.body_id WHERE q.id::text = (SELECT provider_message_id FROM messages WHERE id = $1)`, out.Data[0].Id).Scan(&raw); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"DKIM-Signature:", "From: \"Acme\" <billing@example.com>", "Reply-To: <help@example.com>", "X-Invoice: 42",
+	for _, want := range []string{"From: \"Acme\" <billing@example.com>", "Reply-To: <help@example.com>", "X-Invoice: 42",
 		"List-Unsubscribe: <https://example.com/u>", "Subject: =?utf-8?q?Recibo_de_mar=C3=A7o?=", "multipart/alternative", "text/plain; charset=utf-8", "<p>Paid.</p>"} {
 		if !strings.Contains(raw, want) {
 			t.Errorf("message lacks %q:\n%s", want, raw)
@@ -217,8 +217,8 @@ func TestSendEmailIdempotencyKey(t *testing.T) {
 	}
 	var left int
 	_ = s.pool.QueryRow(t.Context(), `SELECT count(*) FROM idempotency_keys`).Scan(&left)
-	if left != 1 {
-		t.Errorf("%d idempotency keys left, want the fresh one", left)
+	if left != 2 {
+		t.Errorf("%d idempotency keys left, want the fresh one and the other key's, which retention deletes", left)
 	}
 	s.send(s.bearer(), strings.Repeat("k", 257), simple, http.StatusBadRequest)
 }
@@ -334,7 +334,7 @@ func TestAKeyStopsAtItsHourlyLimit(t *testing.T) {
 	s.key = limited
 	s.send(s.bearer(), "", `{"from":"billing@example.com","to":["a@example.org","b@example.org"],"subject":"Hi","text":"Hi."}`, http.StatusAccepted)
 	rec, _ := s.send(s.bearer(), "", simple, http.StatusTooManyRequests)
-	if ra, err := strconv.Atoi(rec.Header().Get("Retry-After")); err != nil || ra < 3590 || ra > 3600 || !strings.Contains(rec.Body.String(), "2 messages an hour") {
+	if ra, err := strconv.Atoi(rec.Header().Get("Retry-After")); err != nil || ra < 1 || ra > 3600 || !strings.Contains(rec.Body.String(), "2 messages an hour") {
 		t.Fatalf("429: Retry-After %q, %s", rec.Header().Get("Retry-After"), rec.Body)
 	}
 	if queued(t, s.pool) != 2 {
@@ -366,4 +366,13 @@ func TestAKeyStopsAtItsHourlyLimit(t *testing.T) {
 		t.Fatalf("0 kept a limit: %+v", k)
 	}
 	s.send(s.bearer(), "", simple, http.StatusAccepted)
+}
+
+func TestAnAcceptedKeyIsNotRefusedForBadRequests(t *testing.T) {
+	s := newSender(t, false)
+	for i := range refusedLimit.burst + 5 {
+		if rec, _ := s.send(s.bearer(), "", "{", http.StatusBadRequest); rec.Code != http.StatusBadRequest {
+			t.Fatalf("request %d: %d", i+1, rec.Code)
+		}
+	}
 }

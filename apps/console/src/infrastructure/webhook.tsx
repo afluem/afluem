@@ -17,11 +17,17 @@ import {
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CloudOff, Pause, Play, RefreshCw, Trash2, Webhook as WebhookIcon } from "lucide-react";
 import { ApiError, api, type WebhookDeliveryStatus } from "../api/index.ts";
-import { PAGE_SIZE, useWantedPages, webhookDeliveriesQuery, webhookQuery } from "../queries.ts";
+import {
+  PAGE_SIZE,
+  useAdmin,
+  useWantedPages,
+  webhookDeliveriesQuery,
+  webhookQuery,
+} from "../queries.ts";
 import { useTitle } from "../title.ts";
 import { ApiRequestButton } from "./api-request.tsx";
 import { read, segment, write } from "./api-requests.ts";
-import { failure } from "./copy.ts";
+import { errorText, failure } from "./copy.ts";
 import { stamp } from "./messages-model.ts";
 import { formatCount, formatPercent } from "./metric-model.ts";
 import {
@@ -72,7 +78,7 @@ function DeleteWebhook({ id, url, onRemoved }: { id: string; url: string; onRemo
       toast.add({
         kind: "fail",
         title: "The webhook was not removed.",
-        description: error.message,
+        description: errorText(error),
       }),
   });
   return (
@@ -102,6 +108,7 @@ function DeleteWebhook({ id, url, onRemoved }: { id: string; url: string; onRemo
 
 /** One endpoint: its deliveries over the last 24 hours and how it is set up. */
 export function WebhookPage({ id, search, onSearchChange, onRemoved }: WebhookPageProps) {
+  const admin = useAdmin();
   const hook = useQuery(webhookQuery(id));
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -120,7 +127,7 @@ export function WebhookPage({ id, search, onSearchChange, onRemoved }: WebhookPa
       toast.add({
         kind: "fail",
         title: disable ? "The webhook was not disabled." : "The webhook was not enabled.",
-        description: error.message,
+        description: errorText(error),
       }),
   });
   const w = hook.data;
@@ -176,7 +183,7 @@ export function WebhookPage({ id, search, onSearchChange, onRemoved }: WebhookPa
         mono
         sticky
         stickyAction={
-          w ? (
+          w && admin ? (
             <Button
               size="sm"
               variant={w.status === "enabled" ? undefined : "primary"}
@@ -201,11 +208,12 @@ export function WebhookPage({ id, search, onSearchChange, onRemoved }: WebhookPa
           w ? (
             <>
               <ApiRequestButton requests={webhookRequests(id, search, w.status === "enabled")} />
-              <DeleteWebhook id={id} url={w.url} onRemoved={onRemoved} />
+              {admin ? <DeleteWebhook id={id} url={w.url} onRemoved={onRemoved} /> : null}
               <Button
                 variant={w.status === "enabled" ? undefined : "primary"}
                 onClick={() => toggle.mutate(w.status === "enabled")}
                 loading={toggle.isPending}
+                disabled={!admin}
               >
                 {w.status === "enabled" ? (
                   <Pause size={16} aria-hidden />

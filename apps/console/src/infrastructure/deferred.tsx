@@ -59,7 +59,7 @@ export function Deferred({ search, onSearchChange }: MetricPageProps) {
   const t = report.data?.totals;
   const p = report.data?.previous;
   const d = change(value(t, "deferred_rate"), value(p, "deferred_rate"), "pt");
-  const providerFindings = (findings.data?.data ?? []).filter((f) => f.subject.type === "provider");
+  const mailboxFindings = (findings.data?.data ?? []).filter((f) => f.subject.type === "mailbox");
 
   return (
     <MetricPage
@@ -76,7 +76,7 @@ export function Deferred({ search, onSearchChange }: MetricPageProps) {
         read("/v1/findings"),
       ]}
     >
-      {providerFindings.map((f) => (
+      {mailboxFindings.map((f) => (
         <Alert
           key={f.id}
           tone={f.severity}
@@ -163,7 +163,7 @@ export function Deferred({ search, onSearchChange }: MetricPageProps) {
                 cause={REPLY_CATEGORY_LABEL[r.category ?? "unknown"]}
                 code={replyCode(r)}
                 text={r.samples?.[0]?.text ?? ""}
-                meta={`${formatCount(r.count)} attempts${r.top_provider ? `, mostly ${r.top_provider.label}` : ""}, last at ${lastAt(r.last_seen_at)}`}
+                meta={`${formatCount(r.count)} attempts${r.top_mailbox ? `, mostly ${r.top_mailbox.label}` : ""}, last at ${lastAt(r.last_seen_at)}`}
               />
             ))
           )}
@@ -173,7 +173,7 @@ export function Deferred({ search, onSearchChange }: MetricPageProps) {
         page="deferred"
         search={search}
         onSearchChange={onSearchChange}
-        dimensions={["provider", "source", "sending_domain", "ip_pool"]}
+        dimensions={["mailbox", "source", "sending_domain", "ip_pool"]}
         metrics={["deferral_attempts", "sent", "deferred", "deferred_rate"]}
         columns={[
           SENT_COLUMN,

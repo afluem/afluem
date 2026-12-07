@@ -5,19 +5,11 @@ export const SUPPRESSIONS_PATH = "/infrastructure/suppressions";
 
 export const suppressionPath = (recipient: string) => `${SUPPRESSIONS_PATH}/${recipient}`;
 
-export const REASONS: SuppressionReason[] = [
-  "hard_bounce",
-  "soft_bounce",
-  "complaint",
-  "unsubscribe",
-  "manual",
-];
+export const REASONS: SuppressionReason[] = ["hard_bounce", "complaint", "manual"];
 
 export const REASON_WORD: Record<SuppressionReason, string> = {
   hard_bounce: "Hard bounce",
-  soft_bounce: "Soft bounce",
   complaint: "Complaint",
-  unsubscribe: "Unsubscribed",
   manual: "Added by hand",
 };
 
@@ -83,9 +75,6 @@ export function evidenceText(evidence: string | undefined): { text: string; code
       text: "The recipient reported a message as spam.",
       code: type === "unknown" ? undefined : `${type} report`,
     };
-  }
-  if (evidence === "List-Unsubscribe-Post") {
-    return { text: "The recipient used the one-click unsubscribe link.", code: evidence };
   }
   return { text: evidence };
 }

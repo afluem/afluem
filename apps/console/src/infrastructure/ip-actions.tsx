@@ -4,6 +4,7 @@ import { ArrowRightLeft, Pause, Play, Plus, Trash2 } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { api, type IpAddress, type IpPool } from "../api/index.ts";
 import { ipPoolsQuery } from "../queries.ts";
+import { errorText } from "./copy.ts";
 
 /** A dialog with one form: the trigger, a title, what happens, the fields, and the action. */
 function ActionDialog({
@@ -66,7 +67,7 @@ function ActionDialog({
             <Dialog.Description>{description}</Dialog.Description>
             {run.error ? (
               <Alert tone="fail" title={failed}>
-                {run.error.message}
+                {errorText(run.error)}
               </Alert>
             ) : null}
             {children}
@@ -142,7 +143,7 @@ export function NewPool() {
 /** Delete pool: only an empty pool. */
 export function DeletePool({ pool }: { pool: IpPool }) {
   const remove = useIpMutation(
-    () => api.deleteIpPool(pool.id),
+    () => api.deleteIpPool(pool.name),
     () => `Deleted pool ${pool.name}`,
   );
   return (
@@ -166,11 +167,11 @@ export function DeletePool({ pool }: { pool: IpPool }) {
 /** Move: the address sends for another pool from its next message. */
 export function MoveIp({ ip, pool }: { ip: IpAddress; pool: string }) {
   const pools = useQuery(ipPoolsQuery());
-  const others = (pools.data?.data ?? []).filter((p) => p.id !== pool);
+  const others = (pools.data?.data ?? []).filter((p) => p.name !== pool);
   const [to, setTo] = useState("");
   const first = useRef<HTMLSelectElement>(null);
-  const chosen = to || others[0]?.id || "";
-  const name = others.find((p) => p.id === chosen)?.name ?? chosen;
+  const chosen = to || others[0]?.name || "";
+  const name = chosen;
   const move = useIpMutation(
     () => api.moveIp(ip.address, chosen),
     () => `Moved ${ip.address} to ${name}`,
@@ -197,7 +198,7 @@ export function MoveIp({ ip, pool }: { ip: IpAddress; pool: string }) {
         <Field label="To pool">
           <Select ref={first} value={chosen} onChange={(event) => setTo(event.currentTarget.value)}>
             {others.map((p) => (
-              <option key={p.id} value={p.id}>
+              <option key={p.name} value={p.name}>
                 {`${p.name}, ${p.ips.length} IPs`}
               </option>
             ))}

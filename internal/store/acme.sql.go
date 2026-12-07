@@ -31,6 +31,35 @@ func (q *Queries) GetACMECache(ctx context.Context, key string) ([]byte, error) 
 	return sealed, err
 }
 
+const listACMECertificates = `-- name: ListACMECertificates :many
+SELECT key, updated_at FROM acme_cache WHERE strpos(key, '+') = 0 ORDER BY key
+`
+
+type ListACMECertificatesRow struct {
+	Key       string
+	UpdatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) ListACMECertificates(ctx context.Context) ([]ListACMECertificatesRow, error) {
+	rows, err := q.db.Query(ctx, listACMECertificates)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListACMECertificatesRow
+	for rows.Next() {
+		var i ListACMECertificatesRow
+		if err := rows.Scan(&i.Key, &i.UpdatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listListeners = `-- name: ListListeners :many
 SELECT name, address, port, tls, auth, max_message_bytes, seen_at FROM listeners ORDER BY port, name
 `

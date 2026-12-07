@@ -13,7 +13,7 @@ import {
   verifySignUp,
 } from "./auth.ts";
 import { getDmarcSeries, listDmarcReports, listDmarcSources } from "./dmarc.ts";
-import { addDomain, checkDomain, getDomain, listDomains } from "./domains.ts";
+import { addDomain, checkDomain, getDomain, listDomains, updateDomain } from "./domains.ts";
 import { logAt } from "./engine.ts";
 import { findings } from "./findings.ts";
 import { instance } from "./instance.ts";
@@ -25,6 +25,7 @@ import {
   discoveredIps,
   ipDetail,
   ipPools,
+  listNodes,
   moveIp,
   pauseIp,
   replaceIp,
@@ -129,7 +130,6 @@ export const mockApi: Api = {
       return instance({
         queued: queue.total,
         oldest: queue.oldest_seconds,
-        update: currentScenario() === "update",
       });
     }),
   getDeliveryStats: (window) => answer(() => deliveryStats(log(), window)),
@@ -161,19 +161,18 @@ export const mockApi: Api = {
       checkRange(query);
       return testMessage(id) ?? messageDetail(log(), id, query);
     }),
-  retryQueue: (provider) =>
+  retryQueue: (mailbox) =>
     answer(() => {
       const l = log();
-      return retryQueue(provider, l.now, queueSnapshot(l, { provider: [provider] }).total);
+      return retryQueue(mailbox, l.now, queueSnapshot(l, { mailbox: [mailbox] }).total);
     }),
-  pauseQueue: (provider) => answer(() => pauseQueue(provider, log().now)),
-  resumeQueue: (provider) => answer(() => resumeQueue(provider)),
+  pauseQueue: (mailbox) => answer(() => pauseQueue(mailbox, log().now)),
+  resumeQueue: (mailbox) => answer(() => resumeQueue(mailbox)),
   sendTest: async (request) => {
     await wait(1400);
     return answer(() => sendTest(request, mockNow()));
   },
-  getInstanceSettings: () =>
-    answer(() => instanceSettings(log(), currentScenario() === "update", seconds(), seeded())),
+  getInstanceSettings: () => answer(() => instanceSettings(log(), seconds(), seeded())),
   getSendingLimits: () => answer(() => sendingLimits(log())),
   listWebhooks: () => answer(() => listWebhooks(log())),
   createWebhook: (request) => answer(() => createWebhook(log(), request)),
@@ -196,7 +195,8 @@ export const mockApi: Api = {
   replaceIp: (address) => answer(() => replaceIp(log(), address, seconds())),
   listDiscoveredIps: () => answer(() => discoveredIps()),
   createIpPool: (name) => answer(() => createIpPool(name)),
-  deleteIpPool: (id) => answer(() => deleteIpPool(id)),
+  deleteIpPool: (pool) => answer(() => deleteIpPool(pool)),
+  listNodes: () => answer(() => listNodes(seconds())),
   moveIp: (address, pool) => answer(() => moveIp(log(), address, pool, seconds())),
   pauseIp: (address, reason) => answer(() => pauseIp(log(), address, reason, seconds())),
   resumeIp: (address) => answer(() => resumeIp(log(), address, seconds())),
@@ -239,6 +239,7 @@ export const mockApi: Api = {
   deleteReport: (id) => answer(() => deleteReport(id)),
   getDomain: (id) => answer(() => getDomain(id, mockNow())),
   checkDomain: (id) => answer(() => checkDomain(id, mockNow())),
+  updateDomain: (id, request) => answer(() => updateDomain(id, request, mockNow())),
   listProviderConnections: (query) =>
     answer(() => listProviderConnections(query, seconds(), seeded())),
   createProviderConnection: (request) => answer(() => createProviderConnection(request, seconds())),

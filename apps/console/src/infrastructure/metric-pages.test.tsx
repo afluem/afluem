@@ -21,54 +21,52 @@ function renderPage(Page: Page, search: MetricSearch = { window: "24h" }, scenar
   return { onSearchChange };
 }
 
-test("Delivered shows its rate, the four metrics as tabs and the providers that moved it", async () => {
+test("Delivered shows its rate, the four metrics as tabs and the mailboxes that moved it", async () => {
   renderPage(Delivered);
   expect(screen.getByRole("heading", { level: 1, name: "Delivered" })).toBeTruthy();
   const tabs = screen.getByRole("navigation", { name: "Metric" });
   expect(within(tabs).getAllByRole("link")).toHaveLength(4);
   expect(tabs.querySelector('[aria-current="page"]')?.textContent).toContain("Delivered");
-  const breakdown = await screen.findByRole("table", { name: "Delivered by provider" });
-  expect(await within(breakdown).findByText("Microsoft 365")).toBeTruthy();
+  const breakdown = await screen.findByRole("table", { name: "Delivered by mailbox" });
+  expect(await within(breakdown).findByText("Outlook.com")).toBeTruthy();
   expect(screen.getByRole("figure", { name: /Delivered per bucket/ })).toBeTruthy();
   expect(screen.getByText(/ of /, { selector: ".af-metric-hero-count" })).toBeTruthy();
 });
 
 test("a preset range and a breakdown tab go to the URL", async () => {
-  const { onSearchChange } = renderPage(Delivered, { window: "24h", provider: ["gmail"] });
+  const { onSearchChange } = renderPage(Delivered, { window: "24h", mailbox: ["gmail"] });
   fireEvent.click(screen.getByRole("button", { name: "Range: Last 24 hours" }));
   fireEvent.click(await screen.findByRole("button", { name: "Last 7 days" }));
-  expect(onSearchChange).toHaveBeenCalledWith({ window: "7d", provider: ["gmail"] });
-  fireEvent.click(screen.getByRole("button", { name: "By provider" }));
+  expect(onSearchChange).toHaveBeenCalledWith({ window: "7d", mailbox: ["gmail"] });
+  fireEvent.click(screen.getByRole("button", { name: "By mailbox" }));
   fireEvent.click(await screen.findByRole("menuitemradio", { name: "Source" }));
   expect(onSearchChange).toHaveBeenLastCalledWith({
     window: "24h",
-    provider: ["gmail"],
+    mailbox: ["gmail"],
     by: "source",
   });
 });
 
 test("a breakdown row filters the page by its value", async () => {
   renderPage(Returned);
-  const breakdown = await screen.findByRole("table", { name: "Returned by provider" });
+  const breakdown = await screen.findByRole("table", { name: "Returned by mailbox" });
   const link = await within(breakdown).findByRole("link", { name: "Gmail" });
   expect(link.getAttribute("href")).toBe(
-    "/infrastructure/metrics/returned?window=24h&provider=gmail",
+    "/infrastructure/metrics/returned?window=24h&mailbox=gmail",
   );
 });
 
-test("Deferred reads the attempts and the reasons, and sends a deferring provider to its queue", async () => {
+test("Deferred reads the attempts and the reasons, and sends a deferring mailbox to its queue", async () => {
   renderPage(Deferred);
-  expect(await screen.findByText(/Microsoft 365 is deferring 1 in/)).toBeTruthy();
+  expect(await screen.findByText(/Outlook.com is deferring 1 in/)).toBeTruthy();
   expect(
     await screen.findByText("421 4.7.28 Server busy, try again later from [203.0.113.25]"),
   ).toBeTruthy();
   expect(screen.getByText(/still in queue/)).toBeTruthy();
   expect(screen.getByRole("link", { name: "Open queue" }).getAttribute("href")).toBe(
-    "/infrastructure/queues/microsoft_365",
+    "/infrastructure/queues/outlook",
   );
-  expect(
-    screen.queryByRole("region", { name: "Messages in queue by provider and age" }),
-  ).toBeNull();
+  expect(screen.queryByRole("region", { name: "Messages in queue by mailbox and age" })).toBeNull();
 });
 
 test("Returned lists its causes with how many were deferred first", async () => {

@@ -15,6 +15,7 @@ import (
 	"github.com/afluem/afluem/internal/auth"
 	"github.com/afluem/afluem/internal/connection"
 	"github.com/afluem/afluem/internal/connection/connectiontest"
+	"github.com/afluem/afluem/internal/partitions"
 	"github.com/afluem/afluem/internal/store"
 )
 
@@ -306,22 +307,28 @@ func TestProviders(t *testing.T) {
 		_ = id.Scan(c.Id)
 		conns, err := q.ListActiveProviderConnections(t.Context())
 		if err != nil || !slices.ContainsFunc(conns, func(pc store.ProviderConnection) bool {
-			return pc.ID == id && deref(pc.QueueUrl) == testQueue && deref(pc.Region) == "us-east-1"
+			return pc.ID == id && store.Deref(pc.QueueUrl) == testQueue && store.Deref(pc.Region) == "us-east-1"
 		}) {
 			t.Fatalf("the worker does not read it: %v %+v", err, conns)
 		}
 
 		now := time.Now()
 		region, set, identity := "us-east-1", "prod-transactional", "example.net"
+		messages := map[string]pgtype.UUID{}
 		for i, e := range []struct{ typ, rcpt string }{{"accepted", "lena@example.org"}, {"delivered", "lena@example.org"}, {"bounced", "nobody@example.org"}} {
 			at := pgtype.Timestamptz{Time: now.Add(time.Duration(i-5) * time.Second), Valid: true}
+			message, ok := messages[e.rcpt]
+			if !ok {
+				message = pgtype.UUID{Bytes: partitions.NewUUIDv7(now), Valid: true}
+				messages[e.rcpt] = message
+			}
 			if _, err := q.InsertDeliveryEvent(t.Context(), store.InsertDeliveryEventParams{
-				ConnectionID: id, Key: e.typ + e.rcpt, Source: "ses", Type: e.typ, ProviderMessageID: "m-" + e.rcpt, Recipient: e.rcpt, OccurredAt: at,
+				MessageID: message, ConnectionID: id, Key: e.typ + e.rcpt, Source: "ses", Type: e.typ, ProviderMessageID: "m-" + e.rcpt, Recipient: e.rcpt, OccurredAt: at,
 				Region: &region, ConfigurationSet: &set, Identity: &identity,
 			}); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := q.InsertMessage(t.Context(), store.InsertMessageParams{ConnectionID: id, ProviderMessageID: "m-" + e.rcpt, Recipient: e.rcpt,
+			if _, err := q.InsertMessage(t.Context(), store.InsertMessageParams{ID: message, ConnectionID: id, ProviderMessageID: "m-" + e.rcpt, Recipient: e.rcpt,
 				State: e.typ, External: true, EventAt: at}); err != nil {
 				t.Fatal(err)
 			}
@@ -392,7 +399,7 @@ func TestProviders(t *testing.T) {
 		for _, cp := range d.Capabilities {
 			caps[cp.Id] = cp.State
 		}
-		if _, ok := caps["send"]; ok || caps["events"] != "on" || caps["account_health"] != "on" || caps["reputation"] != "not_set_up" {
+		if _, ok := caps["send"]; ok || caps["events"] != "on" || caps["account_health"] != "on" || len(caps) != 3 {
 			t.Errorf("capabilities %v", caps)
 		}
 

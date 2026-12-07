@@ -1,0 +1,57 @@
+---
+title: Glossary
+description: The words the docs, the console and the API use, each with one meaning.
+---
+
+Each term below has one meaning across these docs, the console, the API
+and the code. The configuration variable names keep their own spelling.
+
+## Running the instance
+
+- **Instance**: one Afluem deployment: its database and every process
+  that runs against it. Not an EC2 instance; the docs write "EC2
+  instance" for the virtual machine.
+- **Role**: what a process runs: `edge`, `jobs`, `delivery` or `track`
+  ([Architecture](/docs/self-hosting/architecture/)). A process takes its
+  roles from `AFLUEM_MODES`.
+- **Delivery node**: a process in the `delivery` role, named by
+  `AFLUEM_NODE_ID`. It owns the sending addresses on its host and
+  delivers the mail of their pools. `GET /v1/nodes` lists the nodes.
+- **Instance host name**: `AFLUEM_HOSTNAME`, such as `mail.example.com`.
+  The inbound listener greets with it, the instance's SPF record
+  (`_spf.<host name>`) and MTA-STS policy live under it, and each sending
+  address is named under it (`o1.mail.example.com`): that name is the
+  address's PTR and the HELO name of its sessions.
+- **Submission host name**: `AFLUEM_SUBMISSION_HOSTNAME`, such as
+  `smtp.example.com`, the name SMTP clients connect to on port 587.
+  Empty, it is the instance host name.
+- **Track host**: `track.<host name>`, where the track role serves open
+  pixels and click redirects.
+- **Tracking host**: a sending domain's tracking subdomain, such as
+  `click.example.com`, a CNAME to the track host; the links in that
+  domain's mail point to it ([Tracking](/docs/guides/tracking/)).
+
+## Sending
+
+- **Sending domain**: a domain the instance signs mail for, with its
+  DKIM key and DNS records (Domains).
+- **Sending address**: an IP address the instance sends from, in one IP
+  pool (IPs and pools).
+- **Source**: who asked for a message: an API key, Send test, or the
+  instance itself (`account`: a sign-up code or a TLS report). Messages,
+  Metrics and reports filter by it. Two other uses keep a qualifier: the
+  **source address** of a delivery is the sending address a node picks
+  for it, and a **DMARC source** is an IP address that receivers report
+  sending mail as your domain.
+- **Mailbox**: the receiving side of a message, from the recipient's
+  domain: Gmail, Outlook.com, Yahoo, Apple iCloud, Proton, or Other.
+  Queues, Metrics, reports and the `mailbox` filter group by it.
+- **Provider**: only a provider connection, such as an Amazon SES
+  account that Afluem reads events from (Settings > Providers). A
+  receiving service is a mailbox, never a provider.
+- **Session**: one SMTP conversation with a receiving server, from the
+  greeting to `QUIT`, which may carry several messages. Sending limits
+  count sessions. A **connection** is the TCP link under a session, or a
+  provider connection; database connections say "database".
+- **Queue**: the messages the instance still has to deliver, per
+  mailbox (Queues).

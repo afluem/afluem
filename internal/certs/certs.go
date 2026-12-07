@@ -1,11 +1,15 @@
-// Package certs gets and renews the certificate of AFLUEM_HOSTNAME from an
-// ACME CA, Let's Encrypt by default, and keeps it in the database sealed
-// by AFLUEM_SECRET_KEY, so every process presents the same one.
+// Package certs keeps the certificates of the instance's own names in
+// the database, sealed by AFLUEM_SECRET_KEY: AFLUEM_HOSTNAME, the SMTP
+// submission name, the MTA-STS policy hosts and the tracking hosts. One
+// Orderer, a loop of the jobs role, gets and renews them from an ACME CA
+// (Let's Encrypt by default) with HTTP-01 challenges; every other role
+// only reads them into memory (Store) and answers the challenge tokens
+// from the database (Challenges), so no TLS handshake waits for the
+// database or the CA.
 package certs
 
 import (
 	"context"
-	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
@@ -13,29 +17,25 @@ import (
 	"net"
 	"net/netip"
 	"slices"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"golang.org/x/crypto/acme"
 	"golang.org/x/crypto/acme/autocert"
 
 	"github.com/afluem/afluem/internal/secrets"
 	"github.com/afluem/afluem/internal/store"
 )
 
-// RenewBefore is how long before expiry the certificate is renewed.
-const RenewBefore = 30 * 24 * time.Hour
-
-// Cache is an autocert.Cache over the acme_cache table: the account key,
-// the certificate with its private key, and HTTP-01 tokens, so a token
-// one process asked for is answered by any process behind port 80.
+// Cache is the acme_cache table: the ACME account key, the certificate
+// of each name with its private key, and the HTTP-01 tokens, each sealed
+// under its key. It keeps the layout of an autocert.Cache.
 type Cache struct {
 	Pool *pgxpool.Pool
 	Box  *secrets.Box
 }
 
-func label(key string) string { return "acme:" + key }
+// Label is the label an ACME cache entry is sealed under.
+func Label(key string) string { return "acme:" + key }
 
 // Get returns the value stored under key, or autocert.ErrCacheMiss.
 func (c Cache) Get(ctx context.Context, key string) ([]byte, error) {
@@ -46,12 +46,12 @@ func (c Cache) Get(ctx context.Context, key string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("certs: %w", err)
 	}
-	return c.Box.Open(sealed, label(key))
+	return c.Box.Open(sealed, Label(key))
 }
 
 // Put seals data and stores it under key.
 func (c Cache) Put(ctx context.Context, key string, data []byte) error {
-	sealed, err := c.Box.Seal(data, label(key))
+	sealed, err := c.Box.Seal(data, Label(key))
 	if err != nil {
 		return err
 	}
@@ -69,44 +69,9 @@ func (c Cache) Delete(ctx context.Context, key string) error {
 	return nil
 }
 
-// New returns a manager that gets a certificate for hostname, and for the
-// names also allows when also is set, with the account email when set,
-// from the directory of client.
-func New(c Cache, hostname, email string, client *acme.Client, also func(ctx context.Context, host string) (bool, error)) *autocert.Manager {
-	only := autocert.HostWhitelist(hostname)
-	return &autocert.Manager{
-		Prompt: autocert.AcceptTOS,
-		HostPolicy: func(ctx context.Context, host string) error {
-			err := only(ctx, host)
-			if err == nil || also == nil {
-				return err
-			}
-			ok, aerr := also(ctx, host)
-			switch {
-			case aerr != nil:
-				return fmt.Errorf("certs: %w", aerr)
-			case !ok:
-				return err
-			}
-			return nil
-		},
-		Cache: c, Email: email, Client: client, RenewBefore: RenewBefore,
-	}
-}
-
-// Hello is the ClientHello of a TLS 1.3 client that takes ECDSA, for
-// asking a manager for the certificate before a client connects.
-func Hello(hostname string) *tls.ClientHelloInfo {
-	return &tls.ClientHelloInfo{
-		ServerName: hostname, SupportedVersions: []uint16{tls.VersionTLS13},
-		CipherSuites:     []uint16{tls.TLS_AES_128_GCM_SHA256, tls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256},
-		SignatureSchemes: []tls.SignatureScheme{tls.ECDSAWithP256AndSHA256}, SupportedCurves: []tls.CurveID{tls.CurveP256},
-	}
-}
-
 // Current returns the stored certificate of hostname, the ECDSA one
-// before the RSA one autocert keeps for older clients, or nil when there
-// is none yet.
+// before an RSA one an older release kept for older clients, or nil
+// when there is none yet.
 func Current(ctx context.Context, c Cache, hostname string) (*x509.Certificate, error) {
 	data, err := c.Get(ctx, hostname)
 	if errors.Is(err, autocert.ErrCacheMiss) {
@@ -118,6 +83,10 @@ func Current(ctx context.Context, c Cache, hostname string) (*x509.Certificate, 
 	if err != nil {
 		return nil, err
 	}
+	return leafOf(data)
+}
+
+func leafOf(data []byte) (*x509.Certificate, error) {
 	for {
 		var b *pem.Block
 		b, data = pem.Decode(data)
@@ -136,9 +105,9 @@ type Resolver interface {
 }
 
 // PointingHere allows a name that allowed accepts and whose addresses
-// include one of hostname's, so a certificate is asked for only once the
+// include one of hostname's, so a certificate is ordered only once the
 // name's DNS points at the instance: a name whose validation would fail
-// costs no order against the CA's limits, whoever sends it as SNI.
+// costs no order against the CA's limits.
 func PointingHere(r Resolver, hostname string, allowed func(context.Context, string) (bool, error)) func(context.Context, string) (bool, error) {
 	return func(ctx context.Context, host string) (bool, error) {
 		if ok, err := allowed(ctx, host); !ok || err != nil {

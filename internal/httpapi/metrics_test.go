@@ -37,11 +37,11 @@ func TestStatsMetrics(t *testing.T) {
 		for k, w := range map[string]float32{"sent": 12, "delivered": 6, "deferred": 1, "returned": 1, "delivered_rate": 0.5,
 			"returned_recipient": 1, "suppressions_added": 1, "sending_domains": 2, "peak_per_minute": 1.6} {
 			if v[k] == nil || *v[k] != w {
-				t.Errorf("%s = %v, want %v", k, deref(v[k]), w)
+				t.Errorf("%s = %v, want %v", k, store.Deref(v[k]), w)
 			}
 		}
 		if v["latency_p50"] == nil || *v["latency_p50"] < 2 || *v["latency_p50"] > 5 {
-			t.Errorf("p50 %v, want inside [2, 5)", deref(v["latency_p50"]))
+			t.Errorf("p50 %v, want inside [2, 5)", store.Deref(v["latency_p50"]))
 		}
 		if v["delivered_tls"] != nil || v["attempts_1"] != nil {
 			t.Error("TLS and attempts are not in the rollups and must be null")
@@ -58,9 +58,9 @@ func TestStatsMetrics(t *testing.T) {
 		}
 	})
 
-	t.Run("by provider with a limit, other and a trend", func(t *testing.T) {
+	t.Run("by mailbox with a limit, other and a trend", func(t *testing.T) {
 		var r MetricsReport
-		a.do(http.MethodGet, "/v1/stats/metrics?window=24h&metrics=sent,peak_per_minute&group_by=provider&limit=1&trend_points=4", "", http.StatusOK, &r)
+		a.do(http.MethodGet, "/v1/stats/metrics?window=24h&metrics=sent,peak_per_minute&group_by=mailbox&limit=1&trend_points=4", "", http.StatusOK, &r)
 		if len(r.Rows) != 1 || r.Rows[0].Key.Id != "gmail" || r.Rows[0].Key.Label != "Gmail" || *r.Rows[0].Values["sent"] != 8 ||
 			r.Rows[0].Values["peak_per_minute"] != nil || r.Other == nil || *(*r.Other)["sent"] != 4 {
 			t.Fatalf("rows %+v other %v", r.Rows, r.Other)
@@ -77,8 +77,8 @@ func TestStatsMetrics(t *testing.T) {
 	t.Run("filters", func(t *testing.T) {
 		for path, sent := range map[string]float32{
 			"/v1/stats/metrics?metrics=sent&group_by=sending_domain&sending_domain=News.Example.com": 5,
-			"/v1/stats/metrics?metrics=sent&provider=other":                                          3,
-			"/v1/stats/metrics?metrics=sent&provider=gmail&provider=yahoo":                           9,
+			"/v1/stats/metrics?metrics=sent&mailbox=other":                                           3,
+			"/v1/stats/metrics?metrics=sent&mailbox=gmail&mailbox=yahoo":                             9,
 			"/v1/stats/metrics?metrics=sent&source=key_01":                                           0,
 		} {
 			var r MetricsReport
@@ -105,8 +105,8 @@ func TestStatsMetrics(t *testing.T) {
 			"/v1/stats/metrics?metrics=sent&source=key_01":                    7,
 			"/v1/stats/metrics?metrics=sent&ip_pool=default":                  7,
 			"/v1/stats/metrics?metrics=sent&ip_pool=bulk":                     0,
-			"/v1/stats/metrics?metrics=sent&ip_pool=default&provider=yahoo":   0,
-			"/v1/stats/metrics?metrics=sent&source=key_01&group_by=provider":  7,
+			"/v1/stats/metrics?metrics=sent&ip_pool=default&mailbox=yahoo":    0,
+			"/v1/stats/metrics?metrics=sent&source=key_01&group_by=mailbox":   7,
 			"/v1/stats/metrics?metrics=sent&ip_pool=default&group_by=ip_pool": 7,
 		} {
 			var r MetricsReport

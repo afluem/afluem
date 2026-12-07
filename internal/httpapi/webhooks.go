@@ -2,36 +2,19 @@ package httpapi
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/base64"
 	"errors"
-	"fmt"
-	"net"
 	"net/http"
-	"net/url"
 	"slices"
-	"strings"
 	"time"
 
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
-
-	"github.com/afluem/afluem/internal/store"
+	"github.com/afluem/afluem/internal/secrets"
 	"github.com/afluem/afluem/internal/webhooks"
-)
-
-// webhookTries and webhookWindow are how often and for how long a
-// delivery is tried: at once, after 2 minutes, 30 minutes, 6 hours and a day.
-const (
-	webhookTries  = 5
-	webhookWindow = 24 * time.Hour
-	maxWebhooks   = 20
 )
 
 const allEvents = "message.*"
 
-func webhookOf(w store.Webhook) Webhook {
+func webhookOf(e webhooks.Endpoint) Webhook {
+	w := e.Webhook
 	out := Webhook{
 		Id:            w.ID.String(),
 		Url:           w.Url,
@@ -41,8 +24,8 @@ func webhookOf(w store.Webhook) Webhook {
 		Deliveries24h: 0,
 		CreatedAt:     w.CreatedAt.Time.UTC(),
 	}
-	out.Retry.Tries = webhookTries
-	out.Retry.WindowSeconds = int(webhookWindow / time.Second)
+	out.Retry.Tries = len(webhooks.Schedule)
+	out.Retry.WindowSeconds = int(webhooks.Window / time.Second)
 	if w.DisabledAt.Valid {
 		out.Status = WebhookStatusDisabled
 		at := w.DisabledAt.Time.UTC()
@@ -52,28 +35,14 @@ func webhookOf(w store.Webhook) Webhook {
 			out.DisabledReason = &r
 		}
 	}
+	if r := e.Stats; r.Deliveries > 0 {
+		out.Deliveries24h = int(r.Deliveries)
+		rate := float32(r.Delivered) / float32(r.Deliveries)
+		out.SuccessRate24h = &rate
+		at := r.LastDeliveryAt.Time.UTC()
+		out.LastDeliveryAt = &at
+	}
 	return out
-}
-
-// checkWebhookURL accepts an https URL with a host, and refuses a host that
-// names this machine, the cloud's link-local metadata service or, unless
-// allowPrivate, a private address.
-func checkWebhookURL(raw string, allowPrivate bool) (string, error) {
-	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || u.Scheme != "https" || u.Host == "" || u.Opaque != "" {
-		return "", badRequest("url must be an https URL, such as https://hooks.example.com/afluem")
-	}
-	if u.User != nil || u.Fragment != "" {
-		return "", badRequest("url must not carry credentials or a fragment")
-	}
-	host := strings.ToLower(u.Hostname())
-	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
-		return "", badRequest("url must not point at this machine")
-	}
-	if ip := net.ParseIP(host); ip != nil && webhooks.Blocked(ip, allowPrivate) {
-		return "", badRequest("url must not point at a loopback, link-local, unspecified, multicast or private address; AFLUEM_WEBHOOK_ALLOW_PRIVATE allows private ones")
-	}
-	return u.String(), nil
 }
 
 func webhookEvents(in []WebhookCreateEvents) ([]string, error) {
@@ -94,27 +63,26 @@ func webhookEvents(in []WebhookCreateEvents) ([]string, error) {
 	return slices.Compact(out), nil
 }
 
-func newWebhookSecret() (string, error) {
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
+// webhookError answers an error of webhooks about the endpoint id.
+func webhookError(id string, err error) error {
+	switch {
+	case errors.Is(err, webhooks.ErrNotFound):
+		return notFound("no webhook " + id)
+	case errors.Is(err, webhooks.ErrFull):
+		return conflict(err.Error()[len("webhooks: "):])
 	}
-	return "whsec_" + base64.StdEncoding.EncodeToString(b), nil
+	return err
 }
 
 // ListWebhooks answers every endpoint, oldest first.
 func (s Server) ListWebhooks(ctx context.Context, _ ListWebhooksRequestObject) (ListWebhooksResponseObject, error) {
-	rows, err := store.New(s.pool).ListWebhooks(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("list webhooks: %w", err)
-	}
-	stats, err := s.webhookStats(ctx)
+	rows, err := webhooks.List(ctx, s.pool, time.Now())
 	if err != nil {
 		return nil, err
 	}
 	out := make([]Webhook, 0, len(rows))
 	for _, w := range rows {
-		out = append(out, withStats(webhookOf(w), stats[w.ID]))
+		out = append(out, webhookOf(w))
 	}
 	return ListWebhooks200JSONResponse{Data: out}, nil
 }
@@ -128,110 +96,60 @@ func (s Server) CreateWebhook(ctx context.Context, req CreateWebhookRequestObjec
 	if len(b.Url) > 2048 {
 		return nil, badRequest("url must be at most 2048 characters")
 	}
-	u, err := checkWebhookURL(b.Url, s.instance.WebhookAllowPrivate)
+	u, err := webhooks.CheckURL(b.Url, s.instance.WebhookAllowPrivate)
 	if err != nil {
-		return nil, err
+		return nil, badRequest(err.Error())
 	}
 	events, err := webhookEvents(b.Events)
 	if err != nil {
 		return nil, err
 	}
-	if s.instance.Secrets == nil {
-		return nil, problem{http.StatusServiceUnavailable, "a webhook needs AFLUEM_SECRET_KEY to keep its signing secret sealed"}
+	w, secret, err := webhooks.Create(ctx, s.pool, s.instance.Secrets, u, events, time.Now())
+	if errors.Is(err, secrets.ErrNoKey) {
+		return nil, problem{http.StatusServiceUnavailable, codeSecretKeyMissing, "a webhook needs AFLUEM_SECRET_KEY to keep its signing secret sealed"}
 	}
-	q := store.New(s.pool)
-	n, err := q.CountWebhooks(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("create webhook: %w", err)
+		return nil, webhookError("", err)
 	}
-	if n >= maxWebhooks {
-		return nil, conflict(fmt.Sprintf("an instance has at most %d webhook endpoints; remove one first", maxWebhooks))
-	}
-	secret, err := newWebhookSecret()
-	if err != nil {
-		return nil, fmt.Errorf("create webhook: %w", err)
-	}
-	id := uuid.New()
-	sealed, err := s.instance.Secrets.Seal([]byte(secret), webhooks.SecretLabel(id.String()))
-	if err != nil {
-		return nil, fmt.Errorf("create webhook: %w", err)
-	}
-	w, err := q.InsertWebhook(ctx, store.InsertWebhookParams{
-		ID: pgtype.UUID{Bytes: id, Valid: true}, Url: u, Events: events, Secret: sealed,
-		SecretHint: "whsec_..." + secret[len(secret)-4:], At: ts(time.Now()),
-	})
-	if err != nil {
-		return nil, fmt.Errorf("create webhook: %w", err)
-	}
-	out := webhookOf(w)
+	out := webhookOf(webhooks.Endpoint{Webhook: w})
 	return CreateWebhook201JSONResponse{
 		Id: out.Id, Url: out.Url, Status: WebhookCreatedStatus(out.Status), Events: out.Events, SecretHint: out.SecretHint,
 		Retry: out.Retry, Deliveries24h: out.Deliveries24h, CreatedAt: out.CreatedAt, Secret: secret,
 	}, nil
 }
 
-func (s Server) webhook(ctx context.Context, raw string, act func(*store.Queries, pgtype.UUID) (store.Webhook, error)) (Webhook, error) {
-	var id pgtype.UUID
-	if err := id.Scan(raw); err != nil {
-		return Webhook{}, notFound("no webhook " + raw)
-	}
-	w, err := act(store.New(s.pool), id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Webhook{}, notFound("no webhook " + raw)
-	}
-	if err != nil {
-		return Webhook{}, fmt.Errorf("webhook: %w", err)
-	}
-	stats, err := s.webhookStats(ctx)
-	if err != nil {
-		return Webhook{}, err
-	}
-	return withStats(webhookOf(w), stats[w.ID]), nil
-}
-
 // GetWebhook answers one endpoint.
 func (s Server) GetWebhook(ctx context.Context, req GetWebhookRequestObject) (GetWebhookResponseObject, error) {
-	w, err := s.webhook(ctx, req.Id, func(q *store.Queries, id pgtype.UUID) (store.Webhook, error) { return q.GetWebhook(ctx, id) })
+	w, err := webhooks.Get(ctx, s.pool, req.Id, time.Now())
 	if err != nil {
-		return nil, err
+		return nil, webhookError(req.Id, err)
 	}
-	return GetWebhook200JSONResponse(w), nil
+	return GetWebhook200JSONResponse(webhookOf(w)), nil
 }
 
 // DisableWebhook stops sending to an endpoint; disabling twice keeps the
 // first time and reason.
 func (s Server) DisableWebhook(ctx context.Context, req DisableWebhookRequestObject) (DisableWebhookResponseObject, error) {
-	reason := string(WebhookDisabledReasonOperator)
-	w, err := s.webhook(ctx, req.Id, func(q *store.Queries, id pgtype.UUID) (store.Webhook, error) {
-		return q.DisableWebhook(ctx, store.DisableWebhookParams{ID: id, At: ts(time.Now()), Reason: &reason})
-	})
+	w, err := webhooks.Disable(ctx, s.pool, req.Id, time.Now())
 	if err != nil {
-		return nil, err
+		return nil, webhookError(req.Id, err)
 	}
-	return DisableWebhook200JSONResponse(w), nil
+	return DisableWebhook200JSONResponse(webhookOf(w)), nil
 }
 
 // EnableWebhook sends events to an endpoint again.
 func (s Server) EnableWebhook(ctx context.Context, req EnableWebhookRequestObject) (EnableWebhookResponseObject, error) {
-	w, err := s.webhook(ctx, req.Id, func(q *store.Queries, id pgtype.UUID) (store.Webhook, error) { return q.EnableWebhook(ctx, id) })
+	w, err := webhooks.Enable(ctx, s.pool, req.Id, time.Now())
 	if err != nil {
-		return nil, err
+		return nil, webhookError(req.Id, err)
 	}
-	return EnableWebhook200JSONResponse(w), nil
+	return EnableWebhook200JSONResponse(webhookOf(w)), nil
 }
 
 // DeleteWebhook removes an endpoint.
 func (s Server) DeleteWebhook(ctx context.Context, req DeleteWebhookRequestObject) (DeleteWebhookResponseObject, error) {
-	var id pgtype.UUID
-	if err := id.Scan(req.Id); err != nil {
-		return nil, notFound("no webhook " + req.Id)
-	}
-	n, err := store.New(s.pool).DeleteWebhook(ctx, id)
-	if err != nil {
-		return nil, fmt.Errorf("delete webhook: %w", err)
-	}
-	if n == 0 {
-		return nil, notFound("no webhook " + req.Id)
+	if err := webhooks.Delete(ctx, s.pool, req.Id); err != nil {
+		return nil, webhookError(req.Id, err)
 	}
 	return DeleteWebhook204Response{}, nil
 }

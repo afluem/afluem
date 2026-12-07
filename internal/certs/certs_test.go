@@ -4,16 +4,27 @@ import (
 	"bytes"
 	"context"
 	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/base64"
+	"encoding/pem"
 	"errors"
 	"io"
+	"log/slog"
+	"math/big"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/netip"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
@@ -106,57 +117,146 @@ func TestCacheSealsByKey(t *testing.T) {
 	}
 }
 
-func TestManagerIssuesOnceForTheHostname(t *testing.T) {
-	c := cache(t)
-	client := pebble(t)
-	m := certs.New(c, "mail.example.com", "postmaster@example.com", client, nil)
-	if _, err := m.GetCertificate(certs.Hello("other.example.com")); err == nil {
-		t.Fatal("issued for a name other than the hostname")
-	}
-	cert, err := m.GetCertificate(certs.Hello("mail.example.com"))
+func selfSigned(t *testing.T, name string, notAfter time.Time) []byte {
+	t.Helper()
+	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: name}, DNSNames: []string{name}, NotBefore: notAfter.Add(-90 * 24 * time.Hour), NotAfter: notAfter}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := cert.PrivateKey.(*ecdsa.PrivateKey); !ok {
-		t.Fatalf("key %T, want ECDSA", cert.PrivateKey)
-	}
-	if cert.Leaf == nil || len(cert.Leaf.DNSNames) != 1 || cert.Leaf.DNSNames[0] != "mail.example.com" {
-		t.Fatalf("leaf %+v", cert.Leaf)
-	}
-	leaf, err := certs.Current(t.Context(), c, "mail.example.com")
-	if err != nil || leaf == nil || leaf.SerialNumber.Cmp(cert.Leaf.SerialNumber) != 0 {
-		t.Fatalf("stored %v %v", leaf, err)
-	}
+	keyDER, _ := x509.MarshalECPrivateKey(key)
+	return append(pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})...)
+}
 
-	offline := certs.New(c, "mail.example.com", "", &acme.Client{DirectoryURL: "https://127.0.0.1:1/dir"}, nil)
-	again, err := offline.GetCertificate(certs.Hello("mail.example.com"))
-	if err != nil || again.Leaf.SerialNumber.Cmp(cert.Leaf.SerialNumber) != 0 {
-		t.Fatalf("another process did not read the stored certificate: %v", err)
+func orderer(c certs.Cache, client *acme.Client, names ...string) *certs.Orderer {
+	return &certs.Orderer{
+		Cache: c, Client: client, Retry: time.Hour, Now: time.Now, Log: slog.New(slog.DiscardHandler),
+		Names: func(context.Context) ([]string, error) { return names, nil },
 	}
 }
 
-func TestManagerIssuesForTheNamesItAlsoAllows(t *testing.T) {
+func TestTheOrdererOrdersEachNameOnceAndRenewsADueOne(t *testing.T) {
 	c := cache(t)
-	also := func(_ context.Context, host string) (bool, error) {
-		switch host {
-		case "mta-sts.mail.example.com":
-			return true, nil
+	o := orderer(c, pebble(t), "mail.example.com", "mta-sts.mail.example.com", "mta-sts.elsewhere.com", "mta-sts.down.example")
+	o.Email = "postmaster@example.com"
+	o.Ready = func(_ context.Context, name string) (bool, error) {
+		switch name {
+		case "mta-sts.elsewhere.com":
+			return false, nil
 		case "mta-sts.down.example":
-			return false, errors.New("database unavailable")
+			return false, errors.New("lookup failed")
 		}
-		return false, nil
+		return true, nil
 	}
-	m := certs.New(c, "mail.example.com", "", pebble(t), also)
-	cert, err := m.GetCertificate(certs.Hello("mta-sts.mail.example.com"))
+	if err := o.Once(t.Context()); err == nil || !strings.Contains(err.Error(), "mta-sts.down.example") || strings.Contains(err.Error(), "order") {
+		t.Fatalf("Once = %v, want only the failed readiness check", err)
+	}
+	serial := map[string]*big.Int{}
+	for _, name := range []string{"mail.example.com", "mta-sts.mail.example.com"} {
+		leaf, err := certs.Current(t.Context(), c, name)
+		if err != nil || leaf == nil || len(leaf.DNSNames) != 1 || leaf.DNSNames[0] != name {
+			t.Fatalf("%s: %v %v", name, leaf, err)
+		}
+		if _, ok := leaf.PublicKey.(*ecdsa.PublicKey); !ok {
+			t.Fatalf("%s: key %T, want ECDSA", name, leaf.PublicKey)
+		}
+		serial[name] = leaf.SerialNumber
+	}
+	if leaf, _ := certs.Current(t.Context(), c, "mta-sts.elsewhere.com"); leaf != nil {
+		t.Fatal("ordered a name that is not ready")
+	}
+
+	o.Ready = nil
+	o.Names = func(context.Context) ([]string, error) {
+		return []string{"mail.example.com", "mta-sts.mail.example.com"}, nil
+	}
+	if err := c.Put(t.Context(), "mta-sts.mail.example.com", selfSigned(t, "mta-sts.mail.example.com", time.Now().Add(10*24*time.Hour))); err != nil {
+		t.Fatal(err)
+	}
+	if err := o.Once(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if leaf, _ := certs.Current(t.Context(), c, "mail.example.com"); leaf.SerialNumber.Cmp(serial["mail.example.com"]) != 0 {
+		t.Fatal("a certificate far from its expiry was ordered again")
+	}
+	leaf, _ := certs.Current(t.Context(), c, "mta-sts.mail.example.com")
+	if leaf.SerialNumber.Cmp(big.NewInt(1)) == 0 || certs.Due(leaf, time.Now()) {
+		t.Fatalf("a certificate due for renewal was kept: expires %s", leaf.NotAfter)
+	}
+}
+
+func TestAFailedOrderWaitsBeforeTheNext(t *testing.T) {
+	var calls atomic.Int32
+	ca := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		http.Error(w, "down", http.StatusBadRequest)
+	}))
+	t.Cleanup(ca.Close)
+	o := orderer(cache(t), &acme.Client{DirectoryURL: ca.URL, HTTPClient: ca.Client()}, "mail.example.com")
+	if err := o.Once(t.Context()); err == nil {
+		t.Fatal("an order against a CA that is down succeeded")
+	}
+	first := calls.Load()
+	if first == 0 {
+		t.Fatal("the orderer did not reach the CA")
+	}
+	if err := o.Once(t.Context()); err != nil || calls.Load() != first {
+		t.Fatalf("the name was ordered again before Retry: %v, %d calls", err, calls.Load()-first)
+	}
+}
+
+func TestTheStoreServesFromMemory(t *testing.T) {
+	c := cache(t)
+	other, err := pgxpool.NewWithConfig(t.Context(), c.Pool.Config().Copy())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cert.Leaf == nil || len(cert.Leaf.DNSNames) != 1 || cert.Leaf.DNSNames[0] != "mta-sts.mail.example.com" {
-		t.Fatalf("leaf %+v", cert.Leaf)
+	if err := c.Put(t.Context(), "mail.example.com", selfSigned(t, "mail.example.com", time.Now().Add(60*24*time.Hour))); err != nil {
+		t.Fatal(err)
 	}
-	for _, host := range []string{"other.example.com", "mta-sts.down.example"} {
-		if _, err := m.GetCertificate(certs.Hello(host)); err == nil {
-			t.Errorf("issued for %s, which the policy refuses", host)
+	if err := c.Put(t.Context(), "token+http-01", []byte("not a certificate")); err != nil {
+		t.Fatal(err)
+	}
+	s := &certs.Store{Cache: certs.Cache{Pool: other, Box: c.Box}}
+	if err := s.Refresh(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	other.Close()
+	get := s.For("mail.example.com")
+	for _, sni := range []string{"mail.example.com", "MAIL.example.com.", ""} {
+		cert, err := get(&tls.ClientHelloInfo{ServerName: sni})
+		if err != nil || cert.Leaf == nil || cert.Leaf.DNSNames[0] != "mail.example.com" {
+			t.Fatalf("SNI %q with the database closed: %v", sni, err)
+		}
+	}
+	if _, err := get(&tls.ClientHelloInfo{ServerName: "other.example.com"}); !errors.Is(err, certs.ErrNoCertificate) {
+		t.Fatalf("an unknown name: %v", err)
+	}
+	if err := s.Refresh(t.Context()); err == nil {
+		t.Fatal("a refresh with the database closed succeeded")
+	}
+	if _, err := get(&tls.ClientHelloInfo{ServerName: "mail.example.com"}); err != nil {
+		t.Fatalf("a failed refresh dropped the certificates: %v", err)
+	}
+}
+
+func TestChallengesAnswerTheStoredToken(t *testing.T) {
+	c := cache(t)
+	if err := c.Put(t.Context(), "abc+http-01", []byte("abc.thumbprint")); err != nil {
+		t.Fatal(err)
+	}
+	h := certs.Challenges(c)
+	for path, want := range map[string]int{
+		"/.well-known/acme-challenge/abc":         http.StatusOK,
+		"/.well-known/acme-challenge/missing":     http.StatusNotFound,
+		"/.well-known/acme-challenge/abc+http-01": http.StatusNotFound,
+		"/.well-known/acme-challenge/":            http.StatusNotFound,
+	} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+		if w.Code != want || (want == http.StatusOK && w.Body.String() != "abc.thumbprint") {
+			t.Errorf("%s: %d %q, want %d", path, w.Code, w.Body.String(), want)
 		}
 	}
 }

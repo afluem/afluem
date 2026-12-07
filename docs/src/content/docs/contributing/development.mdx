@@ -23,15 +23,17 @@ reload on http://localhost:4321/docs/.
 | Command | What it does |
 |---|---|
 | `just gen` | Regenerates the Go server, the sqlc store, the TypeScript client and the docs reference |
-| `just check` | gofmt, go vet, golangci-lint, Go tests with -race, Biome, tsc, Vitest |
-| `just check-ci` | `check` plus generated-code drift, the API breaking-change gate, govulncheck, the chart and the docs build, which fails on a broken internal link |
+| `just check` | gofmt, go vet, golangci-lint, Go tests with -race, Biome, tsc, Vitest, the Helm chart (`helm lint` and the render tests in `deploy/helm/afluem/tests`) and the workflows (actionlint and zizmor) |
+| `just check-ci` | `check` plus generated-code drift, the API breaking-change gate, govulncheck, the docs build, which fails on a broken internal link, and the compose file with its Caddyfile |
+| `just upgrade-check` | Builds the latest `v*` tag before `HEAD` (on a release commit, the previous release) and this tree, starts the release on its own schema, migrates with this tree under it, and fails if the release stops serving or this tree does not start; skipped until the first tag. `just upgrade-check v0.1.0` picks the release |
+| `just image` and `just image-check` | Builds the container image as `afluem:dev`, then starts it under the `securityContext` of every workload the Helm chart renders, which fails if the chart drops a capability the image needs to start; skipped without Docker outside CI |
 | `just load` | Queues, then delivers 20000 messages to a local MX against a Postgres container, and prints the rate and the most frequent database waits of each phase |
 | `just report-load` | Fills a Postgres container with 30 days of delivery counters, compacts them once, and prints the p50 and p95 of four custom reports |
 
 `just load` takes `AFLUEM_LOAD_MESSAGES` (20000), `AFLUEM_LOAD_CALLERS`
 (16), `AFLUEM_LOAD_WORKERS` (4), `AFLUEM_LOAD_DOMAINS` (50),
 `AFLUEM_LOAD_BATCH` (100), `AFLUEM_LOAD_PER_DOMAIN` (5, the sessions one
-worker opens at once to one recipient domain), `AFLUEM_LOAD_SOURCES` (20,
+deliverer opens at once to one recipient domain), `AFLUEM_LOAD_SOURCES` (20,
 the API keys messages take turns among), `AFLUEM_LOAD_POOLS` (3, the IP
 pools, each with one address) and
 `AFLUEM_LOAD_MX_DELAY_MS` (0, how long the MX waits before it greets
@@ -55,11 +57,11 @@ A console page is built before its backend. Its operations enter the
 contract marked `x-stability-level: alpha`, so the breaking-change gate
 lets them change, and the server answers 501 for them. The console
 answers them from `apps/console/src/api/mock` instead. Under `just dev`
-every page reads the mock; add `?api=server` to a console URL to read the
-operations the server implements, such as Providers, from the API on
-:8080. The console the binary serves reads them from the server. Add
-`?scenario=` to a console URL to see the other states, always from the
-mock:
+every page reads the mock; add `?api=server` to a console URL to read
+every operation from the API on :8080. The console the binary serves
+reads every operation from the server and ignores `?api=` and
+`?scenario=`. Under `just dev`, add `?scenario=` to a console URL to see
+the other states, always from the mock:
 
 | Scenario | What the console shows |
 |---|---|

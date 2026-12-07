@@ -11,6 +11,7 @@ import (
 
 	"github.com/afluem/afluem/internal/connection/connectiontest"
 	"github.com/afluem/afluem/internal/mtasts"
+	"github.com/afluem/afluem/internal/port"
 	"github.com/afluem/afluem/internal/tlsrpt"
 )
 
@@ -151,7 +152,7 @@ func TestTheHostnameRecordSendsReportsToTheAddress(t *testing.T) {
 	last := recs[len(recs)-1]
 	mailto, https, ok := tlsrpt.RUA([]string{last.Value})
 	if last.Type != "TXT" || last.Host != "_smtp._tls.mail.example.com" || !ok || len(https) != 0 ||
-		len(mailto) != 1 || mailto[0] != tlsrpt.Address("mail.example.com") {
+		len(mailto) != 1 || mailto[0] != port.TLSReportAddress("mail.example.com") {
 		t.Fatalf("record %+v reads as %v %v %v", last, mailto, https, ok)
 	}
 }

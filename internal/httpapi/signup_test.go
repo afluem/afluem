@@ -9,11 +9,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/afluem/afluem/internal/auth"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/afluem/afluem/internal/connection/connectiontest"
 	"github.com/afluem/afluem/internal/domains"
-	"github.com/afluem/afluem/internal/mta"
+	"github.com/afluem/afluem/internal/queue"
 	"github.com/afluem/afluem/internal/secrets"
 )
 
@@ -22,7 +24,7 @@ var codeLine = regexp.MustCompile(`\r\n([0-9]{6})\r\n`)
 func codeSentTo(t *testing.T, pool *pgxpool.Pool, email string) (string, int) {
 	t.Helper()
 	var raws [][]byte
-	rows, err := pool.Query(t.Context(), `SELECT raw FROM mta_queue WHERE recipient = $1 ORDER BY created_at`, email)
+	rows, err := pool.Query(t.Context(), `SELECT b.raw FROM mta_queue q JOIN mta_bodies b ON b.id = q.body_id WHERE q.recipient = $1 ORDER BY q.created_at`, email)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +57,7 @@ func newSignupInstance(t *testing.T) (*pgxpool.Pool, http.Handler, *browser) {
 		t.Fatal(err)
 	}
 	h := New(Deps{Pool: pool, Secrets: box, Hostname: "mail.example.com", PublicURL: "https://mail.example.com",
-		Enqueuer: &mta.Enqueuer{Pool: pool, Secrets: box, Now: time.Now}})
+		Enqueuer: &queue.Enqueuer{Pool: pool, Secrets: box, Now: time.Now}})
 	admin := &browser{t: t, h: h, origin: "https://mail.example.com"}
 	admin.call(http.MethodPost, "/v1/auth/signup", anaSignUp, http.StatusCreated, nil)
 	return pool, h, admin
@@ -103,7 +105,7 @@ func TestSignUpByAllowedDomainWithACode(t *testing.T) {
 		t.Fatalf("%d codes", n)
 	}
 	var raw string
-	_ = pool.QueryRow(t.Context(), `SELECT convert_from(raw, 'UTF8') FROM mta_queue WHERE recipient = 'bob@example.com'`).Scan(&raw)
+	_ = pool.QueryRow(t.Context(), `SELECT convert_from(b.raw, 'UTF8') FROM mta_queue q JOIN mta_bodies b ON b.id = q.body_id WHERE q.recipient = 'bob@example.com'`).Scan(&raw)
 	if !strings.Contains(raw, "From: \"afluem\" <accounts@example.com>") || !strings.Contains(raw, "Subject: Your afluem sign-up code") || !strings.Contains(raw, "https://mail.example.com") {
 		t.Fatalf("the code email:\n%s", raw)
 	}
@@ -167,7 +169,7 @@ func TestSignUpCodeLimits(t *testing.T) {
 	}
 
 	code := start("carol@example.com")
-	for range codeAttempts {
+	for range auth.CodeAttempts {
 		verify("carol@example.com", other(code), http.StatusBadRequest)
 	}
 	verify("carol@example.com", code, http.StatusBadRequest)

@@ -60,13 +60,6 @@ type Record struct {
 	DKIM, SPF    string
 	HeaderFrom   string
 	EnvelopeFrom string
-	// DKIMDomain and SPFDomain are the domains the receiver authenticated,
-	// aligned or not; "" when it reports none.
-	DKIMDomain, SPFDomain string
-	// DKIMResult and SPFResult are the receiver's results for those domains,
-	// before alignment: pass, fail, softfail, neutral, none, temperror or
-	// permerror; "" when it reports none.
-	DKIMResult, SPFResult string
 	// Signatures are every DKIM result the receiver reports, in its order.
 	Signatures []Signature
 	// Reasons are why the receiver did not apply the published policy, when
@@ -142,10 +135,6 @@ func (r Record) ReceiverForwarded() bool {
 	}
 	return false
 }
-
-// Passed reports whether the messages passed DMARC: DKIM or SPF passed
-// aligned.
-func (r Record) Passed() bool { return r.DKIM == "pass" || r.SPF == "pass" }
 
 type feedback struct {
 	Metadata struct {
@@ -358,17 +347,6 @@ func parseXML(b []byte) (Report, error) {
 		}
 		for _, o := range x.Row.Evaluated.Reason {
 			rec.Reasons = append(rec.Reasons, Reason{Type: word(o.Type), Comment: strings.TrimSpace(o.Comment)})
-		}
-		for i, a := range x.Auth.DKIM {
-			if i == 0 || word(a.Result) == "pass" {
-				rec.DKIMDomain, rec.DKIMResult = word(a.Domain), word(a.Result)
-			}
-			if word(a.Result) == "pass" {
-				break
-			}
-		}
-		if len(x.Auth.SPF) > 0 {
-			rec.SPFDomain, rec.SPFResult = word(x.Auth.SPF[0].Domain), word(x.Auth.SPF[0].Result)
 		}
 		r.Records = append(r.Records, rec)
 	}

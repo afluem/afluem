@@ -5,6 +5,13 @@ import { fromAddress, keySnippets } from "./key-snippets.ts";
 const domain = (name: string, status: Domain["status"]): Domain => ({
   id: name,
   name,
+  tracking: {
+    opens: false,
+    clicks: false,
+    subdomain: "click",
+    host: `click.${name}`,
+    state: "off",
+  },
   status,
   records: [],
   created_at: "2026-12-01T00:00:00Z",

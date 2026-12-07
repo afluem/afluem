@@ -5,6 +5,7 @@
 //	afluem health           exit 0 when the local instance is ready
 //	afluem config markdown  print the configuration reference
 //	afluem config env       print a .env.example
+//	afluem metrics names    print the name of every metric family
 //	afluem version          print the version
 package main
 
@@ -35,6 +36,7 @@ commands:
   health           exit 0 when the local instance is ready (for container healthchecks)
   config markdown  print the configuration reference
   config env       print a .env.example
+  metrics names    print the name of every metric family, one per line
   version          print the version
 `
 
@@ -62,6 +64,20 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		fmt.Fprint(stderr, usage)
 		return 2
+	case "metrics":
+		if len(args) != 2 || args[1] != "names" {
+			fmt.Fprint(stderr, usage)
+			return 2
+		}
+		names, err := app.MetricNames()
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		for _, n := range names {
+			fmt.Fprintln(stdout, n)
+		}
+		return 0
 	case "serve", "migrate":
 		cfg, err := config.Load(os.LookupEnv)
 		if err != nil {
@@ -131,7 +147,7 @@ func health(stderr io.Writer) int {
 }
 
 func migrate(ctx context.Context, cfg config.Config) error {
-	pool, err := database.Open(ctx, cfg.DatabaseURL)
+	pool, err := database.Open(ctx, cfg.DatabaseURL, 0)
 	if err != nil {
 		return err
 	}

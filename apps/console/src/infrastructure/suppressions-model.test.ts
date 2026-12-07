@@ -16,9 +16,6 @@ test("evidence reads as a sentence, with the code it came from", () => {
     code: "abuse report",
   });
   expect(evidenceText("fbl:unknown").code).toBeUndefined();
-  expect(evidenceText("List-Unsubscribe-Post").text).toBe(
-    "The recipient used the one-click unsubscribe link.",
-  );
   expect(evidenceText("Asked by phone to stop all mail")).toEqual({
     text: "Asked by phone to stop all mail",
   });

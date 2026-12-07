@@ -1,20 +1,11 @@
 import { runtimeConfig } from "../../runtime.ts";
 import type { Instance } from "../types.ts";
 
-export function instance({
-  queued,
-  oldest,
-  update,
-}: {
-  queued: number;
-  oldest: number;
-  update: boolean;
-}): Instance {
+export function instance({ queued, oldest }: { queued: number; oldest: number }): Instance {
   const { version } = runtimeConfig();
   return {
     hostname: "mail.example.com",
     version,
-    ...(update ? { latest_version: "v0.2.0" } : {}),
     listeners: [
       { name: "smtp", port: 25, state: "listening" },
       { name: "submission", port: 587, state: "listening" },

@@ -14,7 +14,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CloudOff } from "lucide-react";
 import { api, type InstanceMtaSts, type ListenerSettings } from "../api/index.ts";
-import { failure } from "../infrastructure/copy.ts";
+import { errorText, failure } from "../infrastructure/copy.ts";
 import { stamp } from "../infrastructure/messages-model.ts";
 import { placeholder } from "../infrastructure/placeholder.tsx";
 import { instanceSettingsQuery } from "../queries.ts";
@@ -24,13 +24,11 @@ import { day, duration, megabytes } from "./settings-model.ts";
 const LISTENER: Record<ListenerSettings["name"], string> = {
   smtp: "SMTP",
   submission: "Submission",
-  submissions: "Submissions",
 };
 
 const TLS: Record<ListenerSettings["tls"], string> = {
   starttls_optional: "STARTTLS offered",
   starttls_required: "STARTTLS required",
-  implicit: "Implicit TLS",
 };
 
 const STATE = {
@@ -76,7 +74,7 @@ const SWITCH = {
     button: "Enforce",
     title: "Enforce the MTA-STS policy?",
     description:
-      "Senders that cannot verify the hostname's certificate stop sending bounces, DMARC reports and complaints here, and hold them, instead of sending them in clear text. Switch once Infrastructure > TLS reports shows no failures, then publish the new _mta-sts record. A sender keeps an enforce policy it fetched for up to a week.",
+      "Senders that cannot verify the certificate of the instance host name stop sending bounces, DMARC reports and complaints here, and hold them, instead of sending them in clear text. Switch once Infrastructure > TLS reports shows no failures, then publish the new _mta-sts record. A sender keeps an enforce policy it fetched for up to a week.",
   },
   enforce: {
     to: "testing",
@@ -102,7 +100,7 @@ function ChangeMtaStsMode({ policy }: { policy: InstanceMtaSts }) {
       return queryClient.invalidateQueries({ queryKey: instanceSettingsQuery().queryKey });
     },
     onError: (error: Error) =>
-      toast.add({ kind: "fail", title: "The mode did not change.", description: error.message }),
+      toast.add({ kind: "fail", title: "The mode did not change.", description: errorText(error) }),
   });
   return (
     <Dialog.Root>
@@ -164,19 +162,7 @@ export function InstanceSettingsPage() {
               { label: "Hostname", value: s?.hostname ?? "-", mono: true },
               {
                 label: "Version",
-                value: s ? (
-                  <>
-                    <span className="af-mono">{s.version}</span>
-                    {s.latest_version ? (
-                      <>
-                        {" "}
-                        <Status status="info">{`${s.latest_version} available`}</Status>
-                      </>
-                    ) : null}
-                  </>
-                ) : (
-                  "-"
-                ),
+                value: s ? <span className="af-mono">{s.version}</span> : "-",
               },
               { label: "Running since", value: s ? `${stamp(s.started_at)} UTC` : "-", mono: true },
             ]}
@@ -200,7 +186,7 @@ export function InstanceSettingsPage() {
                 ? [
                     { label: "Names", value: cert.names.join(", "), mono: true },
                     { label: "Issuer", value: cert.issuer },
-                    { label: "Expires", value: day(cert.not_after), mono: true },
+                    { label: "Expires", value: day(cert.expires_at), mono: true },
                   ]
                 : [{ label: "TLS", value: s ? "No certificate" : "-" }]
             }

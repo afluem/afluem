@@ -4,21 +4,21 @@ import { checkLimit, pageOf } from "./wire.ts";
 
 const INITIAL: McpClient[] = [
   {
-    id: "mcp_03",
+    id: "00000003-0000-7000-8000-0000000000c1",
     name: "Claude Code",
     authorized_by: "ana@example.com",
     created_at: "2026-12-04T16:20:00Z",
     last_used_at: "2026-12-05T14:52:00Z",
   },
   {
-    id: "mcp_02",
+    id: "00000002-0000-7000-8000-0000000000c1",
     name: "Cursor",
     authorized_by: "tiago.ferraz@example.com",
     created_at: "2026-12-02T10:05:00Z",
     last_used_at: "2026-12-04T19:31:00Z",
   },
   {
-    id: "mcp_01",
+    id: "00000001-0000-7000-8000-0000000000c1",
     name: "Claude",
     authorized_by: "ana@example.com",
     created_at: "2026-11-28T09:12:00Z",

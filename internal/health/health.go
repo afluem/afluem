@@ -13,13 +13,15 @@ import (
 // Check reports whether a dependency is usable.
 type Check func(context.Context) error
 
-// Handler serves /livez (the process runs), /readyz (every check passes)
-// and /metrics (Prometheus).
+// Handler serves /healthz (the process runs; /livez is the same),
+// /readyz (every check passes) and /metrics (Prometheus).
 func Handler(checks map[string]Check) http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /livez", func(w http.ResponseWriter, _ *http.Request) {
+	alive := func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
-	})
+	}
+	mux.HandleFunc("GET /healthz", alive)
+	mux.HandleFunc("GET /livez", alive)
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 		defer cancel()

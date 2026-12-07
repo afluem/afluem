@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CloudOff } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../api/index.ts";
-import { failure } from "../infrastructure/copy.ts";
+import { errorText, failure } from "../infrastructure/copy.ts";
 import { meQuery, signUpSettingsQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
 
@@ -76,7 +76,7 @@ export function SignUpSettingsPage() {
         ) : null}
         {save.isError ? (
           <Alert tone="fail" title="The settings were not saved.">
-            {save.error.message}
+            {errorText(save.error)}
           </Alert>
         ) : null}
         <Field

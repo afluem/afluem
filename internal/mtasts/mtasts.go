@@ -56,28 +56,6 @@ type Policy struct {
 // certificate on a host it names.
 func (p *Policy) Enforced() bool { return p != nil && p.Mode == ModeEnforce }
 
-// Matches reports whether host is one of the policy's MX patterns: a name,
-// or *. and a name that matches one more label on the left. Names compare
-// without ASCII case, as in DNS (RFC 4343): a non-ASCII byte matches only
-// itself.
-func (p *Policy) Matches(host string) bool {
-	host = lowerASCII(strings.TrimSuffix(host, "."))
-	for _, pattern := range p.MX {
-		pattern = lowerASCII(pattern)
-		if suffix, ok := strings.CutPrefix(pattern, "*."); ok {
-			label, rest, found := strings.Cut(host, ".")
-			if found && label != "" && rest == suffix {
-				return true
-			}
-			continue
-		}
-		if host == pattern {
-			return true
-		}
-	}
-	return false
-}
-
 var recordID = regexp.MustCompile(`^[A-Za-z0-9]{1,32}$`)
 
 // RecordID is the id of the one v=STSv1 record among the TXT records of
@@ -149,7 +127,7 @@ type Resolver interface {
 	LookupTXT(ctx context.Context, name string) ([]string, error)
 }
 
-// Policies finds and caches policies in the database, so every worker
+// Policies finds and caches policies in the database, so every delivery node
 // shares them.
 type Policies struct {
 	Pool     *pgxpool.Pool

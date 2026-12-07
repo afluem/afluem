@@ -1,0 +1,46 @@
+{
+	admin off
+	email {$AFLUEM_ACME_EMAIL}
+	on_demand_tls {
+		ask http://127.0.0.1:{$AFLUEM_TRACK_PORT}/.well-known/afluem/tracking-host
+	}
+}
+
+{$AFLUEM_CONSOLE_HOST} {
+	encode
+	@closed not remote_ip {$AFLUEM_CONSOLE_ALLOW}
+	handle @closed {
+		respond "This console is open only to the addresses in AFLUEM_CONSOLE_ALLOW. Create the admin over an SSH tunnel to 127.0.0.1:8080, then set AFLUEM_CONSOLE_ALLOW=\"0.0.0.0/0 ::/0\" in .env: https://docs.afluem.com/docs/quickstart/" 403
+	}
+	handle {
+		reverse_proxy 127.0.0.1:{$AFLUEM_HTTP_PORT}
+	}
+}
+
+mta-sts.{$AFLUEM_HOSTNAME} {
+	reverse_proxy https://127.0.0.1:{$AFLUEM_MTA_STS_PORT} {
+		transport http {
+			tls_server_name mta-sts.{$AFLUEM_HOSTNAME}
+		}
+	}
+}
+
+http://{$AFLUEM_HOSTNAME}, http://mta-sts.{$AFLUEM_HOSTNAME} {
+	handle /.well-known/acme-challenge/* {
+		reverse_proxy 127.0.0.1:{$AFLUEM_ACME_PORT}
+	}
+	handle {
+		redir https://{host}{uri} 308
+	}
+}
+
+http:// {
+	reverse_proxy 127.0.0.1:{$AFLUEM_TRACK_PORT}
+}
+
+https:// {
+	tls {
+		on_demand
+	}
+	reverse_proxy 127.0.0.1:{$AFLUEM_TRACK_PORT}
+}

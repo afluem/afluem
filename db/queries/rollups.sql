@@ -29,22 +29,6 @@ ON CONFLICT (bucket, mailbox, sending_domain, source_type, source_id, ip_pool, s
     lat_10 = r.lat_10 + EXCLUDED.lat_10,
     lat_11 = r.lat_11 + EXCLUDED.lat_11;
 
--- name: ListRollups :many
-SELECT bucket, mailbox, sending_domain,
-    sum(sent)::bigint AS sent, sum(delivered)::bigint AS delivered, sum(deferred)::bigint AS deferred,
-    sum(returned)::bigint AS returned, sum(complained)::bigint AS complained,
-    sum(returned_recipient)::bigint AS returned_recipient, sum(returned_policy)::bigint AS returned_policy,
-    sum(returned_expired)::bigint AS returned_expired, sum(suppressions_added)::bigint AS suppressions_added,
-    sum(lat_0)::bigint AS lat_0, sum(lat_1)::bigint AS lat_1, sum(lat_2)::bigint AS lat_2, sum(lat_3)::bigint AS lat_3,
-    sum(lat_4)::bigint AS lat_4, sum(lat_5)::bigint AS lat_5, sum(lat_6)::bigint AS lat_6, sum(lat_7)::bigint AS lat_7,
-    sum(lat_8)::bigint AS lat_8, sum(lat_9)::bigint AS lat_9, sum(lat_10)::bigint AS lat_10, sum(lat_11)::bigint AS lat_11,
-    sum(delivered_tls)::bigint AS delivered_tls, sum(attempts_1)::bigint AS attempts_1, sum(attempts_2)::bigint AS attempts_2,
-    sum(attempts_3_5)::bigint AS attempts_3_5, sum(attempts_6_plus)::bigint AS attempts_6_plus
-FROM delivery_rollups
-WHERE bucket >= sqlc.arg(range_from)::timestamptz AND bucket < sqlc.arg(range_to)::timestamptz
-GROUP BY bucket, mailbox, sending_domain
-ORDER BY bucket, mailbox, sending_domain;
-
 -- name: RollupGroups :many
 SELECT date_bin(make_interval(secs => sqlc.arg(slot_seconds)::float8), bucket, sqlc.arg(range_from)::timestamptz)::timestamptz AS slot,
     mailbox, sending_domain,

@@ -1,0 +1,76 @@
+{{- if .Values.track.enabled }}
+{{- $ctx := dict "root" . "component" "track" "role" .Values.track }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "afluem.name" (list . "track") }}
+  labels:
+    {{- include "afluem.labels" $ctx | nindent 4 }}
+spec:
+  {{- if not .Values.track.autoscaling.enabled }}
+  replicas: {{ .Values.track.replicas }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "afluem.selector" $ctx | nindent 6 }}
+  template:
+    metadata:
+      {{- include "afluem.podMeta" $ctx | nindent 6 }}
+    spec:
+      {{- include "afluem.podCommon" $ctx | nindent 6 }}
+      containers:
+        - name: afluem
+          image: {{ include "afluem.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["serve"]
+          env:
+            {{- include "afluem.commonEnv" $ctx | nindent 12 }}
+            {{- with include "afluem.trustedProxiesEnv" . | trim }}
+            {{- . | nindent 12 }}
+            {{- end }}
+            {{- with include "afluem.extraEnv" $ctx | trim }}
+            {{- . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: 8081
+            - name: https
+              containerPort: 8443
+            - name: admin
+              containerPort: 9090
+          {{- include "afluem.probes" $ctx | nindent 10 }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.track.resources | nindent 12 }}
+      {{- with include "afluem.scheduling" $ctx | trim }}
+      {{- . | nindent 6 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "afluem.name" (list . "track") }}
+  labels:
+    {{- include "afluem.labels" $ctx | nindent 4 }}
+  {{- with .Values.track.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.track.service.type }}
+  {{- with .Values.track.service.externalTrafficPolicy }}
+  externalTrafficPolicy: {{ . }}
+  {{- end }}
+  selector:
+    {{- include "afluem.selector" $ctx | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.track.service.httpPort }}
+      targetPort: http
+    - name: https
+      port: {{ .Values.track.service.httpsPort }}
+      targetPort: https
+{{- include "afluem.pdb" $ctx }}
+{{- include "afluem.hpa" $ctx }}
+{{- end }}

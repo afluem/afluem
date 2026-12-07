@@ -37,7 +37,7 @@ func TestServedPolicyParses(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParsePolicy(%q): %v", text, err)
 	}
-	if p.Mode != mtasts.ModeTesting || len(p.MX) != 1 || p.MX[0] != "mx.afluem.example" || p.MaxAge != mtasts.ServedMaxAge || !p.Matches("mx.afluem.example") {
+	if p.Mode != mtasts.ModeTesting || len(p.MX) != 1 || p.MX[0] != "mx.afluem.example" || p.MaxAge != mtasts.ServedMaxAge {
 		t.Errorf("served policy %+v, want testing with mx.afluem.example for a week", p)
 	}
 	if mtasts.PolicyID(text) == mtasts.PolicyID(mtasts.PolicyText(mtasts.ModeEnforce, "mx.afluem.example")) {

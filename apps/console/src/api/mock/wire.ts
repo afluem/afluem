@@ -3,8 +3,6 @@ import { ApiError } from "../errors.ts";
 export const iso = (seconds: number) =>
   new Date(seconds * 1000).toISOString().replace(".000Z", "Z");
 
-export const isoOf = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
-
 export const isoMs = (seconds: number) => new Date(Math.round(seconds * 1000)).toISOString();
 
 export function checkLimit(limit = 25) {
@@ -57,8 +55,13 @@ export function neighborsAt(at: number, total: number, previous?: string, next?:
   };
 }
 
-export function personSearch(q: string | undefined) {
-  const text = (q ?? "").trim().toLowerCase();
-  return (p: { email: string; name?: string }) =>
-    !text || p.email.includes(text) || p.name?.toLowerCase().includes(text) === true;
+/** A UUIDv7-shaped mock id that carries two numbers, as the server's ids are UUIDs. */
+export const uuidOf = (a: number, b: number, variant: "8" | "9" | "a" | "b" = "8") =>
+  `${a.toString(16).padStart(8, "0")}-0000-7000-${variant}000-${b.toString(16).padStart(12, "0")}`;
+
+/** The two numbers of a uuidOf id of the variant, or undefined. */
+export function numbersOf(id: string, variant: "8" | "9" | "a" | "b" = "8") {
+  const match = new RegExp(`^([0-9a-f]{8})-0000-7000-${variant}000-([0-9a-f]{12})$`).exec(id);
+  if (!match) return undefined;
+  return [Number.parseInt(match[1] ?? "", 16), Number.parseInt(match[2] ?? "", 16)] as const;
 }

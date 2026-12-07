@@ -1,11 +1,9 @@
 package httpapi
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -14,21 +12,13 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/afluem/afluem/internal/auth"
-	"github.com/afluem/afluem/internal/store"
+	"github.com/afluem/afluem/internal/oauth"
 )
 
 const (
-	// ClientIDPrefix starts the id of every client registered over RFC 7591.
-	ClientIDPrefix = "cli_"
-
 	maxRedirectURIs   = 10
 	maxRedirectURILen = 2000
 	maxClientNameLen  = 100
-	// maxUnusedClients bounds the clients nobody authorized: registration
-	// needs no credentials, and a client unused for a day is deleted.
-	maxUnusedClients = 1000
-	unusedClientTTL  = 24 * time.Hour
 )
 
 var uriScheme = regexp.MustCompile(`^[a-z][a-z0-9+.-]*$`)
@@ -60,14 +50,6 @@ type clientInformation struct {
 	Scope                   string   `json:"scope"`
 }
 
-func loopback(host string) bool {
-	if host == "localhost" {
-		return true
-	}
-	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
-}
-
 // checkRedirectURI accepts https, http to a loopback address (RFC 8252
 // section 7.3) and an app's own scheme (section 7.1), without a fragment.
 func checkRedirectURI(raw string) error {
@@ -89,7 +71,7 @@ func checkRedirectURI(raw string) error {
 			return bad("https needs a host")
 		}
 	case u.Scheme == "http":
-		if !loopback(u.Hostname()) {
+		if !oauth.Loopback(u.Hostname()) {
 			return bad("http is only for a loopback address; use https")
 		}
 	case !uriScheme.MatchString(u.Scheme) || slices.Contains(unsafeSchemes, u.Scheme):
@@ -136,25 +118,6 @@ func checkClientMetadata(m clientMetadata) (clientMetadata, error) {
 	return m, nil
 }
 
-// redirectMatches says whether given is one of the registered redirect
-// URIs; a loopback one matches on any port (RFC 8252 section 7.3).
-func redirectMatches(registered []string, given string) bool {
-	if slices.Contains(registered, given) {
-		return true
-	}
-	g, err := url.Parse(given)
-	if err != nil || g.Scheme != "http" || !loopback(g.Hostname()) {
-		return false
-	}
-	for _, r := range registered {
-		u, err := url.Parse(r)
-		if err == nil && u.Scheme == "http" && u.Hostname() == g.Hostname() && u.EscapedPath() == g.EscapedPath() && u.RawQuery == g.RawQuery && g.Fragment == "" {
-			return true
-		}
-	}
-	return false
-}
-
 // register adds a public client (RFC 7591) that anyone may register; a
 // person still has to allow it on the consent page before it gets a token.
 func (s Server) register(w http.ResponseWriter, r *http.Request, log *slog.Logger) {
@@ -182,10 +145,11 @@ func (s Server) register(w http.ResponseWriter, r *http.Request, log *slog.Logge
 		writeOAuthError(w, e)
 		return
 	}
-	info, err := s.addClient(r.Context(), m, time.Now())
-	if errors.As(err, &e) {
+	now := time.Now()
+	id, err := oauth.Register(r.Context(), s.pool, m.ClientName, m.RedirectURIs, now)
+	if errors.Is(err, oauth.ErrTooManyClients) {
 		w.Header().Set("Retry-After", "3600")
-		writeOAuth(w, http.StatusTooManyRequests, map[string]string{"error": e.code, "error_description": e.description})
+		writeOAuth(w, http.StatusTooManyRequests, map[string]string{"error": "temporarily_unavailable", "error_description": err.Error()[len("oauth: "):]})
 		return
 	}
 	if err != nil {
@@ -193,38 +157,9 @@ func (s Server) register(w http.ResponseWriter, r *http.Request, log *slog.Logge
 		writeOAuth(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
 		return
 	}
-	writeOAuth(w, http.StatusCreated, info)
-}
-
-func (s Server) addClient(ctx context.Context, m clientMetadata, now time.Time) (clientInformation, error) {
-	secret, _, err := auth.NewToken()
-	if err != nil {
-		return clientInformation{}, err
-	}
-	id := ClientIDPrefix + secret[:22]
-	full := false
-	err = inTx(ctx, s.pool, func(q *store.Queries) error {
-		if err := q.DeleteStaleOAuthClients(ctx, ts(now.Add(-unusedClientTTL))); err != nil {
-			return err
-		}
-		unused, err := q.CountUnusedOAuthClients(ctx)
-		if err != nil {
-			return err
-		}
-		if full = unused >= maxUnusedClients; full {
-			return nil
-		}
-		return q.InsertOAuthClient(ctx, store.InsertOAuthClientParams{ID: id, Name: m.ClientName, RedirectUris: m.RedirectURIs, CreatedAt: ts(now)})
-	})
-	if err != nil {
-		return clientInformation{}, err
-	}
-	if full {
-		return clientInformation{}, oauthError{"temporarily_unavailable", "too many clients registered that nobody allowed; try again later"}
-	}
-	return clientInformation{
+	writeOAuth(w, http.StatusCreated, clientInformation{
 		ClientID: id, ClientIDIssuedAt: now.Unix(), ClientName: m.ClientName, RedirectURIs: m.RedirectURIs,
 		GrantTypes: []string{"authorization_code", "refresh_token"}, ResponseTypes: []string{"code"},
 		TokenEndpointAuthMethod: "none", Scope: MCPScope,
-	}, nil
+	})
 }

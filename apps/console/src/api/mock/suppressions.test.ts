@@ -15,20 +15,10 @@ test("lists the newest records first, one page at a time", () => {
   expect(second.data[0]?.recipient).not.toBe(first.data[0]?.recipient);
 });
 
-test("a soft bounce expires after seven days and nothing is added after now", () => {
-  const all = listSuppressions(log, { limit: 100, reason: ["soft_bounce"] });
-  expect(all.total).toBeGreaterThan(0);
-  for (const r of all.data) {
-    expect(r.expires_at).toBeDefined();
-    expect(Date.parse(r.expires_at ?? "")).toBeGreaterThan(NOW.getTime());
-  }
-});
-
 test("filters by reason and by part of the address", () => {
-  const unsub = listSuppressions(log, { reason: ["unsubscribe"] });
-  expect(unsub.data.every((r) => r.reason === "unsubscribe" && r.topic === "*marketing")).toBe(
-    true,
-  );
+  const complaints = listSuppressions(log, { reason: ["complaint"] });
+  expect(complaints.total).toBeGreaterThan(0);
+  expect(complaints.data.every((r) => r.reason === "complaint")).toBe(true);
   expect(listSuppressions(log, { q: "old@example" }).data.map((r) => r.reason)).toEqual(["manual"]);
 });
 
@@ -42,11 +32,12 @@ test("a record points to the message that made it, and no later message reaches 
   expect(sent.map((m) => m.id)).toEqual([record?.message_id]);
 });
 
-test("an unsubscribe stops marketing mail only", async () => {
+test("a complaint stops every message to the address", async () => {
   const { getSuppression } = await import("./suppressions.ts");
-  const record = listSuppressions(log, { reason: ["unsubscribe"], limit: 1 }).data[0];
+  const record = listSuppressions(log, { reason: ["complaint"], limit: 1 }).data[0];
+  expect(record?.topic).toBe("*");
   expect(getSuppression(log, record?.recipient ?? "")).toMatchObject({
-    transactional: "not_suppressed",
+    transactional: "suppressed",
     marketing: "suppressed",
   });
 });

@@ -5,25 +5,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/testcontainers/testcontainers-go"
-	"github.com/testcontainers/testcontainers-go/modules/postgres"
+	"github.com/afluem/afluem/internal/pgtest"
 )
 
 func TestProviderChecksMigrationKeepsTheConnections(t *testing.T) {
-	if testing.Short() {
-		t.Skip("needs Docker")
-	}
 	ctx := context.Background()
-	pg, err := postgres.Run(ctx, "postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328", postgres.BasicWaitStrategies())
-	testcontainers.CleanupContainer(t, pg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	url, err := pg.ConnectionString(ctx, "sslmode=disable")
-	if err != nil {
-		t.Fatal(err)
-	}
-	pool, err := Open(ctx, url)
+	url := pgtest.URL(t)
+	pool, err := Open(ctx, url, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,20 +56,9 @@ func TestProviderChecksMigrationKeepsTheConnections(t *testing.T) {
 }
 
 func TestSuppressionRecordsMigrationCarriesTheSuppressions(t *testing.T) {
-	if testing.Short() {
-		t.Skip("needs Docker")
-	}
 	ctx := context.Background()
-	pg, err := postgres.Run(ctx, "postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328", postgres.BasicWaitStrategies())
-	testcontainers.CleanupContainer(t, pg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	url, err := pg.ConnectionString(ctx, "sslmode=disable")
-	if err != nil {
-		t.Fatal(err)
-	}
-	pool, err := Open(ctx, url)
+	url := pgtest.URL(t)
+	pool, err := Open(ctx, url, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,20 +108,9 @@ func TestSuppressionRecordsMigrationCarriesTheSuppressions(t *testing.T) {
 }
 
 func TestMessageColumnsMigrationBackfills(t *testing.T) {
-	if testing.Short() {
-		t.Skip("needs Docker")
-	}
 	ctx := context.Background()
-	pg, err := postgres.Run(ctx, "postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328", postgres.BasicWaitStrategies())
-	testcontainers.CleanupContainer(t, pg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	url, err := pg.ConnectionString(ctx, "sslmode=disable")
-	if err != nil {
-		t.Fatal(err)
-	}
-	pool, err := Open(ctx, url)
+	url := pgtest.URL(t)
+	pool, err := Open(ctx, url, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

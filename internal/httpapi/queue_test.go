@@ -31,8 +31,9 @@ func TestStatsQueue(t *testing.T) {
 	deferred("d3", "cid@yahoo.com", "news.example.com", "deferred", 30*time.Minute)
 	deferred("ok", "dan@gmail.com", "example.com", "delivered", time.Minute)
 	queued := func(rcpt, state string, attempts int, age time.Duration) {
-		exec(`INSERT INTO mta_queue (recipient, recipient_domain, mailbox, mail_from, sending_domain, pool_id, raw, state, attempts, created_at)
-			SELECT $1, split_part($1, '@', 2), 'other', 'b+x@bounce.example.com', 'example.com', id, 'x', $2, $3, $4 FROM ip_pools WHERE name = 'default'`,
+		exec(`WITH b AS (INSERT INTO mta_bodies (id, raw) VALUES (gen_random_uuid(), 'x') RETURNING id)
+			INSERT INTO mta_queue (recipient, recipient_domain, mailbox, destination, mail_from, sending_domain, pool_id, body_id, state, attempts, created_at)
+			SELECT $1, split_part($1, '@', 2), 'other', split_part($1, '@', 2), 'b+x@bounce.example.com', 'example.com', p.id, b.id, $2, $3, $4 FROM ip_pools p, b WHERE p.name = 'default'`,
 			rcpt, state, attempts, now.Add(-age))
 	}
 	queued("eve@corp.example", "queued", 0, time.Minute)
@@ -48,16 +49,16 @@ func TestStatsQueue(t *testing.T) {
 	if snap.Total != 5 || snap.NeverAttempted != 1 || snap.Retrying != 4 || snap.Expiring24h != 1 || snap.OldestSeconds < 50*3600 {
 		t.Fatalf("snapshot %+v", snap)
 	}
-	if len(snap.AgeBuckets) != 8 || len(snap.Providers) != 3 || snap.Providers[0].Provider.Id != "gmail" || snap.Providers[0].Total != 2 {
-		t.Fatalf("providers %+v", snap.Providers)
+	if len(snap.AgeBuckets) != 8 || len(snap.Mailboxes) != 3 || snap.Mailboxes[0].Mailbox.Id != "gmail" || snap.Mailboxes[0].Total != 2 {
+		t.Fatalf("providers %+v", snap.Mailboxes)
 	}
-	gmail := snap.Providers[0]
-	if gmail.Counts[0] != 1 || gmail.Counts[7] != 0 || gmail.Counts[6] != 1 || gmail.RatePerMinute <= 3 || gmail.LimitPerMinute != nil || gmail.PausedAt != nil {
+	gmail := snap.Mailboxes[0]
+	if gmail.Counts[0] != 1 || gmail.Counts[7] != 0 || gmail.Counts[6] != 1 || gmail.RatePerMinute <= 3 || gmail.PausedAt != nil {
 		t.Errorf("gmail %+v", gmail)
 	}
 	for path, total := range map[string]int{
-		"/v1/stats/queue?provider=yahoo":                  1,
-		"/v1/stats/queue?provider=other":                  2,
+		"/v1/stats/queue?mailbox=yahoo":                   1,
+		"/v1/stats/queue?mailbox=other":                   2,
 		"/v1/stats/queue?sending_domain=News.Example.com": 1,
 		"/v1/stats/queue?sending_domain=example.com":      4,
 		"/v1/stats/queue?source=key_01":                   0,
@@ -81,8 +82,9 @@ func TestQueueActionsOnTheInstanceQueue(t *testing.T) {
 	}
 	exec(`INSERT INTO provider_connections (provider) VALUES ('afluem')`)
 	row := func(rcpt, mailbox string, attempts int, next time.Duration) {
-		exec(`INSERT INTO mta_queue (recipient, recipient_domain, mailbox, mail_from, sending_domain, pool_id, raw, attempts, next_attempt_at)
-			SELECT $1, split_part($1, '@', 2), $2, 'b+x@bounce.example.com', 'example.com', id, 'x', $3, now() + make_interval(secs => $4) FROM ip_pools WHERE name = 'default'`,
+		exec(`WITH b AS (INSERT INTO mta_bodies (id, raw) VALUES (gen_random_uuid(), 'x') RETURNING id)
+			INSERT INTO mta_queue (recipient, recipient_domain, mailbox, destination, mail_from, sending_domain, pool_id, body_id, attempts, next_attempt_at)
+			SELECT $1, split_part($1, '@', 2), $2::text, CASE WHEN $2::text = 'other' THEN split_part($1, '@', 2) ELSE $2::text END, 'b+x@bounce.example.com', 'example.com', p.id, b.id, $3, now() + make_interval(secs => $4) FROM ip_pools p, b WHERE p.name = 'default'`,
 			rcpt, mailbox, attempts, next.Seconds())
 	}
 	row("ana@gmail.com", "gmail", 2, time.Hour)
@@ -98,7 +100,7 @@ func TestQueueActionsOnTheInstanceQueue(t *testing.T) {
 
 	var state QueueState
 	a.do(http.MethodPost, "/v1/queues/outlook/pause", "", http.StatusOK, &state)
-	if state.PausedAt == nil || state.Provider.Id != "outlook" {
+	if state.PausedAt == nil || state.Mailbox.Id != "outlook" {
 		t.Fatalf("paused %+v", state)
 	}
 	first := *state.PausedAt
@@ -107,25 +109,25 @@ func TestQueueActionsOnTheInstanceQueue(t *testing.T) {
 		t.Errorf("pausing again moved paused_at")
 	}
 	a.do(http.MethodGet, "/v1/stats/queue", "", http.StatusOK, &snap)
-	var outlook *QueueProviderRow
-	for i := range snap.Providers {
-		if snap.Providers[i].Provider.Id == "outlook" {
-			outlook = &snap.Providers[i]
+	var outlook *QueueMailboxRow
+	for i := range snap.Mailboxes {
+		if snap.Mailboxes[i].Mailbox.Id == "outlook" {
+			outlook = &snap.Mailboxes[i]
 		}
 	}
 	if outlook == nil || outlook.PausedAt == nil || outlook.Total != 0 {
-		t.Fatalf("a paused provider with nothing waiting: %+v", snap.Providers)
+		t.Fatalf("a paused mailbox with nothing waiting: %+v", snap.Mailboxes)
 	}
 	a.do(http.MethodPost, "/v1/queues/outlook/retry", "", http.StatusConflict, nil)
 	var resumed QueueState
 	a.do(http.MethodPost, "/v1/queues/outlook/resume", "", http.StatusOK, &resumed)
-	if resumed.PausedAt != nil || resumed.Provider.Id != "outlook" {
+	if resumed.PausedAt != nil || resumed.Mailbox.Id != "outlook" {
 		t.Errorf("resumed %+v", resumed)
 	}
 
 	var retried QueueRetry
 	a.do(http.MethodPost, "/v1/queues/gmail/retry", "", http.StatusOK, &retried)
-	if retried.Retried != 2 || retried.Provider.Label == "" {
+	if retried.Retried != 2 || retried.Mailbox.Label == "" {
 		t.Fatalf("retried %+v, want the two deferred gmail messages", retried)
 	}
 	var due int

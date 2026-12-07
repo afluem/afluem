@@ -11,7 +11,7 @@ import type { Log } from "./engine.ts";
 import { findMessage, words } from "./messages.ts";
 import { noise } from "./random.ts";
 import { resolveRange } from "./stats.ts";
-import { checkLimit, iso, messagePage } from "./wire.ts";
+import { checkLimit, iso, messagePage, numbersOf, uuidOf } from "./wire.ts";
 
 const HOUR = 3600;
 const REDACTED = "[redacted]";
@@ -27,8 +27,16 @@ interface Entry {
   synthetic?: Synthetic;
 }
 
-const ANA = { type: "user" as const, id: "usr_01", name: "ana@example.com" };
-const TIAGO = { type: "user" as const, id: "usr_02", name: "tiago.ferraz@example.com" };
+const ANA = {
+  type: "user" as const,
+  id: "00000001-0000-7000-8000-0000000000e1",
+  name: "ana@example.com",
+};
+const TIAGO = {
+  type: "user" as const,
+  id: "00000002-0000-7000-8000-0000000000e1",
+  name: "tiago.ferraz@example.com",
+};
 const CLAUDE_CODE = {
   type: "mcp_client" as const,
   id: "cli_7Kq2mXo9TbR4vWc1nZy8aD",
@@ -89,10 +97,11 @@ const CONSOLE_CALLS: Call[] = [
   },
   {
     method: "GET",
-    path: "/v1/messages/msg_UNKNOWN",
+    path: "/v1/messages/0193f2c4-7d1e-7a40-8000-00000000dead",
     operation: "getMessage",
     status: 404,
-    answer: '{\n  "title": "Not Found",\n  "status": 404,\n  "detail": "no message msg_UNKNOWN"\n}',
+    answer:
+      '{\n  "title": "Not Found",\n  "status": 404,\n  "code": "not_found",\n  "detail": "no message 0193f2c4-7d1e-7a40-8000-00000000dead"\n}',
   },
 ];
 
@@ -106,7 +115,7 @@ const MCP_TOOLS = [
 ];
 
 const UNAUTHORIZED =
-  '{\n  "title": "Unauthorized",\n  "status": 401,\n  "detail": "send an active API key as a bearer token"\n}';
+  '{\n  "title": "Unauthorized",\n  "status": 401,\n  "code": "unauthenticated",\n  "detail": "send an active API key as a bearer token"\n}';
 
 function synthetic(
   at: number,
@@ -119,7 +128,7 @@ function synthetic(
   const r = noise(at * 13 + id.length);
   return {
     id,
-    at: iso(at),
+    received_at: iso(at),
     source,
     method: call.method,
     path: call.path,
@@ -156,7 +165,7 @@ function synthetics(now: number, first: number): Synthetic[] {
     const weekday = date.getUTCDay() % 6 !== 0;
     const at = (k: number, salt: number) => h + Math.floor(noise(h * 31 + k * 7 + salt) * HOUR);
     const add = (row: Synthetic) => {
-      const t = Date.parse(row.at) / 1000;
+      const t = Date.parse(row.received_at) / 1000;
       if (t >= first && t < now) out.push(row);
     };
     if (weekday && hour >= 8 && hour < 20) {
@@ -166,7 +175,7 @@ function synthetics(now: number, first: number): Synthetic[] {
         const call = CONSOLE_CALLS[Math.floor(noise(t + 3) * CONSOLE_CALLS.length)] as Call;
         const actor = noise(t + 5) < 0.65 ? ANA : TIAGO;
         add(
-          synthetic(t, `req_c${t.toString(36)}${k}`, "console", call, {
+          synthetic(t, uuidOf(t, 100 + k, "b"), "console", call, {
             actor,
             ip: actor === ANA ? "203.0.113.41" : "203.0.113.77",
             user_agent: BROWSER,
@@ -183,7 +192,7 @@ function synthetics(now: number, first: number): Synthetic[] {
         add(
           synthetic(
             t,
-            `req_m${t.toString(36)}${k}`,
+            uuidOf(t, 200 + k, "b"),
             "mcp",
             {
               method: "POST",
@@ -205,7 +214,7 @@ function synthetics(now: number, first: number): Synthetic[] {
       add(
         synthetic(
           t,
-          `req_u${t.toString(36)}`,
+          uuidOf(t, 300, "b"),
           "api_key",
           {
             method: "POST",
@@ -224,7 +233,7 @@ function synthetics(now: number, first: number): Synthetic[] {
       add(
         synthetic(
           t,
-          `req_d${t.toString(36)}`,
+          uuidOf(t, 400, "b"),
           "api_key",
           {
             method: "POST",
@@ -233,9 +242,13 @@ function synthetics(now: number, first: number): Synthetic[] {
             status: 422,
             body: '{\n  "from": "login@unknown.example",\n  "to": ["ana@example.org"],\n  "subject": "Your sign-in code"\n}',
             answer:
-              '{\n  "title": "Unprocessable Entity",\n  "status": 422,\n  "detail": "unknown.example is not a sending domain of this instance"\n}',
+              '{\n  "title": "Unprocessable Entity",\n  "status": 422,\n  "code": "unprocessable",\n  "detail": "unknown.example is not a sending domain of this instance"\n}',
           },
-          { actor: keyActor("key_02"), ip: "198.51.100.12", user_agent: "Go-http-client/1.1" },
+          {
+            actor: keyActor("00000002-0000-7000-8000-0000000000a1"),
+            ip: "198.51.100.12",
+            user_agent: "Go-http-client/1.1",
+          },
         ),
       );
     }
@@ -244,7 +257,7 @@ function synthetics(now: number, first: number): Synthetic[] {
       add(
         synthetic(
           t,
-          `req_l${t.toString(36)}`,
+          uuidOf(t, 500, "b"),
           "api_key",
           {
             method: "POST",
@@ -253,9 +266,13 @@ function synthetics(now: number, first: number): Synthetic[] {
             status: 429,
             body: '{\n  "from": "hello@example.com",\n  "to": ["bruna@example.net"],\n  "subject": "Your plan renews soon"\n}',
             answer:
-              '{\n  "title": "Too Many Requests",\n  "status": 429,\n  "detail": "prod-renewals sent 20,000 messages in the last hour"\n}',
+              '{\n  "title": "Too Many Requests",\n  "status": 429,\n  "code": "rate_limited",\n  "detail": "prod-renewals sent 20,000 messages in the last hour"\n}',
           },
-          { actor: keyActor("key_05"), ip: "198.51.100.15", user_agent: "Go-http-client/1.1" },
+          {
+            actor: keyActor("00000005-0000-7000-8000-0000000000a1"),
+            ip: "198.51.100.15",
+            user_agent: "Go-http-client/1.1",
+          },
         ),
       );
     }
@@ -264,7 +281,7 @@ function synthetics(now: number, first: number): Synthetic[] {
       add(
         synthetic(
           t,
-          `req_a${t.toString(36)}`,
+          uuidOf(t, 600, "b"),
           "smtp",
           {
             method: "SMTP",
@@ -282,7 +299,13 @@ function synthetics(now: number, first: number): Synthetic[] {
   return out;
 }
 
-const SMTP_RELAY = "smtp_01";
+const SMTP_RELAY = "00000006-0000-7000-8000-0000000000a1";
+
+/** The request that queued a message: its id carries the message's numbers. */
+function requestIdOf(messageId: string) {
+  const [a = 0, b = 0] = numbersOf(messageId) ?? [];
+  return uuidOf(a, b, "9");
+}
 
 function messageRow(log: Log, i: number): RequestLog {
   const source = SOURCES[log.source[i] ?? 0];
@@ -291,8 +314,8 @@ function messageRow(log: Log, i: number): RequestLog {
   const at = log.created[i] ?? 0;
   const r = noise(at * 7 + (log.cellIndex[i] ?? 0));
   return {
-    id: `req_${id.slice(4)}`,
-    at: iso(at),
+    id: requestIdOf(id),
+    received_at: iso(at),
     source: smtp ? "smtp" : "api_key",
     method: smtp ? "SMTP" : "POST",
     path: smtp ? "submission" : "/v1/emails",
@@ -347,7 +370,10 @@ function entriesOf(log: Log) {
   if (cache?.log === log) return cache;
   const first = log.now - 14 * 24 * HOUR;
   const extra = log.size === 0 ? [] : synthetics(log.now, first);
-  const entries: Entry[] = extra.map((s) => ({ at: Date.parse(s.at) / 1000, synthetic: s }));
+  const entries: Entry[] = extra.map((s) => ({
+    at: Date.parse(s.received_at) / 1000,
+    synthetic: s,
+  }));
   for (let i = 0; i < log.size; i += 1) entries.push({ at: log.created[i] ?? 0, message: i });
   entries.sort((a, b) => b.at - a.at);
   cache = { log, entries, byId: new Map(extra.map((s) => [s.id, s])) };
@@ -402,7 +428,8 @@ export function listRequestLogs(log: Log, query: ListRequestLogsQuery): RequestL
 export function getRequestLog(log: Log, id: string): RequestLogDetail {
   const found = entriesOf(log).byId.get(id);
   if (found) return found;
-  const i = /^req_[0-9A-Z]+$/.test(id) ? findMessage(log, `msg_${id.slice(4)}`) : -1;
+  const numbers = numbersOf(id, "9");
+  const i = numbers ? findMessage(log, uuidOf(numbers[0], numbers[1])) : -1;
   if (i < 0) throw new ApiError(404, `no request ${id}`);
   return messageDetail(log, i);
 }

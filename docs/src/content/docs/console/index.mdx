@@ -21,6 +21,12 @@ The sidebar holds three groups:
   and [Developers](/docs/console/developers/), what the instance sends with
   and who calls it.
 
+An admin changes the instance: IPs and pools, domains, provider
+connections, webhooks, queues, suppressions, MTA-STS and sign up. A
+member reads every page, sends test mail, and manages their own API keys,
+MCP clients and reports; the actions only an admin takes are hidden or
+disabled for a member, and the API answers them `admin_required`.
+
 Below them, the instance card shows the host name, the version, each
 listener, the queue and the database size. The queue turns to a warning
 once the oldest message has waited 3 hours.
@@ -54,9 +60,19 @@ key in `$AFLUEM_API_KEY`, so what you see can be scripted.
 
 ## Live pages
 
-Overview, Queues, a provider's queue and Metrics refresh on their own.
+Overview, Queues, a mailbox's queue and Metrics refresh on their own.
 The state beside the header says when they last refreshed; its button
 pauses the refresh, so a number stays still while you read it.
+
+## When the API refuses
+
+A page that did not load says that nothing changed, the status the API
+answered and why; a refused change says why in its dialog or toast. A
+[code](/docs/guides/errors/) the console knows, such as
+`pool_name_taken`, `queue_paused` or `no_live_node`, reads as what to do
+next. When the API answers 429 or 503 with `Retry-After`, the page waits
+that long and asks once more if the wait is 30 seconds or less;
+otherwise it shows how long to wait.
 
 ## Send a test
 
@@ -66,10 +82,13 @@ instance and shows the SMTP session it had with the receiving server.
 - **To**: any address; after `@` it offers the instance's domains.
 - **From**: postmaster at the instance's host name, or at a sending domain
   that is not pending.
-- **IP pool**: the pool to send from. A pool with no address ready to send
-  is refused.
+- **IP pool**: the pool to send from. A pool with no address ready to
+  send, or whose addresses no running delivery node owns, is refused.
+  The test goes ahead of every queued message of the pool, so the node
+  that owns the pool's address sends it at its next claim.
 
-While it sends, the dialog shows each stage of the session; then the
-outcome, the message it made, how long it took and the receipt of the
-session. A test that is deferred stays in the queue like any other
+The instance queues the test and answers at once; the dialog shows each
+stage of the session while it reads the message every second, until the
+node has tried it. Then it shows the outcome, the message it made, how
+long the session took and its receipt. A test that is deferred stays in the queue like any other
 message.

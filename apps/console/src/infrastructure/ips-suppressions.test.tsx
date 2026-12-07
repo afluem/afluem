@@ -17,13 +17,27 @@ test("IPs and pools groups addresses by pool and names the one without PTR", asy
   expect(screen.getByText(/^\d+ IPs in \d+ pools, 1 needs a fix$/)).toBeTruthy();
 });
 
+test("IPs and pools lists the delivery nodes, and an address names its node", async () => {
+  wrap(<Ips />);
+  const table = await screen.findByRole("table", { name: "Delivery nodes" });
+  const live = (await within(table).findByText("mta-1")).closest("tr");
+  expect(live?.textContent).toMatch(
+    /Live2Batch 50, 50\/s shared, each mailbox's own sessions, 5 per other domain/,
+  );
+  const stopped = within(table).getByText("mta-3").closest("tr");
+  expect(stopped?.textContent).toMatch(/Last seen \d\d-\d\d \d\d:\d\d UTC0/);
+  cleanup();
+  wrap(<IpPage address="203.0.113.26" />);
+  expect(await screen.findByText(/In pool bulk, on node mta-2,/)).toBeTruthy();
+});
+
 test("Suppressions filtered by reason shows only that reason, and the menu counts each reason", async () => {
   const change = vi.fn();
-  wrap(<Suppressions search={{ reason: ["unsubscribe"] }} onSearchChange={change} />);
+  wrap(<Suppressions search={{ reason: ["complaint"] }} onSearchChange={change} />);
   const list = screen.getByRole("list", { name: "Suppressions" });
-  await within(list).findAllByText("Unsubscribed");
+  await within(list).findAllByText("Complaint");
   expect(within(list).queryByText("Hard bounce")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: /Unsubscribed/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Complaint/ }));
   const all = await screen.findByRole("menuitemradio", { name: /All reasons/ });
   expect(all.textContent).toMatch(/All reasons[\d,]+/);
   fireEvent.click(await screen.findByRole("menuitemradio", { name: /Hard bounce/ }));
@@ -36,7 +50,7 @@ test("a search that matches nothing says so", async () => {
   expect(await screen.findByText('No suppressed address matches "nobody-here".')).toBeTruthy();
 });
 
-test("an IP links from its row and shows its blocklists and providers", async () => {
+test("an IP links from its row and shows its blocklists and mailboxes", async () => {
   wrap(<Ips />);
   const row = (await screen.findByText("203.0.113.27")).closest("a");
   expect(row?.getAttribute("href")).toBe("/infrastructure/ips/203.0.113.27");
@@ -52,7 +66,7 @@ test("an IP links from its row and shows its blocklists and providers", async ()
 
 test("a provisioning IP says what it waits for and Replace swaps it after confirming", async () => {
   const { api } = await import("../api/index.ts");
-  const added = await api.addIp("pool_01");
+  const added = await api.addIp("transactional");
   let replacedWith = "";
   wrap(<IpPage address={added.address} onReplaced={(next) => (replacedWith = next)} />);
   fireEvent.click(await screen.findByRole("button", { name: "Replace" }));
@@ -87,6 +101,19 @@ test("Adopt IP lists the Elastic IPs, says why some wait, and adopts one keeping
   expect(await screen.findByText(/, adopted, released only by its owner$/)).toBeTruthy();
   expect(screen.getByText("mta7.example.org")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Replace" })).toBeNull();
+});
+
+test("a pool name already taken says so in the dialog", async () => {
+  wrap(<Ips />);
+  fireEvent.click(await screen.findByRole("button", { name: "New pool" }));
+  const create = await screen.findByRole("dialog", { name: "New pool" });
+  fireEvent.change(within(create).getByRole("textbox", { name: "Name" }), {
+    target: { value: "bulk" },
+  });
+  fireEvent.click(within(create).getByRole("button", { name: "Create pool" }));
+  expect(
+    await within(create).findByText("Another IP pool already has this name; choose another."),
+  ).toBeTruthy();
 });
 
 test("an address moves to a new pool, pauses with a reason and resumes, and the empty pool goes", async () => {
@@ -140,19 +167,18 @@ test("an address moves to a new pool, pauses with a reason and resumes, and the 
 });
 
 test("a suppressed address links from its row and says what the next message does and why", async () => {
-  wrap(<Suppressions search={{ reason: ["unsubscribe"] }} onSearchChange={() => {}} />);
+  wrap(<Suppressions search={{ reason: ["complaint"] }} onSearchChange={() => {}} />);
   const list = screen.getByRole("list", { name: "Suppressions" });
-  const row = (await within(list).findAllByText("Unsubscribed"))[0]?.closest("a");
+  const row = (await within(list).findAllByText("Complaint"))[0]?.closest("a");
   const href = row?.getAttribute("href") ?? "";
   expect(href).toMatch(/^\/infrastructure\/suppressions\/.+@example\.(com|org|net)$/);
-  expect(row?.textContent).toMatch(/Marketing, added \d\d-\d\d \d\d:\d\d UTC/);
+  expect(row?.textContent).toMatch(/Added \d\d-\d\d \d\d:\d\d UTC/);
   cleanup();
   wrap(<SuppressionPage recipient={href.split("/").at(-1) ?? ""} />);
   const title = screen.getByRole("heading", { level: 1 });
-  expect(await within(title).findByText("Marketing only")).toBeTruthy();
-  expect(screen.getByText("Sent")).toBeTruthy();
-  expect(screen.getByText("Not sent")).toBeTruthy();
-  expect(screen.getByText("The recipient used the one-click unsubscribe link.")).toBeTruthy();
+  expect(await within(title).findByText("Suppressed")).toBeTruthy();
+  expect(screen.getAllByText("Not sent").length).toBe(2);
+  expect(screen.getByText("The recipient reported a message as spam.")).toBeTruthy();
   expect(screen.getByRole("link", { name: "Suppressions" }).getAttribute("href")).toBe(
     "/infrastructure/suppressions",
   );

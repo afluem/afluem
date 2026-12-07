@@ -26,8 +26,9 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/afluem/afluem/internal/connection/connectiontest"
-	"github.com/afluem/afluem/internal/mta"
 	"github.com/afluem/afluem/internal/mtasts/ststest"
+	"github.com/afluem/afluem/internal/queue"
+	"github.com/afluem/afluem/internal/retention"
 	"github.com/afluem/afluem/internal/store"
 	"github.com/afluem/afluem/internal/tlsrpt"
 )
@@ -159,13 +160,13 @@ func (d txt) LookupTXT(_ context.Context, name string) ([]string, error) {
 	return nil, &net.DNSError{Err: "no such host", Name: name, IsNotFound: true}
 }
 
-type queue struct {
+type fakeQueue struct {
 	mu   sync.Mutex
-	got  []mta.Message
+	got  []queue.Message
 	fail error
 }
 
-func (q *queue) Enqueue(_ context.Context, m mta.Message) ([]mta.Queued, error) {
+func (q *fakeQueue) Enqueue(_ context.Context, m queue.Message) ([]queue.Queued, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if q.fail != nil {
@@ -207,7 +208,7 @@ func TestReporter(t *testing.T) {
 		for range n {
 			if err := store.New(pool).AddTLSResult(t.Context(), store.AddTLSResultParams{
 				Day: pgDate(d), Domain: domain, PolicyType: typ, PolicyID: id, Result: result,
-				SendingIp: map[bool]string{true: "203.0.113.10"}[result != ""], MxHost: map[bool]string{true: "mx." + domain}[result != ""],
+				SendingIp: map[bool]string{true: "203.0.113.10"}[result != ""], MxHost: map[bool]string{true: "mx." + domain}[result != ""], Sessions: 1,
 			}); err != nil {
 				t.Fatal(err)
 			}
@@ -229,7 +230,7 @@ func TestReporter(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	q := &queue{}
+	q := &fakeQueue{}
 	now := today.Add(time.Hour)
 	r := &tlsrpt.Reporter{
 		Pool: pool, Enqueuer: q, Client: client, Hostname: "mail.example.com", From: "tlsrpt@example.com", Batch: 100,
@@ -313,6 +314,10 @@ func TestReporter(t *testing.T) {
 	if n, err := r.Once(t.Context()); err != nil || n != 1 {
 		t.Fatalf("late: %d %v", n, err)
 	}
+	keep := &retention.Retention{Pool: pool, Now: time.Now}
+	if _, err := keep.Once(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	var kept int
 	_ = pool.QueryRow(t.Context(), `SELECT count(*) FROM tlsrpt_reports`).Scan(&kept)
 	var detail string
@@ -349,7 +354,7 @@ func TestReporterTriesAgain(t *testing.T) {
 		},
 	}}
 	for _, d := range []string{"flaky.example", "dead.example"} {
-		if err := store.New(pool).AddTLSResult(t.Context(), store.AddTLSResultParams{Day: pgDate(day), Domain: d, PolicyType: "no-policy-found"}); err != nil {
+		if err := store.New(pool).AddTLSResult(t.Context(), store.AddTLSResultParams{Day: pgDate(day), Domain: d, PolicyType: "no-policy-found", Sessions: 1}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -414,7 +419,7 @@ func TestReporterTriesAgain(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), `UPDATE tlsrpt_reports SET status = 'retry', attempts = 4, next_attempt_at = $1 WHERE domain = 'dead.example'`, now); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.New(pool).AddTLSResult(t.Context(), store.AddTLSResultParams{Day: pgDate(day), Domain: "dead.example", PolicyType: "no-policy-found"}); err != nil {
+	if err := store.New(pool).AddTLSResult(t.Context(), store.AddTLSResultParams{Day: pgDate(day), Domain: "dead.example", PolicyType: "no-policy-found", Sessions: 1}); err != nil {
 		t.Fatal(err)
 	}
 	once(1)

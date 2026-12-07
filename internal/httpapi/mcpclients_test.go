@@ -3,6 +3,9 @@ package httpapi
 import (
 	"net/http"
 	"testing"
+	"time"
+
+	"github.com/afluem/afluem/internal/retention"
 )
 
 func TestMcpClientsListAndDisconnect(t *testing.T) {
@@ -57,6 +60,10 @@ INSERT INTO oauth_tokens (token_hash, grant_id, kind, expires_at) SELECT sha256(
 	f.a.do(http.MethodDelete, "/v1/mcp/clients/"+ana.Id, "", http.StatusNoContent, nil)
 
 	f.a.do(http.MethodGet, "/v1/mcp/clients", "", http.StatusOK, &list)
+	keep := &retention.Retention{Pool: f.a.pool, Now: time.Now}
+	if _, err := keep.Once(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	var tokens int
 	if err := f.a.pool.QueryRow(t.Context(), `SELECT count(*) FROM oauth_tokens`).Scan(&tokens); err != nil || list.Total != 0 || tokens != 0 {
 		t.Errorf("after disconnect: %d clients, %d tokens, %v", list.Total, tokens, err)

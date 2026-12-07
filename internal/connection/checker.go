@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/afluem/afluem/internal/jobs"
 	"github.com/afluem/afluem/internal/store"
 )
 
@@ -261,16 +262,8 @@ func (c *Checker) CheckDue(ctx context.Context) (int, error) {
 // Run checks the due connections every Interval until ctx is done, then
 // returns nil.
 func (c *Checker) Run(ctx context.Context) error {
-	ticker := time.NewTicker(c.Interval)
-	defer ticker.Stop()
-	for {
-		if _, err := c.CheckDue(ctx); err != nil && ctx.Err() == nil {
-			c.Log.WarnContext(ctx, "provider checks not run", "error", err)
-		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-ticker.C:
-		}
-	}
+	return jobs.Every(ctx, c.Interval, c.Log, "provider checks not run", func(ctx context.Context) error {
+		_, err := c.CheckDue(ctx)
+		return err
+	})
 }

@@ -26,6 +26,8 @@ sboms:
 
 release:
   mode: append
+  draft: true
+  use_existing_draft: true
 
 changelog:
   disable: true

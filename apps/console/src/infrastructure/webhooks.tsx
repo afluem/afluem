@@ -15,11 +15,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CloudOff, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import { api, type WebhookCreate, type WebhookCreated } from "../api/index.ts";
-import { webhooksQuery } from "../queries.ts";
+import { useAdmin, webhooksQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
 import { ApiRequestButton } from "./api-request.tsx";
 import { read, write } from "./api-requests.ts";
-import { failure } from "./copy.ts";
+import { errorText, failure } from "./copy.ts";
 import { SIGNATURE_HEADER, webhookLine, webhookPath, webhooksSummary } from "./webhooks-model.ts";
 
 type EventChoice = WebhookCreate["events"][number];
@@ -30,6 +30,9 @@ const EVENT_CHOICES: { value: EventChoice; label: string }[] = [
   { value: "message.deferred", label: "message.deferred" },
   { value: "message.returned", label: "message.returned" },
   { value: "message.complained", label: "message.complained" },
+  { value: "message.unsubscribed", label: "message.unsubscribed, from provider connections" },
+  { value: "message.opened", label: "message.opened" },
+  { value: "message.clicked", label: "message.clicked" },
 ];
 
 function CreateWebhook() {
@@ -76,7 +79,7 @@ function CreateWebhook() {
               <Dialog.Title>Add webhook endpoint</Dialog.Title>
               {create.isError ? (
                 <Alert tone="fail" title="The endpoint was not added.">
-                  {create.error.message}
+                  {errorText(create.error)}
                 </Alert>
               ) : null}
               <Field label="URL" help="An https URL that answers 2xx to a POST.">
@@ -135,6 +138,7 @@ function CreateWebhook() {
 
 /** The endpoints that receive the instance's events; each opens to its deliveries. */
 export function Webhooks() {
+  const admin = useAdmin();
   const hooks = useQuery(webhooksQuery());
   const data = hooks.data?.data;
 
@@ -151,7 +155,7 @@ export function Webhooks() {
         actions={
           <>
             <ApiRequestButton requests={[read("/v1/webhooks"), write("POST", "/v1/webhooks")]} />
-            <CreateWebhook />
+            {admin ? <CreateWebhook /> : null}
           </>
         }
       />

@@ -1,0 +1,41 @@
+{{- if .Values.jobs.enabled }}
+{{- $ctx := dict "root" . "component" "jobs" "role" .Values.jobs }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "afluem.name" (list . "jobs") }}
+  labels:
+    {{- include "afluem.labels" $ctx | nindent 4 }}
+spec:
+  replicas: {{ .Values.jobs.replicas }}
+  selector:
+    matchLabels:
+      {{- include "afluem.selector" $ctx | nindent 6 }}
+  template:
+    metadata:
+      {{- include "afluem.podMeta" $ctx | nindent 6 }}
+    spec:
+      {{- include "afluem.podCommon" $ctx | nindent 6 }}
+      containers:
+        - name: afluem
+          image: {{ include "afluem.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["serve"]
+          env:
+            {{- include "afluem.commonEnv" $ctx | nindent 12 }}
+            {{- with include "afluem.extraEnv" $ctx | trim }}
+            {{- . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: admin
+              containerPort: 9090
+          {{- include "afluem.probes" $ctx | nindent 10 }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.jobs.resources | nindent 12 }}
+      {{- with include "afluem.scheduling" $ctx | trim }}
+      {{- . | nindent 6 }}
+      {{- end }}
+{{- include "afluem.pdb" $ctx }}
+{{- end }}

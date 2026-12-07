@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/afluem/afluem/internal/connection/connectiontest"
+	"github.com/afluem/afluem/internal/partitions"
 	"github.com/afluem/afluem/internal/reports"
 	"github.com/afluem/afluem/internal/requestlog"
 	"github.com/afluem/afluem/internal/rollups"
@@ -86,14 +87,14 @@ func TestEveryFieldHasALabelAndEveryMetricAGroup(t *testing.T) {
 
 func TestAReportReadsTheFiveMinuteAndHourlyCountersAsOne(t *testing.T) {
 	s := seed(t)
-	res, err := s.runner.Run(t.Context(), reports.Definition{Dataset: reports.Deliveries, Metrics: []string{"sent", "tls_rate"}, Dimensions: []string{"provider"}, Window: "30d"})
+	res, err := s.runner.Run(t.Context(), reports.Definition{Dataset: reports.Deliveries, Metrics: []string{"sent", "tls_rate"}, Dimensions: []string{"mailbox"}, Window: "30d"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !near(res.Totals["sent"], 120) || !near(res.Totals["tls_rate"], 64.0/120) {
 		t.Fatalf("totals %v %v, want 120 sent over both tables and 64 of 120 over TLS", *res.Totals["sent"], *res.Totals["tls_rate"])
 	}
-	if len(res.Rows) != 3 || res.Rows[0].Dimensions["provider"] != (reports.Value{Key: "gmail", Label: "Gmail"}) || !near(res.Rows[0].Values["sent"], 115) {
+	if len(res.Rows) != 3 || res.Rows[0].Dimensions["mailbox"] != (reports.Value{Key: "gmail", Label: "Gmail"}) || !near(res.Rows[0].Values["sent"], 115) {
 		t.Fatalf("rows %+v, want Gmail first with 115", res.Rows)
 	}
 }
@@ -134,7 +135,7 @@ func TestDimensionsAreLabelledAndFiltered(t *testing.T) {
 func TestTimeSlotsTheLimitAndThePreviousPeriod(t *testing.T) {
 	s := seed(t)
 	res, err := s.runner.Run(t.Context(), reports.Definition{
-		Dataset: reports.Deliveries, Metrics: []string{"sent"}, Dimensions: []string{"provider"}, Granularity: reports.GranularityHour,
+		Dataset: reports.Deliveries, Metrics: []string{"sent"}, Dimensions: []string{"mailbox"}, Granularity: reports.GranularityHour,
 		Window: "24h", Limit: 1,
 	})
 	if err != nil {
@@ -148,7 +149,7 @@ func TestTimeSlotsTheLimitAndThePreviousPeriod(t *testing.T) {
 	}
 	var rows []got
 	for _, r := range res.Rows {
-		rows = append(rows, got{r.Time, r.Dimensions["provider"].Label, r.Other, *r.Values["sent"]})
+		rows = append(rows, got{r.Time, r.Dimensions["mailbox"].Label, r.Other, *r.Values["sent"]})
 	}
 	want := []got{
 		{now.Add(-3 * time.Hour), "", true, 5},
@@ -184,7 +185,7 @@ func TestDefinitionsOutsideTheLimitsAreRefused(t *testing.T) {
 	}{
 		"unknown dataset":           {func(d *reports.Definition) { d.Dataset = "contacts" }, false},
 		"unknown metric":            {func(d *reports.Definition) { d.Metrics = []string{"opens"} }, false},
-		"three dimensions":          {func(d *reports.Definition) { d.Dimensions = []string{"provider", "source", "ip_pool"} }, false},
+		"three dimensions":          {func(d *reports.Definition) { d.Dimensions = []string{"mailbox", "source", "ip_pool"} }, false},
 		"a dimension twice":         {func(d *reports.Definition) { d.Dimensions = []string{"source", "source"} }, false},
 		"unknown pool":              {func(d *reports.Definition) { d.Filters = map[string][]string{"ip_pool": {"bulk"}} }, false},
 		"start after end":           {func(d *reports.Definition) { d.Window, d.Start, d.End = "", now, now.Add(-time.Hour) }, false},
@@ -210,7 +211,7 @@ func TestSendingDomainsCountsDistinctDomainsWithoutTheDimension(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, g := range []string{reports.GranularityNone, reports.Granularity5m} {
-		res, err := s.runner.Run(t.Context(), reports.Definition{Dataset: reports.Deliveries, Metrics: []string{"sent", "sending_domains"}, Dimensions: []string{"provider"}, Granularity: g, Window: "24h"})
+		res, err := s.runner.Run(t.Context(), reports.Definition{Dataset: reports.Deliveries, Metrics: []string{"sent", "sending_domains"}, Dimensions: []string{"mailbox"}, Granularity: g, Window: "24h"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -223,7 +224,7 @@ func TestSendingDomainsCountsDistinctDomainsWithoutTheDimension(t *testing.T) {
 func TestAWindowNotOnTheHourReadsTheFiveMinuteRowsAfterACompaction(t *testing.T) {
 	s := seed(t)
 	at := now.Add(5 * time.Minute)
-	c := &rollups.Compactor{Pool: s.pool, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Retention: 396 * 24 * time.Hour, Now: func() time.Time { return at }}
+	c := &rollups.Compactor{Pool: s.pool, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: func() time.Time { return at }}
 	if _, err := s.pool.Exec(t.Context(), `INSERT INTO delivery_rollups (bucket, mailbox, sending_domain, shard, sent) VALUES ($1, 'gmail', 'example.com', 0, 50)`, at.Add(-24*time.Hour+10*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
@@ -272,14 +273,14 @@ func TestRepliesReadTheFiveMinuteAndHourlyRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	res, err := s.runner.Run(t.Context(), reports.Definition{
-		Dataset: reports.Replies, Metrics: []string{"attempts", "deferred_first"}, Dimensions: []string{"code", "provider"}, Window: "30d",
+		Dataset: reports.Replies, Metrics: []string{"attempts", "deferred_first"}, Dimensions: []string{"code", "mailbox"}, Window: "30d",
 		Filters: map[string][]string{"code": {"4xx", "550"}},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !near(res.Totals["attempts"], 20) || !near(res.Totals["deferred_first"], 1) || len(res.Rows) != 2 ||
-		res.Rows[0].Dimensions["code"] != (reports.Value{Key: "421", Label: "421"}) || res.Rows[0].Dimensions["provider"].Label != "Gmail" || !near(res.Rows[0].Values["attempts"], 18) {
+		res.Rows[0].Dimensions["code"] != (reports.Value{Key: "421", Label: "421"}) || res.Rows[0].Dimensions["mailbox"].Label != "Gmail" || !near(res.Rows[0].Values["attempts"], 18) {
 		t.Fatalf("totals %v rows %+v", res.Totals, res.Rows)
 	}
 	res, err = s.runner.Run(t.Context(), reports.Definition{
@@ -333,7 +334,7 @@ func TestIPsCountByHourAndAddress(t *testing.T) {
 	}
 	res, err = s.runner.Run(t.Context(), reports.Definition{
 		Dataset: reports.IPs, Metrics: []string{"delivered"}, Dimensions: []string{"ip_pool"}, Granularity: reports.GranularityHour, Window: "24h",
-		Filters: map[string][]string{"provider": {"gmail"}, "ip_pool": {"default"}},
+		Filters: map[string][]string{"mailbox": {"gmail"}, "ip_pool": {"default"}},
 	})
 	if err != nil || !near(res.Totals["delivered"], 10) || len(res.Rows) != 1 || res.Rows[0].Dimensions["ip_pool"].Key != "default" {
 		t.Fatalf("by pool: %v %+v", err, res)
@@ -361,8 +362,8 @@ func TestDMARCAndTLSReportsCountOnTheDayTheyCover(t *testing.T) {
 		return exec(`INSERT INTO dmarc_reports (domain_id, org_name, org_email, report_id, begin_at, end_at, policy, received_at)
 			VALUES ($1::uuid, $2, 'dmarc@' || $2, $3, $4, $5, 'p=none', $5)`, domain, org, org+begin.Format("20060102"), begin, begin.Add(24*time.Hour))
 	}
-	record := `INSERT INTO dmarc_records (report_id, source_ip, count, disposition, dkim, spf, header_from, envelope_from, dkim_domain, spf_domain)
-		VALUES ($1::uuid, $2, $3, $4, $5, $6, 'example.com', 'example.com', 'example.com', 'example.com')`
+	record := `INSERT INTO dmarc_records (report_id, source_ip, count, disposition, dkim, spf, header_from, envelope_from)
+		VALUES ($1::uuid, $2, $3, $4, $5, $6, 'example.com', 'example.com')`
 	g1, y1, g2 := report("google.com", day), report("yahoo.com", day), report("google.com", day.AddDate(0, 0, 1))
 	for _, args := range [][]any{
 		{g1, "192.0.2.10", 90, "none", "pass", "pass"},
@@ -414,8 +415,7 @@ func TestDMARCAndTLSReportsCountOnTheDayTheyCover(t *testing.T) {
 
 func TestRequestsCountTheRequestLog(t *testing.T) {
 	s := seed(t)
-	parts := &requestlog.Partitions{Pool: s.pool, Log: slog.New(slog.DiscardHandler), Retention: 21 * 24 * time.Hour, Now: func() time.Time { return now }}
-	if err := parts.Once(t.Context()); err != nil {
+	if err := partitions.Ensure(t.Context(), s.pool, now, partitions.RequestLogs); err != nil {
 		t.Fatal(err)
 	}
 	rec := requestlog.NewRecorder(s.pool, slog.New(slog.DiscardHandler), 16)

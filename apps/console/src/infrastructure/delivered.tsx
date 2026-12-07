@@ -168,7 +168,7 @@ export function Delivered({ search, onSearchChange }: MetricPageProps) {
         page="delivered"
         search={search}
         onSearchChange={onSearchChange}
-        dimensions={["provider", "sending_domain", "source", "ip_pool"]}
+        dimensions={["mailbox", "sending_domain", "source", "ip_pool"]}
         metrics={["delivered_rate", "sent", "latency_p95"]}
         columns={[
           SENT_COLUMN,

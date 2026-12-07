@@ -1,32 +1,46 @@
 ---
 title: Quickstart
-description: Run an Afluem instance on one machine with Docker Compose.
+description: Run an Afluem instance on one Linux server with Docker Compose.
 ---
 
 import { Aside, Steps } from "@astrojs/starlight/components";
 
-<Aside type="note">
-  Afluem has no release yet. These steps describe how an instance will be
-  installed once the first version is published.
-</Aside>
+One server runs the whole instance: one `afluem` container in all four
+roles (`edge`, `jobs`, `delivery`, `track`), PostgreSQL 18, and Caddy in
+front of the web ports with automatic HTTPS. You need:
 
-You need Docker with the Compose plugin on Linux. The instance container
-uses the host's network, so it can send from each address of an IP pool
-and take mail on port 587; on Docker Desktop, turn on host networking in
-its settings first. Pick a release from the
-[releases page](https://github.com/afluem/afluem/releases); the commands
-below use `v0.1.0`.
+- a Linux server with Docker and the Compose plugin, where nothing else
+  listens on ports 25, 80, 443 and 587;
+- a name for the instance, such as `mail.example.com`, whose A record,
+  and the A records of `mta-sts.mail.example.com` and of the track host
+  `track.mail.example.com` (the target of each domain's tracking
+  CNAME), point to the server;
+- ports 25, 80, 443 and 587 open to the internet, and outbound port 25
+  open (on Amazon EC2, ask AWS to lift the restriction:
+  [Amazon EC2](/docs/self-hosting/amazon-ec2/#before-the-first-address)).
+
+The `afluem` and Caddy containers use the host's network, so the
+instance sends from each address of an IP pool and Caddy answers on the
+host's ports.
+
+<Aside type="note">
+  The commands below use `v0.1.0`, the version of the first release.
+  Until it is published, follow [Before the first
+  release](#before-the-first-release) instead of step 1.
+</Aside>
 
 <Steps>
 
-1. Download the compose file of that release
+1. Download the compose file and the Caddyfile of that release
 
     ```bash
     mkdir afluem && cd afluem
-    curl -fsSLO https://raw.githubusercontent.com/afluem/afluem/v0.1.0/deploy/compose/compose.yaml
+    for f in compose.yaml Caddyfile; do
+      curl -fsSLO "https://raw.githubusercontent.com/afluem/afluem/v0.1.0/deploy/compose/$f"
+    done
     ```
 
-    Take the file from the same tag you run, so the file and the image
+    Take the files from the same tag you run, so they and the image
     always match.
 
 2. Write the .env file
@@ -34,17 +48,20 @@ below use `v0.1.0`.
     ```bash
     cat > .env <<EOF
     AFLUEM_VERSION=v0.1.0
+    AFLUEM_HOSTNAME=mail.example.com
+    AFLUEM_ACME_EMAIL=postmaster@example.com
     POSTGRES_PASSWORD=$(openssl rand -hex 24)
     AFLUEM_SECRET_KEY=$(openssl rand -base64 32)
     EOF
     chmod 600 .env
     ```
 
-    Compose reads `.env` from the directory you run it in. Keep the file:
-    the password and the secret key in it are the only copies. The secret
-    key seals each sending domain's DKIM key in the database; keep a copy
-    apart from database backups, since a backup cannot sign mail without
-    it.
+    Compose reads `.env` from the directory you run it in, and names
+    each variable it misses. The password and the secret key in it are
+    the only copies. The secret key seals each sending domain's DKIM key
+    and the certificates in the database: escrow a copy apart from the
+    database backups, as [Backup and restore](/docs/self-hosting/backup/)
+    describes.
 
 3. Start it
 
@@ -53,24 +70,47 @@ below use `v0.1.0`.
     ```
 
     The first start creates the database schema. `docker compose ps`
-    shows both containers as `healthy` once the instance is ready. The
-    instance runs the `api` and `worker` roles; PostgreSQL listens on
-    127.0.0.1:5432 (`POSTGRES_PORT` in `.env` moves it).
+    shows `postgres` and `afluem` as `healthy` once the instance is
+    ready. Caddy and the instance get the certificates of
+    `mail.example.com` and `mta-sts.mail.example.com` from Let's
+    Encrypt over port 80 within a minute of the DNS records resolving.
 
 </Steps>
 
-Open http://localhost:8080 for the console. The API answers on the same
-port:
+What listens on the server:
 
-```bash
-curl -s localhost:8080/v1/health
-curl -s localhost:9090/readyz
-```
+| Port | Who | What |
+|---|---|---|
+| 443, 80 | Caddy | HTTPS for the console, `/v1`, `/docs` and `/mcp` at `AFLUEM_CONSOLE_HOST` (default `AFLUEM_HOSTNAME`), the MTA-STS policy at `mta-sts.<hostname>`, ACME HTTP-01 for Caddy and for the instance, and tracking links on 80 and 443, with a certificate per verified tracking subdomain |
+| 587 | `afluem` (`edge`) | SMTP submission with STARTTLS |
+| 25 | `afluem` (`delivery`) | Bounces, DMARC and TLS reports, feedback loop complaints |
+| 127.0.0.1:8080 | `afluem` (`edge`) | The console and the API, for Caddy and SSH tunnels |
+| 127.0.0.1:9090 | `afluem` | `/healthz`, `/readyz`, `/metrics` |
+| 127.0.0.1:5432 | `postgres` | PostgreSQL (`POSTGRES_PORT` in `.env` moves it) |
 
-`/readyz`, on the admin port, returns 503 until the database answers and
-holds every migration of the running version.
+Caddy routes HTTPS by host name, so the console, the MTA-STS policy and
+the tracking subdomains share port 443. Caddy orders a certificate for a
+tracking subdomain on its first visit, only after the instance confirms
+it as a verified tracking host, and passes the client address on, since
+`AFLUEM_TRUSTED_PROXIES` trusts 127.0.0.1. The instance's other web listeners (ACME on 8880,
+MTA-STS on 8444, tracking on 8081) stay on 127.0.0.1;
+`AFLUEM_ACME_PORT`, `AFLUEM_MTA_STS_PORT` and `AFLUEM_TRACK_PORT` in
+`.env` move them. The track role serves no TLS of its own here
+(`AFLUEM_TRACK_TLS_ADDR` is unset), since Caddy terminates it. Each container logs to
+Docker's `local` driver, five files of 20 MB, and has a memory limit:
+`AFLUEM_MEMORY_LIMIT` and `POSTGRES_MEMORY_LIMIT` (2g each) and
+`CADDY_MEMORY_LIMIT` (256m).
 
 ## Create the admin
+
+Whoever signs up first owns the instance, so the console starts closed
+to the internet: Caddy answers 403 to any address outside
+`AFLUEM_CONSOLE_ALLOW`, which defaults to private networks. Reach it
+through an SSH tunnel to the server's loopback port:
+
+```bash
+ssh -L 8080:127.0.0.1:8080 admin@mail.example.com
+```
 
 Open http://localhost:8080. While the instance has no account, the
 console opens Sign up: the first account is the admin. After it, sign up
@@ -78,23 +118,31 @@ is closed until the admin allows an email domain and a sender under
 Settings > Sign up; people of that domain then confirm their email with
 a 6-digit code the instance sends. Later visits open Log in.
 
-<Aside type="caution">
-  Whoever signs up first owns the instance, so create the admin before
-  the port is reachable from other machines; the compose file listens on
-  127.0.0.1 until `AFLUEM_HTTP_BIND` in `.env` says otherwise. Beyond
-  localhost, serve the console only over HTTPS, through a reverse proxy
-  with TLS, and set `AFLUEM_PUBLIC_URL` to its `https://` address: the
-  session cookie is then marked Secure.
-</Aside>
+Then open the console to the internet, or to your office's ranges, in
+`.env`, and restart:
+
+```bash
+echo 'AFLUEM_CONSOLE_ALLOW="0.0.0.0/0 ::/0"' >> .env
+docker compose up -d
+```
+
+The console answers at https://mail.example.com. `AFLUEM_PUBLIC_URL`
+defaults to that address, so links the instance writes point there and
+the session cookie is marked Secure. To serve the console under another
+name, such as `console.example.com`, point its A record to the server
+and set `AFLUEM_CONSOLE_HOST` in `.env`.
+
+`AFLUEM_CONSOLE_ALLOW` also covers `/v1` and `/mcp`, so applications on
+other networks reach the API once it is open.
 
 ## Send an email
 
 Add a sending domain on Domains and publish its records, then create a
-key under Settings > API keys. Sending needs `AFLUEM_SECRET_KEY` and an
-IP that has finished provisioning ([Amazon EC2](/docs/self-hosting/amazon-ec2/)).
+key under Settings > API keys. Sending needs an IP that has finished
+provisioning ([Amazon EC2](/docs/self-hosting/amazon-ec2/)).
 
 ```bash
-curl -s localhost:8080/v1/emails \
+curl -s https://mail.example.com/v1/emails \
   -H "Authorization: Bearer $AFLUEM_API_KEY" \
   -H "Idempotency-Key: order-1042-receipt" \
   -H "Content-Type: application/json" \
@@ -109,13 +157,13 @@ has the fields, examples in Node, Python and Go, and when to retry.
 
 ## Connect a coding agent
 
-The MCP server answers at `/mcp` on the API port, over Streamable HTTP,
-and signs a client in over OAuth: the client registers itself, opens the
-instance in the browser, and you allow it after Log in. No key is pasted
-into the client. For Claude Code:
+The MCP server answers at `/mcp`, over Streamable HTTP, and signs a
+client in over OAuth: the client registers itself, opens the instance in
+the browser, and you allow it after Log in. No key is pasted into the
+client. For Claude Code:
 
 ```bash
-claude mcp add --transport http afluem http://localhost:8080/mcp
+claude mcp add --transport http afluem https://mail.example.com/mcp
 ```
 
 Then run `/mcp` in Claude Code and pick **Authenticate**. Settings > MCP
@@ -128,7 +176,7 @@ instance's state, its findings, the DMARC reports by source and the
 sending limits, list the report fields and run a custom report, a
 built-in one, one users shared with the instance or one of your own.
 They also add a domain, add and remove suppressions, pause, resume and
-retry a mailbox provider's queue, and pause and resume a sending
+retry a mailbox's queue, and pause and resume a sending
 address; no tool sends mail; a tool that removes or pauses carries the MCP
 `destructiveHint` annotation.
 Moving, replacing or adding addresses, pools, webhooks, API keys and
@@ -136,30 +184,41 @@ provider connections stay in the console and the API.
 
 ## Take mail over SMTP
 
-Applications that speak SMTP send through port 587 with STARTTLS and an
-API key as the password. Point the A record of the instance's name to
-the machine, open ports 587, 25, 80 and 443 to the internet (port 25
-takes the bounces receiving servers send later, DMARC reports and
-feedback loop complaints; Let's Encrypt validates the names on port 443
-or 80; port 443 serves the MTA-STS policy of the instance's inbound),
-then add to `.env`:
+Applications that speak SMTP send to `mail.example.com` on port 587
+with STARTTLS and an API key as the password. The instance orders the
+certificate of its name within about a minute of its first start,
+through Caddy on port 80; Settings >
+Instance shows the listener and the certificate's expiry.
+[Send over SMTP](/docs/guides/smtp/) has the settings for Nodemailer,
+Django and Rails and the replies a client gets.
+
+## Before the first release
+
+Until `v0.1.0` is published, build the image from a checkout and point
+the compose file at it:
 
 ```bash
-AFLUEM_MODES=api,worker,submission
+git clone https://github.com/afluem/afluem && cd afluem
+mise install && just image
+cd deploy/compose
+cat > .env <<EOF
+AFLUEM_IMAGE=afluem
+AFLUEM_VERSION=dev
 AFLUEM_HOSTNAME=mail.example.com
 AFLUEM_ACME_EMAIL=postmaster@example.com
+POSTGRES_PASSWORD=$(openssl rand -hex 24)
+AFLUEM_SECRET_KEY=$(openssl rand -base64 32)
+EOF
+chmod 600 .env
+docker compose up -d
 ```
-
-and run `docker compose up -d` again. The instance gets the certificate
-at start; Settings > Instance shows the listener and the certificate's
-expiry. [Send over SMTP](/docs/guides/smtp/) has the settings for
-Nodemailer, Django and Rails and the replies a client gets.
 
 ## Stop, update, remove
 
 ```bash
-docker compose down            # stop; the database volume stays
-docker compose down --volumes  # stop and delete the database
+docker compose down            # stop; the database and certificates stay
+docker compose down --volumes  # stop and delete the database and certificates
 ```
 
-To move to a new release, follow [Upgrading](/docs/self-hosting/upgrading/).
+To move to a new release, follow [Upgrading](/docs/self-hosting/upgrading/),
+and back up first: [Backup and restore](/docs/self-hosting/backup/).

@@ -1,10 +1,12 @@
+import { ApiError } from "../errors.ts";
 import type { ListMessagesQuery, Message, MessageList, MessageStatus } from "../types.ts";
 import { NAMES, PROVIDERS, R, RECIPIENT_DOMAINS, REPLIES, SOURCES } from "./catalog.ts";
 import { DEFERRED, DELIVERED, type Log, NONE, RETURNED, select } from "./engine.ts";
+import { engagementAt } from "./message-detail.ts";
 import { pausedAt, retriedAt } from "./queue-control.ts";
 import { noise } from "./random.ts";
 import { resolveRange } from "./stats.ts";
-import { iso, messagePage } from "./wire.ts";
+import { iso, messagePage, numbersOf, uuidOf } from "./wire.ts";
 
 const STATUS: MessageStatus[] = ["delivered", "deferred", "returned"];
 
@@ -21,26 +23,25 @@ function seed(log: Log, i: number) {
 }
 
 interface SuppressingEvent {
-  reason: "hard_bounce" | "soft_bounce" | "complaint" | "unsubscribe";
+  reason: "hard_bounce" | "complaint";
   at: number;
 }
 
 /**
- * The suppression a message causes, if any: a returned message to a mailbox that does not
- * exist or is full, or a marketing message whose recipient unsubscribed or complained.
+ * The suppression a message causes, if any, as the instance records them: a returned message
+ * to a mailbox that does not exist, or a marketing message whose recipient complained.
  */
 export function suppressionOf(log: Log, i: number): SuppressingEvent | undefined {
   const created = log.created[i] ?? 0;
   if (log.status[i] === RETURNED) {
     if (log.last[i] === R.unknownUser) return { reason: "hard_bounce", at: created };
-    if (log.last[i] === R.mailboxFull5) return { reason: "soft_bounce", at: created };
     return undefined;
   }
   if (log.status[i] !== DELIVERED || !SOURCES[log.source[i] ?? 0]?.marketing) return undefined;
   const roll = noise(created * 3 + (log.cellIndex[i] ?? 0));
-  if (roll > 0.004) return undefined;
+  if (roll > 0.001) return undefined;
   return {
-    reason: roll < 0.0005 ? "complaint" : "unsubscribe",
+    reason: "complaint",
     at: created + 3600 + (Math.floor(roll * 1e6) % 86_400),
   };
 }
@@ -62,7 +63,7 @@ export function words(log: Log, i: number) {
   const subject = pick(source?.subjects ?? [""], r(5))
     .replace("{name}", name.charAt(0).toUpperCase() + name.slice(1))
     .replace("{n}", String(1000 + Math.floor(r(6) * 9000)));
-  const id = `msg_${cellOf(log, i).toString(36).toUpperCase()}${(log.cellIndex[i] ?? 0).toString(36).toUpperCase().padStart(3, "0")}`;
+  const id = uuidOf(cellOf(log, i), log.cellIndex[i] ?? 0);
   return { to, subject, id };
 }
 
@@ -88,6 +89,7 @@ export function toMessage(log: Log, i: number): Message {
   const { to, subject, id } = words(log, i);
   const status = log.status[i] ?? DELIVERED;
   const next = nextAttempt(log, i);
+  const engagement = engagementAt(log, i);
   return {
     id,
     created_at: iso(log.created[i] ?? 0),
@@ -95,7 +97,7 @@ export function toMessage(log: Log, i: number): Message {
     to,
     subject,
     source: { type: source?.type ?? "api_key", id: source?.id ?? "", name: source?.name ?? "" },
-    provider: { id: provider?.id ?? "other", label: provider?.label ?? "Other" },
+    mailbox: { id: provider?.id ?? "other", label: provider?.label ?? "Other" },
     ip_pool: source?.pool ?? "",
     status: STATUS[status] ?? "delivered",
     ...(reply
@@ -109,6 +111,7 @@ export function toMessage(log: Log, i: number): Message {
       : {}),
     attempts: status === DEFERRED || reply ? (log.attempts[i] ?? 0) : 0,
     ...(status === DEFERRED && next !== undefined ? { next_attempt_at: iso(Math.ceil(next)) } : {}),
+    ...(engagement ? { engagement: { opens: engagement.opens, clicks: engagement.clicks } } : {}),
   };
 }
 
@@ -120,14 +123,27 @@ export function matchList(log: Log, query: ListMessagesQuery) {
     query.start ? 60 : query.window === "7d" ? 6 * 3600 : query.window === "1h" ? 300 : 3600,
   );
   const statuses = query.status ?? [];
-  const terms = (query.q ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  const engaged = query.engagement ?? [];
+  for (const e of engaged) {
+    if (e !== "opened" && e !== "clicked")
+      throw new ApiError(400, "engagement must be opened or clicked", { code: "invalid_request" });
+  }
+  const term = (query.q ?? "").trim();
+  const prefix = term.toLowerCase();
   const matched = select(log, range.from, range.to, query).filter((i) => {
     if (statuses.length && !statuses.includes(STATUS[log.status[i] ?? 0] ?? "delivered"))
       return false;
-    if (terms.length === 0) return true;
+    if (engaged.length) {
+      const e = engagementAt(log, i);
+      if (!e || !engaged.some((k) => (k === "opened" ? e.opened_at : e.clicked_at))) return false;
+    }
+    if (!term) return true;
     const w = words(log, i);
-    const text = `${w.to} ${w.subject} ${w.id}`.toLowerCase();
-    return terms.every((t) => text.includes(t));
+    return (
+      w.id === term ||
+      w.to.toLowerCase().startsWith(prefix) ||
+      w.subject.toLowerCase().startsWith(prefix)
+    );
   });
   matched.sort((a, b) => (log.created[b] ?? 0) - (log.created[a] ?? 0) || b - a);
   if (query.sort === "created_at") matched.reverse();
@@ -146,10 +162,9 @@ export function listMessages(log: Log, query: ListMessagesQuery): MessageList {
 
 /** The position in the log of a message id, or -1. */
 export function findMessage(log: Log, id: string): number {
-  const match = /^msg_([0-9A-Z]+)([0-9A-Z]{3})$/.exec(id);
-  if (!match) return -1;
-  const cell = Number.parseInt(match[1] ?? "", 36);
-  const index = Number.parseInt(match[2] ?? "", 36);
+  const numbers = numbersOf(id);
+  if (!numbers) return -1;
+  const [cell, index] = numbers;
   for (let i = 0; i < log.size; i += 1) {
     const created = log.created[i] ?? 0;
     if (created >= cell && created < cell + 300 && log.cellIndex[i] === index) return i;

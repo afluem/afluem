@@ -24,7 +24,7 @@ export const METRICS_PATH = "/infrastructure/metrics";
 export const metricPath = (id: MetricPageId) => `${METRICS_PATH}/${id}`;
 
 export const FILTERS = [
-  { key: "provider", label: "Provider" },
+  { key: "mailbox", label: "Mailbox" },
   { key: "sending_domain", label: "Sending domain" },
   { key: "source", label: "Source" },
   { key: "ip_pool", label: "IP pool" },
@@ -39,14 +39,14 @@ export interface MetricSearch {
   start?: string;
   end?: string;
   compare?: "off";
-  provider?: string[];
+  mailbox?: string[];
   sending_domain?: string[];
   source?: string[];
   ip_pool?: string[];
   by?: BreakdownDimension;
 }
 
-const DIMENSIONS: BreakdownDimension[] = ["provider", "sending_domain", "source", "ip_pool"];
+const DIMENSIONS: BreakdownDimension[] = ["mailbox", "sending_domain", "source", "ip_pool"];
 const STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?Z$/;
 
 export function parseMetricSearch(raw: Record<string, unknown>): MetricSearch {

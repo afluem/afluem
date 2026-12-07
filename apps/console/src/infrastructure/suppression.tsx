@@ -11,7 +11,7 @@ import {
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ArrowRight, CloudOff } from "lucide-react";
 import { ApiError, type Suppression, type SuppressionDetail } from "../api/index.ts";
-import { messagesQuery, PAGE_SIZE, suppressionQuery } from "../queries.ts";
+import { messagesQuery, PAGE_SIZE, suppressionQuery, useAdmin } from "../queries.ts";
 import { useTitle } from "../title.ts";
 import { ApiRequestButton } from "./api-request.tsx";
 import { apiPath, read, segment, write } from "./api-requests.ts";
@@ -76,6 +76,7 @@ function Why({ record }: { record: Suppression }) {
 
 /** One suppressed address: what a message to it would do now, and each record that stops mail to it. */
 export function SuppressionPage({ recipient }: { recipient: string }) {
+  const admin = useAdmin();
   const detail = useQuery(suppressionQuery(recipient));
   const d = detail.data;
   const link = useLink();
@@ -185,9 +186,7 @@ export function SuppressionPage({ recipient }: { recipient: string }) {
             children: (
               <>
                 <KeyValue wide items={facts(r)} />
-                <div>
-                  <RemoveSuppression record={r} />
-                </div>
+                <div>{admin ? <RemoveSuppression record={r} /> : null}</div>
               </>
             ),
           }))}

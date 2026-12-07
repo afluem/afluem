@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import type { MessageDetail, Session } from "../api/index.ts";
 import {
   changeMessagesSearch,
+  engagementLine,
   messageIssue,
   messagesCount,
   messageTime,
@@ -15,7 +16,7 @@ test("reads the Messages URL and drops what the contract does not accept", () =>
       window: "7d",
       q: "  invoice ",
       status: ["returned", "bogus", "returned"],
-      source: "key_01",
+      source: "00000001-0000-7000-8000-0000000000a1",
       sort: "created_at",
       page: "3",
     }),
@@ -23,7 +24,7 @@ test("reads the Messages URL and drops what the contract does not accept", () =>
     window: "7d",
     q: "invoice",
     status: ["returned"],
-    source: ["key_01"],
+    source: ["00000001-0000-7000-8000-0000000000a1"],
     sort: "created_at",
     page: 3,
   });
@@ -75,9 +76,9 @@ const detail = (over: Partial<MessageDetail>): MessageDetail => ({
   from: "billing@example.org",
   to: "marta@example.org",
   subject: "Your receipt",
-  provider: { id: "microsoft_365", label: "Microsoft 365" },
+  mailbox: { id: "outlook", label: "Outlook.com" },
   status: "delivered",
-  message_id: "<msg_01@example.org>",
+  header_message_id: "<msg_01@example.org>",
   headers: [],
   sessions: [],
   ...over,
@@ -87,7 +88,7 @@ test("a delivered message has no issue", () => {
   expect(messageIssue(detail({}))).toBeUndefined();
 });
 
-test("a deferred message names the provider, the reply and when it tries next and gives up", () => {
+test("a deferred message names the mailbox, the reply and when it tries next and gives up", () => {
   const issue = messageIssue(
     detail({
       status: "deferred",
@@ -98,7 +99,7 @@ test("a deferred message names the provider, the reply and when it tries next an
   );
   expect(issue).toEqual({
     tone: "warn",
-    title: "Microsoft 365 has deferred this message 3 times.",
+    title: "Outlook.com has deferred this message 3 times.",
     text: "The last attempt got: 421 4.7.28 Rate limited. The next try is at 12-04 18:01:48 UTC; if it is not delivered by 12-09 17:16:47 UTC, it is returned to the sender.",
   });
 });
@@ -120,6 +121,16 @@ test("a returned message names the domain and the cause, or the queue lifetime",
     title: "example.org refused this message: mailbox does not exist.",
   });
   expect(messageIssue({ ...refused, last_reply: { code: 421, category: "expired" } })?.title).toBe(
-    "Microsoft 365 did not take this message before its queue lifetime ran out.",
+    "Outlook.com did not take this message before its queue lifetime ran out.",
   );
+});
+
+test("reads the engagement filter and counts opens and clicks in words", () => {
+  expect(parseMessagesSearch({ engagement: ["clicked", "seen", "clicked"] })).toEqual({
+    window: "24h",
+    engagement: ["clicked"],
+  });
+  expect(engagementLine(undefined)).toBeUndefined();
+  expect(engagementLine({ opens: 1, clicks: 0 })).toBe("1 open");
+  expect(engagementLine({ opens: 3, clicks: 2 })).toBe("3 opens, 2 clicks");
 });

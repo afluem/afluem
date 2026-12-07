@@ -3,47 +3,237 @@ title: Architecture
 description: The processes, ports and data of an Afluem instance.
 ---
 
-Every role runs from one binary. `AFLUEM_MODES` chooses the roles of a
-process, so a small install runs `api,worker` in one process and a larger
-one runs API and workers as separate processes of the same image.
+Every role runs from one binary. `AFLUEM_MODES` names the roles of a
+process, comma-separated. A single host runs one process with all four,
+`edge,jobs,delivery,track`; on Kubernetes or AWS each role is its own
+deployment of the same image. The default, `edge,jobs`, needs nothing but
+`AFLUEM_DATABASE_URL`, so `just dev` and a first start come up without a
+host name or a key.
 
-| Role | Does |
-|---|---|
-| `api` | Serves the API under `/v1`, the console and these docs under `/docs/` |
-| `worker` | Reads the events of every provider connection and stores them, runs the permission checks of each connection every 15 minutes, and delivers the queue to MX hosts |
-| `submission` | Takes mail over SMTP on port 587, takes asynchronous bounces, DMARC reports and complaints on port 25, and gets the certificate of `AFLUEM_HOSTNAME` from Let's Encrypt |
+| Role | Does | Replicas |
+|---|---|---|
+| `edge` | Serves the API under `/v1`, the console, these docs under `/docs/`, MCP at `/mcp` and OAuth; takes SMTP submission on port 587 once it has a name. Never connects to an MX | Any number, behind a load balancer |
+| `jobs` | Runs the background work: provider events, connection checks, address provisioning and reconciliation, domain DNS checks, DMARC source names, rollup compaction, webhooks, TLS reports, opens and clicks, retention and the daily partitions, the re-seal of stored secrets after a key rotation, and the ACME orders of every certificate the other roles serve | Any number; each loop runs once per pass across them |
+| `delivery` | A delivery node on the host network: delivers the queue from the sending addresses it owns, and takes bounces, DMARC and TLS reports and complaints on port 25, ACME on port 80 and the MTA-STS policy on port 443 | One per host that owns sending addresses |
+| `track` | Serves the open pixel and the click redirect on each customer's tracking subdomain; keeps answering while the database is down | Any number |
 
-| Port | Serves |
+| Port | Role | Serves |
+|---|---|---|
+| 8080 | `edge` | `/v1`, the console, `/docs/`, `/mcp`, OAuth, and the ACME HTTP-01 challenges of `AFLUEM_SUBMISSION_HOSTNAME`: the load balancer forwards port 80 of that name here (`AFLUEM_HTTP_ADDR`) |
+| 587 | `edge` | SMTP submission (`AFLUEM_SUBMISSION_ADDR`) |
+| 25 | `delivery` | Inbound SMTP: asynchronous bounces, DMARC and TLS reports, complaints (`AFLUEM_INBOUND_ADDR`) |
+| 80 | `delivery` | ACME HTTP-01 challenges of `AFLUEM_HOSTNAME` and the MTA-STS policy hosts (`AFLUEM_ACME_HTTP_ADDR`) |
+| 443 | `delivery` | The MTA-STS policy of the inbound (`AFLUEM_HTTPS_ADDR`) |
+| 8081 | `track` | Tracking over HTTP, the on-demand TLS check of a proxy in front, and with `AFLUEM_TRACK_TLS_ADDR` set the ACME HTTP-01 challenges of the tracking subdomains (`AFLUEM_TRACK_ADDR`) |
+| 8443 | `track` | Tracking over HTTPS, one certificate per verified tracking subdomain, only when `AFLUEM_TRACK_TLS_ADDR` is set (empty by default: a proxy in front terminates TLS) |
+| 9090 | every role | `/healthz`, `/readyz` and Prometheus `/metrics`; keep it private (`AFLUEM_ADMIN_ADDR`) |
+
+What each role needs besides `AFLUEM_DATABASE_URL`; a missing variable
+stops the process at start with an error that names it and the role:
+
+| Role | Needs |
 |---|---|
-| 8080 | The API under `/v1`, these docs under `/docs/` and the console at `/`; only in the `api` role |
-| 9090 | `/livez`, `/readyz` and Prometheus `/metrics`; keep it private |
-| 587 | SMTP submission; only in the `submission` role (`AFLUEM_SUBMISSION_ADDR`) |
-| 25 | Inbound SMTP for asynchronous bounces; only in the `submission` role (`AFLUEM_INBOUND_ADDR`) |
-| 80 | ACME HTTP-01 challenges; only in the `submission` role (`AFLUEM_ACME_HTTP_ADDR`) |
+| `edge` | `AFLUEM_SECRET_KEY` once `AFLUEM_SUBMISSION_HOSTNAME` is set. SMTP submission runs under `AFLUEM_SUBMISSION_HOSTNAME`, or under `AFLUEM_HOSTNAME` when that and `AFLUEM_SECRET_KEY` are set, as on a single host; without a name the edge serves HTTP only |
+| `jobs` | Nothing; `AFLUEM_HOSTNAME` names new sending addresses and checks the domains' records. With `AFLUEM_SECRET_KEY` it orders the certificates: give it the same `AFLUEM_HOSTNAME`, `AFLUEM_SUBMISSION_HOSTNAME` and `AFLUEM_TRACK_TLS_ADDR` as the roles that serve them |
+| `delivery` | `AFLUEM_HOSTNAME` and `AFLUEM_SECRET_KEY`; `AFLUEM_NODE_ID` defaults to the host name |
+| `track` | `AFLUEM_SECRET_KEY`, from which the key that signs tracking links is derived |
+
+### Delivery nodes
+
+A delivery node is named by `AFLUEM_NODE_ID` (the host name by default)
+and records itself in `mta_nodes` every 30 seconds, under a token of its
+boot, with its delivery settings (`AFLUEM_SEND_BATCH_SIZE`,
+`AFLUEM_SEND_MX_RATE`), which Settings > Sending limits shows, and the
+EC2 network interface it sends from
+(`AFLUEM_EC2_NETWORK_INTERFACE`, or the instance's primary interface
+from the instance metadata). It owns the sending addresses on that
+interface (`ips.node_id`). Off EC2 it adopts the sending addresses whose
+private address is configured on its host and that no live node owns.
+It claims only the queued messages of a pool where it owns a ready
+address, so every address sends from one process and the connection
+limits and pauses of each address and provider hold across nodes. The
+cap on messages in flight to one destination counts each node's own
+messages against its own addresses. Add IP gives the new address to the
+live node with the fewest addresses; a node counts as stopped 90 seconds
+after its last beat.
+
+A delivery node refuses to start while another live process uses the
+same `AFLUEM_NODE_ID`, or while another live node uses the same network
+interface; it starts once the other has been stopped for 90 seconds. A
+node not seen for 24 hours is deleted, and its addresses have no owner
+until a node on their interface, or off EC2 a node with their private
+address, takes them. While a pool has queued mail and no live node owns
+one of its ready addresses, `GET /v1/findings` shows
+`pool_without_sender` for the pool, and the jobs role returns its
+messages once they are older than `AFLUEM_SEND_GIVE_UP_AFTER`.
+
+A test send (`POST /v1/test-sends`) is queued ahead of every other
+message of its pool and answers 202 with its ids at once. The node that
+owns an address of the pool claims it first, under the instance's rate,
+pauses and caps; the console reads the message until it has a session,
+so the edge itself never opens SMTP to an MX. It answers 409 when no
+live node owns an address of the pool.
 
 PostgreSQL holds all state, the send queue included: a message is either
-in the database or accepted by the provider, never only in memory or in a
+in the database or accepted by the receiving server or provider connection, never only in memory or in a
 cache.
 
-Every process passes its own time to the database while some columns
-default to the database's `now()`, so both clocks must agree: sync the
-hosts with NTP. Each process measures the difference every minute as
-`afluem_database_clock_skew_seconds` (positive when the database is
-ahead) and logs a warning when it passes 2 seconds, and again when it is
-back. With a larger skew, leases, rate windows and the statistics of the
-last minute or hour drift by that much.
+### Database connections
 
-The migrations create the `pg_trgm` extension for the message search, so
-the database user needs the CREATE privilege on the database. `pg_trgm`
-is a trusted extension, so that user does not need to be a superuser.
+Each process opens at most `AFLUEM_DATABASE_MAX_CONNS` connections. The
+default, 0, adds up what its roles need:
+
+| Part | Connections |
+|---|---|
+| Every process: health checks | 2 |
+| `edge` | 10 |
+| `jobs` | 20 |
+| `delivery` | 5, plus half of `AFLUEM_SEND_BATCH_SIZE` (50 with the default 100) |
+| `track` | 4 |
+
+A single host with the defaults opens at most 91; `edge,jobs` opens 32.
+Keep the sum over every process of every role under the server's
+`max_connections` (100 by default) less its reserved connections
+(`superuser_reserved_connections`, 3 by default). One process per role
+opens 12 for `edge`, 22 for `jobs`, 57 for `delivery` and 6 for
+`track`, so a deployment of 3 edge, 2 jobs, 4 delivery and 2 track
+processes opens up to 36 + 44 + 228 + 12 = 320 connections, more than
+three times the default. Either raise `max_connections` (each connection costs
+the server memory: size `work_mem` and the instance with it), lower
+`AFLUEM_DATABASE_MAX_CONNS` per role, or put PgBouncer in transaction
+mode in front:
+
+- Afluem holds no session state between transactions: the jobs loops and
+  the certificate orderer take lease rows (`leases`), not session
+  advisory locks, and the other locks are transaction-scoped.
+- Use PgBouncer 1.21 or later with `max_prepared_statements` above 0:
+  pgx prepares its statements by name.
+- Run migrations against PostgreSQL directly, not through PgBouncer:
+  `afluem migrate`, or one process with `AFLUEM_MIGRATE=true`, whose own
+  connections set `lock_timeout` and `statement_timeout` as startup
+  parameters, which PgBouncer refuses by default. Set
+  `AFLUEM_MIGRATE=false` on the processes behind PgBouncer.
+- Size `default_pool_size` for the server, not for the sum of the
+  processes' pools: the processes' `AFLUEM_DATABASE_MAX_CONNS` then caps
+  client connections to PgBouncer.
+
+The pool reports itself on `/metrics`:
+`afluem_database_connections{state}` (acquired, idle, constructing),
+`afluem_database_max_connections`, `afluem_database_acquires_total`,
+`afluem_database_acquire_wait_seconds_total`, and
+`afluem_database_acquires_waited_total`, which rises steadily when the
+pool is too small for the load.
+
+### Migrations
+
+`AFLUEM_MIGRATE=true` (the default) applies pending migrations at start
+under a lock table, so concurrent processes migrate once, on 2
+connections of their own. Those connections set `lock_timeout` to 5
+seconds and `statement_timeout` to 30 minutes: a migration that waits
+behind a long transaction fails the start instead of queuing every query
+behind its lock request, and the next start retries it. New migrations
+build indexes on existing tables with `CREATE INDEX CONCURRENTLY` in a
+file marked `-- +goose NO TRANSACTION`, after `DROP INDEX CONCURRENTLY IF
+EXISTS` of the same name so a retry rebuilds an index a failed build left
+invalid. A test (`TestMigrationsAreSafeOnALiveDatabase`) fails on a new
+migration that would hold a long lock: a plain index build, a column type
+change, `SET NOT NULL`, a constraint added without `NOT VALID`, a
+volatile default, `VACUUM FULL`, or turning the timeouts off.
+
+### Retention
+
+The largest tables hold one partition per UTC day. Every 10 minutes the
+`jobs` role creates the partitions from yesterday to 7 days ahead (every
+role also does at start), and drops a day whole once all of it is past
+its retention:
+
+| Data | Kept |
+|---|---|
+| Messages, with their delivery events, SMTP sessions and open and click counts (`messages`, `delivery_events`, `mta_sessions`, `message_engagement`, partitioned by the message's day) | `AFLUEM_MESSAGE_RETENTION`, 30 days by default |
+| Opens and clicks (`tracking_events`) | `AFLUEM_MESSAGE_RETENTION` |
+| The request log (`request_logs`) | `AFLUEM_REQUEST_LOG_RETENTION`, 21 days by default |
+
+It deletes the rest in batches of 1,000 rows:
+
+| Data | Kept |
+|---|---|
+| DMARC aggregate reports and their records | `AFLUEM_REPORTS_RETENTION`, 396 days by default |
+| Hourly delivery, reply, address, request and open and click counters | `AFLUEM_REPORTS_RETENTION` |
+| Hourly send counts of each sending address (`ip_sends`) | 8 days, the 7 days of warm-up the console shows |
+| Queue bodies no queued message names (`mta_bodies`) | 1 hour |
+| Hourly recipient counts of each source (`source_hours`) | 2 hours |
+| `Idempotency-Key` answers (`idempotency_keys`) | 24 hours |
+| Webhook deliveries and their tries (`webhook_deliveries`) | 72 hours |
+| Console sessions (`sessions`) | until they end, 7 days without use or 30 days after log in |
+| Sign-up codes, OAuth codes and OAuth tokens (`signup_codes`, `oauth_codes`, `oauth_tokens`) | until they expire |
+| OAuth clients that nobody authorized (`oauth_clients`) | 24 hours |
+| The outcome of each TLS report (`tlsrpt_reports`) | 30 days after its day |
+| Delivery nodes not seen (`mta_nodes`) | 24 hours; their addresses lose their owner |
+
+The retention job is the only code that deletes rows for their age. A
+request ignores a row past its expiry, so a row that waits for the next
+pass has no effect.
+
+30 days covers a month of message search, delivery history and session
+transcripts for support questions while keeping the largest tables to a
+month of rows. Totals do not shrink with it: stats and custom reports read
+the 5-minute and hourly counters, which stay `AFLUEM_REPORTS_RETENTION`.
+`AFLUEM_MESSAGE_RETENTION` must be at least 168 hours and longer than
+`AFLUEM_SEND_GIVE_UP_AFTER`, so a message stays while it can still be
+retried. A message that a suppression names as its evidence goes with
+its day; the suppression stays. A provider event about a message sent on
+a day the instance keeps no partition for is dropped and counted in
+`afluem_delivery_events_out_of_range_total{provider}`.
+`afluem_retention_deleted_rows_total{table}` counts the rows each pass
+deleted and `afluem_retention_dropped_partitions_total{table}` the days
+it dropped.
+
+The queue keeps its times on the database's clock: the claim, the
+leases, the due time of a new message and of every retry, the time a
+message was queued, from which `AFLUEM_SEND_GIVE_UP_AFTER` counts, the
+end of a sending domain's hold and the instance's rate all use
+PostgreSQL's `now()`, so a process whose clock is off cannot send early
+or late, nor expire a message early.
+Event times, rate windows and the statistics of the last minute or hour
+use the process's clock: sync the hosts with NTP.
+
+The migrations create the `pg_trgm` extension, which no index uses
+since migration `00068`, so the database user needs the CREATE privilege
+on the database. `pg_trgm` is a trusted extension, so that user does not
+need to be a superuser.
+
+### Rotating the secret key
+
+`AFLUEM_SECRET_KEY` holds one key or several, separated by commas. The
+first key seals new DKIM keys, webhook secrets and certificates and
+signs new tracking links; every key in the list opens what it sealed
+and verifies the links it signed. Each sealed value and each link
+carries one byte that names its key. To rotate:
+
+1. Generate a key (`openssl rand -base64 32`) and set
+   `AFLUEM_SECRET_KEY=<new>,<old>` on every role, then restart them.
+   Until every process runs with the new list, a value sealed by a
+   process with the new key does not open in one with the old list only,
+   so restart them together.
+2. The jobs role seals every stored value again under the first key,
+   500 rows of each table an hour (`secrets.rekey`), and logs
+   `secrets sealed again under the current key` with the count; a pass
+   that finds none logs nothing.
+3. Keep the old key listed while mail with tracked links it signed can
+   still be opened or clicked: removing it turns those links into 404.
+   Then set `AFLUEM_SECRET_KEY=<new>` and restart.
+
+A value that no key of the list opens is logged
+(`a stored secret opens with no key of AFLUEM_SECRET_KEY`) and left as
+it is.
 
 ## Provider events
 
 A provider connection in Observe mode reads what a provider already
 reports about the mail it sends, without sending anything. Amazon SES
 publishes its events through a configuration set event destination, by
-SNS or EventBridge, to an SQS queue in the operator's account. The worker
-polls that queue, so the instance needs no public endpoint.
+SNS or EventBridge, to an SQS queue in the operator's account. The jobs
+role polls that queue, so the instance needs no public endpoint.
 [Amazon SES](/docs/self-hosting/amazon-ses/) lists the role, the permissions
 and the event route.
 
@@ -63,16 +253,16 @@ provider follows:
    from SES at the time of the request.
 4. Event stream reads the event destinations of each named configuration
    set and the queue's message count, then stores the stream and the
-   `provider_connections` row the worker reads, with the same ID.
+   `provider_connections` row the jobs role reads, with the same ID.
 
-Every 15 minutes, and on Verify now, the worker runs the same checks
-again with `FOR UPDATE SKIP LOCKED`, so one worker of many runs each, and
+Every 15 minutes, and on Verify now, the jobs role runs the same checks
+again with `FOR UPDATE SKIP LOCKED`, so one replica of many runs each, and
 refreshes the account health. The bounce and complaint rates of a region
 are the share of its messages of the last 24 hours with a permanent
 bounce and with a complaint, from the stored events. Disconnect marks
 both rows disconnected and calls nothing in AWS.
 
-1. Every minute, the worker reads the connections that are not
+1. Every minute, each jobs replica reads the connections that are not
    disconnected and keeps one event source running for each: it starts
    one for a new connection and stops the one of a disconnected
    connection. Every 5 seconds it also stops the source of a connection
@@ -97,9 +287,9 @@ both rows disconnected and calls nothing in AWS.
    mail, kept by the [suppression](https://github.com/afluem/suppression)
    library. A replayed event older than a removal does not suppress the
    address again. The same transaction adds the event to the counters of
-   its 5-minute bucket, mailbox provider and sending domain, which the
+   its 5-minute bucket, mailbox and sending domain, which the
    delivery metrics read, and its reply, when it has one, to the reply
-   counters the Overview's replies read. Every 10 minutes a worker copies
+   counters the Overview's replies read. Every 10 minutes the jobs role copies
    the closed hours of the last 2 days of delivery counters into hourly
    ones, which custom reports (`/v1/reports/query`) read; after 15 days it
    moves the 5-minute counters into the hourly ones, kept for
@@ -108,7 +298,7 @@ both rows disconnected and calls nothing in AWS.
 5. The source deletes the message from the queue only after every event
    in it is stored. It is the only change Afluem makes in AWS.
 
-A message the worker cannot parse stays on the queue and counts in
+A message the jobs role cannot parse stays on the queue and counts in
 `afluem_delivery_events_parse_errors_total`; give the queue a redrive
 policy with a dead-letter queue to collect it. A message whose events
 fail to store also stays, and is read again after its visibility timeout.
@@ -116,9 +306,9 @@ fail to store also stays, and is read again after its visibility timeout.
 Storing is idempotent: each event has a key built from the SES message
 ID, the event type, the recipient and the event time, and a key already
 stored is skipped and counted in `afluem_delivery_events_duplicates_total`.
-SQS delivers at least once, and several workers may read the same queues
-at once, so you can run more than one worker process for availability
-without coordination between them. `afluem_delivery_events_ingested_total`
+SQS delivers at least once, and several jobs replicas may read the same
+queues at once, so you can run more than one for availability without
+coordination between them. `afluem_delivery_events_ingested_total`
 counts the events stored. All three counters are labeled by provider.
 
 ## Sending
@@ -128,30 +318,55 @@ both with an API key, and leaves through the instance's own MTA to each
 recipient's MX. A provider connection only observes: it never sends.
 
 1. Queue. The instance finds the From domain, or its closest parent, among
-   the sending domains, signs the message with that domain's DKIM key, and
-   in one transaction writes one queue row per recipient, with the
-   envelope sender `b+<row id>@bounce.<domain>`, and its accepted event.
-2. Claim. Each worker, every `AFLUEM_SEND_POLL_INTERVAL`, claims up to
-   `AFLUEM_SEND_BATCH_SIZE` due rows with `FOR UPDATE SKIP LOCKED`, so any
-   number of workers share the queue without sending a row twice. The
-   rows of every worker together stay under `AFLUEM_SEND_MX_RATE` messages
+   the sending domains, and in one transaction writes the unsigned
+   message once (`mta_bodies`), one queue row per recipient naming it,
+   with the envelope sender `b+<row id>@bounce.<domain>`, and its
+   accepted event. The rows stay small for the claim. The jobs role
+   deletes a body an hour after no row names it.
+2. Claim. Each delivery node, every `AFLUEM_SEND_POLL_INTERVAL`, claims up
+   to `AFLUEM_SEND_BATCH_SIZE` due rows of the pools where it owns a ready
+   address, with `FOR UPDATE SKIP LOCKED`, so any number of nodes share
+   the queue without sending a row twice. It first finds the ready
+   destinations of each pool, then takes a share of the batch from each,
+   oldest first, so the time of a claim depends on the batch and the
+   destinations, not on how many messages wait: on a laptop, a claim of
+   100 rows took 4.5 ms with 10,000 due rows and 7.9 ms with 1,000,000,
+   nine in ten of them to a destination at its cap (`just load`). The
+   rows of every node together stay under `AFLUEM_SEND_MX_RATE` messages
    per second. A paused provider, and a sending domain a provider holds,
-   are not claimed.
-3. Deliver. The worker picks an address of the message's IP pool that is
-   ready to send and under its warm-up limit for the day, and delivers to
-   the recipient's MX from it, with TLS as described below.
-4. Retry. A 4xx reply waits `AFLUEM_SEND_RETRY_BASE`, doubled for each
-   try up to `AFLUEM_SEND_RETRY_MAX`, with jitter, until the message is
-   `AFLUEM_SEND_GIVE_UP_AFTER` old and returns as an expired bounce. A
-   5xx reply returns it at once.
+   are not claimed. The node then builds each message: the stored body,
+   with its links rewritten for the recipient when tracking is on,
+   signed with the sending domain's DKIM key. A row whose message cannot
+   be built, such as one whose sending domain was deleted, goes back to
+   the queue alone with `build:` in its last error.
+3. Deliver. The node picks an address of the message's IP pool that it
+   owns, that is ready to send and under its warm-up limit for the day,
+   and delivers to the recipient's MX from it, with TLS as described
+   below.
+4. Record and retry. Each outcome is stored in one transaction with its
+   delivery event, its SMTP sessions and the hourly count of the address
+   it left from, so a failed write stores none of them and the outcome is
+   recorded again. A 4xx reply waits `AFLUEM_SEND_RETRY_BASE`, doubled
+   for each try up to `AFLUEM_SEND_RETRY_MAX`, with jitter, until the
+   message is `AFLUEM_SEND_GIVE_UP_AFTER` old and returns as an expired
+   bounce. A 5xx reply returns it at once. Every minute the jobs role also returns,
+   as expired, queued messages older than `AFLUEM_SEND_GIVE_UP_AFTER`
+   that no node claimed, such as those of a pool whose node is gone.
 
-A worker that stops in the middle leaves rows claimed; after
-`AFLUEM_SEND_SENDING_TIMEOUT` another worker takes them back, so a
-message can go out twice after a crash but is never lost.
+A node that stops in the middle leaves rows claimed; after
+`AFLUEM_SEND_SENDING_TIMEOUT` a node that owns an address of their pool
+takes them back, so a
+message can go out twice after a crash but is never lost. The timeout is
+at least 9 minutes, refused at start below that: an attempt may wait 5
+minutes for a session, then take 4 for the transaction, and a shorter
+lease would hand a message to a second node while the first still sends
+it. A node that cannot record an outcome after three tries counts it in
+`afluem_queue_record_errors_total`; the message is tried again once its
+lease ends.
 
 ## TLS to the MX
 
-The worker starts TLS when the MX offers STARTTLS, without requiring a
+The delivery node starts TLS when the MX offers STARTTLS, without requiring a
 valid certificate (opportunistic TLS, RFC 7435), and tries the same
 address again without TLS when the handshake breaks. The transcript
 says whether the certificate verified.
@@ -159,12 +374,12 @@ says whether the certificate verified.
 A recipient domain that publishes an MTA-STS policy (RFC 8461) in
 `enforce` mode changes that:
 
-- The worker reads the `_mta-sts.<domain>` TXT record and fetches
+- The node reads the `_mta-sts.<domain>` TXT record and fetches
   `https://mta-sts.<domain>/.well-known/mta-sts.txt` (certificate
   verified, no redirects, `text/plain`, up to 64 KiB, 30 seconds). It
   does not connect to private addresses, as webhooks do not.
 - Policies are cached in the database for their `max_age`, shared by
-  every worker. A cached policy stays in use while the TXT record keeps
+  every node. A cached policy stays in use while the TXT record keeps
   its id, while the record cannot be read or is removed, and while a
   changed policy cannot be fetched.
 - Only the MX hosts the policy names are tried, with STARTTLS required
@@ -188,7 +403,7 @@ domain, the instance sends SMTP TLS Reporting (RFC 8460) reports.
   present a certificate valid for its name. A failure keeps the sending
   address and the MX host; the clear-text retry after a broken
   handshake is not counted.
-- After each UTC day, a worker reads the `_smtp._tls` record of every
+- After each UTC day, the jobs role reads the `_smtp._tls` record of every
   domain counted that day. A domain whose record names a `rua` gets the
   day's report as gzipped JSON: by email (`multipart/report`,
   report-type `tlsrpt`) to each `mailto:` address, queued like any other
@@ -199,16 +414,17 @@ domain, the instance sends SMTP TLS Reporting (RFC 8460) reports.
 - A report counts as sent once one destination takes it. When the
   lookup or every destination fails, the report is tried again after one
   hour, then two, four and eight, five tries in all, and then given up.
-  A report a worker left in the middle, such as after a crash, is taken
+  A report a replica left in the middle, such as after a crash, is taken
   back after 15 minutes. A domain without a record gets no report. The
   day's counts are deleted once the report is sent or given up; the
-  outcome of each domain and day stays for 30 days.
+  outcome of each domain and day stays for 30 days (retention).
 - Messages lists a report email with the source TLS report.
 
 ## SMTP submission
 
-The `submission` role takes mail from applications that speak SMTP. It
-needs `AFLUEM_HOSTNAME` and `AFLUEM_SECRET_KEY`.
+The `edge` role takes mail from applications that speak SMTP under
+`AFLUEM_SUBMISSION_HOSTNAME`, or under `AFLUEM_HOSTNAME` on a single host,
+and needs `AFLUEM_SECRET_KEY` to seal its certificate.
 
 - Connect to port 587 and send STARTTLS; AUTH is offered only after it,
   with TLS 1.2 or later.
@@ -225,18 +441,35 @@ needs `AFLUEM_HOSTNAME` and `AFLUEM_SECRET_KEY`.
 - A message with a carriage return not followed by a line feed gets
   `550 5.6.0`: a receiving server that ends the data on it would read
   the rest as a second message (SMTP smuggling).
+- Each SMTP listener, this one and inbound on port 25, holds at most
+  1,000 sessions and `AFLUEM_SMTP_MAX_SESSIONS_PER_IP` from one address
+  (20); a connection
+  past either gets `421 4.7.0` and is closed, counted in
+  `afluem_smtp_sessions_refused_total{listener,limit}`.
 
-The certificate comes from Let's Encrypt (`AFLUEM_ACME_DIRECTORY`) for
-`AFLUEM_HOSTNAME`, at the first start, and is renewed 30 days before it
-expires. The CA validates a name with TLS-ALPN-01 on port 443
-(`AFLUEM_HTTPS_ADDR`) or over HTTP on port 80 (`AFLUEM_ACME_HTTP_ADDR`),
-so ports 443 and 80 of `AFLUEM_HOSTNAME` must reach a process in the
-`submission` role; a validation that reaches neither counts against the
-CA's failed validation limit of 5 per hour. The account key, the
-certificate with its private key and the challenge tokens are kept in
-the database, sealed by `AFLUEM_SECRET_KEY`, so every process presents
-the same certificate and any of them answers a challenge another one
-asked for.
+The certificates come from Let's Encrypt (`AFLUEM_ACME_DIRECTORY`) with
+the HTTP-01 challenge, and are renewed 30 days before they expire (or
+with a third of their lifetime left, when that is shorter). One orderer
+gets them all: the jobs loop `certs.orderer`, every minute, on one jobs
+replica at a time. It orders the certificate of `AFLUEM_HOSTNAME`, of
+`AFLUEM_SUBMISSION_HOSTNAME`, of each MTA-STS policy host once its name
+resolves to an address of `AFLUEM_HOSTNAME`, and, when
+`AFLUEM_TRACK_TLS_ADDR` is set, of each verified tracking host. A name
+whose order failed waits an hour before the next one, so a validation
+that reaches no process stays under the CA's failed validation limit of
+5 per hour. The account key, the certificates with their private keys
+and the challenge tokens are kept in the database, sealed by
+`AFLUEM_SECRET_KEY`. Every process that serves TLS reads the stored
+certificates into memory at start and every minute after, and never
+orders one: a handshake never waits for the CA or the database. Every
+HTTP listener on port 80 answers the challenges from the database: the
+edge for `AFLUEM_SUBMISSION_HOSTNAME`, so the load balancer forwards
+port 80 of that name to `AFLUEM_HTTP_ADDR`; a delivery node for
+`AFLUEM_HOSTNAME` and the MTA-STS policy hosts on
+`AFLUEM_ACME_HTTP_ADDR`; the track role for the tracking hosts. Until a
+certificate is stored, a listener that needs it refuses the TLS
+handshake; a new instance presents its certificates within about two
+minutes of its first start.
 
 ### MTA-STS policy of the inbound
 
@@ -296,7 +529,8 @@ max_age: 604800
   them over 7 or 30 days, the console shows them under Infrastructure >
   TLS reports, and MCP has `list_tls_reports`.
 
-Each `submission` process records its listeners every 30 seconds.
+Each edge and delivery process records its SMTP listeners every 30
+seconds.
 `GET /v1/settings/instance` lists them, each stopped when no process
 recorded it for 90 seconds, and the certificate with its expiry: warn
 once its renewal is 10 days late, fail once it expired.
@@ -307,10 +541,13 @@ A receiving server can accept a message and return it later, in a
 delivery status notification (DSN) sent to the message's return path,
 `b+<message>@bounce.<domain>`. The `bounce.<domain>` CNAME that a domain
 publishes points to `AFLUEM_HOSTNAME`, so those notifications reach port
-25 of the instance, where the `submission` role listens.
+25 of the instance, where the `delivery` role listens.
 
 - The listener offers STARTTLS with the same certificate, asks for no
-  AUTH and takes messages up to 10 MiB.
+  AUTH and takes messages up to 10 MiB. It reads the first 1 MiB of a
+  bounce or a complaint, enough for the report and the headers of the
+  returned message, and discards the rest; a DMARC or TLS report keeps
+  the 10 MiB.
 - RCPT accepts only the return path of a message the instance sent from
   that domain, the DMARC report address below and the TLS report address
   `tlsrpt@AFLUEM_HOSTNAME`; any other address gets `550 5.1.1`.
@@ -324,10 +561,10 @@ publishes points to `AFLUEM_HOSTNAME`, so those notifications reach port
 
 ## Complaints
 
-Mailbox providers that run a feedback loop, such as Yahoo and Outlook.com,
+Mailboxes that run a feedback loop, such as Yahoo and Outlook.com,
 send a report in the Abuse Reporting Format (ARF, RFC 5965) when a
 recipient marks a message as spam. Register `fbl@<AFLUEM_HOSTNAME>` as
-the report address in each provider's program; the port 25 listener also
+the report address in each mailbox's program; the port 25 listener also
 takes a report sent to the message's return path.
 
 - The listener reads the `message/feedback-report` part and finds the
@@ -347,7 +584,7 @@ takes a report sent to the message's return path.
 The DMARC record each domain publishes sends its aggregate reports to
 `dmarc@<AFLUEM_HOSTNAME>` (`rua=mailto:dmarc@...`). Receivers such as
 Gmail, Outlook and Yahoo send one report a day per domain, and the port
-25 listener takes them in the same `submission` role.
+25 listener of the `delivery` role takes them.
 
 - A receiver sends reports to an address outside the domain's own
   organizational domain only when that address's zone authorizes it
@@ -364,7 +601,7 @@ Gmail, Outlook and Yahoo send one report a day per domain, and the port
   the aligned results DMARC used, every DKIM signature it reports with
   its selector, and the receiver's policy overrides (`reason`) in the
   formats of RFC 7489 and RFC 9990.
-- Every minute the worker looks up the reverse DNS (PTR) of up to 100
+- Every minute the jobs role looks up the reverse DNS (PTR) of up to 100
   source addresses that have no name or one older than 7 days, with the
   system resolver and 5 seconds per address, and keeps the name in
   `dmarc_source_names`. A name counts as confirmed only when it resolves
@@ -383,7 +620,7 @@ Gmail, Outlook and Yahoo send one report a day per domain, and the port
   - the source is a Google forwarding server, whose reverse DNS ends in
     `unverified-forwarding.1e100.net`;
   - the mail carries a signature of the domain with the instance's DKIM
-    selector and a mailbox provider (Google, Microsoft 365, Yahoo and
+    selector and a mailbox (Google, Microsoft 365, Yahoo and
     others in the catalog) delivered it. A failing signature from any
     other source is no evidence, since anyone can write one.
 
@@ -415,8 +652,11 @@ Gmail, Outlook and Yahoo send one report a day per domain, and the port
 Each stored event that an enabled endpoint asked for, by type or with
 `message.*`, queues one delivery in the transaction that stores the
 event: `message.delivered`, `message.deferred`, `message.returned` (a
-bounce or a rejection), `message.complained` and `message.unsubscribed`.
-A worker sends it as a JSON `POST`:
+bounce or a rejection), `message.complained` and `message.unsubscribed`;
+`message.opened` and `message.clicked` are queued by the jobs role a few
+seconds after the open or click (see Open and click tracking), with
+`url`, `link`, `user_agent`, `ip` and `machine` in `data`.
+The jobs role sends it as a JSON `POST`:
 
 ```json
 {
@@ -441,13 +681,20 @@ under the key the endpoint's secret carries after `whsec_` (base64).
 Verify the signature over the raw body and refuse a timestamp more than a
 few minutes old; the Standard Webhooks libraries do both.
 
+Each enabled endpoint has its own sender loop in the jobs role: it
+claims up to 32 due deliveries of that endpoint, sends them at once,
+and claims again without waiting while a claim comes back full, so a
+backlog drains at the endpoint's speed. At most 128 requests are in
+flight across all endpoints of a jobs process, so a slow endpoint holds
+only its own 32.
+
 A 2xx answer delivers it. Otherwise it is tried again 2 minutes, 30
 minutes, 6 hours and 24 hours after the event, or later when the
 endpoint answers `Retry-After`; a delivery that fails its fifth try, or
 whose next try would fall past the 24 hours, fails and disables its
 endpoint with the reason `failing`. A disabled endpoint gets no new
 deliveries, and its queued ones wait until it is enabled or they expire.
-The worker follows no redirect, uses no proxy and does not connect to a
+The sender follows no redirect, uses no proxy and does not connect to a
 loopback, link-local, unspecified or multicast address, after DNS
 resolution. Private addresses (10/8, 172.16/12, 192.168/16, 100.64/10,
 fc00::/7) are refused too, unless `AFLUEM_WEBHOOK_ALLOW_PRIVATE=true`
@@ -458,10 +705,71 @@ Endpoints list the deliveries of the last 24 hours; deliveries and their
 tries are kept 72 hours. Without
 `AFLUEM_SECRET_KEY` no webhook is sent.
 
+## Open and click tracking
+
+Tracking is off for every domain until it is turned on in the console
+or with `PATCH /v1/domains/{id}`. While a domain tracks opens or clicks
+it asks for one more record, `tracking`: a CNAME from
+`<subdomain>.<domain>` (`click` by default) to `track.<AFLUEM_HOSTNAME>`,
+which points at the `track` role. A missing tracking record only warns.
+
+The edge rewrites a message when it is queued, only when the message
+came in with an API key (`POST /v1/emails` or SMTP submission) and the
+domain's tracking record is verified; until then mail goes out
+untracked. In each text/html part, each `http` or `https` link becomes
+`https://<subdomain>.<domain>/c/<token>` and the pixel
+`https://<subdomain>.<domain>/o/<token>` goes before `</body>`. Plain
+text, attachments, `mailto:`, `tel:`, anchors, relative or templated
+links, links whose address contains `unsubscribe`, the
+`List-Unsubscribe` addresses and links marked `data-afluem-track="false"`
+stay as written. A tracked message is signed and stored once per
+recipient, so each open names its message.
+
+A token is the id of the key that signed it, the queue id and, for a
+click, the link's position and its address, followed by a 128-bit
+HMAC-SHA256 under a key derived from the first key of
+`AFLUEM_SECRET_KEY` with HKDF (label `afluem tracking links v1`), in
+base64url. The redirect reads the address from the token it verified, so
+it needs no database and goes only where the instance signed: a changed
+or forged token answers 404, never a redirect. A token signed by any key
+still in `AFLUEM_SECRET_KEY` opens, so the links of mail already sent
+keep working through a rotation (see Rotating the secret key) for as
+long as the old key stays listed. A link longer than 1400 bytes stays
+untracked, so a tracked link stays under 2000 characters.
+
+The `track` role keeps the verified tracking hosts in memory and reads
+them again every 30 seconds, so no request waits for the database; a
+host verified since the last read is refused until the next one. By
+default (`AFLUEM_TRACK_TLS_ADDR` empty) a TLS proxy in front terminates
+TLS: it asks `GET /.well-known/afluem/tracking-host?domain=<host>` on
+port 8081 before it orders a certificate on demand (200, 404, or 503
+before the hosts are first read), and passes requests with
+`X-Forwarded-Proto: https` from an address in `AFLUEM_TRUSTED_PROXIES`;
+the role then runs no certificate code at all, as in the Docker Compose
+deployment, where Caddy is that proxy. With `AFLUEM_TRACK_TLS_ADDR` set
+(`:8443`), the role answers there with a certificate per verified
+tracking host, ordered by the jobs role like the instance's own, and
+answers their HTTP-01 challenges on port 8081; set the same value on the
+jobs role, which orders the tracking hosts' certificates only then. Port
+8081 redirects the rest to HTTPS.
+
+Each answer records an event in memory (65,536 at most per process),
+written to `tracking_events` in batches of 1,000 every second. While the
+database is down the pixel and the redirects still answer and the
+buffer retries; events past its size are dropped and counted. The user
+agent, the client address and a `machine` mark are kept: Apple Mail
+Privacy Protection (the `Mozilla/5.0` user agent alone, or an Apple
+address, for opens), link scanners (known user agents, an empty one, a
+`HEAD`) and browser prefetches are marked, not dropped. The jobs loop
+`track.processor` turns events into the message's engagement, the hourly
+counters of the `engagement` report dataset (unique opens and clicks
+count a person's first per message) and the `message.opened` and
+`message.clicked` webhooks.
+
 ## Request log
 
-The API process records each request to `/v1` and each MCP request, and
-the submission process each SMTP transaction:
+The edge records each request to `/v1`, each MCP request and each SMTP
+submission transaction:
 the source (an API key, a console session or an MCP client), the
 operation or tool, the actor, the status and duration, the address, and
 the headers and the start of each body, up to
@@ -479,19 +787,95 @@ An SMTP entry is a `DATA` (with the messages it queued), a failed
 ended without `DATA`; its body is the session with the `AUTH`
 credentials redacted, then the first bytes of the message.
 
+The request body of a send (`POST /v1/emails` and the message of an
+SMTP `DATA`) is left out and the entry marks it
+cut, so the log does not keep a copy of every message sent; its headers,
+the response and the SMTP commands before `DATA` stay.
+`AFLUEM_REQUEST_LOG_SEND_BODIES=true` keeps those bodies too, up to the
+same limit.
+
 A request is queued in memory and written in batches of up to 500, every
 second, so the database is not on the path of the answer; when 4,096
-requests wait, new ones are dropped and the process logs how many.
-`request_logs` holds one partition per UTC day: each API and submission
-process creates
-the partitions from yesterday to two days ahead every hour and drops a
-day once all of it is older than `AFLUEM_REQUEST_LOG_RETENTION` (21
-days by default). Bodies are compressed with lz4.
+requests wait, new ones are dropped, and a batch whose write fails is
+dropped too; the process logs how many and
+`afluem_request_log_dropped_total{reason}` counts them. The address is
+the client's: behind a load balancer, list its addresses in
+`AFLUEM_TRUSTED_PROXIES` so the edge reads the client from
+`X-Forwarded-For`.
+`request_logs` holds one partition per UTC day, created and dropped
+with the other daily tables (see Retention): a day goes once all of it
+is older than `AFLUEM_REQUEST_LOG_RETENTION` (21 days by default). Bodies are compressed with lz4.
 
 The same transaction adds each batch to 5-minute counters
 (`request_rollups`) by source, operation, status and actor, which the
 `requests` dataset of custom reports reads. The counters stay
 `AFLUEM_REPORTS_RETENTION`, so reports reach further back than the log.
+
+## Limits
+
+The edge checks each request before it decodes it:
+
+- A body may be at most 1 MiB, and for `POST /v1/emails` about 14.3 MiB,
+  a 10 MiB message sent as base64 plus 1 MiB; a larger one answers 413.
+  MCP requests take 1 MiB, and `/oauth/token` and `/oauth/register`
+  16 KiB. `POST /v1/emails` without an
+  active API key, and `/mcp` without a valid access token, answer 401
+  before their body is read.
+- Per client address, and per edge process: every 401 or 429 answer
+  costs one of 20 tokens, refilled one every 3 seconds, and an address
+  with none left is refused before the edge reads its credentials;
+  log in 10 at once then one every 6 seconds, sign up 20 then one every
+  30 seconds, sign-up codes 10 then one every 6 seconds, `/oauth/register`
+  10 then one every 6 minutes, and `/oauth/token` 60 then one a second.
+  Past a limit the answer is 429 with `Retry-After`, counted in
+  `afluem_rate_limited_requests_total{limit}`.
+
+The client address is the connection's, or, when the connection comes
+from an address in `AFLUEM_TRUSTED_PROXIES` (`trustedProxies` of the
+Helm chart), the rightmost
+`X-Forwarded-For` entry that is not a trusted proxy. Entries left of it
+can be written by the client, so they are never read. Without the
+setting behind a load balancer, every client shares the load balancer's
+address and its limits. An IPv6 client is counted by its `/64`, since
+one host commonly holds a whole `/64`. Each limit keeps at most 100000
+client addresses per process and forgets an eighth of them when full,
+so a flood of addresses cannot exhaust memory. The counts live in each
+process, so N edge replicas allow up to N times each limit.
+
+## Metrics
+
+Every role serves Prometheus metrics on `/metrics` of
+`AFLUEM_ADMIN_ADDR`, named `afluem_*` with their unit:
+
+| Metric | Role | Labels |
+|---|---|---|
+| `afluem_http_request_duration_seconds` | edge | `route` (the API operation, or the path pattern), `method`, `code` |
+| `afluem_rate_limited_requests_total` | edge | `limit` |
+| `afluem_smtp_sessions`, `afluem_smtp_sessions_refused_total` | edge, delivery | `listener` (submission, inbound), `limit` |
+| `afluem_request_log_dropped_total` | edge | `reason` (buffer_full, write_failed) |
+| `afluem_deliveries_total` | delivery, jobs (expired) | `outcome` (delivered, deferred, bounced), `mailbox` (the recipient's mailbox, such as gmail, or other) |
+| `afluem_queue_claim_errors_total`, `afluem_queue_record_errors_total` | delivery | |
+| `afluem_queue_messages` (`queued` is estimated from PostgreSQL's statistics of `mta_queue`, `sending` is counted), `afluem_queue_oldest_age_seconds` | jobs | `state` (queued, sending) |
+| `afluem_webhook_backlog_deliveries`, `afluem_webhook_backlog_oldest_age_seconds` | jobs | |
+| `afluem_ip_warmup_day`, `afluem_ip_warmup_daily_limit_messages` | jobs | `ip` |
+| `afluem_ip_blocklisted` | jobs | `ip`, `zone` |
+| `afluem_certificate_expiry_timestamp_seconds` | jobs | `hostname` |
+| `afluem_retention_deleted_rows_total`, `afluem_retention_dropped_partitions_total` | jobs | `table` |
+| `afluem_delivery_events_out_of_range_total` | jobs | `provider` |
+| `afluem_tracking_events_total` | track | `type` (opened, clicked), `machine` (empty for a person, apple_mpp, scanner, prefetch) |
+| `afluem_tracking_buffer_events`, `afluem_tracking_write_errors_total` | track | |
+| `afluem_tracking_events_dropped_total` | track | `reason` (buffer_full, shutdown) |
+| `afluem_database_*` | every role | see Database connections |
+
+`afluem metrics names` prints the name of every metric family, one per
+line. Every process reports `afluem_database_max_connections` once its
+database pool is open, so a missing series means the process or its
+scraper is down.
+
+The jobs role reads the queue, webhook, address and certificate gauges
+from the database when scraped, at most once every 15 seconds; every
+jobs replica reports the same values, so take `max()` over them.
+`afluem_state_scrape_success` is 0 when that read failed.
 
 ## Console and telemetry
 
@@ -529,16 +913,22 @@ is `https://`), of which the database keeps the SHA-256; it ends after 7
 days without use or 30 days after log in. Every `/v1` operation needs a
 session except health, the sign-in operations and `POST /v1/emails`. A
 request that changes something must come from the console's own origin.
-After 10 failed logins in 15 minutes, an account answers 429 until the
-15 minutes pass.
+A log in with an email longer than 254 bytes answers 400. Every 401 and
+429 answer counts against the client address: after 20, such as wrong
+passwords, unknown API keys or expired sessions, the address may make
+one request every 3 seconds and the rest answer 429 with `Retry-After`.
+A log in from another address is never delayed, so nobody can lock the
+owner out by guessing.
 
 API keys, created under Settings > API keys, authenticate only
 `POST /v1/emails`, never the rest of `/v1`. The instance stores the
 SHA-256 of each key and shows the key once. A key may carry
 `messages_per_hour`, set when it is created or with
 `PATCH /v1/api-keys/{id}`: a send whose recipients, added to the key's
-recipients of the last hour, would pass it answers 429 with `Retry-After`
-and queues nothing. Each recipient counts as one message.
+recipients of the current UTC hour, would pass it answers 429 with
+`Retry-After` until the next UTC hour and queues nothing. Each recipient
+counts as one message. One counter row per key and hour holds the count,
+so concurrent sends never lock each other out.
 
 Logs are JSON on stderr. Set `AFLUEM_OTEL_ENDPOINT` to export traces over
 OTLP/HTTP; log lines written while a traced request is in flight carry its

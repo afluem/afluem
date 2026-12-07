@@ -86,10 +86,10 @@ function RequestEnd({ r, window }: { r: RequestLog; window: StatsWindow }) {
       </span>
       <Timestamp
         plain
-        value={r.at}
+        value={r.received_at}
         className={`af-mono hidden text-right text-ink-muted sm:inline-block ${window === "7d" ? "w-[104px]" : "w-[72px]"}`}
       >
-        {messageTime(r.at, window)}
+        {messageTime(r.received_at, window)}
       </Timestamp>
     </span>
   );
@@ -98,7 +98,7 @@ function RequestEnd({ r, window }: { r: RequestLog; window: StatsWindow }) {
 function RequestDetail({ r, window, q }: { r: RequestLog; window: StatsWindow; q?: string }) {
   return (
     <>
-      <span className="af-mono mr-2 sm:hidden">{messageTime(r.at, window)}</span>
+      <span className="af-mono mr-2 sm:hidden">{messageTime(r.received_at, window)}</span>
       {r.source === "api_key" || r.source === "console" ? (
         <span className="mr-2">{SOURCE_LABEL[r.source]}</span>
       ) : null}
@@ -112,7 +112,7 @@ function requestFacts(r: RequestLog) {
     { label: "Id", value: r.id, mono: true, copy: true },
     {
       label: "Received",
-      value: <Timestamp value={r.at}>{`${stamp(r.at)} UTC`}</Timestamp>,
+      value: <Timestamp value={r.received_at}>{`${stamp(r.received_at)} UTC`}</Timestamp>,
       mono: true,
     },
     { label: "Source", value: SOURCE_LABEL[r.source] },

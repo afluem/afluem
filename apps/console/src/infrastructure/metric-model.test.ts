@@ -13,8 +13,8 @@ test("reads a metric page URL and drops what the contract does not accept", () =
   expect(
     parseMetricSearch({
       window: "7d",
-      provider: ["gmail", "gmail", "yahoo"],
-      source: "key_01",
+      mailbox: ["gmail", "gmail", "yahoo"],
+      source: "00000001-0000-7000-8000-0000000000a1",
       compare: "off",
       by: "source",
       start: "2026-11-24T06:00:00Z",
@@ -22,8 +22,8 @@ test("reads a metric page URL and drops what the contract does not accept", () =
     }),
   ).toEqual({
     window: "7d",
-    provider: ["gmail", "yahoo"],
-    source: ["key_01"],
+    mailbox: ["gmail", "yahoo"],
+    source: ["00000001-0000-7000-8000-0000000000a1"],
     compare: "off",
     by: "source",
     start: "2026-11-24T06:00:00Z",
@@ -39,13 +39,13 @@ test("a preset window replaces a fixed range, and empty filters leave the URL", 
     window: "24h" as const,
     start: "2026-11-24T06:00:00Z",
     end: "2026-11-30T14:00:00Z",
-    provider: ["gmail"],
+    mailbox: ["gmail"],
   };
   expect(changeMetricSearch(current, { window: "7d" })).toEqual({
     window: "7d",
-    provider: ["gmail"],
+    mailbox: ["gmail"],
   });
-  expect(changeMetricSearch(current, { provider: undefined })).toEqual({
+  expect(changeMetricSearch(current, { mailbox: undefined })).toEqual({
     window: "24h",
     start: "2026-11-24T06:00:00Z",
     end: "2026-11-30T14:00:00Z",
@@ -53,8 +53,8 @@ test("a preset window replaces a fixed range, and empty filters leave the URL", 
 });
 
 test("Messages opens with the same range and filters", () => {
-  expect(messagesHref({ window: "7d", provider: ["gmail"] }, "returned")).toBe(
-    "/infrastructure/messages?window=7d&status=returned&provider=gmail",
+  expect(messagesHref({ window: "7d", mailbox: ["gmail"] }, "returned")).toBe(
+    "/infrastructure/messages?window=7d&status=returned&mailbox=gmail",
   );
   expect(
     messagesHref({ window: "24h", start: "2026-11-24T06:00:00Z", end: "2026-11-25T06:00:00Z" }),

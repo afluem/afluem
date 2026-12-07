@@ -9,6 +9,49 @@ import (
 	"context"
 )
 
+// iteratorForInsertMTASessions implements pgx.CopyFromSource.
+type iteratorForInsertMTASessions struct {
+	rows                 []InsertMTASessionsParams
+	skippedFirstNextCall bool
+}
+
+func (r *iteratorForInsertMTASessions) Next() bool {
+	if len(r.rows) == 0 {
+		return false
+	}
+	if !r.skippedFirstNextCall {
+		r.skippedFirstNextCall = true
+		return true
+	}
+	r.rows = r.rows[1:]
+	return len(r.rows) > 0
+}
+
+func (r iteratorForInsertMTASessions) Values() ([]interface{}, error) {
+	return []interface{}{
+		r.rows[0].MessageID,
+		r.rows[0].StartedAt,
+		r.rows[0].Mx,
+		r.rows[0].Ip,
+		r.rows[0].Tls,
+		r.rows[0].ReplyCode,
+		r.rows[0].ReplyEnhanced,
+		r.rows[0].ReplyCategory,
+		r.rows[0].ReplyText,
+		r.rows[0].DurationMs,
+		r.rows[0].NextAttemptAt,
+		r.rows[0].Transcript,
+	}, nil
+}
+
+func (r iteratorForInsertMTASessions) Err() error {
+	return nil
+}
+
+func (q *Queries) InsertMTASessions(ctx context.Context, arg []InsertMTASessionsParams) (int64, error) {
+	return q.db.CopyFrom(ctx, []string{"mta_sessions"}, []string{"message_id", "started_at", "mx", "ip", "tls", "reply_code", "reply_enhanced", "reply_category", "reply_text", "duration_ms", "next_attempt_at", "transcript"}, &iteratorForInsertMTASessions{rows: arg})
+}
+
 // iteratorForInsertRequestLogs implements pgx.CopyFromSource.
 type iteratorForInsertRequestLogs struct {
 	rows                 []InsertRequestLogsParams

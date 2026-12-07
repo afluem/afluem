@@ -1,6 +1,12 @@
 import type { StatusKind } from "@afluem/react";
-import type { MessageDetail, MessageStatus, StatsWindow } from "../api/index.ts";
-import { MESSAGE_STATUSES } from "../api/index.ts";
+import type {
+  EngagementCounts,
+  EngagementType,
+  MessageDetail,
+  MessageStatus,
+  StatsWindow,
+} from "../api/index.ts";
+import { ENGAGEMENT_TYPES, MESSAGE_STATUSES } from "../api/index.ts";
 import { many, stringifySearch } from "../search.ts";
 import { parseWindow } from "../windows.ts";
 import { REPLY_CATEGORY_LABEL } from "./copy.ts";
@@ -13,10 +19,11 @@ export interface MessagesSearch {
   q?: string;
   status?: MessageStatus[];
   source?: string[];
-  provider?: string[];
+  mailbox?: string[];
   sending_domain?: string[];
   ip_pool?: string[];
   ip?: string[];
+  engagement?: EngagementType[];
   start?: string;
   end?: string;
   sort?: "created_at";
@@ -31,9 +38,13 @@ export function parseMessagesSearch(raw: Record<string, unknown>): MessagesSearc
     MESSAGE_STATUSES.includes(s as MessageStatus),
   );
   if (status.length > 0) search.status = [...new Set(status)];
+  const engagement = many(raw.engagement).filter((e): e is EngagementType =>
+    ENGAGEMENT_TYPES.includes(e as EngagementType),
+  );
+  if (engagement.length > 0) search.engagement = [...new Set(engagement)];
   const source = many(raw.source);
   if (source.length > 0) search.source = [...new Set(source)];
-  for (const key of ["provider", "sending_domain", "ip_pool", "ip"] as const) {
+  for (const key of ["mailbox", "sending_domain", "ip_pool", "ip"] as const) {
     const values = [...new Set(many(raw[key]))];
     if (values.length > 0) search[key] = values;
   }
@@ -80,6 +91,18 @@ export const STATUS_WORD: Record<MessageStatus, string> = {
   returned: "Returned",
 };
 
+export const ENGAGEMENT_WORD: Record<EngagementType, string> = {
+  opened: "Opened",
+  clicked: "Clicked",
+};
+
+/** The opens and clicks of a message, or nothing before the first. */
+export function engagementLine(e?: EngagementCounts): string | undefined {
+  if (!e || e.opens + e.clicks === 0) return undefined;
+  const opens = `${e.opens} ${e.opens === 1 ? "open" : "opens"}`;
+  return e.clicks ? `${opens}, ${e.clicks} ${e.clicks === 1 ? "click" : "clicks"}` : opens;
+}
+
 export const STATUS_KIND: Record<MessageStatus, StatusKind> = {
   sent: "info",
   delivered: "ok",
@@ -99,17 +122,30 @@ export function messageTime(iso: string, window: StatsWindow) {
 
 /** The list a message was opened from, as the message operation takes it. */
 export function listQuery(search: MessagesSearch) {
-  const { window, start, end, q, status, source, provider, sending_domain, ip_pool, ip, sort } =
-    search;
+  const {
+    window,
+    start,
+    end,
+    q,
+    status,
+    source,
+    mailbox,
+    sending_domain,
+    ip_pool,
+    ip,
+    engagement,
+    sort,
+  } = search;
   return {
     ...(start && end ? { start, end } : { window }),
     q,
     status,
     source,
-    provider,
+    mailbox,
     sending_domain,
     ip_pool,
     ip,
+    engagement,
     sort: sort ?? ("-created_at" as const),
   };
 }
@@ -157,12 +193,12 @@ export function messageIssue(m: MessageDetail): MessageIssue | undefined {
     return {
       tone: "info",
       title: "This message waits for its first attempt.",
-      text: `It was queued for ${m.provider.label} at ${stamp(m.created_at)} UTC; the first try is at ${stamp(m.next_attempt_at)} UTC.`,
+      text: `It was queued for ${m.mailbox.label} at ${stamp(m.created_at)} UTC; the first try is at ${stamp(m.next_attempt_at)} UTC.`,
     };
   if (m.status === "deferred")
     return {
       tone: "warn",
-      title: `${m.provider.label} has deferred this message ${n === 1 ? "once" : `${n} times`}.`,
+      title: `${m.mailbox.label} has deferred this message ${n === 1 ? "once" : `${n} times`}.`,
       text: `${n === 1 ? "The attempt" : "The last attempt"} got: ${last?.reply_text ?? "no reply"}. The next try is at ${stamp(m.next_attempt_at)} UTC; if it is not delivered by ${stamp(m.expires_at)} UTC, it is returned to the sender.`,
     };
   if (m.status !== "returned") return undefined;
@@ -170,7 +206,7 @@ export function messageIssue(m: MessageDetail): MessageIssue | undefined {
   if (cause === "expired")
     return {
       tone: "fail",
-      title: `${m.provider.label} did not take this message before its queue lifetime ran out.`,
+      title: `${m.mailbox.label} did not take this message before its queue lifetime ran out.`,
       text: `${formatCount(n)} ${n === 1 ? "attempt was" : "attempts were"} deferred; the message went back to the sender at ${stamp(m.finished_at)} UTC.`,
     };
   return {

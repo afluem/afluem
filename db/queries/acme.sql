@@ -16,3 +16,6 @@ ON CONFLICT (name) DO UPDATE SET address = EXCLUDED.address, port = EXCLUDED.por
 
 -- name: ListListeners :many
 SELECT * FROM listeners ORDER BY port, name;
+
+-- name: ListACMECertificates :many
+SELECT key, updated_at FROM acme_cache WHERE strpos(key, '+') = 0 ORDER BY key;

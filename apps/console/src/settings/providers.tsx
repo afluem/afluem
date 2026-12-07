@@ -15,7 +15,7 @@ import { CloudOff, Plus, Server } from "lucide-react";
 import type { ProviderRegion } from "../api/index.ts";
 import { failure } from "../infrastructure/copy.ts";
 import { dash, placeholder } from "../infrastructure/placeholder.tsx";
-import { PAGE_SIZE, providerConnectionsQuery, useWantedPages } from "../queries.ts";
+import { PAGE_SIZE, providerConnectionsQuery, useAdmin, useWantedPages } from "../queries.ts";
 import { useTitle } from "../title.ts";
 import {
   BOUNCE_PAUSE,
@@ -151,6 +151,7 @@ export interface ProvidersProps {
 }
 
 export function ProvidersPage({ search, onSearchChange, onNavigate }: ProvidersProps) {
+  const admin = useAdmin();
   const wanted = search.page ?? 1;
   const list = useInfiniteQuery(providerConnectionsQuery());
   const { data, isPlaceholderData } = list;
@@ -169,10 +170,12 @@ export function ProvidersPage({ search, onSearchChange, onNavigate }: ProvidersP
       crumbs="Settings"
       title="Providers"
       actions={
-        <Button variant="primary" render={<a href={CONNECT_PROVIDER_PATH} />}>
-          <Plus size={16} aria-hidden />
-          Connect a provider
-        </Button>
+        admin ? (
+          <Button variant="primary" render={<a href={CONNECT_PROVIDER_PATH} />}>
+            <Plus size={16} aria-hidden />
+            Connect a provider
+          </Button>
+        ) : undefined
       }
     />
   );

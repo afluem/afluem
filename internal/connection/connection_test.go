@@ -11,6 +11,7 @@ import (
 
 	"github.com/afluem/afluem/internal/connection"
 	"github.com/afluem/afluem/internal/connection/connectiontest"
+	"github.com/afluem/afluem/internal/partitions"
 	"github.com/afluem/afluem/internal/provider/ses"
 	"github.com/afluem/afluem/internal/store"
 )
@@ -153,11 +154,17 @@ func TestCheckDue(t *testing.T) {
 	}
 	region := "us-east-1"
 	now := pgtype.Timestamptz{Time: time.Now(), Valid: true}
+	messages := map[string]pgtype.UUID{}
 	for _, e := range []struct{ typ, rcpt, bounce string }{
 		{"delivered", "a@example.org", ""}, {"delivered", "b@example.org", ""}, {"delivered", "c@example.org", ""},
 		{"bounced", "d@example.org", "Permanent"}, {"bounced", "e@example.org", "Transient"}, {"complained", "a@example.org", ""},
 	} {
-		p := store.InsertDeliveryEventParams{ConnectionID: st.ID, Key: e.typ + e.rcpt, Source: ses.Name, Type: e.typ, ProviderMessageID: "m-" + e.rcpt,
+		message, ok := messages[e.rcpt]
+		if !ok {
+			message = pgtype.UUID{Bytes: partitions.NewUUIDv7(now.Time), Valid: true}
+			messages[e.rcpt] = message
+		}
+		p := store.InsertDeliveryEventParams{MessageID: message, ConnectionID: st.ID, Key: e.typ + e.rcpt, Source: ses.Name, Type: e.typ, ProviderMessageID: "m-" + e.rcpt,
 			Recipient: e.rcpt, OccurredAt: now, Region: &region}
 		if e.bounce != "" {
 			p.BounceType = &e.bounce

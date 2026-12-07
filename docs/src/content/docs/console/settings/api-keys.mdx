@@ -33,8 +33,9 @@ The dialog also shows how to use the key:
 
 ## Hourly limit
 
-**Limit** sets the most messages a key sends in an hour; each recipient
-counts as one. A send past it gets `429`. Empty removes the limit.
+**Limit** sets the most messages a key sends in each UTC clock hour;
+each recipient counts as one. A send past it gets `429` until the next
+hour. Empty removes the limit.
 
 ## Revoke
 

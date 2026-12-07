@@ -44,6 +44,9 @@ func TestFindings(t *testing.T) {
 		}
 	}
 	exec(`INSERT INTO ip_drift (kind, address, detail, since) VALUES ('missing', '203.0.113.9', 'gone', now())`)
+	exec(`WITH b AS (INSERT INTO mta_bodies (id, raw) VALUES (gen_random_uuid(), 'x') RETURNING id)
+		INSERT INTO mta_queue (recipient, recipient_domain, mailbox, destination, mail_from, sending_domain, pool_id, body_id)
+		SELECT 'ana@example.org', 'example.org', 'other', 'example.org', 'b@bounce.example.com', 'example.com', p.id, b.id FROM ip_pools p, b WHERE p.name = 'default'`)
 	add("gmail", 200, 30)
 	add("yahoo", 50, 40)
 	add("outlook", 300, 10)
@@ -55,7 +58,7 @@ func TestFindings(t *testing.T) {
 		codes[f.Code]++
 	}
 	want := map[string]int{"connection_access_failed": 1, "account_sending_disabled": 1, "account_enforcement": 2,
-		"account_rate_near_review": 2, "account_sandbox": 1, "mailbox_deferring": 1, "ip_missing": 1}
+		"account_rate_near_review": 2, "account_sandbox": 1, "mailbox_deferring": 1, "ip_missing": 1, "pool_without_sender": 1}
 	for c, n := range want {
 		if codes[c] != n {
 			t.Errorf("%s: %d findings, want %d (all %v)", c, codes[c], n, codes)
@@ -75,16 +78,20 @@ func TestFindings(t *testing.T) {
 		}
 		switch f.Code {
 		case "connection_access_failed":
-			if f.Subject.Type != subjectConnection || f.Subject.Id != setup || !f.Since.Before(now.Add(-90*time.Minute)) {
+			if f.Subject.Type != "connection" || f.Subject.Id != setup || !f.FirstSeenAt.Before(now.Add(-90*time.Minute)) {
 				t.Errorf("access finding %+v", f)
 			}
 		case "mailbox_deferring":
-			if f.Subject.Type != subjectProvider || f.Subject.Id != "gmail" || f.Title != "Gmail deferred 15% of the last hour's mail" {
+			if f.Subject.Type != "mailbox" || f.Subject.Id != "gmail" || f.Title != "Gmail deferred 15% of the last hour's mail" {
 				t.Errorf("deferring finding %+v", f)
 			}
 		case "ip_missing":
-			if f.Severity != FindingSeverityFail || f.Subject.Type != subjectIP || f.Subject.Name != "203.0.113.9" {
+			if f.Severity != FindingSeverityFail || f.Subject.Type != "ip" || f.Subject.Name != "203.0.113.9" {
 				t.Errorf("drift finding %+v", f)
+			}
+		case "pool_without_sender":
+			if f.Severity != FindingSeverityFail || f.Subject.Type != "pool" || f.Subject.Name != "default" {
+				t.Errorf("pool finding %+v", f)
 			}
 		}
 	}

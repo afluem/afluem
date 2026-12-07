@@ -17,41 +17,35 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
-	"github.com/testcontainers/testcontainers-go"
-	"github.com/testcontainers/testcontainers-go/modules/postgres"
+
+	"github.com/afluem/afluem/internal/pgtest"
 
 	"github.com/afluem/bounce"
 	"github.com/afluem/suppression"
 
 	"github.com/afluem/afluem/internal/database"
 	"github.com/afluem/afluem/internal/delivery"
+	"github.com/afluem/afluem/internal/partitions"
 	"github.com/afluem/afluem/internal/provider/ses"
 	"github.com/afluem/afluem/internal/rollups"
+	"github.com/afluem/afluem/internal/rollups/rolluptest"
 	"github.com/afluem/afluem/internal/store"
 	"github.com/afluem/afluem/internal/suppressions"
 )
 
 func startDatabase(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	if testing.Short() {
-		t.Skip("needs Docker")
-	}
 	ctx := context.Background()
-	pg, err := postgres.Run(ctx, "postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328", postgres.BasicWaitStrategies())
-	testcontainers.CleanupContainer(t, pg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	url, err := pg.ConnectionString(ctx, "sslmode=disable")
-	if err != nil {
-		t.Fatal(err)
-	}
-	pool, err := database.Open(ctx, url)
+	url := pgtest.URL(t)
+	pool, err := database.Open(ctx, url, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
 	if err := database.Migrate(ctx, pool, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
+		t.Fatal(err)
+	}
+	if err := partitions.Ensure(ctx, pool, time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC), partitions.All...); err != nil {
 		t.Fatal(err)
 	}
 	return pool
@@ -72,7 +66,16 @@ func connection(t *testing.T, q *store.Queries) string {
 	return c.ID.String()
 }
 
-func uuid(t *testing.T, s string) pgtype.UUID {
+func message(t *testing.T, pool *pgxpool.Pool, conn, providerMessageID, recipient string) (store.Message, error) {
+	t.Helper()
+	id, err := store.New(pool).FindMessage(t.Context(), store.FindMessageParams{ConnectionID: pgUUID(t, conn), ProviderMessageID: providerMessageID, Recipient: recipient})
+	if err != nil {
+		return store.Message{}, err
+	}
+	return store.New(pool).GetMessageForUpdate(t.Context(), id)
+}
+
+func pgUUID(t *testing.T, s string) pgtype.UUID {
 	t.Helper()
 	var id pgtype.UUID
 	if err := id.Scan(s); err != nil {
@@ -178,7 +181,7 @@ func TestIngest(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		m, err := q.GetMessage(t.Context(), store.GetMessageParams{ConnectionID: uuid(t, conn), ProviderMessageID: "0100019a-msg-1", Recipient: "alice@example.net"})
+		m, err := message(t, pool, conn, "0100019a-msg-1", "alice@example.net")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -198,7 +201,7 @@ func TestIngest(t *testing.T) {
 		if err := in.Store(t.Context(), e); err != nil {
 			t.Fatal(err)
 		}
-		m, err := q.GetMessage(t.Context(), store.GetMessageParams{ConnectionID: uuid(t, conn), ProviderMessageID: e.ProviderMessageID, Recipient: e.Recipient})
+		m, err := message(t, pool, conn, e.ProviderMessageID, e.Recipient)
 		if err != nil || m.External {
 			t.Fatalf("message %+v, err %v", m, err)
 		}
@@ -260,16 +263,12 @@ func TestIngest(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		rows, err := q.ListRollups(t.Context(), store.ListRollupsParams{
-			RangeFrom: pgtype.Timestamptz{Time: at("2026-11-25T00:00:00Z"), Valid: true},
-			RangeTo:   pgtype.Timestamptz{Time: at("2026-11-26T00:00:00Z"), Valid: true},
-		})
+		sums, err := rolluptest.Sums(t.Context(), q, at("2026-11-25T00:00:00Z"), at("2026-11-26T00:00:00Z"))
 		if err != nil {
 			t.Fatal(err)
 		}
 		got := map[string]rollups.Counts{}
-		for _, r := range rows {
-			k, c := rollups.Row(r)
+		for k, c := range sums {
 			got[k.Bucket.Format("15:04")+" "+k.Mailbox+" "+k.SendingDomain] = c
 		}
 		want := map[string]rollups.Counts{

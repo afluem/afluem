@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/afluem/afluem/internal/store"
+
 	"github.com/afluem/suppression"
 
 	"github.com/afluem/afluem/internal/connection/connectiontest"
@@ -18,8 +20,8 @@ func TestSuppressions(t *testing.T) {
 	for i, r := range []suppression.Record{
 		{Recipient: "bob@example.net", Topic: suppression.AllMail, Reason: suppression.ReasonHardBounce, Source: "dsn:5.1.1"},
 		{Recipient: "carol@example.net", Topic: suppression.AllMarketing, Reason: suppression.ReasonComplaint, Source: "fbl:abuse"},
-		{Recipient: "lena@example.org", Topic: "product-updates", Reason: suppression.ReasonUnsubscribe},
-		{Recipient: "old@example.net", Topic: suppression.AllMail, Reason: suppression.ReasonSoftBounce, ExpiresAt: time.Now().Add(time.Hour)},
+		{Recipient: "lena@example.org", Topic: "product-updates", Reason: suppression.ReasonManual},
+		{Recipient: "old@example.net", Topic: suppression.AllMail, Reason: suppression.ReasonManual, ExpiresAt: time.Now().Add(time.Hour)},
 	} {
 		r.Tenant = suppressions.Tenant
 		r.OccurredAt = time.Now().Add(time.Duration(i-10) * time.Minute)
@@ -36,19 +38,19 @@ func TestSuppressions(t *testing.T) {
 			t.Fatalf("first page %+v", first)
 		}
 		a.do(http.MethodGet, "/v1/suppressions?limit=3&cursor="+*first.NextCursor, "", http.StatusOK, &second)
-		if len(second.Data) != 1 || second.HasMore || second.Data[0].Recipient != "bob@example.net" || deref(second.Data[0].Evidence) != "dsn:5.1.1" {
+		if len(second.Data) != 1 || second.HasMore || second.Data[0].Recipient != "bob@example.net" || store.Deref(second.Data[0].Evidence) != "dsn:5.1.1" {
 			t.Fatalf("second page %+v", second)
 		}
 		var found SuppressionList
-		a.do(http.MethodGet, "/v1/suppressions?q=LENA&reason=unsubscribe", "", http.StatusOK, &found)
+		a.do(http.MethodGet, "/v1/suppressions?q=LENA&reason=manual", "", http.StatusOK, &found)
 		if found.Total != 1 || found.Data[0].Topic != "product-updates" {
 			t.Fatalf("search %+v", found)
 		}
-		want := SuppressionCounts{All: 4, HardBounce: 1, SoftBounce: 1, Complaint: 1, Unsubscribe: 1}
+		want := SuppressionCounts{All: 4, HardBounce: 1, Complaint: 1, Manual: 2}
 		if first.Counts != want {
 			t.Fatalf("counts %+v, want %+v", first.Counts, want)
 		}
-		if found.Counts != (SuppressionCounts{All: 1, Unsubscribe: 1}) {
+		if found.Counts != (SuppressionCounts{All: 1, Manual: 1}) {
 			t.Fatalf("counts follow the search, not the reason filter: %+v", found.Counts)
 		}
 		var hard SuppressionList
@@ -75,12 +77,12 @@ func TestSuppressions(t *testing.T) {
 		}
 		var d SuppressionDetail
 		a.do(http.MethodGet, "/v1/suppressions/bob@example.net", "", http.StatusOK, &d)
-		if len(d.Records) != 1 || deref(d.Records[0].MessageId) != msg {
+		if len(d.Records) != 1 || store.Deref(d.Records[0].MessageId) != msg {
 			t.Fatalf("bob %+v, want message %s", d, msg)
 		}
 		var l SuppressionList
 		a.do(http.MethodGet, "/v1/suppressions?q=bob", "", http.StatusOK, &l)
-		if l.Total != 1 || deref(l.Data[0].MessageId) != msg {
+		if l.Total != 1 || store.Deref(l.Data[0].MessageId) != msg {
 			t.Fatalf("list %+v, want message %s", l, msg)
 		}
 	})
@@ -101,7 +103,7 @@ func TestSuppressions(t *testing.T) {
 	t.Run("add makes a manual record once per topic", func(t *testing.T) {
 		var s Suppression
 		a.do(http.MethodPost, "/v1/suppressions", `{"recipient":"Dave@Example.NET","topic":"*","note":"asked by phone"}`, http.StatusCreated, &s)
-		if s.Recipient != "Dave@example.net" || s.Reason != SuppressionReasonManual || deref(s.Evidence) != "asked by phone" {
+		if s.Recipient != "Dave@example.net" || s.Reason != SuppressionReasonManual || store.Deref(s.Evidence) != "asked by phone" {
 			t.Fatalf("added %+v", s)
 		}
 		a.do(http.MethodPost, "/v1/suppressions", `{"recipient":"Dave@example.net","topic":"*"}`, http.StatusConflict, nil)

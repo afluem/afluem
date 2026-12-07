@@ -15,16 +15,20 @@ import { QUEUE_LIFETIME, R, REPLIES, SOURCES } from "./catalog.ts";
 import { DELIVERED, type Log, NONE, RETURNED } from "./engine.ts";
 import { findMessage, words } from "./messages.ts";
 import { noise } from "./random.ts";
-import { iso, isoMs, pageOf } from "./wire.ts";
+import { iso, isoMs, numbersOf, pageOf, uuidOf } from "./wire.ts";
 
 const DAY = 86_400;
+
+/** The id of the n-th endpoint. */
+export const hookId = (n: number) => uuidOf(n, 0xa11, "a");
+
+const hookNumber = (id: string) => numbersOf(id, "a")?.[0] ?? 0;
 const TRIES = [0, 120, 1800, 21_600, DAY];
 
 interface MockWebhook {
   id: string;
   url: string;
   events: string[];
-  types: WebhookEventType[];
   secret: string;
   createdDaysAgo: number;
   disabledHoursAgo?: number;
@@ -32,18 +36,16 @@ interface MockWebhook {
 
 const SEEDED: MockWebhook[] = [
   {
-    id: "wh_01",
+    id: hookId(1),
     url: "https://hooks.example.com/afluem",
     events: ["message.*"],
-    types: ["message.delivered", "message.deferred", "message.returned"],
     secret: "whsec_...3kQe",
     createdDaysAgo: 41,
   },
   {
-    id: "wh_02",
+    id: hookId(2),
     url: "https://crm.example.net/hooks/afluem",
     events: ["message.returned", "message.complained"],
-    types: ["message.returned"],
     secret: "whsec_...v8Ta",
     createdDaysAgo: 9,
     disabledHoursAgo: 3,
@@ -52,11 +54,9 @@ const SEEDED: MockWebhook[] = [
 
 let HOOKS: MockWebhook[] = [...SEEDED];
 
-const MESSAGE_TYPES: WebhookEventType[] = [
-  "message.delivered",
-  "message.deferred",
-  "message.returned",
-];
+/** Whether an endpoint receives an event type: message.* takes every one, as on the server. */
+const receives = (hook: MockWebhook, type: WebhookEventType) =>
+  hook.events.includes("message.*") || hook.events.includes(type);
 
 /** Adds an endpoint; the mock shows its secret once, as the server does. */
 export function createWebhook(log: Log, request: WebhookCreate): WebhookCreated {
@@ -68,15 +68,12 @@ export function createWebhook(log: Log, request: WebhookCreate): WebhookCreated 
   const events = request.events.includes("message.*")
     ? ["message.*"]
     : [...new Set(request.events)].sort();
-  const n = HOOKS.reduce((max, h) => Math.max(max, Number(h.id.slice(3))), 0) + 1;
+  const n = HOOKS.reduce((max, h) => Math.max(max, hookNumber(h.id)), 0) + 1;
   const secret = `whsec_${"k3V8sQ2mXo9TzR4pLw7NbY1cHd6EfGjA5uIqZr0Ue8M".slice(0, 40)}${String(n).padStart(4, "0")}`;
   const hook: MockWebhook = {
-    id: `wh_${String(n).padStart(2, "0")}`,
+    id: hookId(n),
     url,
     events,
-    types: events.includes("message.*")
-      ? MESSAGE_TYPES
-      : MESSAGE_TYPES.filter((t) => events.includes(t)),
     secret: `whsec_...${secret.slice(-4)}`,
     createdDaysAgo: 0,
   };
@@ -95,14 +92,14 @@ export function resetWebhooks() {
 }
 
 const KIND: Record<string, WebhookEventType> = {
-  D: "message.delivered",
-  F: "message.deferred",
-  R: "message.returned",
+  "0": "message.delivered",
+  "1": "message.deferred",
+  "2": "message.returned",
 };
-const LETTER: Partial<Record<WebhookEventType, string>> = {
-  "message.delivered": "D",
-  "message.deferred": "F",
-  "message.returned": "R",
+const DIGIT: Partial<Record<WebhookEventType, string>> = {
+  "message.delivered": "0",
+  "message.deferred": "1",
+  "message.returned": "2",
 };
 
 interface Event {
@@ -251,15 +248,18 @@ function find(id: string): MockWebhook {
   return hook;
 }
 
-const deliveryId = (log: Log, hook: MockWebhook, e: Event) =>
-  `whd_${hook.id.slice(3)}${words(log, e.i).id.slice(4)}${LETTER[e.type] ?? "D"}`;
+const deliveryId = (log: Log, hook: MockWebhook, e: Event, variant = "a") => {
+  const [cell, , , , index] = words(log, e.i).id.split("-");
+  const n = hookNumber(hook.id).toString(16).padStart(4, "0");
+  return `${cell}-${n}-7000-${variant}00${DIGIT[e.type] ?? "0"}-${index}`;
+};
 
 function toDelivery(log: Log, hook: MockWebhook, e: Event, p: Plan): WebhookDelivery {
   const last = p.attempts[p.attempts.length - 1];
   const id = deliveryId(log, hook, e);
   return {
     id,
-    event_id: `evt_${id.slice(4)}`,
+    event_id: deliveryId(log, hook, e, "b"),
     event_type: e.type,
     message_id: words(log, e.i).id,
     status: p.status,
@@ -273,9 +273,7 @@ function toDelivery(log: Log, hook: MockWebhook, e: Event, p: Plan): WebhookDeli
 function hookEvents(log: Log, hook: MockWebhook) {
   const offs = offIntervals(log, hook);
   const since = log.now - hook.createdDaysAgo * DAY;
-  return events(log).filter(
-    (e) => e.at >= since && hook.types.includes(e.type) && !offAt(offs, e.at),
-  );
+  return events(log).filter((e) => e.at >= since && receives(hook, e.type) && !offAt(offs, e.at));
 }
 
 function toWebhook(log: Log, hook: MockWebhook): Webhook {
@@ -323,9 +321,12 @@ const REASON: Record<number, string> = { 200: "OK", 404: "Not Found", 503: "Serv
 
 export function getWebhookDelivery(log: Log, id: string, wanted: string): WebhookDeliveryDetail {
   const hook = find(id);
-  const match = /^whd_(\d{2})([0-9A-Z]+)([DFR])$/.exec(wanted);
+  const match = /^([0-9a-f]{8})-([0-9a-f]{4})-7000-a00([0-2])-([0-9a-f]{12})$/.exec(wanted);
   const type = match ? KIND[match[3] ?? ""] : undefined;
-  const i = match && `wh_${match[1]}` === hook.id ? findMessage(log, `msg_${match[2]}`) : -1;
+  const i =
+    match && Number.parseInt(match[2] ?? "", 16) === hookNumber(hook.id)
+      ? findMessage(log, `${match[1]}-0000-7000-8000-${match[4]}`)
+      : -1;
   const e =
     i < 0 || !type ? undefined : hookEvents(log, hook).find((x) => x.i === i && x.type === type);
   if (!e) throw new ApiError(404, `No delivery ${wanted} in the last 24 hours.`);

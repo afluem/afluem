@@ -10,16 +10,20 @@ SELECT * FROM ips WHERE public_address IS NOT NULL ORDER BY created_at, public_a
 -- name: ListAllIPs :many
 SELECT * FROM ips ORDER BY created_at, id;
 
+-- name: ListIPsByAddress :many
+SELECT id, public_address::text AS public_address FROM ips WHERE public_address = ANY(sqlc.arg(addresses)::text[]);
+
 -- name: GetIPByAddress :one
 SELECT * FROM ips WHERE public_address = $1;
 
 -- name: InsertPendingIP :one
-INSERT INTO ips (pool_id, network_interface_id) VALUES ($1, $2)
+INSERT INTO ips (pool_id, network_interface_id, node_id)
+VALUES ($1, $2, (SELECT n.id FROM mta_nodes n WHERE n.network_interface_id = $2 ORDER BY n.seen_at DESC LIMIT 1))
 RETURNING *;
 
 -- name: InsertAdoptedIP :one
-INSERT INTO ips (pool_id, network_interface_id, allocation_id, public_address, managed_by, warmed)
-VALUES ($1, $2, $3, $4, 'external', $5)
+INSERT INTO ips (pool_id, network_interface_id, allocation_id, public_address, managed_by, warmed, node_id)
+VALUES ($1, $2, $3, $4, 'external', $5, (SELECT n.id FROM mta_nodes n WHERE n.network_interface_id = $2 ORDER BY n.seen_at DESC LIMIT 1))
 RETURNING *;
 
 -- name: SetIPAdoptedReverseDNS :exec
@@ -56,7 +60,7 @@ UPDATE ips SET ptr_requested_at = sqlc.arg(at), last_error = NULL, next_attempt_
 WHERE id = $1;
 
 -- name: SetIPReverseDNS :exec
-UPDATE ips SET reverse_dns_at = sqlc.arg(at), ptr = sqlc.arg(ptr), ptr_checked_at = sqlc.arg(at), last_error = NULL, next_attempt_at = sqlc.arg(at)
+UPDATE ips SET reverse_dns_at = sqlc.arg(at), ptr = sqlc.arg(ptr), last_error = NULL, next_attempt_at = sqlc.arg(at)
 WHERE id = $1;
 
 -- name: PostponeIP :exec
@@ -141,7 +145,7 @@ SELECT ip_id, sum(deferred)::bigint AS deferred, sum(delivered + deferred + retu
 FROM ip_rollups WHERE hour >= sqlc.arg(since)::timestamptz
 GROUP BY ip_id;
 
--- name: ListIPProviders :many
+-- name: ListIPMailboxes :many
 SELECT mailbox, sum(delivered)::bigint AS delivered, sum(deferred)::bigint AS deferred, sum(returned)::bigint AS returned
 FROM ip_rollups WHERE ip_id = $1 AND hour >= sqlc.arg(since)::timestamptz
 GROUP BY mailbox

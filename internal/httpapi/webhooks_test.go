@@ -35,7 +35,7 @@ func TestWebhookEndpoints(t *testing.T) {
 		`{"url":"https://100.64.0.1/a","events":["message.*"]}`,
 		`{"url":"https://[fd00::1]/a","events":["message.*"]}`,
 		`{"url":"https://hooks.example.com/a","events":[]}`,
-		`{"url":"https://hooks.example.com/a","events":["message.opened"]}`,
+		`{"url":"https://hooks.example.com/a","events":["message.read"]}`,
 		`{"url":"https://hooks.example.com/` + strings.Repeat("a", 2048) + `","events":["message.*"]}`,
 	} {
 		a.do(http.MethodPost, "/v1/webhooks", body, http.StatusBadRequest, nil)
@@ -100,7 +100,7 @@ func TestWebhookEndpoints(t *testing.T) {
 	a.do(http.MethodGet, "/v1/webhooks/wh_01", "", http.StatusNotFound, nil)
 	a.do(http.MethodPost, "/v1/webhooks/"+uuid.NewString()+"/disable", "", http.StatusNotFound, nil)
 
-	for range maxWebhooks - 1 {
+	for range webhooks.MaxEndpoints - 1 {
 		a.do(http.MethodPost, "/v1/webhooks", `{"url":"https://crm.example.net/hooks","events":["message.*"]}`, http.StatusCreated, nil)
 	}
 	a.do(http.MethodPost, "/v1/webhooks", `{"url":"https://crm.example.net/hooks","events":["message.*"]}`, http.StatusConflict, nil)

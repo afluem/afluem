@@ -2,79 +2,33 @@ package httpapi
 
 import (
 	"context"
-	"fmt"
 	"math"
-	"slices"
 	"time"
 
 	"github.com/afluem/afluem/internal/delivery"
-	"github.com/afluem/afluem/internal/mta"
-	"github.com/afluem/afluem/internal/store"
+	"github.com/afluem/afluem/internal/queue"
 )
 
-// GetSendingLimits answers the limits the own MTA delivers under and how
-// much of each is in use.
+// GetSendingLimits answers the limits the live delivery nodes publish
+// and how much of each is in use.
 func (s Server) GetSendingLimits(ctx context.Context, _ GetSendingLimitsRequestObject) (GetSendingLimitsResponseObject, error) {
-	d := s.instance.Deliverer
-	if d == nil {
-		d = &mta.Deliverer{}
-	}
-	now := time.Now()
-	q := store.New(s.pool)
-	sessions, err := q.SendingSessions(ctx)
+	l, err := queue.ReadLimits(ctx, s.pool, time.Now())
 	if err != nil {
-		return nil, fmt.Errorf("sending limits: sessions: %w", err)
+		return nil, err
 	}
-	sent, err := q.DeliveredSinceByDomain(ctx, ts(now.Add(-time.Minute)))
-	if err != nil {
-		return nil, fmt.Errorf("sending limits: sent: %w", err)
-	}
-	keys, err := q.APIKeySendsSince(ctx, ts(now.Add(-time.Hour)))
-	if err != nil {
-		return nil, fmt.Errorf("sending limits: sources: %w", err)
-	}
-
-	byKey := map[string]*ProviderLimit{}
-	var order []string
-	provider := func(key, mailbox string) *ProviderLimit {
-		if p, ok := byKey[key]; ok {
-			return p
+	out := GetSendingLimits200JSONResponse{Mailboxes: []MailboxLimit{}, Sources: []SourceLimit{}}
+	out.Instance.Sessions, out.Instance.MessagesPerSecond = l.Connections, l.Rate
+	out.Instance.SessionsInUse = l.InUse
+	out.Instance.RateLastMinute = float32(math.Round(l.RateLastMinute*10) / 10)
+	for _, p := range l.Mailboxes {
+		value := mailboxValue(p.Mailbox)
+		if p.Mailbox == delivery.OtherMailbox.ID {
+			value = DimensionValue{Id: p.Key, Label: p.Key}
 		}
-		value := mailboxValue(mailbox)
-		if mailbox == delivery.OtherMailbox.ID {
-			value = DimensionValue{Id: key, Label: key}
-		}
-		p := &ProviderLimit{Provider: value, Connections: d.Connections(mailbox)}
-		byKey[key] = p
-		order = append(order, key)
-		return p
+		out.Mailboxes = append(out.Mailboxes, MailboxLimit{Mailbox: value, Sessions: p.Connections, SessionsInUse: p.InUse, SentLastMinute: p.SentLastMinute})
 	}
-	for _, m := range delivery.Mailboxes {
-		provider(m.ID, m.ID)
-	}
-	out := GetSendingLimits200JSONResponse{Providers: []ProviderLimit{}, Sources: []SourceLimit{}}
-	out.Instance.Connections, out.Instance.MessagesPerSecond = d.Batch, max(d.Rate, 0)
-	for _, r := range sessions {
-		provider(r.Provider, r.Mailbox).ConnectionsInUse += int(r.Sessions)
-		out.Instance.ConnectionsInUse += int(r.Sessions)
-	}
-	total := 0
-	for _, r := range sent {
-		total += int(r.Sent)
-		mailbox := delivery.MailboxOf("x@" + r.Domain).ID
-		key := mta.Provider(mailbox, r.Domain)
-		if p, ok := byKey[key]; ok {
-			p.SentLastMinute += int(r.Sent)
-		}
-	}
-	out.Instance.RateLastMinute = float32(math.Round(float64(total)/60*10) / 10)
-	known := len(delivery.Mailboxes)
-	slices.Sort(order[known:])
-	for _, key := range order {
-		out.Providers = append(out.Providers, *byKey[key])
-	}
-	for _, k := range keys {
-		src := SourceLimit{Source: Source{Type: SourceTypeApiKey, Id: k.ID.String(), Name: k.Name}, SentLastHour: int(k.Sent)}
+	for _, k := range l.Sources {
+		src := SourceLimit{Source: Source{Type: SourceTypeApiKey, Id: k.ID, Name: k.Name}, SentLastHour: k.SentThisHour}
 		if k.MessagesPerHour != nil {
 			src.MessagesPerHour = new(int(*k.MessagesPerHour))
 		}

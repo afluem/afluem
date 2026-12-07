@@ -7,6 +7,11 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/afluem/afluem/internal/oauth"
+
+	"github.com/afluem/afluem/internal/retention"
 )
 
 func TestCheckRedirectURI(t *testing.T) {
@@ -47,7 +52,7 @@ func TestRedirectMatchesLoopbackOnAnyPort(t *testing.T) {
 		"https://app.example.com/cb":      true,
 		"https://app.example.com:444/cb":  false,
 	} {
-		if got := redirectMatches(reg, given); got != ok {
+		if got := oauth.RedirectMatches(reg, given); got != ok {
 			t.Errorf("%s: %v", given, got)
 		}
 	}
@@ -99,11 +104,15 @@ SELECT 'cli_old_' || i, 'Old', ARRAY['https://a.example/cb'], now() - interval '
 	}
 	if _, err := f.a.pool.Exec(t.Context(), `
 INSERT INTO oauth_clients (id, name, redirect_uris, created_at)
-SELECT 'cli_new_' || i, 'New', ARRAY['https://a.example/cb'], now() FROM generate_series(1, $1::int - 1) i`, maxUnusedClients); err != nil {
+SELECT 'cli_new_' || i, 'New', ARRAY['https://a.example/cb'], now() FROM generate_series(1, $1::int - 1) i`, oauth.MaxUnusedClients); err != nil {
 		t.Fatal(err)
 	}
 	if status, out := f.register(`{"redirect_uris":["https://a.example/cb"],"client_name":"Spam"}`); status != http.StatusTooManyRequests || out["error"] != "temporarily_unavailable" {
 		t.Errorf("over the bound: %d %v", status, out)
+	}
+	keep := &retention.Retention{Pool: f.a.pool, Now: time.Now}
+	if _, err := keep.Once(t.Context()); err != nil {
+		t.Fatal(err)
 	}
 	if n := f.count(`SELECT count(*) FROM oauth_clients WHERE id LIKE 'cli_old_%'`); n != 0 {
 		t.Errorf("%d clients unused for a day are kept", n)
@@ -117,7 +126,7 @@ func TestOAuthRegisteredClientSignsInToMCP(t *testing.T) {
 	f := startOAuth(t)
 	status, out := f.register(`{"client_name":"Claude Code (afluem)","redirect_uris":["http://localhost:33418/callback"],"grant_types":["authorization_code","refresh_token"],"response_types":["code"],"token_endpoint_auth_method":"none"}`)
 	id, _ := out["client_id"].(string)
-	if status != http.StatusCreated || !strings.HasPrefix(id, ClientIDPrefix) || len(id) != len(ClientIDPrefix)+22 {
+	if status != http.StatusCreated || !strings.HasPrefix(id, oauth.ClientIDPrefix) || len(id) != len(oauth.ClientIDPrefix)+22 {
 		t.Fatalf("register: %d %v", status, out)
 	}
 	redirect := "http://localhost:51234/callback"

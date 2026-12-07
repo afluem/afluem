@@ -4,6 +4,7 @@ import { Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import { api, type Suppression } from "../api/index.ts";
 import { suppressionQuery } from "../queries.ts";
+import { errorText } from "./copy.ts";
 import { topicLabel } from "./suppressions-model.ts";
 
 const refresh = (queryClient: ReturnType<typeof useQueryClient>) =>
@@ -51,7 +52,7 @@ export function AddSuppression() {
             <Dialog.Title>Add address</Dialog.Title>
             {add.isError ? (
               <Alert tone="fail" title="The address was not added.">
-                {add.error.message}
+                {errorText(add.error)}
               </Alert>
             ) : null}
             <Field label="Address">
@@ -107,7 +108,11 @@ export function RemoveSuppression({ record }: { record: Suppression }) {
       ]);
     },
     onError: (error: Error) =>
-      toast.add({ kind: "fail", title: "The record was not removed.", description: error.message }),
+      toast.add({
+        kind: "fail",
+        title: "The record was not removed.",
+        description: errorText(error),
+      }),
   });
   return (
     <Dialog.Root>

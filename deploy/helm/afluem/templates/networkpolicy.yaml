@@ -1,0 +1,38 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $public := dict "edge" (list "http" "submission") "jobs" (list) "track" (list "http" "https") }}
+{{- range $component := list "edge" "jobs" "track" }}
+{{- $role := index $.Values $component }}
+{{- if $role.enabled }}
+{{- $ctx := dict "root" $ "component" $component }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "afluem.name" (list $ $component) }}
+  labels:
+    {{- include "afluem.labels" $ctx | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "afluem.selector" $ctx | nindent 6 }}
+  policyTypes: [Ingress]
+  {{- if not (or (index $public $component) $.Values.networkPolicy.metricsFrom) }}
+  ingress: []
+  {{- else }}
+  ingress:
+    {{- with index $public $component }}
+    - ports:
+        {{- range . }}
+        - port: {{ . }}
+        {{- end }}
+    {{- end }}
+    {{- with $.Values.networkPolicy.metricsFrom }}
+    - from:
+        {{- toYaml . | nindent 8 }}
+      ports:
+        - port: admin
+    {{- end }}
+  {{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

@@ -59,14 +59,15 @@ func TestTlsReports(t *testing.T) {
 	}
 
 	a.do(http.MethodGet, "/v1/tlsrpt/reports?window=30d&limit=1", "", http.StatusOK, &list)
-	if list.Window != DmarcWindowN30d || len(list.Data) != 1 || list.Data[0].ReportId != "m-1" {
+	if list.Window != DmarcWindowN30d || len(list.Data) != 1 || list.Data[0].ReportId != "m-1" || !list.HasMore || list.NextCursor == nil {
 		t.Fatalf("30d, limit 1 %+v", list)
 	}
+	list = TlsReportList{}
 	a.do(http.MethodGet, "/v1/tlsrpt/reports?window=30d", "", http.StatusOK, &list)
-	if len(list.Data) != 3 {
+	if len(list.Data) != 3 || list.HasMore || list.NextCursor != nil {
 		t.Fatalf("30d %+v", list)
 	}
-	for _, q := range []string{"window=1d", "limit=0", "limit=501"} {
+	for _, q := range []string{"window=1d", "limit=0", "limit=101", "cursor=nope"} {
 		a.do(http.MethodGet, "/v1/tlsrpt/reports?"+q, "", http.StatusBadRequest, nil)
 	}
 }

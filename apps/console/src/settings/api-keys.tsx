@@ -20,7 +20,7 @@ import { CloudOff, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import { type ApiKey, type ApiKeyCreated, api } from "../api/index.ts";
 import { DOCS } from "../docs.ts";
-import { failure } from "../infrastructure/copy.ts";
+import { errorText, failure } from "../infrastructure/copy.ts";
 import { stamp } from "../infrastructure/messages-model.ts";
 import { formatCount } from "../infrastructure/metric-model.ts";
 import { dash, placeholder } from "../infrastructure/placeholder.tsx";
@@ -38,7 +38,7 @@ function RevokeApiKey({ apiKey }: { apiKey: ApiKey }) {
       return queryClient.invalidateQueries({ queryKey: ["api-keys"] });
     },
     onError: (error: Error) =>
-      toast.add({ kind: "fail", title: "The key was not revoked.", description: error.message }),
+      toast.add({ kind: "fail", title: "The key was not revoked.", description: errorText(error) }),
   });
   return (
     <Dialog.Root>
@@ -101,7 +101,7 @@ function LimitApiKey({ apiKey }: { apiKey: ApiKey }) {
             <Dialog.Title>{`Hourly limit of ${apiKey.name}`}</Dialog.Title>
             {update.isError ? (
               <Alert tone="fail" title="The limit was not saved.">
-                {update.error.message}
+                {errorText(update.error)}
               </Alert>
             ) : null}
             <Field
@@ -207,7 +207,7 @@ function CreateApiKey() {
               <Dialog.Title>Create API key</Dialog.Title>
               {create.isError ? (
                 <Alert tone="fail" title="The key was not created.">
-                  {create.error.message}
+                  {errorText(create.error)}
                 </Alert>
               ) : null}
               <Field

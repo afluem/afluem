@@ -1,72 +1,212 @@
 ---
 title: Kubernetes
-description: Install Afluem with the Helm chart.
+description: Install Afluem with the Helm chart, one Deployment per role.
 ---
 
-The chart is in `deploy/helm/afluem`; it is tested with Helm 4. Create a
-Secret with the PostgreSQL URL, then install:
+import { Aside } from "@astrojs/starlight/components";
+
+The chart is in `deploy/helm/afluem` and is published as an OCI chart,
+`oci://ghcr.io/afluem/charts/afluem`, with every release. It is tested
+with Helm 4. Each release's chart pins the image of that release by
+digest, and both are signed: [SECURITY](https://github.com/afluem/afluem/blob/main/.github/SECURITY.md)
+has the commands that verify them.
+
+The chart runs each [role](/docs/self-hosting/architecture/) in its own
+workload:
+
+| Role | Workload | Ports | Default |
+|---|---|---|---|
+| `edge` | Deployment, 2 replicas, optional HPA | 8080 HTTP, 2587 SMTP submission (Service port 587), 9090 admin | on |
+| `jobs` | Deployment, 2 replicas; orders every certificate the other roles serve | 9090 admin | on |
+| `track` | Deployment, 2 replicas, optional HPA | 8081 HTTP and 8443 HTTPS (`AFLUEM_TRACK_TLS_ADDR`, also set on `jobs`; Service ports 80 and 443), 9090 admin | off |
+| `delivery` | One Deployment per node in `delivery.nodes`, `hostNetwork`, one replica, `Recreate` | 25, 80 and 443 on the host, 9090 admin | off |
+
+Every selector carries `app.kubernetes.io/component`, so a Service
+reaches only the pods of its role. Pods probe `/healthz` (liveness) and
+`/readyz` (startup and readiness) on the admin port, which no public
+Service exposes.
+
+## Install
+
+Create a Secret with the PostgreSQL URL and one with the secret key,
+then install:
 
 ```bash
 kubectl create secret generic afluem-db --from-literal=url='postgres://afluem:...@postgres:5432/afluem'
+kubectl create secret generic afluem-secret-key --from-literal=key="$(openssl rand -base64 32)"
 helm install afluem oci://ghcr.io/afluem/charts/afluem --version 0.1.0 \
   --set database.existingSecret=afluem-db \
-  --set publicUrl=https://mail.example.com
+  --set secretKey.existingSecret=afluem-secret-key \
+  --set publicUrl=https://console.example.com \
+  --set hostname=mail.example.com
 ```
+
+The secret key seals each sending domain's DKIM key and the
+certificates in the database, so adding a domain needs it, and the
+`delivery` and `track` roles do not start without it. Back the Secret up
+apart from the database, as [Backup and restore](/docs/self-hosting/backup/)
+describes: a database backup cannot sign mail without it.
+
+A value a role needs and lacks fails the render with the value to set,
+such as `hostname is required by the delivery role`.
+
+Before the first release, `--version 0.1.0` names the version the first
+release will carry; until then, render the chart from a checkout with
+`helm install afluem deploy/helm/afluem --set image.tag=<your tag> ...`.
+
+## Values
 
 | Value | Default | Description |
 |---|---|---|
 | `database.existingSecret` | required | Secret that holds the PostgreSQL URL |
 | `database.key` | `url` | Key of the URL in that Secret |
+| `secretKey.existingSecret` | `""` | Secret that holds `AFLUEM_SECRET_KEY`; required by `delivery`, `track` and a submission name |
+| `secretKey.key` | `key` | Key of the secret key in that Secret |
 | `publicUrl` | `http://localhost:8080` | `AFLUEM_PUBLIC_URL` |
-| `migrations.mode` | `boot` | `boot`: pods migrate at start under a lock. `job`: a pre-install and pre-upgrade Job runs `afluem migrate` |
+| `hostname` | `""` | `AFLUEM_HOSTNAME`: the inbound's greeting name, the MX of the inbound, and the parent of each sending address's name (its PTR and HELO); required by `delivery` |
+| `submissionHostname` | `""` | `AFLUEM_SUBMISSION_HOSTNAME`: the name SMTP clients connect to on the edge; empty takes `hostname` once the secret key is set |
+| `acmeEmail` | `""` | `AFLUEM_ACME_EMAIL` |
+| `trustedProxies` | `[]` | `AFLUEM_TRUSTED_PROXIES` of `edge` and `track`: addresses or CIDR ranges of the ingress controller or load balancer that connects to their pods; see below |
+| `image.repository`, `image.tag` | `ghcr.io/afluem/afluem`, the chart's `appVersion` | The image |
+| `image.digest` | the release's digest | Pins the image, rendered as `repository:tag@digest` |
+| `imagePullSecrets` | `[]` | Pull secrets for every pod |
+| `migrations.mode` | `job` | `job`: a pre-install and pre-upgrade hook Job runs `afluem migrate` before any pod is replaced. `boot`: each pod migrates at start under a lock |
 | `migrations.jobDeadlineSeconds` | `600` | How long the migration Job may run |
+| `env` | `[]` | Extra environment variables for every role, applied after the chart's |
+| `<role>.env` | `[]` | Extra environment variables for one role, applied last |
+| `podAnnotations`, `<role>.podAnnotations`, `podLabels` | `{}` | Added to the pods |
 | `terminationGracePeriodSeconds` | `45` | Time a pod gets to stop; requests drain for this minus 10 seconds |
-| `env` | `[]` | Extra environment variables, applied last so they override the chart's |
-| `mta.enabled` | `false` | Runs the `worker` and `submission` roles in their own Deployment; the main Deployment then runs `api` only, and otherwise `api,worker` |
-| `mta.hostname` | required with `mta.enabled` | `AFLUEM_HOSTNAME`: the name in HELO and the name of the certificate |
-| `mta.acmeEmail` | `""` | `AFLUEM_ACME_EMAIL` |
-| `mta.resources`, `mta.securityContext`, `mta.nodeSelector`, `mta.tolerations`, `mta.affinity` | | Settings of the MTA pod; its security context adds `NET_BIND_SERVICE` to bind ports 587, 25 and 80 |
+| `serviceAccount.create`, `.name`, `.annotations` | `true`, the chart's full name (`<release>-afluem`, or the release name when it contains `afluem`), `{}`; with `create: false`, `default` | The pods' ServiceAccount. It mounts no Kubernetes API token: Afluem never calls the API |
+| `podSecurityContext`, `securityContext` | user 65532, `RuntimeDefault` seccomp; no privilege escalation, read-only root, `drop: [ALL]`, `add: [NET_BIND_SERVICE]` | The pods' and containers' security context. The image's binary carries the file capability `cap_net_bind_service=+ep`, and the kernel refuses to start it when the container's bounding set lacks `NET_BIND_SERVICE`: keep it in `capabilities.add` when you override `securityContext` |
+| `topologySpread.enabled` | `true` | Spreads each role's pods over zones and hosts (`ScheduleAnyway`) unless `<role>.topologySpreadConstraints` is set |
+| `edge.replicas`, `jobs.replicas`, `track.replicas` | `2` | Replicas; every loop of `jobs` holds a lease row in PostgreSQL, so replicas never run one pass twice, also through PgBouncer in transaction mode |
+| `<role>.podDisruptionBudget` | on, `maxUnavailable: 1` | For `edge`, `jobs` and `track` |
+| `edge.autoscaling`, `track.autoscaling` | off; 2 to 10 at 70% CPU | A HorizontalPodAutoscaler, which then owns the replica count |
+| `edge.service` | `ClusterIP`, port 80 | The HTTP Service of the console, `/v1`, `/docs` and `/mcp` |
+| `edge.ingress` | off | An Ingress to that Service: `className`, `annotations`, `hosts`, `tls` |
+| `edge.submission.service` | off; `LoadBalancer`, port 587 | A Service for SMTP submission; needs a submission name |
+| `track.enabled`, `track.service` | off; `ClusterIP`, ports 80 and 443 | The tracking role and its Service. Each customer's tracking subdomain points to this Service, which must pass TLS through: the role holds one certificate per subdomain |
+| `delivery.enabled`, `delivery.nodes` | off, `[]` | Delivery nodes; see below |
+| `delivery.nodeLabel` | `afluem.com/delivery-node` | Node label that pins each delivery node's pod |
+| `delivery.adminPort` | `9090` | Admin port of delivery pods, on the host's network and reachable on the node's address; open it in the security group only to the metrics scraper |
+| `metrics.serviceMonitor` | off; `interval: 30s` | A Prometheus Operator ServiceMonitor that scrapes `/metrics` of every role |
+| `networkPolicy.enabled` | `false` | Admits only the public ports of `edge` and `track`, and the admin port only from `networkPolicy.metricsFrom` (NetworkPolicy peers). Delivery pods use the host network, which NetworkPolicy does not cover |
+| `<role>.resources`, `.nodeSelector`, `.tolerations`, `.affinity` | | Scheduling and resources of each role |
 
-Pods probe `/livez` and `/readyz` on the admin port, which the Service does
-not expose.
+## Public names and ports
 
-Adding a sending domain needs `AFLUEM_SECRET_KEY`, which seals each
-domain's DKIM key in the database. Keep it in its own Secret and pass it
-through `env`:
+- The console, the API and MCP: route `publicUrl` to the `edge` Service,
+  with `edge.ingress` or your own load balancer. Set `trustedProxies` to
+  the addresses of the ingress controller or load balancer that connects
+  to the pods, such as the pod CIDR of the ingress controller or the
+  subnets of an AWS Application Load Balancer; the chart passes it to
+  `edge` and `track` as `AFLUEM_TRUSTED_PROXIES`. Without it every
+  client shares the proxy's address in the rate limits and the request
+  log. List only proxies that set `X-Forwarded-For`: a load balancer that
+  passes TCP through, such as a Network Load Balancer in front of
+  `track`, keeps the client's address and needs no entry.
+- SMTP submission: point `submissionHostname` (or `hostname`) to the
+  `edge.submission.service` load balancer. The jobs role orders that
+  name's certificate over ACME HTTP-01, which the edge answers, so port
+  80 of the name must reach the `edge` Service too. Every edge replica
+  reads the certificate from PostgreSQL; the chart sets
+  `AFLUEM_SUBMISSION_HOSTNAME` on every role for that.
+- Tracking: point `track.<hostname>` at a load balancer that passes TLS
+  through to the `track` Service on ports 80 and 443, such as an AWS
+  Network Load Balancer with TCP listeners. Each customer's tracking
+  subdomain is a CNAME to `track.<hostname>`.
+- Inbound mail, MTA-STS and the instance's certificate: `hostname` points
+  to the delivery nodes, whose ports 25, 80 and 443 are open to the
+  internet in their security group. The admin port of a delivery pod
+  (`delivery.adminPort`, 9090) listens on the host's network too, so it
+  is reachable on the node's address: the security group must not open
+  it, except to the address of the metrics scraper.
 
-```bash
-kubectl create secret generic afluem-secret-key --from-literal=key="$(openssl rand -base64 32)"
-```
+## Delivery nodes
+
+A delivery node sends from the private addresses of the sending
+addresses it owns, so its pod runs on the host's network and binds
+ports 25, 80 and 443 there (`NET_BIND_SERVICE` is its only capability).
+List one entry per sending host, and label the host with the entry's
+name:
 
 ```yaml
-env:
-  - name: AFLUEM_SECRET_KEY
-    valueFrom:
-      secretKeyRef:
-        name: afluem-secret-key
-        key: key
+hostname: mail.example.com
+secretKey:
+  existingSecret: afluem-secret-key
+delivery:
+  enabled: true
+  nodes:
+    - name: mta-1
+      networkInterface: eni-0123456789abcdef0
+    - name: mta-2
 ```
-
-Back the Secret up apart from the database: a database backup cannot sign
-mail without it.
-
-## The MTA pod
-
-The instance sends from the private address of each sending address and
-takes mail on ports 587 and 25 and serves HTTP on 80 and 443, so the `mta` Deployment runs one pod on
-the node's network (`hostNetwork`), on the Amazon EC2 node whose network
-interface holds the sending addresses: pick it with `mta.nodeSelector`.
-It replaces its pod with `Recreate`, since two pods on one node cannot
-bind the same ports. Point the A record of `mta.hostname` to that node,
-and allow ports 587, 25, 80 and 443 from the internet in its security group:
-port 25 takes asynchronous bounces, DMARC reports and feedback loop
-complaints, Let's Encrypt validates the names on port 80 or 443, and
-port 443 serves the MTA-STS policy of the instance's inbound. The pod needs `AFLUEM_SECRET_KEY`
-from `env`, which seals the certificate as it seals the DKIM keys.
 
 ```bash
-helm upgrade afluem oci://ghcr.io/afluem/charts/afluem --version 0.1.0 --reuse-values \
-  --set mta.enabled=true \
-  --set mta.hostname=mail.example.com \
-  --set mta.nodeSelector."node\.kubernetes\.io/instance-type"=c7i.large
+kubectl label node ip-10-0-1-23.ec2.internal afluem.com/delivery-node=mta-1
 ```
+
+Each entry renders its own Deployment with one replica and `Recreate`,
+pinned to its labeled host, since two pods on one host cannot bind the
+same ports. The name becomes `AFLUEM_NODE_ID`, so the node keeps its
+addresses and its queue when the pod moves to a replacement host with the
+same label. A stopping pod frees its name, so the new pod starts at once;
+after a crash the new pod is refused, and restarted, until the old one
+has been silent for 90 seconds. `networkInterface` sets `AFLUEM_EC2_NETWORK_INTERFACE`; an
+entry without it reads the host's primary interface from the instance
+metadata. `nodeSelector` on an entry replaces the label selector.
+
+### Amazon EKS
+
+On EKS, the Amazon VPC CNI plugin assigns secondary private addresses of
+a node's interfaces to pods, so addresses Afluem adds to the primary
+interface can be taken or released by the plugin. Give each delivery
+host a dedicated network interface for its sending addresses:
+
+1. Attach a second network interface to the delivery host, in a public
+   subnet, with a security group that allows ports 25, 80 and 443 in.
+2. Tag the interface `node.k8s.amazonaws.com/no_manage=true` so the VPC
+   CNI plugin neither configures it nor uses its private addresses. The
+   plugin's README notes that such an interface makes the kubelet's
+   `--max-pods` too high; lower it, or `MAX_ENI` of the plugin, on the
+   delivery hosts.
+3. Set that interface's ID as the node's `networkInterface`, and scope
+   the IAM policy of [Amazon EC2](/docs/self-hosting/amazon-ec2/#the-ec2-instance-role)
+   to it.
+
+Add IP and the reconciler call the Amazon EC2 API from the `edge` and
+`jobs` pods. Give them credentials through IAM roles for service
+accounts or EKS Pod Identity, for example:
+
+```yaml
+serviceAccount:
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::111122223333:role/afluem
+```
+
+<Aside type="caution">
+  Delivery pods read the instance metadata on the host's network. Keep
+  the metadata hop limit at 1 for the other pods of the cluster, and give
+  the delivery hosts an instance profile limited to the policy of Amazon
+  EC2.
+</Aside>
+
+## Metrics
+
+`metrics.serviceMonitor.enabled=true` adds a headless Service per running
+role on the admin port and one ServiceMonitor for all of them. With
+`networkPolicy.enabled`, list the Prometheus namespace in
+`networkPolicy.metricsFrom`:
+
+```yaml
+networkPolicy:
+  enabled: true
+  metricsFrom:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: monitoring
+```
+
+## Upgrade
+
+[Upgrading](/docs/self-hosting/upgrading/#kubernetes) has the steps.

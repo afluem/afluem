@@ -1,5 +1,11 @@
 name: afluem
 
+x-logging: &logging
+  driver: local
+  options:
+    max-size: 20m
+    max-file: "5"
+
 services:
   postgres:
     image: postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
@@ -7,11 +13,18 @@ services:
     environment:
       POSTGRES_USER: afluem
       POSTGRES_DB: afluem
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env, such as the output of openssl rand -hex 24}
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres:/var/lib/postgresql
+    shm_size: 256m
+    stop_grace_period: 60s
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: ${POSTGRES_MEMORY_LIMIT:-2g}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U afluem -d afluem"]
       interval: 5s
@@ -19,21 +32,38 @@ services:
       retries: 20
 
   afluem:
-    image: ghcr.io/afluem/afluem:${AFLUEM_VERSION:?set AFLUEM_VERSION in .env to a release tag, such as v0.1.0}
+    image: ${AFLUEM_IMAGE:-ghcr.io/afluem/afluem}:${AFLUEM_VERSION:?set AFLUEM_VERSION in .env to a release tag, such as v0.1.0}
     restart: unless-stopped
     network_mode: host
     depends_on:
       postgres:
         condition: service_healthy
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    stop_grace_period: 45s
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: ${AFLUEM_MEMORY_LIMIT:-2g}
     environment:
-      AFLUEM_MODES: ${AFLUEM_MODES:-api,worker}
-      AFLUEM_HTTP_ADDR: ${AFLUEM_HTTP_BIND:-127.0.0.1}:${AFLUEM_HTTP_PORT:-8080}
-      AFLUEM_ADMIN_ADDR: 127.0.0.1:${AFLUEM_ADMIN_PORT:-9090}
-      AFLUEM_PUBLIC_URL: ${AFLUEM_PUBLIC_URL:-http://localhost:8080}
+      AFLUEM_MODES: ${AFLUEM_MODES:-edge,jobs,delivery,track}
       AFLUEM_DATABASE_URL: postgres://afluem:${POSTGRES_PASSWORD}@127.0.0.1:${POSTGRES_PORT:-5432}/afluem?sslmode=disable
-      AFLUEM_SECRET_KEY: ${AFLUEM_SECRET_KEY:-}
-      AFLUEM_HOSTNAME: ${AFLUEM_HOSTNAME:-}
-      AFLUEM_ACME_EMAIL: ${AFLUEM_ACME_EMAIL:-}
+      AFLUEM_SECRET_KEY: ${AFLUEM_SECRET_KEY:?set AFLUEM_SECRET_KEY in .env, such as the output of openssl rand -base64 32}
+      AFLUEM_HOSTNAME: ${AFLUEM_HOSTNAME:?set AFLUEM_HOSTNAME in .env to the instance's name, such as mail.example.com}
+      AFLUEM_PUBLIC_URL: ${AFLUEM_PUBLIC_URL:-https://${AFLUEM_CONSOLE_HOST:-${AFLUEM_HOSTNAME}}}
+      AFLUEM_ACME_EMAIL: ${AFLUEM_ACME_EMAIL:?set AFLUEM_ACME_EMAIL in .env to the address that gets the certificate notices, such as postmaster@example.com}
+      AFLUEM_SHUTDOWN_TIMEOUT: 35s
+      AFLUEM_TRUSTED_PROXIES: 127.0.0.1,::1
+      AFLUEM_HTTP_ADDR: 127.0.0.1:${AFLUEM_HTTP_PORT:-8080}
+      AFLUEM_ADMIN_ADDR: 127.0.0.1:${AFLUEM_ADMIN_PORT:-9090}
+      AFLUEM_SUBMISSION_ADDR: :587
+      AFLUEM_INBOUND_ADDR: :25
+      AFLUEM_ACME_HTTP_ADDR: 127.0.0.1:${AFLUEM_ACME_PORT:-8880}
+      AFLUEM_HTTPS_ADDR: 127.0.0.1:${AFLUEM_MTA_STS_PORT:-8444}
+      AFLUEM_TRACK_ADDR: 127.0.0.1:${AFLUEM_TRACK_PORT:-8081}
+      AFLUEM_SPAMHAUS_DQS_KEY: ${AFLUEM_SPAMHAUS_DQS_KEY:-}
     healthcheck:
       test: ["CMD", "/usr/local/bin/afluem", "health"]
       interval: 10s
@@ -41,5 +71,35 @@ services:
       retries: 6
       start_period: 30s
 
+  caddy:
+    image: caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
+    restart: unless-stopped
+    network_mode: host
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: ${CADDY_MEMORY_LIMIT:-256m}
+    environment:
+      AFLUEM_HOSTNAME: ${AFLUEM_HOSTNAME}
+      AFLUEM_CONSOLE_HOST: ${AFLUEM_CONSOLE_HOST:-${AFLUEM_HOSTNAME}}
+      AFLUEM_CONSOLE_ALLOW: ${AFLUEM_CONSOLE_ALLOW:-private_ranges}
+      AFLUEM_ACME_EMAIL: ${AFLUEM_ACME_EMAIL}
+      AFLUEM_HTTP_PORT: ${AFLUEM_HTTP_PORT:-8080}
+      AFLUEM_ACME_PORT: ${AFLUEM_ACME_PORT:-8880}
+      AFLUEM_MTA_STS_PORT: ${AFLUEM_MTA_STS_PORT:-8444}
+      AFLUEM_TRACK_PORT: ${AFLUEM_TRACK_PORT:-8081}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    tmpfs:
+      - /tmp
+
 volumes:
   postgres:
+  caddy-data:
+  caddy-config:

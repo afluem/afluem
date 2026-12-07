@@ -17,9 +17,12 @@ addresses you run it on; the code is open and the data stays in your
 PostgreSQL.
 
 <Aside type="note">
-  Afluem is in development and has no release yet. Delivery to the MX,
+  Afluem is in development. The first release will be `v0.1.0`; until it
+  is published, the install pages use that version and
+  [Quickstart](/docs/quickstart/#before-the-first-release) shows how to
+  run an image built from source. Delivery to the MX,
   session transcripts, sending domains with DKIM and SPF, IP pools on
-  Amazon EC2 with warm-up, bounces, suppressions, queue control, API keys
+  Amazon EC2 with warm-up, bounces, suppressions, queue control, API keys,
   the sending API (`POST /v1/emails`), SMTP submission, webhooks, the
   MCP server and DMARC reports work today.
 </Aside>
@@ -37,7 +40,7 @@ PostgreSQL.
 
 | Component | Role |
 |---|---|
-| `afluem` | One binary and one container image. Serves the API under `/v1`, the console and these docs on port 8080, health and metrics on port 9090, and, in the `worker` role, delivers the queue to the receiving servers, provisions and warms up IPs, checks domains and reads provider events. |
+| `afluem` | One binary and one container image in four roles: `edge` serves the API under `/v1`, the console and these docs on port 8080 and SMTP submission on 587; `jobs` provisions and warms up IPs, checks domains, reads provider events and sends webhooks; `delivery` delivers the queue to the receiving servers from the addresses its host owns; `track` serves open and click tracking. Every role serves health and metrics on port 9090. |
 | PostgreSQL 18 | Holds all state. Afluem does not use Redis or a message broker; the send queue is a table. |
 
 ## Where to start

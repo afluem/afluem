@@ -78,7 +78,7 @@ test("a message outside the log says so and leads back to the list", async () =>
   );
 });
 
-test("a deferred message says why and links its provider's queue", async () => {
+test("a deferred message says why and links its mailbox's queue", async () => {
   const deferred = listMessages(logAt(NOW), { window: "24h", status: ["deferred"], limit: 1 });
   renderMessage(deferred.data[0]?.id ?? "", { window: "24h", status: ["deferred"] });
   expect(
@@ -87,4 +87,23 @@ test("a deferred message says why and links its provider's queue", async () => {
   expect(screen.getByRole("link", { name: / queue$/ }).getAttribute("href")).toMatch(
     /^\/infrastructure\/queues\/.+/,
   );
+});
+
+test("a delivered message from a tracking domain shows its opens and clicks after delivery", async () => {
+  const log = logAt(NOW);
+  const delivered = listMessages(log, { window: "24h", status: ["delivered"], limit: 200 }).data;
+  const { messageDetail } = await import("../api/mock/message-detail.ts");
+  const m = delivered
+    .map((x) => messageDetail(log, x.id, {}))
+    .find((x) => x.engagement?.events.some((e) => e.type === "clicked"));
+  if (!m?.engagement) throw new Error("no clicked message in the mock");
+  renderMessage(m.id, { window: "24h", status: ["delivered"] });
+  expect(await screen.findByText("Opens and clicks")).toBeTruthy();
+  expect(screen.queryByText(/object Object/)).toBeNull();
+  expect(screen.getAllByText("Opened").length).toBeGreaterThan(0);
+  expect(screen.getByText("Clicked link 1")).toBeTruthy();
+  const click = screen.getByText("Clicked link 1").closest("li");
+  const steps = Array.from(click?.parentElement?.children ?? []).map((li) => li.textContent ?? "");
+  const at = steps.findIndex((t) => t.includes("Clicked link 1"));
+  expect(steps.slice(0, at).some((t) => t.includes("Delivered"))).toBe(true);
 });

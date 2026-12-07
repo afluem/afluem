@@ -1,0 +1,11 @@
+response-property-enum-value-added info
+request-property-max-length-set info
+response-success-status-removed info
+api-stability-decreased info
+new-required-request-property info
+request-parameter-enum-value-removed info
+request-parameter-max-decreased info
+request-parameter-max-length-set info
+request-parameter-property-enum-value-removed info
+request-parameter-type-changed info
+response-required-property-removed info

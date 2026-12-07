@@ -42,7 +42,7 @@ import {
   type ProviderEventStream,
   type ProviderIdentity,
 } from "../api/index.ts";
-import { failure } from "../infrastructure/copy.ts";
+import { errorText, failure } from "../infrastructure/copy.ts";
 import { STATUS_KIND, STATUS_WORD } from "../infrastructure/messages-model.ts";
 import { dash } from "../infrastructure/placeholder.tsx";
 import { providerDiscoveryQuery, providerEventStreamQuery } from "../queries.ts";
@@ -149,7 +149,7 @@ const SET_COLUMNS: Column<ProviderConfigurationSet>[] = [
 ];
 
 const EVENT_COLUMNS: Column<ProviderEvent>[] = [
-  { id: "time", header: "Time, UTC", width: 85, mono: true, cell: (e) => clock(e.at) },
+  { id: "time", header: "Time, UTC", width: 85, mono: true, cell: (e) => clock(e.occurred_at) },
   { id: "type", header: "Event", width: 130, mono: true, cell: (e) => e.type },
   {
     id: "status",
@@ -785,7 +785,7 @@ export function ConnectProviderPage({ search }: { search: ConnectSearch }) {
               onCredentials={setCredentials}
               onVerify={(roleArn, regions) => verify.mutate({ roleArn, regions })}
               verifying={verify.isPending}
-              error={verify.isError ? verify.error.message : undefined}
+              error={verify.isError ? errorText(verify.error) : undefined}
             />
           ) : null}
           {shown === "verify" && check ? (
@@ -834,7 +834,7 @@ export function ConnectProviderPage({ search }: { search: ConnectSearch }) {
                 connect.mutate({ route, queue_url: queueUrl, configuration_sets: sets })
               }
               connecting={connect.isPending}
-              error={connect.isError ? connect.error.message : undefined}
+              error={connect.isError ? errorText(connect.error) : undefined}
             />
           ) : null}
           {shown === "waiting" && latest ? (

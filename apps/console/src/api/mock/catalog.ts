@@ -1,9 +1,5 @@
 import type { ReplyCategory, SourceType } from "../types.ts";
 
-export const AGENT = "agent";
-export const ME = "Ana Souza";
-export const REVIEWER = "Tiago Ferraz";
-
 interface MockSource {
   type: SourceType;
   id: string;
@@ -20,7 +16,7 @@ interface MockSource {
 export const SOURCES: MockSource[] = [
   {
     type: "api_key",
-    id: "key_01",
+    id: "00000001-0000-7000-8000-0000000000a1",
     name: "prod-billing",
     from: "billing@example.com",
     domain: "example.com",
@@ -31,7 +27,7 @@ export const SOURCES: MockSource[] = [
   },
   {
     type: "api_key",
-    id: "smtp_01",
+    id: "00000006-0000-7000-8000-0000000000a1",
     name: "smtp-relay-01",
     from: "alerts@example.org",
     domain: "example.org",
@@ -42,7 +38,7 @@ export const SOURCES: MockSource[] = [
   },
   {
     type: "api_key",
-    id: "key_04",
+    id: "00000004-0000-7000-8000-0000000000a1",
     name: "prod-lifecycle",
     from: "hello@example.com",
     domain: "example.com",
@@ -54,7 +50,7 @@ export const SOURCES: MockSource[] = [
   },
   {
     type: "api_key",
-    id: "key_05",
+    id: "00000005-0000-7000-8000-0000000000a1",
     name: "prod-renewals",
     from: "hello@example.com",
     domain: "example.com",
@@ -66,7 +62,7 @@ export const SOURCES: MockSource[] = [
   },
   {
     type: "api_key",
-    id: "key_02",
+    id: "00000002-0000-7000-8000-0000000000a1",
     name: "prod-auth",
     from: "security@example.com",
     domain: "example.com",
@@ -77,7 +73,7 @@ export const SOURCES: MockSource[] = [
   },
   {
     type: "api_key",
-    id: "key_03",
+    id: "00000003-0000-7000-8000-0000000000a1",
     name: "staging-app",
     from: "staging@example.net",
     domain: "example.net",
@@ -91,37 +87,57 @@ export const SOURCES: MockSource[] = [
 interface MockProvider {
   id: string;
   label: string;
+  domains: string[];
   weight: number;
   deferBase: number;
   latency: number;
-  limitPerMinute?: number;
 }
 
 export const PROVIDERS: MockProvider[] = [
-  { id: "gmail", label: "Gmail", weight: 39, deferBase: 0.012, latency: 0.9, limitPerMinute: 20 },
   {
-    id: "microsoft_365",
-    label: "Microsoft 365",
-    weight: 17,
-    deferBase: 0.02,
-    latency: 1.6,
-    limitPerMinute: 4,
+    id: "gmail",
+    label: "Gmail",
+    domains: ["gmail.com", "googlemail.com"],
+    weight: 39,
+    deferBase: 0.012,
+    latency: 0.9,
   },
   {
     id: "outlook",
     label: "Outlook.com",
-    weight: 12,
+    domains: ["outlook.com", "hotmail.com", "live.com", "msn.com"],
+    weight: 17,
     deferBase: 0.02,
-    latency: 1.4,
-    limitPerMinute: 10,
+    latency: 1.6,
   },
-  { id: "yahoo", label: "Yahoo", weight: 8, deferBase: 0.025, latency: 1.2, limitPerMinute: 10 },
-  { id: "icloud", label: "Apple iCloud", weight: 5, deferBase: 0.01, latency: 0.8 },
-  { id: "proton", label: "Proton", weight: 2, deferBase: 0.01, latency: 0.7 },
-  { id: "other", label: "Other", weight: 17, deferBase: 0.04, latency: 1.8 },
+  {
+    id: "yahoo",
+    label: "Yahoo",
+    domains: ["yahoo.com", "ymail.com", "rocketmail.com"],
+    weight: 8,
+    deferBase: 0.025,
+    latency: 1.2,
+  },
+  {
+    id: "icloud",
+    label: "Apple iCloud",
+    domains: ["icloud.com", "me.com", "mac.com"],
+    weight: 5,
+    deferBase: 0.01,
+    latency: 0.8,
+  },
+  {
+    id: "proton",
+    label: "Proton",
+    domains: ["proton.me", "protonmail.com", "pm.me"],
+    weight: 2,
+    deferBase: 0.01,
+    latency: 0.7,
+  },
+  { id: "other", label: "Other", domains: [], weight: 29, deferBase: 0.04, latency: 1.8 },
 ];
 
-export const M365 = PROVIDERS.findIndex((p) => p.id === "microsoft_365");
+export const OUTLOOK = PROVIDERS.findIndex((p) => p.id === "outlook");
 export const GMAIL = PROVIDERS.findIndex((p) => p.id === "gmail");
 export const OTHER = PROVIDERS.findIndex((p) => p.id === "other");
 

@@ -243,9 +243,9 @@ export function Dmarc({ search, onSearchChange }: DmarcProps) {
   const view = search.view ?? "source";
   const go = (changes: Partial<DmarcSearch>) => onSearchChange(changeDmarcSearch(search, changes));
   const query = { window, domain: search.domain };
-  const sources = useQuery(dmarcSourcesQuery({ ...query, limit: 500 }));
+  const sources = useQuery(dmarcSourcesQuery({ ...query, limit: 100 }));
   const series = useQuery(dmarcSeriesQuery(query));
-  const reports = useQuery(dmarcReportsQuery({ ...query, limit: 500 }));
+  const reports = useQuery(dmarcReportsQuery({ ...query, limit: 100 }));
   const domains = useQuery(domainsQuery());
   const [open, setOpen] = useState<Set<string>>(() => new Set());
   const [reportRows, setReportRows] = useState(REPORT_STEP);
@@ -279,9 +279,9 @@ export function Dmarc({ search, onSearchChange }: DmarcProps) {
         <>
           <ApiRequestButton
             requests={[
-              read("/v1/dmarc/sources", { ...query, limit: 500 }),
+              read("/v1/dmarc/sources", { ...query, limit: 100 }),
               read("/v1/dmarc/series", query),
-              read("/v1/dmarc/reports", { ...query, limit: 500 }),
+              read("/v1/dmarc/reports", { ...query, limit: 100 }),
             ]}
           />
           <Menu.Root>

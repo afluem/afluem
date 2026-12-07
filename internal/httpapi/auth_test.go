@@ -17,6 +17,7 @@ type browser struct {
 	h      http.Handler
 	cookie *http.Cookie
 	origin string
+	remote string
 }
 
 func (b *browser) call(method, path, body string, want int, out any) *httptest.ResponseRecorder {
@@ -29,6 +30,9 @@ func (b *browser) call(method, path, body string, want int, out any) *httptest.R
 	}
 	if b.cookie != nil {
 		req.AddCookie(b.cookie)
+	}
+	if b.remote != "" {
+		req.RemoteAddr = b.remote
 	}
 	b.h.ServeHTTP(rec, req)
 	if rec.Code != want {
@@ -148,24 +152,25 @@ func TestFirstAdminLogInAndLogOut(t *testing.T) {
 	}
 }
 
-func TestLogInStopsAfterTenFailures(t *testing.T) {
+func TestWrongPasswordsAreLimitedPerAddress(t *testing.T) {
 	pool := connectiontest.Database(t)
-	b := &browser{t: t, h: New(Deps{Pool: pool})}
+	h := New(Deps{Pool: pool})
+	b := &browser{t: t, h: h, remote: "192.0.2.1:4242"}
 	b.call(http.MethodPost, "/v1/auth/signup", anaSignUp, http.StatusCreated, nil)
 	b.cookie = nil
-	for range 10 {
+	burst := operationLimits["LogIn"].burst
+	for range burst {
 		b.call(http.MethodPost, "/v1/auth/login", `{"email":"ana@example.com","password":"wrong password 1"}`, http.StatusUnauthorized, nil)
 	}
-	b.call(http.MethodPost, "/v1/auth/login", `{"email":"ana@example.com","password":"correct horse battery"}`, http.StatusTooManyRequests, nil)
-	if _, err := pool.Exec(t.Context(), `UPDATE users SET failed_since = now() - interval '16 minutes'`); err != nil {
-		t.Fatal(err)
+	for range refusedLimit.burst - burst {
+		b.call(http.MethodPost, "/v1/auth/login", `{"email":"ana@example.com","password":"wrong password 1"}`, http.StatusTooManyRequests, nil)
 	}
-	b.call(http.MethodPost, "/v1/auth/login", `{"email":"ana@example.com","password":"correct horse battery"}`, http.StatusOK, nil)
-	var n int
-	_ = pool.QueryRow(t.Context(), `SELECT failed_logins FROM users`).Scan(&n)
-	if n != 0 {
-		t.Errorf("failed_logins %d after a login", n)
+	rec := b.call(http.MethodPost, "/v1/auth/login", `{"email":"ana@example.com","password":"correct horse battery"}`, http.StatusTooManyRequests, nil)
+	if !strings.Contains(rec.Body.String(), "too many refused requests") {
+		t.Fatalf("the address was not refused: %s", rec.Body)
 	}
+	owner := &browser{t: t, h: h, remote: "198.51.100.7:4242"}
+	owner.call(http.MethodPost, "/v1/auth/login", `{"email":"ana@example.com","password":"correct horse battery"}`, http.StatusOK, nil)
 }
 
 func TestSessionCookieIsSecureBehindHTTPS(t *testing.T) {
@@ -193,5 +198,14 @@ func TestOnlyOneFirstAdmin(t *testing.T) {
 	var n int
 	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM users`).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("%d admins, %v", n, err)
+	}
+}
+
+func TestLogInRefusesAnEmailLongerThanSMTPCarries(t *testing.T) {
+	h := New(Deps{})
+	long := strings.Repeat("a", 250) + "@example.com"
+	rec := send(h, http.MethodPost, "/v1/auth/login", "192.0.2.1:1", strings.NewReader(`{"email":"`+long+`","password":"correct horse battery"}`), nil)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(detail(t, rec), "at most 254") {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
 }

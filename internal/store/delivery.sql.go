@@ -80,113 +80,31 @@ func (q *Queries) EnsureLocalConnection(ctx context.Context) (pgtype.UUID, error
 	return id, err
 }
 
-const fillMessageMail = `-- name: FillMessageMail :exec
-UPDATE messages SET
-    from_address = COALESCE(from_address, $4),
-    subject = COALESCE(subject, $5),
-    header_message_id = COALESCE(header_message_id, $6),
-    sent_at = COALESCE(sent_at, $7),
-    headers = COALESCE(headers, $8),
-    region = COALESCE(region, $9),
-    identity = COALESCE(identity, $10),
-    configuration_set = COALESCE(configuration_set, $11),
-    sending_domain = COALESCE(sending_domain, $12)
-WHERE connection_id = $1 AND provider_message_id = $2 AND recipient = $3
+const findMessage = `-- name: FindMessage :one
+SELECT id FROM messages
+WHERE provider_message_id = $1 AND connection_id = $2 AND recipient = $3
+LIMIT 1
 `
 
-type FillMessageMailParams struct {
-	ConnectionID      pgtype.UUID
+type FindMessageParams struct {
 	ProviderMessageID string
-	Recipient         string
-	FromAddress       *string
-	Subject           *string
-	HeaderMessageID   *string
-	SentAt            pgtype.Timestamptz
-	Headers           []byte
-	Region            *string
-	Identity          *string
-	ConfigurationSet  *string
-	SendingDomain     *string
-}
-
-func (q *Queries) FillMessageMail(ctx context.Context, arg FillMessageMailParams) error {
-	_, err := q.db.Exec(ctx, fillMessageMail,
-		arg.ConnectionID,
-		arg.ProviderMessageID,
-		arg.Recipient,
-		arg.FromAddress,
-		arg.Subject,
-		arg.HeaderMessageID,
-		arg.SentAt,
-		arg.Headers,
-		arg.Region,
-		arg.Identity,
-		arg.ConfigurationSet,
-		arg.SendingDomain,
-	)
-	return err
-}
-
-const getMessage = `-- name: GetMessage :one
-SELECT id, connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at, from_address, subject, header_message_id, sent_at, headers, region, identity, configuration_set, mailbox, sending_domain, last_reply_code, last_reply_enhanced, last_reply_category, last_reply_at, created_at, search_text, source_type, source_id, ip_pool_id FROM messages
-WHERE connection_id = $1 AND provider_message_id = $2 AND recipient = $3
-`
-
-type GetMessageParams struct {
 	ConnectionID      pgtype.UUID
-	ProviderMessageID string
 	Recipient         string
 }
 
-func (q *Queries) GetMessage(ctx context.Context, arg GetMessageParams) (Message, error) {
-	row := q.db.QueryRow(ctx, getMessage, arg.ConnectionID, arg.ProviderMessageID, arg.Recipient)
-	var i Message
-	err := row.Scan(
-		&i.ID,
-		&i.ConnectionID,
-		&i.ProviderMessageID,
-		&i.Recipient,
-		&i.State,
-		&i.External,
-		&i.FirstEventAt,
-		&i.LastEventAt,
-		&i.FromAddress,
-		&i.Subject,
-		&i.HeaderMessageID,
-		&i.SentAt,
-		&i.Headers,
-		&i.Region,
-		&i.Identity,
-		&i.ConfigurationSet,
-		&i.Mailbox,
-		&i.SendingDomain,
-		&i.LastReplyCode,
-		&i.LastReplyEnhanced,
-		&i.LastReplyCategory,
-		&i.LastReplyAt,
-		&i.CreatedAt,
-		&i.SearchText,
-		&i.SourceType,
-		&i.SourceID,
-		&i.IpPoolID,
-	)
-	return i, err
+func (q *Queries) FindMessage(ctx context.Context, arg FindMessageParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, findMessage, arg.ProviderMessageID, arg.ConnectionID, arg.Recipient)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const getMessageForUpdate = `-- name: GetMessageForUpdate :one
-SELECT id, connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at, from_address, subject, header_message_id, sent_at, headers, region, identity, configuration_set, mailbox, sending_domain, last_reply_code, last_reply_enhanced, last_reply_category, last_reply_at, created_at, search_text, source_type, source_id, ip_pool_id FROM messages
-WHERE connection_id = $1 AND provider_message_id = $2 AND recipient = $3
-FOR UPDATE
+SELECT id, connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at, from_address, subject, header_message_id, sent_at, headers, region, identity, configuration_set, mailbox, sending_domain, last_reply_code, last_reply_enhanced, last_reply_category, last_reply_at, created_at, source_type, source_id, ip_pool_id FROM messages WHERE id = $1 FOR UPDATE
 `
 
-type GetMessageForUpdateParams struct {
-	ConnectionID      pgtype.UUID
-	ProviderMessageID string
-	Recipient         string
-}
-
-func (q *Queries) GetMessageForUpdate(ctx context.Context, arg GetMessageForUpdateParams) (Message, error) {
-	row := q.db.QueryRow(ctx, getMessageForUpdate, arg.ConnectionID, arg.ProviderMessageID, arg.Recipient)
+func (q *Queries) GetMessageForUpdate(ctx context.Context, id pgtype.UUID) (Message, error) {
+	row := q.db.QueryRow(ctx, getMessageForUpdate, id)
 	var i Message
 	err := row.Scan(
 		&i.ID,
@@ -212,7 +130,6 @@ func (q *Queries) GetMessageForUpdate(ctx context.Context, arg GetMessageForUpda
 		&i.LastReplyCategory,
 		&i.LastReplyAt,
 		&i.CreatedAt,
-		&i.SearchText,
 		&i.SourceType,
 		&i.SourceID,
 		&i.IpPoolID,
@@ -220,51 +137,50 @@ func (q *Queries) GetMessageForUpdate(ctx context.Context, arg GetMessageForUpda
 	return i, err
 }
 
-const insertDeliveryEvent = `-- name: InsertDeliveryEvent :execrows
+const insertDeliveryEvent = `-- name: InsertDeliveryEvent :one
 INSERT INTO delivery_events (
     connection_id, key, source, type, provider_message_id, recipient, occurred_at,
-    reply_code, reply_enhanced, reply_text, remote_mta,
-    bounce_type, bounce_subtype, feedback_type,
-    failure, category, retry, suppression, classification_code, rules_version,
-    region, identity, configuration_set
+    reply_code, reply_enhanced, reply_text,
+    bounce_type, feedback_type,
+    failure, category, retry, suppression, rules_version,
+    region, identity, configuration_set, message_id
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7,
-    $8, $9, $10, $11,
-    $12, $13, $14,
-    $15, $16, $17, $18, $19, $20,
-    $21, $22, $23
+    $8, $9, $10,
+    $11, $12,
+    $13, $14, $15, $16, $17,
+    $18, $19, $20, $21
 )
-ON CONFLICT (connection_id, key) DO NOTHING
+ON CONFLICT (connection_id, key, message_id) DO NOTHING
+RETURNING id
 `
 
 type InsertDeliveryEventParams struct {
-	ConnectionID       pgtype.UUID
-	Key                string
-	Source             string
-	Type               string
-	ProviderMessageID  string
-	Recipient          string
-	OccurredAt         pgtype.Timestamptz
-	ReplyCode          *int32
-	ReplyEnhanced      *string
-	ReplyText          *string
-	RemoteMta          *string
-	BounceType         *string
-	BounceSubtype      *string
-	FeedbackType       *string
-	Failure            *string
-	Category           *string
-	Retry              *string
-	Suppression        *string
-	ClassificationCode *string
-	RulesVersion       *int32
-	Region             *string
-	Identity           *string
-	ConfigurationSet   *string
+	ConnectionID      pgtype.UUID
+	Key               string
+	Source            string
+	Type              string
+	ProviderMessageID string
+	Recipient         string
+	OccurredAt        pgtype.Timestamptz
+	ReplyCode         *int32
+	ReplyEnhanced     *string
+	ReplyText         *string
+	BounceType        *string
+	FeedbackType      *string
+	Failure           *string
+	Category          *string
+	Retry             *string
+	Suppression       *string
+	RulesVersion      *int32
+	Region            *string
+	Identity          *string
+	ConfigurationSet  *string
+	MessageID         pgtype.UUID
 }
 
 func (q *Queries) InsertDeliveryEvent(ctx context.Context, arg InsertDeliveryEventParams) (int64, error) {
-	result, err := q.db.Exec(ctx, insertDeliveryEvent,
+	row := q.db.QueryRow(ctx, insertDeliveryEvent,
 		arg.ConnectionID,
 		arg.Key,
 		arg.Source,
@@ -275,33 +191,41 @@ func (q *Queries) InsertDeliveryEvent(ctx context.Context, arg InsertDeliveryEve
 		arg.ReplyCode,
 		arg.ReplyEnhanced,
 		arg.ReplyText,
-		arg.RemoteMta,
 		arg.BounceType,
-		arg.BounceSubtype,
 		arg.FeedbackType,
 		arg.Failure,
 		arg.Category,
 		arg.Retry,
 		arg.Suppression,
-		arg.ClassificationCode,
 		arg.RulesVersion,
 		arg.Region,
 		arg.Identity,
 		arg.ConfigurationSet,
+		arg.MessageID,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+	var id int64
+	err := row.Scan(&id)
+	return id, err
 }
 
 const insertMessage = `-- name: InsertMessage :execrows
-INSERT INTO messages (connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at, mailbox)
-VALUES ($1, $2, $3, $4, $5, $6, $6, $7)
-ON CONFLICT (connection_id, provider_message_id, recipient) DO NOTHING
+INSERT INTO messages (
+    id, connection_id, provider_message_id, recipient, state, external, first_event_at, last_event_at, mailbox,
+    from_address, subject, header_message_id, sent_at, headers, region, identity, configuration_set, sending_domain,
+    last_reply_code, last_reply_enhanced, last_reply_category, last_reply_at, source_type, source_id, ip_pool_id
+) VALUES (
+    $1, $2, $3, $4, $5, $6,
+    $7, $7, $8,
+    $9, $10, $11, $12, $13,
+    $14, $15, $16, $17,
+    $18, $19, $20, $21,
+    $22, $23, $24
+)
+ON CONFLICT (id) DO NOTHING
 `
 
 type InsertMessageParams struct {
+	ID                pgtype.UUID
 	ConnectionID      pgtype.UUID
 	ProviderMessageID string
 	Recipient         string
@@ -309,10 +233,27 @@ type InsertMessageParams struct {
 	External          bool
 	EventAt           pgtype.Timestamptz
 	Mailbox           *string
+	FromAddress       *string
+	Subject           *string
+	HeaderMessageID   *string
+	SentAt            pgtype.Timestamptz
+	Headers           []byte
+	Region            *string
+	Identity          *string
+	ConfigurationSet  *string
+	SendingDomain     *string
+	ReplyCode         *int32
+	ReplyEnhanced     *string
+	ReplyCategory     *string
+	ReplyAt           pgtype.Timestamptz
+	SourceType        *string
+	SourceID          *string
+	IpPoolID          pgtype.UUID
 }
 
 func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) (int64, error) {
 	result, err := q.db.Exec(ctx, insertMessage,
+		arg.ID,
 		arg.ConnectionID,
 		arg.ProviderMessageID,
 		arg.Recipient,
@@ -320,6 +261,22 @@ func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) (i
 		arg.External,
 		arg.EventAt,
 		arg.Mailbox,
+		arg.FromAddress,
+		arg.Subject,
+		arg.HeaderMessageID,
+		arg.SentAt,
+		arg.Headers,
+		arg.Region,
+		arg.Identity,
+		arg.ConfigurationSet,
+		arg.SendingDomain,
+		arg.ReplyCode,
+		arg.ReplyEnhanced,
+		arg.ReplyCategory,
+		arg.ReplyAt,
+		arg.SourceType,
+		arg.SourceID,
+		arg.IpPoolID,
 	)
 	if err != nil {
 		return 0, err
@@ -364,54 +321,64 @@ func (q *Queries) ListActiveProviderConnections(ctx context.Context) ([]Provider
 	return items, nil
 }
 
-const setMessageReply = `-- name: SetMessageReply :exec
+const updateMessage = `-- name: UpdateMessage :exec
 UPDATE messages SET
-    last_reply_code = $4,
-    last_reply_enhanced = $5,
-    last_reply_category = $6,
-    last_reply_at = $7
-WHERE connection_id = $1 AND provider_message_id = $2 AND recipient = $3
-    AND (last_reply_at IS NULL OR last_reply_at <= $7)
+    state = $1,
+    first_event_at = LEAST(first_event_at, $2),
+    last_event_at = GREATEST(last_event_at, $2),
+    from_address = COALESCE(from_address, $3),
+    subject = COALESCE(subject, $4),
+    header_message_id = COALESCE(header_message_id, $5),
+    sent_at = COALESCE(sent_at, $6),
+    headers = COALESCE(headers, $7),
+    region = COALESCE(region, $8),
+    identity = COALESCE(identity, $9),
+    configuration_set = COALESCE(configuration_set, $10),
+    sending_domain = COALESCE(sending_domain, $11),
+    last_reply_code = CASE WHEN $12::timestamptz >= coalesce(last_reply_at, '-infinity') THEN $13::integer ELSE last_reply_code END,
+    last_reply_enhanced = CASE WHEN $12::timestamptz >= coalesce(last_reply_at, '-infinity') THEN $14::text ELSE last_reply_enhanced END,
+    last_reply_category = CASE WHEN $12::timestamptz >= coalesce(last_reply_at, '-infinity') THEN $15::text ELSE last_reply_category END,
+    last_reply_at = CASE WHEN $12::timestamptz >= coalesce(last_reply_at, '-infinity') THEN $12::timestamptz ELSE last_reply_at END
+WHERE id = $16
 `
 
-type SetMessageReplyParams struct {
-	ConnectionID      pgtype.UUID
-	ProviderMessageID string
-	Recipient         string
-	Code              *int32
-	Enhanced          *string
-	Category          *string
-	At                pgtype.Timestamptz
+type UpdateMessageParams struct {
+	State            string
+	EventAt          pgtype.Timestamptz
+	FromAddress      *string
+	Subject          *string
+	HeaderMessageID  *string
+	SentAt           pgtype.Timestamptz
+	Headers          []byte
+	Region           *string
+	Identity         *string
+	ConfigurationSet *string
+	SendingDomain    *string
+	ReplyAt          pgtype.Timestamptz
+	ReplyCode        *int32
+	ReplyEnhanced    *string
+	ReplyCategory    *string
+	ID               pgtype.UUID
 }
 
-func (q *Queries) SetMessageReply(ctx context.Context, arg SetMessageReplyParams) error {
-	_, err := q.db.Exec(ctx, setMessageReply,
-		arg.ConnectionID,
-		arg.ProviderMessageID,
-		arg.Recipient,
-		arg.Code,
-		arg.Enhanced,
-		arg.Category,
-		arg.At,
+func (q *Queries) UpdateMessage(ctx context.Context, arg UpdateMessageParams) error {
+	_, err := q.db.Exec(ctx, updateMessage,
+		arg.State,
+		arg.EventAt,
+		arg.FromAddress,
+		arg.Subject,
+		arg.HeaderMessageID,
+		arg.SentAt,
+		arg.Headers,
+		arg.Region,
+		arg.Identity,
+		arg.ConfigurationSet,
+		arg.SendingDomain,
+		arg.ReplyAt,
+		arg.ReplyCode,
+		arg.ReplyEnhanced,
+		arg.ReplyCategory,
+		arg.ID,
 	)
-	return err
-}
-
-const updateMessageState = `-- name: UpdateMessageState :exec
-UPDATE messages SET
-    state = $2,
-    first_event_at = LEAST(first_event_at, $3),
-    last_event_at = GREATEST(last_event_at, $3)
-WHERE id = $1
-`
-
-type UpdateMessageStateParams struct {
-	ID      pgtype.UUID
-	State   string
-	EventAt pgtype.Timestamptz
-}
-
-func (q *Queries) UpdateMessageState(ctx context.Context, arg UpdateMessageStateParams) error {
-	_, err := q.db.Exec(ctx, updateMessageState, arg.ID, arg.State, arg.EventAt)
 	return err
 }

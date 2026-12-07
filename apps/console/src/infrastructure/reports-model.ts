@@ -78,7 +78,12 @@ export const GRANULARITIES: { value: Granularity; label: string }[] = [
 ];
 
 /** The finest granularity of a dataset whose counters are kept coarser than 5 minutes, as the server's catalog sets it. */
-const FINEST: Record<string, Granularity> = { ips: "hour", dmarc: "day", tls_reports: "day" };
+const FINEST: Record<string, Granularity> = {
+  ips: "hour",
+  dmarc: "day",
+  tls_reports: "day",
+  engagement: "hour",
+};
 
 /** The granularities a dataset counts by. */
 export function granularitiesOf(dataset: string) {
@@ -91,7 +96,7 @@ export const MAX_DIMENSIONS = 2;
 export const DEFAULT_DEFINITION: ReportQuery = {
   dataset: "deliveries",
   metrics: ["sent", "delivered_rate"],
-  dimensions: ["provider"],
+  dimensions: ["mailbox"],
   window: "7d",
 };
 

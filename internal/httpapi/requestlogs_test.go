@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -14,10 +13,6 @@ import (
 
 func TestRequestLog(t *testing.T) {
 	m := startMCP(t)
-	parts := &requestlog.Partitions{Pool: m.a.pool, Log: slog.New(slog.DiscardHandler), Retention: 21 * 24 * time.Hour, Now: time.Now}
-	if err := parts.Once(t.Context()); err != nil {
-		t.Fatal(err)
-	}
 	queued := m.send(m.sender.Key, `{"from":"billing@example.com","to":["ana@example.org"],"subject":"Receipt","text":"Paid."}`)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/v1/emails?token=abc&page=2", strings.NewReader(`{"from":"billing@example.com"}`))
@@ -62,8 +57,8 @@ func TestRequestLog(t *testing.T) {
 	}
 	var detail RequestLogDetail
 	m.a.do(http.MethodGet, "/v1/request-logs/"+sent.Data[0].Id, "", http.StatusOK, &detail)
-	if detail.Request.Headers["Authorization"] != requestlog.Redacted || detail.Request.Body == nil ||
-		!strings.Contains(*detail.Request.Body, `"subject":"Receipt"`) || detail.Response.Body == nil ||
+	if detail.Request.Headers["Authorization"] != requestlog.Redacted || detail.Request.Body != nil || !detail.Request.BodyTruncated ||
+		detail.Request.Headers["Content-Type"] != "application/json" || detail.Response.Body == nil ||
 		!strings.Contains(*detail.Response.Body, queued.Data[0].Id) || detail.Status != http.StatusAccepted {
 		t.Fatalf("detail: %+v", detail)
 	}
@@ -128,7 +123,7 @@ func TestRequestLog(t *testing.T) {
 		t.Fatalf("first page: %+v", page)
 	}
 	next := find("limit=1&cursor=" + *page.NextCursor)
-	if len(next.Data) != 1 || next.Data[0].Id == page.Data[0].Id || next.Data[0].At.After(page.Data[0].At) {
+	if len(next.Data) != 1 || next.Data[0].Id == page.Data[0].Id || next.Data[0].ReceivedAt.After(page.Data[0].ReceivedAt) {
 		t.Fatalf("next page: %+v after %+v", next.Data, page.Data)
 	}
 	var p Problem

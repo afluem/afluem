@@ -23,8 +23,8 @@ is the same one the console uses.
 
 ## Features
 
-Afluem is in development and has no release yet. Each item says whether
-it works today or is planned.
+Afluem is in development; the first release will be `v0.1.0`. Each item
+says whether it works today or is planned.
 
 ### Delivery
 
@@ -61,7 +61,7 @@ receiving server's last answer.
   per IP that grows from 50 to 4 million messages, configurable through
   `AFLUEM_WARMUP_SCHEDULE`. Works today.
 - **Per-IP results**: delivered, deferred and returned counts by IP and
-  mailbox provider, with the deferral rate of the last 24 hours. Works today.
+  mailbox, with the deferral rate of the last 24 hours. Works today.
 
 ### Domain authentication
 
@@ -81,8 +81,8 @@ receiving server's last answer.
   the address, including the feedback loop reports (ARF) mailbox
   providers send to `fbl@<hostname>`; manual records per topic. Works
   today.
-- **Queue control**: deferred mail by mailbox provider and age, with
-  retry, pause and resume per provider. Works today.
+- **Queue control**: deferred mail by mailbox (Gmail, Microsoft 365,
+  other) and age, with retry, pause and resume per mailbox. Works today.
 
 ### Developer experience
 
@@ -98,7 +98,8 @@ receiving server's last answer.
   bounced, see what waits in the queue and what needs attention, watch
   a warm-up, pause the queue or an address, manage suppressions and run
   reports; it cannot send mail. Works today.
-- **Webhooks**: delivery, deferral, bounce and complaint events, signed
+- **Webhooks**: delivered, deferred, returned, complained,
+  unsubscribed, opened and clicked events, signed
   under Standard Webhooks and retried for 24 hours, with each endpoint's
   delivery log and Redeliver in the console. Works today.
 - **Request log**: every `/v1`, MCP and SMTP submission request, with the API key, the
@@ -106,7 +107,7 @@ receiving server's last answer.
   and duration, and the headers and bodies with secrets redacted, kept
   `AFLUEM_REQUEST_LOG_RETENTION` (21 days by default), under Developers
   in the console.
-- **Custom reports**: delivery metrics by up to two of mailbox provider,
+- **Custom reports**: delivery metrics by up to two of mailbox,
   sending domain, API key and IP pool, replies by code, enhanced code and
   category, outcomes by sending address, and received DMARC and TLS
   reports by reporter, source and policy, and requests by source,
@@ -120,9 +121,10 @@ receiving server's last answer.
 
 - **[Self-hosting](docs/src/content/docs/quickstart.mdx)**: one binary and one PostgreSQL
   database. No Redis, no message broker, no separate worker image.
-- **[Upgrades](docs/src/content/docs/self-hosting/upgrading.mdx)**: migrations run at
-  start under a lock, and the binary refuses a database a newer version
-  migrated.
+- **[Upgrades](docs/src/content/docs/self-hosting/upgrading.mdx)**: migrations run
+  under a lock before the new version serves, every release is tested
+  against the previous one migrating under it, and the binary refuses a
+  database a newer version migrated.
 - **Observability**: JSON logs, Prometheus metrics and OpenTelemetry
   traces.
 - **Console sign-in**: email and password, hashed with Argon2id; the
@@ -140,10 +142,38 @@ just setup
 just dev       # API on :8080, console with hot reload on :5173
 ```
 
-[Development](docs/src/content/docs/contributing/development.mdx) covers the rest. To run
-an instance that sends, follow
-[Self-hosting on Amazon EC2](docs/src/content/docs/self-hosting/amazon-ec2.mdx): it needs
-outbound port 25 open and Elastic IPs with reverse DNS.
+[Development](docs/src/content/docs/contributing/development.mdx) covers the rest.
+
+## Install
+
+One binary runs four roles: `edge` (API, console, docs, MCP, SMTP
+submission), `jobs` (background work), `delivery` (the MTA nodes that own
+the sending addresses) and `track` (open and click tracking).
+PostgreSQL 18 is the only other service.
+
+| Where | How |
+|---|---|
+| One server | [Quickstart](docs/src/content/docs/quickstart.mdx): Docker Compose runs all four roles in one container, PostgreSQL and Caddy with automatic HTTPS |
+| Kubernetes | [Helm chart](docs/src/content/docs/self-hosting/kubernetes.mdx) `oci://ghcr.io/afluem/charts/afluem`: one Deployment per role, delivery nodes on the host network |
+| AWS | [afluem-terraform](docs/src/content/docs/self-hosting/aws-terraform.mdx): ECS Fargate for `edge`, `jobs` and `track`, EC2 delivery nodes, RDS |
+
+Sending needs outbound port 25 open and Elastic IPs with reverse DNS:
+[Amazon EC2](docs/src/content/docs/self-hosting/amazon-ec2.mdx). Back up
+the database and escrow `AFLUEM_SECRET_KEY` as
+[Backup and restore](docs/src/content/docs/self-hosting/backup.mdx)
+describes.
+
+## Releases
+
+Each release, cut by release-please from the Conventional Commit titles
+on `main`, ships only after `just check-ci` and the upgrade test pass on
+its tag: binaries for Linux and macOS, a multi-arch image at
+`ghcr.io/afluem/afluem` and the Helm chart, each signed with cosign and
+attested with SBOM and provenance
+([SECURITY](.github/SECURITY.md) has the verification commands), and
+the docs at https://docs.afluem.com. The GitHub release stays a draft
+until all of them are out. `UPGRADING.md` lists what each
+minor version needs beyond the new tag.
 
 ## Open source and enterprise
 

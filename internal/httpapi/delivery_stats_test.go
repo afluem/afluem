@@ -11,7 +11,7 @@ import (
 
 	"github.com/afluem/afluem/internal/delivery"
 	"github.com/afluem/afluem/internal/ingest"
-	"github.com/afluem/afluem/internal/mta"
+	"github.com/afluem/afluem/internal/queue"
 	"github.com/afluem/afluem/internal/secrets"
 )
 
@@ -19,8 +19,8 @@ func TestDeliveryAndSourceStats(t *testing.T) {
 	s := newSender(t, true)
 	_, out := s.send(s.bearer(), "", `{"from":"billing@example.com","to":["a@example.org","b@example.org","c@example.org"],"subject":"Hi","text":"Hi."}`, http.StatusAccepted)
 	box, _ := secrets.New(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32)))
-	e := &mta.Enqueuer{Pool: s.pool, Secrets: box, Now: time.Now}
-	if _, err := e.Enqueue(t.Context(), mta.Message{Raw: []byte("From: postmaster@example.com\r\nTo: d@example.org\r\nSubject: Test\r\n\r\nHi.\r\n"), To: []string{"d@example.org"}, Origin: mta.Origin{Type: "test", ID: "test"}}); err != nil {
+	e := &queue.Enqueuer{Pool: s.pool, Secrets: box, Now: time.Now}
+	if _, err := e.Enqueue(t.Context(), queue.Message{Raw: []byte("From: postmaster@example.com\r\nTo: d@example.org\r\nSubject: Test\r\n\r\nHi.\r\n"), To: []string{"d@example.org"}, Origin: queue.Origin{Type: "test", ID: "test"}}); err != nil {
 		t.Fatal(err)
 	}
 	var conn string
@@ -35,7 +35,7 @@ func TestDeliveryAndSourceStats(t *testing.T) {
 		}
 		err := pgx.BeginFunc(t.Context(), s.pool, func(tx pgx.Tx) error {
 			_, err := ingest.StoreIn(t.Context(), tx, delivery.Event{
-				Key: key, Source: mta.Source, ConnectionID: conn, At: time.Now(), ProviderMessageID: id, MessageID: id, Recipient: rcpt, Type: typ,
+				Key: key, Source: queue.Source, ConnectionID: conn, At: time.Now(), ProviderMessageID: id, MessageID: id, Recipient: rcpt, Type: typ,
 				Reply: delivery.Reply{Code: map[delivery.Type]int{delivery.TypeDelivered: 250, delivery.TypeDeferred: 451, delivery.TypeBounced: 550}[typ]},
 			})
 			return err

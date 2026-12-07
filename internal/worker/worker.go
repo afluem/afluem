@@ -1,6 +1,5 @@
-// Package worker runs the worker role: it keeps one event source running
-// for each active provider connection and stores what they read, and it
-// builds the dispatcher that sends the outbox.
+// Package worker runs in the jobs role: it keeps one event source running
+// for each active provider connection and stores what they read.
 package worker
 
 import (
@@ -151,7 +150,7 @@ func (s *Supervisor) reconcile(ctx context.Context, sources map[string]*running,
 	}
 }
 
-// New returns the Supervisor of the worker role: it reads the active
+// New returns the Supervisor of the jobs role: it reads the active
 // connections from pool every Interval, reads Amazon SES connections from
 // their SQS queues, and stores events with an ingest.Ingester counting in
 // metrics. Connections of a provider with nothing to read, such as an
@@ -169,7 +168,7 @@ func New(pool *pgxpool.Pool, log *slog.Logger, metrics *ingest.Metrics) *Supervi
 				if r.Provider != ses.Name {
 					continue
 				}
-				c := Connection{ID: r.ID.String(), Provider: r.Provider, Region: value(r.Region), QueueURL: value(r.QueueUrl), ExternalID: value(r.ExternalID)}
+				c := Connection{ID: r.ID.String(), Provider: r.Provider, Region: store.Deref(r.Region), QueueURL: store.Deref(r.QueueUrl), ExternalID: store.Deref(r.ExternalID)}
 				if r.RoleArn != nil {
 					c.RoleARN = *r.RoleArn
 				}
@@ -194,11 +193,4 @@ func New(pool *pgxpool.Pool, log *slog.Logger, metrics *ingest.Metrics) *Supervi
 		Interval: Interval,
 		Poll:     Poll,
 	}
-}
-
-func value(p *string) string {
-	if p == nil {
-		return ""
-	}
-	return *p
 }

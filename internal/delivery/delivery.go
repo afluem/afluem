@@ -6,6 +6,7 @@ package delivery
 
 import (
 	"context"
+	"strconv"
 	"time"
 
 	"github.com/afluem/bounce"
@@ -58,6 +59,20 @@ type Classification struct {
 	RulesVersion int
 }
 
+// Classify is the Classification of r, the result for a reply with the
+// SMTP code reply and the enhanced status code that decided r, or "".
+// Without an enhanced code, Code is the reply code when r has a category.
+func Classify(r bounce.Result, enhanced string, reply int) Classification {
+	c := Classification{
+		Failure: r.Failure, Category: r.Category, Retry: r.Retry, Suppression: r.Suppression,
+		Code: enhanced, RulesVersion: r.RulesVersion,
+	}
+	if c.Code == "" && reply != 0 && r.Category != bounce.CategoryUnknown {
+		c.Code = strconv.Itoa(reply)
+	}
+	return c
+}
+
 // Event is one provider event for one recipient of one message.
 type Event struct {
 	// Key identifies the event within its connection; the same provider
@@ -80,10 +95,8 @@ type Event struct {
 	Reply     Reply
 	// Classification is set for deferred and bounced events.
 	Classification Classification
-	// BounceType and BounceSubType are the provider's own bounce labels,
-	// such as "Permanent" and "General".
-	BounceType    string
-	BounceSubType string
+	// BounceType is the provider's own bounce label, such as "Permanent".
+	BounceType string
 	// FeedbackType is the feedback report type of a complaint, such as
 	// "abuse", or "" when the provider did not say.
 	FeedbackType string

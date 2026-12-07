@@ -107,7 +107,7 @@ func (s Server) GetStatsMetrics(ctx context.Context, req GetStatsMetricsRequestO
 	}
 	f := metricQuery{filters: map[string][]string{}, domains: slices.Contains(p.Metrics, MetricNameSendingDomains)}
 	for dim, values := range map[string]*[]string{
-		reports.DimensionProvider: p.Provider, reports.DimensionDomain: p.SendingDomain,
+		reports.DimensionMailbox: p.Mailbox, reports.DimensionDomain: p.SendingDomain,
 		reports.DimensionSource: p.Source, reports.DimensionPool: p.IpPool,
 	} {
 		if nonEmpty(values) {
@@ -138,7 +138,7 @@ func (s Server) GetStatsMetrics(ctx context.Context, req GetStatsMetricsRequestO
 		if err := s.timeRows(ctx, &out, f, from, to, res, compare, p.Metrics); err != nil {
 			return nil, err
 		}
-	case MetricDimensionProvider, MetricDimensionSendingDomain, MetricDimensionSource, MetricDimensionIpPool:
+	case MetricDimensionMailbox, MetricDimensionSendingDomain, MetricDimensionSource, MetricDimensionIpPool:
 		limit, points := 10, 0
 		if p.Limit != nil {
 			limit = *p.Limit

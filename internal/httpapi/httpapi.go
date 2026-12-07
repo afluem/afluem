@@ -4,6 +4,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,14 +14,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/afluem/afluem/internal/mta"
 	"github.com/afluem/afluem/internal/oauth"
+	"github.com/afluem/afluem/internal/queue"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/afluem/afluem/internal/connection"
 	"github.com/afluem/afluem/internal/domains"
 	"github.com/afluem/afluem/internal/ips"
+	"github.com/afluem/afluem/internal/metrics"
 	"github.com/afluem/afluem/internal/requestlog"
 	"github.com/afluem/afluem/internal/secrets"
 	"github.com/afluem/afluem/internal/store"
@@ -59,10 +61,9 @@ type Deps struct {
 	Secrets *secrets.Box
 	// DNS checks the records of domains; nil uses the system resolver.
 	DNS domains.Resolver
-	// Enqueuer and Deliverer queue and deliver a test send at once; nil
-	// answers 503 to Send test.
-	Enqueuer  *mta.Enqueuer
-	Deliverer *mta.Deliverer
+	// Enqueuer queues mail, a test send ahead of the queue; nil answers
+	// 503 to Send test.
+	Enqueuer *queue.Enqueuer
 	// Warmup is the schedule an address in its warm-up follows.
 	Warmup ips.Warmup
 	// PublicURL is AFLUEM_PUBLIC_URL; its scheme decides whether the
@@ -88,6 +89,7 @@ type Server struct {
 	checker   *connection.Checker
 	giveUp    time.Duration
 	instance  Deps
+	limits    *limits
 }
 
 var _ StrictServerInterface = Server{}
@@ -103,9 +105,11 @@ type badRequest string
 
 func (e badRequest) Error() string { return string(e) }
 
-// problem is an error answered with its status and detail.
+// problem is an error answered with its status, code and detail; an
+// empty code is the general code of the status.
 type problem struct {
 	status int
+	code   string
 	detail string
 }
 
@@ -119,9 +123,81 @@ func (e tooMany) Error() string { return e.detail }
 
 func (e problem) Error() string { return e.detail }
 
-func notFound(detail string) error      { return problem{http.StatusNotFound, detail} }
-func conflict(detail string) error      { return problem{http.StatusConflict, detail} }
-func unprocessable(detail string) error { return problem{http.StatusUnprocessableEntity, detail} }
+// answer is how the API answers an error: its status, problem code,
+// detail and Retry-After seconds (0 for none).
+type answer struct {
+	status     int
+	code       string
+	detail     string
+	retryAfter int
+}
+
+// answerOf is the answer to an error the API answers as is: a problem,
+// tooMany or badRequest. Any other error is not, ok is false, and the API
+// answers 500.
+func answerOf(err error) (a answer, ok bool) {
+	if p, ok := errors.AsType[problem](err); ok {
+		return answer{status: p.status, code: cmp.Or(p.code, codeOf(p.status)), detail: p.detail}, true
+	}
+	if t, ok := errors.AsType[tooMany](err); ok {
+		return answer{status: http.StatusTooManyRequests, code: codeOf(http.StatusTooManyRequests), detail: t.detail, retryAfter: t.retryAfter}, true
+	}
+	if b, ok := errors.AsType[badRequest](err); ok {
+		return answer{status: http.StatusBadRequest, code: codeOf(http.StatusBadRequest), detail: b.Error()}, true
+	}
+	return answer{status: http.StatusInternalServerError, code: codeOf(http.StatusInternalServerError)}, false
+}
+
+// Problem codes more precise than the general code of their status.
+const (
+	codeAdminRequired     = "admin_required"
+	codeOriginRefused     = "origin_refused"
+	codeSignUpClosed      = "signup_closed"
+	codePoolNotFound      = "pool_not_found"
+	codePoolNameTaken     = "pool_name_taken"
+	codePoolNotEmpty      = "pool_not_empty"
+	codeNoLiveNode        = "no_live_node"
+	codeNoReadyAddress    = "no_ready_address"
+	codeQueuePaused       = "queue_paused"
+	codeAlreadySuppressed = "already_suppressed"
+	codeDomainExists      = "domain_exists"
+	codeSecretKeyMissing  = "secret_key_missing"
+)
+
+// codeOf is the general problem code of an HTTP status.
+func codeOf(status int) string {
+	switch status {
+	case http.StatusBadRequest:
+		return "invalid_request"
+	case http.StatusUnauthorized:
+		return "unauthenticated"
+	case http.StatusForbidden:
+		return "forbidden"
+	case http.StatusNotFound:
+		return "not_found"
+	case http.StatusMethodNotAllowed:
+		return "method_not_allowed"
+	case http.StatusConflict:
+		return "conflict"
+	case http.StatusRequestEntityTooLarge:
+		return "payload_too_large"
+	case http.StatusUnprocessableEntity:
+		return "unprocessable"
+	case http.StatusTooManyRequests:
+		return "rate_limited"
+	case http.StatusNotImplemented:
+		return "not_implemented"
+	case http.StatusBadGateway:
+		return "upstream_failed"
+	case http.StatusServiceUnavailable:
+		return "unavailable"
+	}
+	return "internal_error"
+}
+
+func notFound(detail string) error      { return problem{http.StatusNotFound, "", detail} }
+func conflict(detail string) error      { return problem{http.StatusConflict, "", detail} }
+func unprocessable(detail string) error { return problem{http.StatusUnprocessableEntity, "", detail} }
 
 func check(ok bool, msg string) error {
 	if ok {
@@ -182,46 +258,43 @@ func checkRange(window *Window, start, end *time.Time) error {
 const (
 	msgSort   = "sort must be created_at or -created_at"
 	msgStatus = "status must be sent, delivered, deferred or returned"
-	msgReason = "reason must be hard_bounce, soft_bounce, complaint, unsubscribe or manual"
+	msgReason = "reason must be hard_bounce, complaint or manual"
 )
 
 // New returns the API handler over d, with RFC 9457 problem details for
 // malformed requests, handler errors and paths the API does not define.
 func New(d Deps) http.Handler {
 	srv, log := newServer(d)
-	api := HandlerWithOptions(NewStrictHandlerWithOptions(srv, []StrictMiddlewareFunc{authenticate(srv), sessions(srv), noting}, StrictHTTPServerOptions{
+	api := HandlerWithOptions(NewStrictHandlerWithOptions(srv, []StrictMiddlewareFunc{sessions(srv), limited(srv), noting}, StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
-			WriteProblem(w, r, http.StatusBadRequest, err.Error())
+			if limit, ok := isTooLarge(err); ok {
+				WriteProblem(w, r, http.StatusRequestEntityTooLarge, "", tooLarge(limit))
+				return
+			}
+			WriteProblem(w, r, http.StatusBadRequest, "", err.Error())
 		},
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
-			if msg, ok := errors.AsType[badRequest](err); ok {
-				WriteProblem(w, r, http.StatusBadRequest, msg.Error())
-				return
+			a, ok := answerOf(err)
+			if !ok {
+				log.ErrorContext(r.Context(), "request failed", "method", r.Method, "path", r.URL.Path, "error", err)
 			}
-			if t, ok := errors.AsType[tooMany](err); ok {
-				w.Header().Set("Retry-After", strconv.Itoa(t.retryAfter))
-				WriteProblem(w, r, http.StatusTooManyRequests, t.detail)
-				return
+			if a.retryAfter > 0 {
+				w.Header().Set("Retry-After", strconv.Itoa(a.retryAfter))
 			}
-			if p, ok := errors.AsType[problem](err); ok {
-				WriteProblem(w, r, p.status, p.detail)
-				return
-			}
-			log.ErrorContext(r.Context(), "request failed", "method", r.Method, "path", r.URL.Path, "error", err)
-			WriteProblem(w, r, http.StatusInternalServerError, "")
+			WriteProblem(w, r, a.status, a.code, a.detail)
 		},
 	}), StdHTTPServerOptions{
 		ErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
-			WriteProblem(w, r, http.StatusBadRequest, err.Error())
+			WriteProblem(w, r, http.StatusBadRequest, "", err.Error())
 		},
 	})
-	return requestlog.Capture(d.Requests, requestlog.SourceConsole, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return requestlog.Capture(d.Requests, requestlog.SourceConsole, srv.guard(log, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		pw := &probe{ResponseWriter: w}
 		api.ServeHTTP(pw, r)
 		if pw.routeErr != 0 {
-			WriteProblem(w, r, pw.routeErr, "")
+			WriteProblem(w, r, pw.routeErr, "", "")
 		}
-	}))
+	})))
 }
 
 // unlogged are the operations the request log leaves out: reading the log
@@ -237,6 +310,7 @@ func noting(f StrictHandlerFunc, operationID string) StrictHandlerFunc {
 			note.Skip()
 		}
 		note.SetOperation(op)
+		metrics.SetRoute(ctx, op)
 		return f(ctx, w, r, request)
 	}
 }
@@ -270,24 +344,19 @@ func (p *probe) Write(b []byte) (int, error) {
 	return p.ResponseWriter.Write(b)
 }
 
-// WriteProblem writes an RFC 9457 problem details response.
-func WriteProblem(w http.ResponseWriter, r *http.Request, status int, detail string) {
+// WriteProblem writes an RFC 9457 problem details response; an empty code
+// is the general code of the status.
+func WriteProblem(w http.ResponseWriter, r *http.Request, status int, code, detail string) {
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(Problem{
 		Type:     "about:blank",
 		Title:    http.StatusText(status),
 		Status:   status,
-		Detail:   ptr(detail),
-		Instance: ptr(r.URL.Path),
+		Code:     cmp.Or(code, codeOf(status)),
+		Detail:   store.Text(detail),
+		Instance: store.Text(r.URL.Path),
 	})
-}
-
-func ptr(s string) *string {
-	if s == "" {
-		return nil
-	}
-	return &s
 }
 
 func newServer(d Deps) (Server, *slog.Logger) {
@@ -299,6 +368,6 @@ func newServer(d Deps) (Server, *slog.Logger) {
 	if giveUp == 0 {
 		giveUp = 72 * time.Hour
 	}
-	return Server{pool: d.Pool, aws: d.AWS, principal: d.Principal, giveUp: giveUp, instance: d,
+	return Server{pool: d.Pool, aws: d.AWS, principal: d.Principal, giveUp: giveUp, instance: d, limits: newLimits(),
 		checker: &connection.Checker{Pool: d.Pool, AWS: d.AWS, Principal: d.Principal, Log: log}}, log
 }

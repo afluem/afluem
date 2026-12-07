@@ -12,7 +12,11 @@ function unwrap<T>({ data, error, response }: Answer<T>): T {
     ("title" in problem && typeof problem.title === "string" && problem.title) ||
     response.statusText ||
     "Request failed";
-  throw new ApiError(response.status, detail);
+  const type = "type" in problem && typeof problem.type === "string" ? problem.type : undefined;
+  const code = "code" in problem && typeof problem.code === "string" ? problem.code : undefined;
+  const seconds = response.headers.get("Retry-After")?.trim() ?? "";
+  const retryAfter = /^\d+$/.test(seconds) ? Number(seconds) : undefined;
+  throw new ApiError(response.status, detail, { code, type, retryAfter });
 }
 
 /** The API of the instance that serves the console. */
@@ -54,12 +58,12 @@ export function createHttpApi(baseUrl = window.location.origin): Api {
       unwrap(await client.GET("/v1/stats/queue", { params: { query } })),
     getMessage: async (id, query) =>
       unwrap(await client.GET("/v1/messages/{id}", { params: { path: { id }, query } })),
-    retryQueue: async (provider) =>
-      unwrap(await client.POST("/v1/queues/{provider}/retry", { params: { path: { provider } } })),
-    pauseQueue: async (provider) =>
-      unwrap(await client.POST("/v1/queues/{provider}/pause", { params: { path: { provider } } })),
-    resumeQueue: async (provider) =>
-      unwrap(await client.POST("/v1/queues/{provider}/resume", { params: { path: { provider } } })),
+    retryQueue: async (mailbox) =>
+      unwrap(await client.POST("/v1/queues/{mailbox}/retry", { params: { path: { mailbox } } })),
+    pauseQueue: async (mailbox) =>
+      unwrap(await client.POST("/v1/queues/{mailbox}/pause", { params: { path: { mailbox } } })),
+    resumeQueue: async (mailbox) =>
+      unwrap(await client.POST("/v1/queues/{mailbox}/resume", { params: { path: { mailbox } } })),
     sendTest: async (body) => unwrap(await client.POST("/v1/test-sends", { body })),
     getInstanceSettings: async () => unwrap(await client.GET("/v1/settings/instance")),
     getSendingLimits: async () => unwrap(await client.GET("/v1/settings/sending-limits")),
@@ -94,6 +98,7 @@ export function createHttpApi(baseUrl = window.location.origin): Api {
     getIp: async (address) =>
       unwrap(await client.GET("/v1/ips/{address}", { params: { path: { address } } })),
     listIpPools: async () => unwrap(await client.GET("/v1/ip-pools")),
+    listNodes: async () => unwrap(await client.GET("/v1/nodes")),
     addSuppression: async (body) => unwrap(await client.POST("/v1/suppressions", { body })),
     removeSuppression: async (recipient, topic) => {
       const { error, response } = await client.DELETE("/v1/suppressions/{recipient}", {
@@ -154,12 +159,14 @@ export function createHttpApi(baseUrl = window.location.origin): Api {
     },
     addDomain: async (name) => unwrap(await client.POST("/v1/domains", { body: { name } })),
     addIp: async (pool) =>
-      unwrap(await client.POST("/v1/ip-pools/{id}/ips", { params: { path: { id: pool } } })),
+      unwrap(
+        await client.POST("/v1/ip-pools/{ip_pool}/ips", { params: { path: { ip_pool: pool } } }),
+      ),
     listDiscoveredIps: async () => unwrap(await client.GET("/v1/ips/discovered")),
     createIpPool: async (name) => unwrap(await client.POST("/v1/ip-pools", { body: { name } })),
-    deleteIpPool: async (id) => {
-      const { error, response } = await client.DELETE("/v1/ip-pools/{id}", {
-        params: { path: { id } },
+    deleteIpPool: async (pool) => {
+      const { error, response } = await client.DELETE("/v1/ip-pools/{ip_pool}", {
+        params: { path: { ip_pool: pool } },
       });
       if (error || !response.ok) unwrap({ error, response });
     },
@@ -167,7 +174,7 @@ export function createHttpApi(baseUrl = window.location.origin): Api {
       unwrap(
         await client.POST("/v1/ips/{address}/move", {
           params: { path: { address } },
-          body: { pool_id: pool },
+          body: { ip_pool: pool },
         }),
       ),
     pauseIp: async (address, reason) =>
@@ -181,8 +188,8 @@ export function createHttpApi(baseUrl = window.location.origin): Api {
       unwrap(await client.POST("/v1/ips/{address}/resume", { params: { path: { address } } })),
     adoptIp: async (pool, allocationId) =>
       unwrap(
-        await client.POST("/v1/ip-pools/{id}/adopt", {
-          params: { path: { id: pool } },
+        await client.POST("/v1/ip-pools/{ip_pool}/adopt", {
+          params: { path: { ip_pool: pool } },
           body: { allocation_id: allocationId },
         }),
       ),
@@ -193,6 +200,8 @@ export function createHttpApi(baseUrl = window.location.origin): Api {
       unwrap(await client.GET("/v1/domains/{id}", { params: { path: { id } } })),
     checkDomain: async (id) =>
       unwrap(await client.POST("/v1/domains/{id}/check", { params: { path: { id } } })),
+    updateDomain: async (id, body) =>
+      unwrap(await client.PATCH("/v1/domains/{id}", { params: { path: { id } }, body })),
     listFindings: async () => unwrap(await client.GET("/v1/findings")),
     listMessages: async (query) => unwrap(await client.GET("/v1/messages", { params: { query } })),
     listProviderConnections: async (query) =>

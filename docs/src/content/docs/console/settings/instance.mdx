@@ -11,16 +11,17 @@ there and restart.
 
 ## Instance
 
-The host name (`AFLUEM_HOSTNAME`), the version, with a newer one when it
-exists ([Upgrading](/docs/self-hosting/upgrading/)), and when the instance
-started. The host name is the HELO name every session opens with, and the
-name each sending address's PTR must return.
+The host name (`AFLUEM_HOSTNAME`), the version
+([Upgrading](/docs/self-hosting/upgrading/)), and when the instance
+started. The inbound listener greets with the host name, and each
+sending address is named under it (`o1.mail.example.com`): that name is
+the address's PTR and the HELO name of its sessions.
 
 ## Listeners
 
 Each SMTP listener with its address, its TLS and its authentication:
-SMTP (the inbound), Submission (port 587) and Submissions. TLS reads
-STARTTLS offered, STARTTLS required or Implicit TLS.
+SMTP (the inbound) and Submission (port 587). TLS reads
+STARTTLS offered or STARTTLS required.
 
 ## Certificate
 

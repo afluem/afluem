@@ -7,27 +7,32 @@ const request = { from: "postmaster@mail.example.com", ip_pool: "transactional" 
 
 test("a test to a mailbox that exists is delivered and its message can be opened", () => {
   const sent = sendTest({ ...request, to: "ops@example.org" }, NOW);
-  expect(sent.status).toBe("delivered");
-  expect(sent.session).toMatchObject({
+  expect(sent.message_id).toMatch(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-a[0-9a-f]{3}-[0-9a-f]{12}$/,
+  );
+  const message = testMessage(sent.message_id);
+  expect(message).toMatchObject({
+    to: "ops@example.org",
+    source: { type: "test" },
+    status: "delivered",
+  });
+  expect(message?.sessions[0]).toMatchObject({
     mx: "mx.example.org:25",
     ip: "203.0.113.24",
     reply: { code: 250 },
   });
-  expect(sent.session.transcript.at(-1)?.text).toBe("QUIT");
-  expect(testMessage(sent.message_id)).toMatchObject({
-    to: "ops@example.org",
-    source: { type: "test" },
-  });
+  expect(message?.sessions[0]?.transcript.at(-1)?.text).toBe("QUIT");
 });
 
 test("an unknown mailbox returns and a throttled provider defers", () => {
-  expect(sendTest({ ...request, to: "nobody@example.net" }, NOW)).toMatchObject({
+  const returned = testMessage(sendTest({ ...request, to: "nobody@example.net" }, NOW).message_id);
+  expect(returned).toMatchObject({
     status: "returned",
-    session: { reply: { code: 550, enhanced_code: "5.1.1" } },
+    sessions: [{ reply: { code: 550, enhanced_code: "5.1.1" } }],
   });
-  const deferred = sendTest({ ...request, to: "ops@acme.onmicrosoft.com" }, NOW);
-  expect(deferred.status).toBe("deferred");
-  expect(deferred.session.next_attempt_at).toBeDefined();
+  const deferred = testMessage(sendTest({ ...request, to: "ops@hotmail.com" }, NOW).message_id);
+  expect(deferred?.status).toBe("deferred");
+  expect(deferred?.sessions[0]?.next_attempt_at).toBeDefined();
 });
 
 test("a pool that does not exist or an address that is not one answers 400", () => {

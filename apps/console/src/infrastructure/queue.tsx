@@ -25,11 +25,12 @@ import {
   QUEUE_REPLIES,
   queueQuery,
   queueRepliesQuery,
+  useAdmin,
 } from "../queries.ts";
 import { useTitle } from "../title.ts";
 import { ApiRequestButton } from "./api-request.tsx";
 import { read, segment, write } from "./api-requests.ts";
-import { failure } from "./copy.ts";
+import { errorText, failure } from "./copy.ts";
 import { liveState, useLivePause } from "./live.ts";
 import { listHref, type MessagesSearch, messageHref, stamp } from "./messages-model.ts";
 import { formatCount } from "./metric-model.ts";
@@ -63,31 +64,32 @@ const REPLY_COLUMNS: Column<ReplyStats>[] = [
 
 const WAITING: MessagesSearch = { window: "7d", status: ["deferred"] };
 
-/** What a provider's queue page reads, then what its actions write. */
-export const queueRequests = (provider: string, paused: boolean) => [
-  read("/v1/stats/queue", { provider }),
-  read("/v1/stats/replies", { ...QUEUE_REPLIES, provider }),
-  read("/v1/messages", { ...WAITING, provider, limit: PAGE_SIZE }),
+/** What a mailbox's queue page reads, then what its actions write. */
+export const queueRequests = (mailbox: string, paused: boolean) => [
+  read("/v1/stats/queue", { mailbox }),
+  read("/v1/stats/replies", { ...QUEUE_REPLIES, mailbox }),
+  read("/v1/messages", { ...WAITING, mailbox, limit: PAGE_SIZE }),
   read("/v1/findings"),
-  write("POST", `/v1/queues/${segment(provider)}/retry`),
-  write("POST", `/v1/queues/${segment(provider)}/${paused ? "resume" : "pause"}`),
+  write("POST", `/v1/queues/${segment(mailbox)}/retry`),
+  write("POST", `/v1/queues/${segment(mailbox)}/${paused ? "resume" : "pause"}`),
 ];
 
 const time = (iso: string) => iso.slice(11, 19);
 
-/** One provider's part of the queue: how much waits, how long, what it answers, and each message. */
-export function QueuePage({ provider }: { provider: string }) {
+/** One mailbox's part of the queue: how much waits, how long, what it answers, and each message. */
+export function QueuePage({ mailbox }: { mailbox: string }) {
   const live = useLivePause();
-  const queue = useQuery(queueQuery({ provider: [provider] }, !live.paused));
-  const replies = useQuery(queueRepliesQuery(provider, !live.paused));
+  const admin = useAdmin();
+  const queue = useQuery(queueQuery({ mailbox: [mailbox] }, !live.paused));
+  const replies = useQuery(queueRepliesQuery(mailbox, !live.paused));
   const findings = useQuery(findingsQuery());
-  const list: MessagesSearch = { ...WAITING, provider: [provider] };
+  const list: MessagesSearch = { ...WAITING, mailbox: [mailbox] };
   const messages = useInfiniteQuery(messagesQuery(list));
   const q = queue.data;
-  const row = q?.providers.find((p) => p.provider.id === provider);
-  const label = row?.provider.label ?? provider;
+  const row = q?.mailboxes.find((p) => p.mailbox.id === mailbox);
+  const label = row?.mailbox.label ?? mailbox;
   const notes = (findings.data?.data ?? []).filter(
-    (f) => f.subject.type === "provider" && f.subject.id === provider,
+    (f) => f.subject.type === "mailbox" && f.subject.id === mailbox,
   );
   const page = messages.data?.pages[0];
   const queryClient = useQueryClient();
@@ -99,24 +101,24 @@ export function QueuePage({ provider }: { provider: string }) {
       queryClient.invalidateQueries({ queryKey: ["messages"] }),
     ]);
   const fail = (title: string) => (error: Error) =>
-    toast.add({ kind: "fail", title, description: error.message });
+    toast.add({ kind: "fail", title, description: errorText(error) });
   const retry = useMutation({
-    mutationFn: () => api.retryQueue(provider),
+    mutationFn: () => api.retryQueue(mailbox),
     onSuccess: (r) => {
       toast.add({
         kind: "ok",
-        title: `Trying ${formatCount(r.retried)} messages to ${r.provider.label} now`,
+        title: `Trying ${formatCount(r.retried)} messages to ${r.mailbox.label} now`,
       });
       return refresh();
     },
     onError: fail("The queue was not retried."),
   });
   const pause = useMutation({
-    mutationFn: () => (paused ? api.resumeQueue(provider) : api.pauseQueue(provider)),
+    mutationFn: () => (paused ? api.resumeQueue(mailbox) : api.pauseQueue(mailbox)),
     onSuccess: (r) => {
       toast.add({
         kind: "ok",
-        title: r.paused_at ? `Paused ${r.provider.label}` : `Resumed ${r.provider.label}`,
+        title: r.paused_at ? `Paused ${r.mailbox.label}` : `Resumed ${r.mailbox.label}`,
       });
       return refresh();
     },
@@ -134,12 +136,12 @@ export function QueuePage({ provider }: { provider: string }) {
         <PageHeader
           back={back}
           title={label}
-          actions={<ApiRequestButton requests={queueRequests(provider, false)} />}
+          actions={<ApiRequestButton requests={queueRequests(mailbox, false)} />}
         />
         <EmptyState
           icon={<CloudOff size={16} aria-hidden />}
           title={
-            notFound ? "This provider is not one the instance sends to." : "The queue did not load."
+            notFound ? "This mailbox is not one the instance sends to." : "The queue did not load."
           }
           description={notFound ? undefined : failure(queue.error)}
           action={
@@ -165,7 +167,7 @@ export function QueuePage({ provider }: { provider: string }) {
           q ? (
             <LiveState
               state={liveState(live.paused, queue.error)}
-              at={time(q.as_of)}
+              at={time(q.computed_at)}
               updatedAt={queue.dataUpdatedAt}
               onToggle={live.toggle}
             />
@@ -179,19 +181,23 @@ export function QueuePage({ provider }: { provider: string }) {
             variant="primary"
             onClick={() => retry.mutate()}
             loading={retry.isPending}
-            disabled={!row || paused || row.total === 0}
+            disabled={!admin || !row || paused || row.total === 0}
           >
             Retry now
           </Button>
         }
         actions={
           <>
-            <ApiRequestButton requests={queueRequests(provider, paused)} />
+            <ApiRequestButton requests={queueRequests(mailbox, paused)} />
             <Button render={<a href={listHref(list)} />}>
               Messages
               <ArrowRight size={16} aria-hidden />
             </Button>
-            <Button onClick={() => pause.mutate()} loading={pause.isPending} disabled={!row}>
+            <Button
+              onClick={() => pause.mutate()}
+              loading={pause.isPending}
+              disabled={!admin || !row}
+            >
               {paused ? <Play size={16} aria-hidden /> : <Pause size={16} aria-hidden />}
               {paused ? "Resume" : "Pause"}
             </Button>
@@ -199,7 +205,7 @@ export function QueuePage({ provider }: { provider: string }) {
               variant="primary"
               onClick={() => retry.mutate()}
               loading={retry.isPending}
-              disabled={!row || paused || row.total === 0}
+              disabled={!admin || !row || paused || row.total === 0}
             >
               <RefreshCw size={16} aria-hidden />
               Retry now
@@ -268,9 +274,9 @@ export function QueuePage({ provider }: { provider: string }) {
         <Section title="Age" description={`How long the messages for ${label} have waited.`}>
           <AgeMatrix
             label={`Messages in queue for ${label} by age`}
-            rowHeader="Provider"
+            rowHeader="Mailbox"
             columns={q.age_buckets.map((b) => b.label)}
-            rows={[{ id: row.provider.id, label: row.provider.label, values: row.counts }]}
+            rows={[{ id: row.mailbox.id, label: row.mailbox.label, values: row.counts }]}
             total
           />
         </Section>

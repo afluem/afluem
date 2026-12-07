@@ -50,12 +50,17 @@ test("the threat tab lists unknown addresses, and the ranking follows the view",
 
 test("the domain and the window change the URL, and a choice closes its menu", async () => {
   const change = vi.fn();
-  wrap(<Dmarc search={{ domain: "dom_03" }} onSearchChange={change} />);
+  wrap(
+    <Dmarc search={{ domain: "00000003-0000-7000-8000-0000000000d0" }} onSearchChange={change} />,
+  );
   const table = screen.getByRole("table", { name: "Sources" });
   await waitFor(() => expect(within(table).queryByText("SendGrid")).toBeNull());
   fireEvent.click(screen.getByRole("button", { name: /Last 7 days/ }));
   fireEvent.click(await screen.findByRole("menuitemradio", { name: "Last 30 days" }));
-  expect(change).toHaveBeenLastCalledWith({ window: "30d", domain: "dom_03" });
+  expect(change).toHaveBeenLastCalledWith({
+    window: "30d",
+    domain: "00000003-0000-7000-8000-0000000000d0",
+  });
   await waitFor(() =>
     expect(screen.queryByRole("menuitemradio", { name: "Last 30 days" })).toBeNull(),
   );
@@ -68,7 +73,9 @@ test("without reports, the page says how they arrive", async () => {
 });
 
 test("a domain links to its DMARC sources", async () => {
-  wrap(<DomainPage id="dom_01" />);
+  wrap(<DomainPage id="00000001-0000-7000-8000-0000000000d0" />);
   const link = await screen.findByRole("link", { name: "DMARC" });
-  expect(link.getAttribute("href")).toBe("/infrastructure/dmarc?domain=dom_01");
+  expect(link.getAttribute("href")).toBe(
+    "/infrastructure/dmarc?domain=00000001-0000-7000-8000-0000000000d0",
+  );
 });

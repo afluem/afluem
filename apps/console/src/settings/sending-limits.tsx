@@ -10,30 +10,22 @@ import {
 } from "@afluem/react";
 import { useQuery } from "@tanstack/react-query";
 import { CloudOff } from "lucide-react";
-import type { ProviderLimit, SourceLimit } from "../api/index.ts";
+import type { MailboxLimit, SourceLimit } from "../api/index.ts";
 import { failure, SOURCE_TYPE_LABEL } from "../infrastructure/copy.ts";
 import { formatCount } from "../infrastructure/metric-model.ts";
 import { dash, placeholder } from "../infrastructure/placeholder.tsx";
 import { sendingLimitsQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
 
-const PROVIDER_COLUMNS: Column<ProviderLimit>[] = [
-  { id: "provider", header: "Provider", width: 160, cell: (p) => p.provider.label },
+const MAILBOX_COLUMNS: Column<MailboxLimit>[] = [
+  { id: "mailbox", header: "Mailbox", width: 160, cell: (p) => p.mailbox.label },
   {
-    id: "connections",
-    header: "Connections",
-    width: 120,
+    id: "sessions",
+    header: "Sessions per IP",
+    width: 140,
     align: "end",
     mono: true,
-    cell: (p) => `${p.connections_in_use} of ${p.connections}`,
-  },
-  {
-    id: "rate",
-    header: "Per IP",
-    width: 110,
-    align: "end",
-    mono: true,
-    cell: (p) => (p.messages_per_minute ? `${p.messages_per_minute}/min` : dash),
+    cell: (p) => `${p.sessions_in_use} of ${p.sessions}`,
   },
   {
     id: "sent",
@@ -131,41 +123,41 @@ export function SendingLimitsPage() {
             ]}
           />
         </Card>
-        <Card title="Connections" padded>
+        <Card title="Sessions" padded>
           {l ? (
             <Progress
-              label="Connections"
-              value={l.instance.connections_in_use}
-              max={l.instance.connections}
+              label="Sessions"
+              value={l.instance.sessions_in_use}
+              max={l.instance.sessions}
             />
           ) : null}
           <KeyValue
             wide
             items={[
               {
-                label: "Per worker",
-                value: l ? formatCount(l.instance.connections) : "-",
+                label: "Per delivery node",
+                value: l ? formatCount(l.instance.sessions) : "-",
                 mono: true,
               },
               {
                 label: "Open now",
-                value: l ? formatCount(l.instance.connections_in_use) : "-",
+                value: l ? formatCount(l.instance.sessions_in_use) : "-",
                 mono: true,
               },
             ]}
           />
         </Card>
       </div>
-      <section className="af-stack" aria-labelledby="providers-heading">
+      <section className="af-stack" aria-labelledby="mailboxes-heading">
         <Toolbar>
-          <h2 id="providers-heading">By provider</h2>
+          <h2 id="mailboxes-heading">By mailbox</h2>
         </Toolbar>
         <DataTable
-          label="Limits by provider"
-          columns={PROVIDER_COLUMNS}
-          rows={l?.providers ?? []}
-          rowKey={(p) => p.provider.id}
-          {...(l ? {} : placeholder(PROVIDER_COLUMNS, 7))}
+          label="Limits by mailbox"
+          columns={MAILBOX_COLUMNS}
+          rows={l?.mailboxes ?? []}
+          rowKey={(p) => p.mailbox.id}
+          {...(l ? {} : placeholder(MAILBOX_COLUMNS, 7))}
         />
       </section>
       <section className="af-stack" aria-labelledby="sources-heading">

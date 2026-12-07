@@ -23,20 +23,21 @@ test("sources add up the reports of the window, the most messages first", () => 
     ours: false,
     passed: 0,
     reporters: 3,
-    last_seen: "2026-11-30T00:00:00Z",
+    last_seen_at: "2026-11-30T00:00:00Z",
   });
   expect(spoofer?.quarantined).toBe(spoofer?.messages);
   const month = listDmarcSources({ window: "30d" }, NOW, false);
   expect(month.data[0]?.messages ?? 0).toBeGreaterThan((week.data[0]?.messages ?? 0) * 3);
-  expect(listDmarcSources({ domain: "dom_03" }, NOW, false).data.map((s) => s.domain)).toEqual([
-    "example.net",
-    "example.net",
-  ]);
+  expect(
+    listDmarcSources({ domain: "00000003-0000-7000-8000-0000000000d0" }, NOW, false).data.map(
+      (s) => s.domain,
+    ),
+  ).toEqual(["example.net", "example.net"]);
   expect(listDmarcSources({}, NOW, true).data).toEqual([]);
 });
 
 test("reports are one per day, reporter and domain, the latest first", () => {
-  const list = listDmarcReports({ limit: 500 }, NOW, false);
+  const list = listDmarcReports({ limit: 100 }, NOW, false);
   expect(list.data).toHaveLength(7 * 3 * 2);
   expect(list.data[0]).toMatchObject({
     org_name: "google.com",
@@ -117,5 +118,5 @@ test("a window or limit the server refuses is a 400", () => {
   expect(() => listDmarcSources({ class: "spoofed" as "threat" }, NOW, false)).toThrow(ApiError);
   expect(() => getDmarcSeries({ window: "1h" as "7d" }, NOW, false)).toThrow(ApiError);
   expect(() => listDmarcSources({ window: "1h" as "7d" }, NOW, false)).toThrow(ApiError);
-  expect(() => listDmarcReports({ limit: 501 }, NOW, false)).toThrow(ApiError);
+  expect(() => listDmarcReports({ limit: 101 }, NOW, false)).toThrow(ApiError);
 });

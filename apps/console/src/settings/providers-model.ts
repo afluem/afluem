@@ -78,9 +78,6 @@ export const CAPABILITY_LABEL: Record<ProviderCapability["id"], string> = {
   events: "Events",
   account_health: "Account health",
   identities: "Identities",
-  reputation: "Reputation",
-  dns_automation: "DNS automation",
-  dedicated_ips: "Dedicated IPs",
 };
 
 export const CAPABILITY_WORD: Record<ProviderCapabilityState, string> = {

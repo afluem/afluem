@@ -5,45 +5,45 @@ import { instanceSettings, resetMtaSts, sendingLimits, updateMtaStsSettings } fr
 const log = logAt(new Date("2026-11-30T14:37:12Z"));
 
 test("the instance lists its listeners, certificate and queue", () => {
-  const s = instanceSettings(log, false);
+  const s = instanceSettings(log);
   expect(s.listeners.map((l) => [l.port, l.tls, l.auth])).toEqual([
     [25, "starttls_optional", "none"],
     [587, "starttls_required", "required"],
   ]);
   expect(s.queue.lifetime_seconds).toBe(5 * 86_400);
-  expect(s.latest_version).toBeUndefined();
-  expect(instanceSettings(log, true).latest_version).toBe("v0.2.0");
 });
 
 test("what is in use never passes its limit", () => {
   const l = sendingLimits(log);
-  for (const p of l.providers) expect(p.connections_in_use).toBeLessThanOrEqual(p.connections);
-  expect(l.instance.connections_in_use).toBe(
-    l.providers.reduce((n, p) => n + p.connections_in_use, 0),
-  );
-  expect(l.sources.find((s) => s.source.id === "key_01")?.messages_per_hour).toBe(3000);
+  for (const p of l.mailboxes) expect(p.sessions_in_use).toBeLessThanOrEqual(p.sessions);
+  expect(l.instance.sessions_in_use).toBe(l.mailboxes.reduce((n, p) => n + p.sessions_in_use, 0));
+  expect(
+    l.sources.find((s) => s.source.id === "00000001-0000-7000-8000-0000000000a1")
+      ?.messages_per_hour,
+  ).toBe(3000);
 });
 
 test("the instance keeps one SPF record with every sending address, and each domain includes it", async () => {
   const { getDomain } = await import("./domains.ts");
-  const s = instanceSettings(log, false);
+  const s = instanceSettings(log);
   expect(s.spf).toMatchObject({ host: "_spf.mail.example.com", status: "ok" });
   expect(s.spf.value).toMatch(
     /^v=spf1 ip4:203\.0\.113\.24 ip4:203\.0\.113\.25 ip4:203\.0\.113\.26 ip4:203\.0\.113\.27( ip4:\S+)* -all$/,
   );
-  const spf = getDomain("dom_03", new Date(log.now * 1000)).dns_records.find(
-    (r) => r.kind === "spf",
-  );
+  const spf = getDomain(
+    "00000003-0000-7000-8000-0000000000d0",
+    new Date(log.now * 1000),
+  ).dns_records.find((r) => r.kind === "spf");
   expect(spf?.expected).toBe("v=spf1 include:_spf.mail.example.com -all");
 });
 
 test("the MTA-STS mode changes the policy id and the _mta-sts record", () => {
-  const before = instanceSettings(log, false).mta_sts;
+  const before = instanceSettings(log).mta_sts;
   const after = updateMtaStsSettings("enforce");
   expect(after.mode).toBe("enforce");
   expect(after.id).not.toBe(before?.id);
   expect(after.records[2]?.value).toBe(`v=STSv1; id=${after.id}`);
-  expect(instanceSettings(log, false).mta_sts?.mode).toBe("enforce");
+  expect(instanceSettings(log).mta_sts?.mode).toBe("enforce");
   resetMtaSts();
   expect(() => updateMtaStsSettings("none" as "testing")).toThrow(/mode/);
 });

@@ -3,42 +3,37 @@ import type { MessageDetail, MessageStatus, TestSend, TestSendRequest } from "..
 import { PROVIDERS, QUEUE_LIFETIME, R, REPLIES } from "./catalog.ts";
 import { transcript } from "./message-detail.ts";
 import { noise } from "./random.ts";
-import { iso, isoMs } from "./wire.ts";
+import { iso, isoMs, uuidOf } from "./wire.ts";
 
 const POOL_IP: Record<string, string> = { transactional: "203.0.113.24", bulk: "203.0.113.26" };
 
 const sent = new Map<string, MessageDetail>();
 let count = 0;
 
-/** What the receiver answers: an unknown mailbox returns, Microsoft 365 is still throttling, the rest accept. */
+/** What the receiver answers: an unknown mailbox returns, Outlook.com is still throttling, the rest accept. */
 function replyFor(to: string) {
   const [local = "", domain = ""] = to.toLowerCase().split("@");
   if (local.startsWith("nobody") || local.includes("bounce")) return R.unknownUser;
-  if (domain.endsWith("onmicrosoft.com")) return R.rateLimited;
+  if (mailboxFor(domain).id === "outlook") return R.rateLimited;
   return R.ok;
 }
 
-function providerFor(domain: string) {
-  const id =
-    domain === "gmail.com"
-      ? "gmail"
-      : domain.endsWith("onmicrosoft.com")
-        ? "microsoft_365"
-        : "other";
-  const p = PROVIDERS.find((x) => x.id === id);
-  return { id, label: p?.label ?? "Other" };
+/** The mailbox of a recipient domain, as the server tells it: by the provider's own domains, else Other. */
+function mailboxFor(domain: string) {
+  const p = PROVIDERS.find((x) => x.domains.includes(domain.toLowerCase()));
+  return p ? { id: p.id, label: p.label } : { id: "other", label: "Other" };
 }
 
-/** Sends one test, keeps the message it created for this session, and answers with its session. */
+/** Sends one test, keeps the message it created for this session with its session, and answers with its message id. */
 export function sendTest(request: TestSendRequest, now: Date): TestSend {
   const to = request.to.trim();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to))
     throw new ApiError(400, "to must be an email address.");
   const ip = POOL_IP[request.ip_pool];
-  if (!ip) throw new ApiError(400, `No IP pool named ${request.ip_pool}.`);
+  if (!ip)
+    throw new ApiError(422, `no IP pool named ${request.ip_pool}`, { code: "pool_not_found" });
   count += 1;
-  const n = count.toString(36).toUpperCase().padStart(3, "0");
-  const id = `msg_TEST${n}`;
+  const id = uuidOf(0, count, "a");
   const start = now.getTime() / 1000;
   const domain = to.split("@")[1] ?? "";
   const host = `mx.${domain}:25`;
@@ -64,7 +59,7 @@ export function sendTest(request: TestSendRequest, now: Date): TestSend {
         ...(meta.category ? { category: meta.category } : {}),
       }
     : undefined;
-  const result: TestSend["session"] = {
+  const result: MessageDetail["sessions"][number] = {
     number: 1,
     started_at: isoMs(start),
     mx: host,
@@ -84,12 +79,12 @@ export function sendTest(request: TestSendRequest, now: Date): TestSend {
     to,
     subject: "Test from afluem",
     source: { type: "test", id: "test", name: "Send test" },
-    provider: providerFor(domain),
+    mailbox: mailboxFor(domain),
     ip_pool: request.ip_pool,
     status,
     ...(replyObject ? { last_reply: replyObject } : {}),
     attempts: 1,
-    message_id: `<${id.toLowerCase()}@${fromDomain}>`,
+    header_message_id: `<${id}@${fromDomain}>`,
     size_bytes: 3100,
     ip,
     dkim_domain: fromDomain,
@@ -99,12 +94,12 @@ export function sendTest(request: TestSendRequest, now: Date): TestSend {
       { name: "From", value: request.from },
       { name: "To", value: to },
       { name: "Subject", value: "Test from afluem" },
-      { name: "Message-ID", value: `<${id.toLowerCase()}@${fromDomain}>` },
+      { name: "Message-ID", value: `<${id}@${fromDomain}>` },
       { name: "X-Afluem-Source", value: "test" },
     ],
     sessions: [result],
   });
-  return { id: `tst_${n}`, message_id: id, status, session: result };
+  return { message_id: id };
 }
 
 /** A message created by Send test in this session, if the id is one. */

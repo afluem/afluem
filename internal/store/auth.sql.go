@@ -11,15 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const clearFailedLogins = `-- name: ClearFailedLogins :exec
-UPDATE users SET failed_logins = 0, failed_since = NULL WHERE id = $1
-`
-
-func (q *Queries) ClearFailedLogins(ctx context.Context, id pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, clearFailedLogins, id)
-	return err
-}
-
 const countUsers = `-- name: CountUsers :one
 SELECT count(*) FROM users
 `
@@ -29,33 +20,6 @@ func (q *Queries) CountUsers(ctx context.Context) (int64, error) {
 	var count int64
 	err := row.Scan(&count)
 	return count, err
-}
-
-const deleteExpiredSessions = `-- name: DeleteExpiredSessions :exec
-DELETE FROM sessions WHERE token_hash IN (
-    SELECT x.token_hash FROM sessions x WHERE x.expires_at <= $1 OR x.last_seen_at <= $2 LIMIT 100
-)
-`
-
-type DeleteExpiredSessionsParams struct {
-	At         pgtype.Timestamptz
-	IdleBefore pgtype.Timestamptz
-}
-
-func (q *Queries) DeleteExpiredSessions(ctx context.Context, arg DeleteExpiredSessionsParams) error {
-	_, err := q.db.Exec(ctx, deleteExpiredSessions, arg.At, arg.IdleBefore)
-	return err
-}
-
-const deleteExpiredSignupCodes = `-- name: DeleteExpiredSignupCodes :exec
-DELETE FROM signup_codes WHERE email IN (
-    SELECT x.email FROM signup_codes x WHERE x.expires_at <= $1 LIMIT 100
-)
-`
-
-func (q *Queries) DeleteExpiredSignupCodes(ctx context.Context, at pgtype.Timestamptz) error {
-	_, err := q.db.Exec(ctx, deleteExpiredSignupCodes, at)
-	return err
 }
 
 const deleteSession = `-- name: DeleteSession :exec
@@ -77,7 +41,7 @@ func (q *Queries) DeleteSignupCode(ctx context.Context, email string) error {
 }
 
 const getIdentityUser = `-- name: GetIdentityUser :one
-SELECT u.id, u.email, u.name, u.role, u.password_hash, u.failed_logins, u.failed_since, u.created_at FROM identities i JOIN users u ON u.id = i.user_id
+SELECT u.id, u.email, u.name, u.role, u.password_hash, u.created_at FROM identities i JOIN users u ON u.id = i.user_id
 WHERE i.provider = $1 AND i.subject = $2
 `
 
@@ -95,15 +59,13 @@ func (q *Queries) GetIdentityUser(ctx context.Context, arg GetIdentityUserParams
 		&i.Name,
 		&i.Role,
 		&i.PasswordHash,
-		&i.FailedLogins,
-		&i.FailedSince,
 		&i.CreatedAt,
 	)
 	return i, err
 }
 
 const getSessionUser = `-- name: GetSessionUser :one
-SELECT s.token_hash, s.last_seen_at, s.expires_at, s.created_at AS session_created_at, u.id, u.email, u.name, u.role, u.password_hash, u.failed_logins, u.failed_since, u.created_at
+SELECT s.token_hash, s.last_seen_at, s.expires_at, s.created_at AS session_created_at, u.id, u.email, u.name, u.role, u.password_hash, u.created_at
 FROM sessions s JOIN users u ON u.id = s.user_id
 WHERE s.token_hash = $1
 `
@@ -129,8 +91,6 @@ func (q *Queries) GetSessionUser(ctx context.Context, tokenHash []byte) (GetSess
 		&i.User.Name,
 		&i.User.Role,
 		&i.User.PasswordHash,
-		&i.User.FailedLogins,
-		&i.User.FailedSince,
 		&i.User.CreatedAt,
 	)
 	return i, err
@@ -167,7 +127,7 @@ func (q *Queries) GetSignupSender(ctx context.Context) (string, error) {
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, name, role, password_hash, failed_logins, failed_since, created_at FROM users WHERE lower(email) = lower($1)
+SELECT id, email, name, role, password_hash, created_at FROM users WHERE lower(email) = lower($1)
 `
 
 func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
@@ -179,8 +139,6 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 		&i.Name,
 		&i.Role,
 		&i.PasswordHash,
-		&i.FailedLogins,
-		&i.FailedSince,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -190,7 +148,7 @@ const insertFirstAdmin = `-- name: InsertFirstAdmin :one
 INSERT INTO users (email, name, role, password_hash, created_at)
 SELECT $1, $2, 'admin', $3, $4
 WHERE NOT EXISTS (SELECT 1 FROM users)
-RETURNING id, email, name, role, password_hash, failed_logins, failed_since, created_at
+RETURNING id, email, name, role, password_hash, created_at
 `
 
 type InsertFirstAdminParams struct {
@@ -214,8 +172,6 @@ func (q *Queries) InsertFirstAdmin(ctx context.Context, arg InsertFirstAdminPara
 		&i.Name,
 		&i.Role,
 		&i.PasswordHash,
-		&i.FailedLogins,
-		&i.FailedSince,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -249,7 +205,7 @@ func (q *Queries) InsertIdentity(ctx context.Context, arg InsertIdentityParams) 
 const insertMember = `-- name: InsertMember :one
 INSERT INTO users (email, name, role, password_hash, created_at)
 VALUES ($1, $2, 'member', $3, $4)
-RETURNING id, email, name, role, password_hash, failed_logins, failed_since, created_at
+RETURNING id, email, name, role, password_hash, created_at
 `
 
 type InsertMemberParams struct {
@@ -273,8 +229,6 @@ func (q *Queries) InsertMember(ctx context.Context, arg InsertMemberParams) (Use
 		&i.Name,
 		&i.Role,
 		&i.PasswordHash,
-		&i.FailedLogins,
-		&i.FailedSince,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -323,24 +277,6 @@ func (q *Queries) ListSignupDomains(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	return items, nil
-}
-
-const recordFailedLogin = `-- name: RecordFailedLogin :exec
-UPDATE users SET
-    failed_logins = CASE WHEN failed_since IS NULL OR failed_since <= $2 THEN 1 ELSE failed_logins + 1 END,
-    failed_since = CASE WHEN failed_since IS NULL OR failed_since <= $2 THEN $3 ELSE failed_since END
-WHERE id = $1
-`
-
-type RecordFailedLoginParams struct {
-	ID          pgtype.UUID
-	WindowStart pgtype.Timestamptz
-	At          pgtype.Timestamptz
-}
-
-func (q *Queries) RecordFailedLogin(ctx context.Context, arg RecordFailedLoginParams) error {
-	_, err := q.db.Exec(ctx, recordFailedLogin, arg.ID, arg.WindowStart, arg.At)
-	return err
 }
 
 const recordSignupCodeAttempt = `-- name: RecordSignupCodeAttempt :exec

@@ -5,6 +5,27 @@ info:
   description: >-
     The public HTTP API of an Afluem instance. Every path is under /v1 and
     changes to it are additive; a breaking change needs a new major path.
+    An operation marked x-stability-level alpha may still change and is
+    left out of the published reference.
+
+    Every error is RFC 9457 problem details with a code member, a
+    snake_case name a client can branch on, such as pool_not_found or
+    rate_limited. Ids are UUIDs. A paged list answers data, has_more and
+    next_cursor; pass next_cursor back as cursor for the next page.
+
+    A request body may be at most 1 MiB, or about 14.3 MiB for sendEmail;
+    a larger one answers 413. A limit per client address keeps guessing
+    and floods out: after 20 answers of 401 or 429, the address may make
+    one further request every 3 seconds. Past a limit the API answers 429
+    with Retry-After in seconds. Each instance process keeps its own
+    count.
+
+    Roles: an admin changes the instance's infrastructure and security
+    (IPs, pools, domains, provider connections, webhooks, queues,
+    suppressions, MTA-STS, sign-up, and other people's API keys and MCP
+    clients); a member reads everything, sends, and manages their own
+    API keys, MCP clients and reports. A member's change of the former
+    answers 403 with code admin_required.
   license:
     name: Apache-2.0
     identifier: Apache-2.0
@@ -37,9 +58,8 @@ paths:
       operationId: getInstance
       summary: Show the state of this instance
       description: >-
-        The host name and version of the instance, a newer release when one
-        exists, each SMTP listener, the delivery queue and the size of the
-        database that holds it.
+        The host name and version of the instance, each SMTP listener, the
+        delivery queue and the size of the database that holds it.
       tags: [Instance]
       responses:
         "200":
@@ -48,6 +68,37 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Instance"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/nodes:
+    get:
+      operationId: listNodes
+      summary: List the delivery nodes
+      description: >-
+        Each delivery process that reported in the last 24 hours, by its
+        AFLUEM_NODE_ID: whether it is live (it reported within 90 seconds),
+        its network interface on Amazon EC2, the settings it delivers
+        with and how many sending addresses it owns. A node sends only
+        from the addresses it owns; a pool whose addresses no live node
+        owns holds its mail, and the test send answers 409 with code
+        no_live_node.
+      tags: [Instance]
+      x-stability-level: alpha
+      responses:
+        "200":
+          description: The nodes, by id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NodeList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/stats/delivery:
@@ -72,6 +123,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DeliveryStats"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/stats/sources:
@@ -95,6 +152,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SourceStatsList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/stats/replies:
@@ -132,7 +195,7 @@ paths:
             maximum: 5
             default: 0
         - $ref: "#/components/parameters/SourceFilter"
-        - $ref: "#/components/parameters/ProviderFilter"
+        - $ref: "#/components/parameters/MailboxFilter"
         - $ref: "#/components/parameters/SendingDomainFilter"
         - $ref: "#/components/parameters/IpPoolFilter"
       responses:
@@ -142,6 +205,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ReplyStatsList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/findings:
@@ -157,8 +226,8 @@ paths:
         account_enforcement, account_rate_near_review (80% of the 5% bounce
         and 0.1% complaint levels at which Amazon SES reviews an account),
         account_sandbox, send_paused, and mailbox_deferring (a tenth of the
-        last hour's mail to a mailbox provider deferred, from 100 messages).
-        For account health, since is when the latest check saw it.
+        last hour's mail to a mailbox deferred, from 100 messages).
+        For account health, first_seen_at is when the latest check saw it.
       tags: [Instance]
       responses:
         "200":
@@ -167,6 +236,10 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/FindingList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/messages:
@@ -184,10 +257,11 @@ paths:
         - $ref: "#/components/parameters/MessageSearch"
         - $ref: "#/components/parameters/MessageStatusFilter"
         - $ref: "#/components/parameters/SourceFilter"
-        - $ref: "#/components/parameters/ProviderFilter"
+        - $ref: "#/components/parameters/MailboxFilter"
         - $ref: "#/components/parameters/SendingDomainFilter"
         - $ref: "#/components/parameters/IpPoolFilter"
         - $ref: "#/components/parameters/IpFilter"
+        - $ref: "#/components/parameters/EngagementFilter"
         - $ref: "#/components/parameters/Start"
         - $ref: "#/components/parameters/End"
         - $ref: "#/components/parameters/MessageSort"
@@ -200,6 +274,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/MessageList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/messages/{id}:
@@ -218,16 +298,18 @@ paths:
           required: true
           schema:
             type: string
+            format: uuid
         - $ref: "#/components/parameters/Window"
         - $ref: "#/components/parameters/Start"
         - $ref: "#/components/parameters/End"
         - $ref: "#/components/parameters/MessageSearch"
         - $ref: "#/components/parameters/MessageStatusFilter"
         - $ref: "#/components/parameters/SourceFilter"
-        - $ref: "#/components/parameters/ProviderFilter"
+        - $ref: "#/components/parameters/MailboxFilter"
         - $ref: "#/components/parameters/SendingDomainFilter"
         - $ref: "#/components/parameters/IpPoolFilter"
         - $ref: "#/components/parameters/IpFilter"
+        - $ref: "#/components/parameters/EngagementFilter"
         - $ref: "#/components/parameters/MessageSort"
       responses:
         "200":
@@ -236,6 +318,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/MessageDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/auth/state:
@@ -254,6 +344,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AuthState"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/auth/signup:
@@ -268,7 +360,8 @@ paths:
         verifySignUp exchanges for the account. An email that already has
         an account gets the same 202 and no code. A new code replaces the
         last one, at most once a minute. Sign up answers 403 while it is
-        closed or the domain is not allowed.
+        closed or the domain is not allowed. One client address may sign
+        up 20 times at once, then once every 30 seconds.
       tags: [Auth]
       security: []
       requestBody:
@@ -290,6 +383,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SignUpPending"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/auth/signup/verify:
@@ -298,7 +399,8 @@ paths:
       summary: Confirm a sign up with the emailed code
       description: >-
         Creates the account of a pending sign up as a member and signs it in.
-        A code lasts 15 minutes; after 5 wrong codes the sign up has to
+        One client address may try 10 codes at once, then one every 6
+        seconds. A code lasts 15 minutes; after 5 wrong codes the sign up has to
         start again. A wrong, expired or unknown code answers 400 without
         saying which.
       tags: [Auth]
@@ -316,6 +418,16 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/auth/{provider}/start:
@@ -338,6 +450,12 @@ paths:
               required: true
               schema:
                 type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/auth/{provider}/callback:
@@ -375,6 +493,10 @@ paths:
               required: true
               schema:
                 type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/auth/login:
@@ -383,9 +505,12 @@ paths:
       summary: Log in
       description: >-
         Signs in with email and password and sets the session cookie. A
-        wrong email or password answers 401 without saying which; after 10
-        failures in 15 minutes an account answers 429 until the 15 minutes
-        pass.
+        wrong email or password answers 401 without saying which. One
+        address may try 10 times at once, then once every 6 seconds. After
+        20 answers of 401 or 429 to one client address, from any
+        operation, the address may make one request every 3 seconds and
+        the rest answer 429 with Retry-After; a log in from another
+        address is not delayed.
       tags: [Auth]
       security: []
       requestBody:
@@ -401,6 +526,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/auth/logout:
@@ -413,6 +546,10 @@ paths:
       responses:
         "204":
           description: Logged out.
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/me:
@@ -427,6 +564,10 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/User"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/emails:
@@ -441,8 +582,8 @@ paths:
         Authorization Bearer. With Idempotency-Key, a retry within 24
         hours answers the first response without queuing again. A key
         with messages_per_hour answers 429, with Retry-After in seconds,
-        when its recipients of the last hour and this request's would pass
-        it; nothing is queued.
+        when its recipients of the current UTC hour and this request's
+        would pass it; nothing is queued.
       tags: [Emails]
       security:
         - apiKey: []
@@ -477,6 +618,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/EmailQueued"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/api-keys:
@@ -484,8 +637,9 @@ paths:
       operationId: listApiKeys
       summary: List API keys
       description: >-
-        Every API key, newest first, revoked ones included. The secret is
-        never shown again after the key is created; prefix identifies it.
+        Every API key, newest first, revoked ones included, with who
+        created it. The secret is never shown again after the key is
+        created; prefix identifies it.
       tags: [API keys]
       responses:
         "200":
@@ -494,6 +648,10 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiKeyList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
     post:
@@ -502,8 +660,10 @@ paths:
       description: >-
         Creates a key that sends mail through POST /v1/emails and SMTP
         submission. The answer holds the whole key once; the instance
-        keeps only its SHA-256. The MCP server at /mcp takes no API key:
-        its clients sign in over OAuth.
+        keeps only its SHA-256. The signed-in user owns the key: a member
+        changes and revokes only their own keys, an admin any key. The
+        MCP server at /mcp takes no API key: its clients sign in over
+        OAuth.
       tags: [API keys]
       requestBody:
         required: true
@@ -518,12 +678,25 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiKeyCreated"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/api-keys/{id}:
     patch:
       operationId: updateApiKey
       summary: Change an API key's hourly limit
+      description: >-
+        A member changes only a key they created; another key answers 403
+        with code admin_required.
       tags: [API keys]
       parameters:
         - name: id
@@ -531,6 +704,7 @@ paths:
           required: true
           schema:
             type: string
+            format: uuid
       requestBody:
         required: true
         content:
@@ -544,6 +718,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiKey"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
     delete:
@@ -551,7 +737,9 @@ paths:
       summary: Revoke an API key
       description: >-
         The key stops authenticating at once. It stays in the list with
-        revoked_at, so the mail it sent keeps naming it.
+        revoked_at, so the mail it sent keeps naming it. A member revokes
+        only a key they created; another key answers 403 with code
+        admin_required.
       tags: [API keys]
       parameters:
         - name: id
@@ -559,9 +747,20 @@ paths:
           required: true
           schema:
             type: string
+            format: uuid
       responses:
         "204":
           description: Revoked.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/oauth/consent:
@@ -592,6 +791,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OAuthConsent"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
     post:
@@ -617,6 +822,16 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OAuthRedirect"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/request-logs:
@@ -648,6 +863,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/RequestLogList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/request-logs/{id}:
@@ -660,7 +881,10 @@ paths:
         headers, passwords, codes, API keys and OAuth tokens show as
         [redacted]. A body is kept up to AFLUEM_REQUEST_LOG_BODY_LIMIT
         bytes (16 KiB by default, 0 keeps none); body_truncated says when
-        it was cut. An SMTP submission shows the envelope and the reply.
+        it was cut. The request body of a send (POST /v1/emails, the
+        message of an SMTP DATA) is left out and marked truncated unless
+        the instance sets AFLUEM_REQUEST_LOG_SEND_BODIES. An SMTP
+        submission shows the envelope and the reply.
       tags: [Request logs]
       parameters:
         - name: id
@@ -668,6 +892,7 @@ paths:
           required: true
           schema:
             type: string
+            format: uuid
       responses:
         "200":
           description: The request.
@@ -675,6 +900,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/RequestLogDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/mcp/clients:
@@ -696,6 +929,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/McpClientList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/mcp/clients/{id}:
@@ -713,9 +952,20 @@ paths:
           required: true
           schema:
             type: string
+            format: uuid
       responses:
         "204":
           description: Disconnected.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/domains:
@@ -734,6 +984,10 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DomainList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
     post:
@@ -766,6 +1020,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DomainDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/domains/{id}:
@@ -779,6 +1045,7 @@ paths:
           required: true
           schema:
             type: string
+            format: uuid
       responses:
         "200":
           description: The domain.
@@ -786,6 +1053,66 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DomainDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: updateDomain
+      summary: Update a domain
+      description: >-
+        Changes the fields the body names and keeps the others; an empty
+        body changes nothing. Today a domain has one changeable field,
+        tracking. Tracking is off for a new domain. With opens on, the instance adds
+        a 1x1 pixel to the HTML part of each message from the domain; with
+        clicks on, it rewrites the http and https links of the HTML part
+        to the tracking host, <subdomain>.<domain>, which redirects to the
+        original address. Plain text parts stay as they are. The tracking
+        host needs the CNAME record kind tracking, to the instance's
+        track host, track.<hostname>; until DNS returns it, mail goes out untracked and
+        the domain needs attention. A change checks the domain's records
+        at once when the instance has AFLUEM_HOSTNAME. A field left out
+        keeps its value.
+      tags: [Domains]
+      x-stability-level: alpha
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DomainUpdate"
+      responses:
+        "200":
+          description: The domain after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DomainDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/domains/{id}/check:
@@ -802,6 +1129,7 @@ paths:
           required: true
           schema:
             type: string
+            format: uuid
       responses:
         "200":
           description: The domain after the check.
@@ -809,6 +1137,16 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DomainDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/dmarc/sources:
@@ -836,14 +1174,8 @@ paths:
             messages first.
           schema:
             $ref: "#/components/schemas/DmarcClass"
-        - name: limit
-          in: query
-          description: The most rows to return, the most messages first.
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 500
-            default: 100
+        - $ref: "#/components/parameters/PageLimit"
+        - $ref: "#/components/parameters/Cursor"
       responses:
         "200":
           description: The sources.
@@ -851,6 +1183,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DmarcSourceList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/dmarc/series:
@@ -872,6 +1210,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DmarcSeries"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/dmarc/reports:
@@ -887,14 +1231,8 @@ paths:
       parameters:
         - $ref: "#/components/parameters/DmarcWindow"
         - $ref: "#/components/parameters/DmarcDomain"
-        - name: limit
-          in: query
-          description: The most reports to return, the latest first.
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 500
-            default: 100
+        - $ref: "#/components/parameters/PageLimit"
+        - $ref: "#/components/parameters/Cursor"
       responses:
         "200":
           description: The reports.
@@ -902,6 +1240,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DmarcReportList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/tlsrpt/reports:
@@ -918,14 +1262,8 @@ paths:
       tags: [TLS reports]
       parameters:
         - $ref: "#/components/parameters/DmarcWindow"
-        - name: limit
-          in: query
-          description: The most reports to return, the latest first.
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 500
-            default: 100
+        - $ref: "#/components/parameters/PageLimit"
+        - $ref: "#/components/parameters/Cursor"
       responses:
         "200":
           description: The reports.
@@ -933,6 +1271,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TlsReportList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/ip-pools:
@@ -950,6 +1294,10 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/IpPoolList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
     post:
@@ -976,23 +1324,43 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/IpPool"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
-  /v1/ip-pools/{id}:
+  /v1/ip-pools/{ip_pool}:
     delete:
       operationId: deleteIpPool
       summary: Delete an empty IP pool
       description: A pool with addresses or mail waiting in its queue, or the default pool, answers 409.
       tags: [IPs]
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
+        - $ref: "#/components/parameters/IpPoolName"
       responses:
         "204":
           description: Deleted.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/suppressions:
@@ -1028,6 +1396,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SuppressionList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
     post:
@@ -1050,6 +1424,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Suppression"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/webhooks:
@@ -1067,6 +1453,10 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/WebhookList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
     post:
@@ -1092,6 +1482,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/WebhookCreated"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/webhooks/{id}:
@@ -1105,6 +1507,7 @@ paths:
           required: true
           schema:
             type: string
+            format: uuid
       responses:
         "200":
           description: The endpoint.
@@ -1112,6 +1515,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Webhook"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
     delete:
@@ -1125,9 +1536,20 @@ paths:
           required: true
           schema:
             type: string
+            format: uuid
       responses:
         "204":
           description: The endpoint is gone.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/webhooks/{id}/deliveries:
@@ -1144,6 +1566,7 @@ paths:
           required: true
           schema:
             type: string
+            format: uuid
         - name: status
           in: query
           style: form
@@ -1161,6 +1584,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/WebhookDeliveryList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/webhooks/{id}/deliveries/{delivery_id}:
@@ -1174,11 +1605,13 @@ paths:
           required: true
           schema:
             type: string
+            format: uuid
         - name: delivery_id
           in: path
           required: true
           schema:
             type: string
+            format: uuid
       responses:
         "200":
           description: The delivery.
@@ -1186,6 +1619,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/WebhookDeliveryDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/settings/instance:
@@ -1193,7 +1634,7 @@ paths:
       operationId: getInstanceSettings
       summary: Show how this instance is set up
       description: >-
-        The name it gives in HELO, each SMTP listener with its TLS and
+        Its host name, each SMTP listener with its TLS and
         authentication, the certificate it presents, how long the queue
         keeps a message and how it retries, and its database.
       tags: [Settings]
@@ -1204,6 +1645,10 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/InstanceSettings"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/settings/sign-up:
@@ -1222,6 +1667,10 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SignUpSettings"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
     put:
@@ -1245,6 +1694,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SignUpSettings"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/settings/mta-sts:
@@ -1274,6 +1735,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/InstanceMtaSts"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/settings/sending-limits:
@@ -1282,10 +1755,11 @@ paths:
       summary: Show the sending limits and how much of each is in use
       description: >-
         The instance-wide rate and session limits, the limits per
-        receiving provider, and the hourly limit of each active API key,
-        each with its use now. Providers are the known mailbox providers,
-        and any other recipient domain while it has sessions open.
+        mailbox, and the hourly limit of each active API key, each with
+        its use now. Mailboxes are the known ones, such as gmail, and any
+        other recipient domain while it has sessions open.
       tags: [Settings]
+      x-stability-level: alpha
       responses:
         "200":
           description: The limits.
@@ -1293,17 +1767,28 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SendingLimits"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/test-sends:
     post:
       operationId: sendTest
-      summary: Send a test message and wait for the receiver's reply
+      summary: Queue a test message
       description: >-
-        Sends one short message from the given address through the given
-        IP pool and answers when the receiving server replies to it, with
-        the whole SMTP session. The message is kept like any other.
+        Queues one short message from the given address through the given
+        IP pool, due before every other message of the pool, and answers
+        202 with its message_id at once. A delivery node that owns an
+        address of the pool sends it; read GET /v1/messages/{id} for its
+        sessions and status. 409 with code no_ready_address when the pool
+        has no address ready to send, or no_live_node when no live
+        delivery node owns one; 422 with code pool_not_found for an
+        unknown pool. The message is kept like any
+        other.
       tags: [Messages]
+      x-stability-level: alpha
       requestBody:
         required: true
         content:
@@ -1311,12 +1796,26 @@ paths:
             schema:
               $ref: "#/components/schemas/TestSendRequest"
       responses:
-        "200":
-          description: The receiving server replied.
+        "202":
+          description: The message is queued.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/TestSend"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/ips/{address}:
@@ -1325,7 +1824,7 @@ paths:
       summary: Show one sending address
       description: >-
         Its reverse DNS against the HELO name, its warm-up day by day, what
-        each mailbox provider did with its mail over the last 24 hours,
+        each mailbox did with its mail over the last 24 hours,
         and whether it is on a blocklist.
       tags: [IPs]
       parameters:
@@ -1341,6 +1840,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/IpDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/ips/{address}/move:
@@ -1364,10 +1871,12 @@ paths:
           application/json:
             schema:
               type: object
-              required: [pool_id]
+              required: [ip_pool]
               properties:
-                pool_id:
+                ip_pool:
                   type: string
+                  description: The name of the pool; an unknown name answers 422 with code pool_not_found.
+                  examples: [transactional]
       responses:
         "200":
           description: The address.
@@ -1375,6 +1884,20 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/IpAddress"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/ips/{address}/pause:
@@ -1409,6 +1932,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/IpAddress"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/ips/{address}/resume:
@@ -1430,6 +1965,16 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/IpAddress"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/ips/{address}/replace:
@@ -1455,6 +2000,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/IpAddress"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/suppressions/{recipient}:
@@ -1479,6 +2036,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SuppressionDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
     delete:
@@ -1507,24 +2072,31 @@ paths:
       responses:
         "204":
           description: The record is gone.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
-  /v1/queues/{provider}/retry:
+  /v1/queues/{mailbox}/retry:
     post:
       operationId: retryQueue
-      summary: Try every message waiting for a provider now
+      summary: Try every message waiting for a mailbox now
       description: >-
         Moves the next attempt of each message the instance delivers
-        itself that waits for the provider after a deferral to now, and
-        answers how many. A paused provider answers 409; a provider that
-        is not a mailbox provider, such as gmail or other, answers 404.
+        itself that waits for the mailbox after a deferral to now, and
+        answers how many. A paused mailbox answers 409 with code
+        queue_paused; an id that is not a mailbox, such as gmail or
+        other, answers 404.
       tags: [Stats]
       parameters:
-        - name: provider
-          in: path
-          required: true
-          schema:
-            type: string
+        - $ref: "#/components/parameters/Mailbox"
       responses:
         "200":
           description: How many messages will be tried now.
@@ -1532,50 +2104,74 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/QueueRetry"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
-  /v1/queues/{provider}/pause:
+  /v1/queues/{mailbox}/pause:
     post:
       operationId: pauseQueue
-      summary: Hold the mail for a provider
+      summary: Hold the mail for a mailbox
       description: >-
-        The instance makes no delivery attempt to the provider until it
+        The instance makes no delivery attempt to the mailbox until it
         is resumed; its messages keep waiting and keep their queue
-        lifetime. Pausing a paused provider keeps when it was paused.
+        lifetime. Pausing a paused mailbox keeps when it was paused.
       tags: [Stats]
       parameters:
-        - name: provider
-          in: path
-          required: true
-          schema:
-            type: string
+        - $ref: "#/components/parameters/Mailbox"
       responses:
         "200":
-          description: The provider's queue, paused.
+          description: The mailbox's queue, paused.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/QueueState"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
-  /v1/queues/{provider}/resume:
+  /v1/queues/{mailbox}/resume:
     post:
       operationId: resumeQueue
-      summary: Send to a paused provider again
+      summary: Send to a paused mailbox again
       tags: [Stats]
       parameters:
-        - name: provider
-          in: path
-          required: true
-          schema:
-            type: string
+        - $ref: "#/components/parameters/Mailbox"
       responses:
         "200":
-          description: The provider's queue, sending.
+          description: The mailbox's queue, sending.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/QueueState"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/webhooks/{id}/disable:
@@ -1590,6 +2186,7 @@ paths:
           required: true
           schema:
             type: string
+            format: uuid
       responses:
         "200":
           description: The endpoint, disabled.
@@ -1597,6 +2194,16 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Webhook"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/webhooks/{id}/enable:
@@ -1611,6 +2218,7 @@ paths:
           required: true
           schema:
             type: string
+            format: uuid
       responses:
         "200":
           description: The endpoint, enabled.
@@ -1618,6 +2226,16 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Webhook"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/webhooks/{id}/deliveries/{delivery_id}/redeliver:
@@ -1632,11 +2250,13 @@ paths:
           required: true
           schema:
             type: string
+            format: uuid
         - name: delivery_id
           in: path
           required: true
           schema:
             type: string
+            format: uuid
       responses:
         "200":
           description: The delivery with the new attempt.
@@ -1644,9 +2264,21 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/WebhookDeliveryDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
-  /v1/ip-pools/{id}/ips:
+  /v1/ip-pools/{ip_pool}/ips:
     post:
       operationId: addIp
       summary: Add an address to a pool
@@ -1661,11 +2293,7 @@ paths:
         is set.
       tags: [IPs]
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
+        - $ref: "#/components/parameters/IpPoolName"
       responses:
         "201":
           description: The address, provisioning.
@@ -1673,9 +2301,21 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/IpAddress"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
-  /v1/ip-pools/{id}/adopt:
+  /v1/ip-pools/{ip_pool}/adopt:
     post:
       operationId: adoptIp
       summary: Adopt an Elastic IP into a pool
@@ -1690,11 +2330,7 @@ paths:
         releases an adopted address.
       tags: [IPs]
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
+        - $ref: "#/components/parameters/IpPoolName"
       requestBody:
         required: true
         content:
@@ -1720,6 +2356,20 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/IpAddress"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/ips/discovered:
@@ -1739,6 +2389,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DiscoveredIpList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/stats/metrics:
@@ -1795,7 +2451,7 @@ paths:
             default: 0
         - $ref: "#/components/parameters/TopLimit"
         - $ref: "#/components/parameters/SourceFilter"
-        - $ref: "#/components/parameters/ProviderFilter"
+        - $ref: "#/components/parameters/MailboxFilter"
         - $ref: "#/components/parameters/SendingDomainFilter"
         - $ref: "#/components/parameters/IpPoolFilter"
       responses:
@@ -1805,6 +2461,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/MetricsReport"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/reports/catalog:
@@ -1817,6 +2479,7 @@ paths:
         description and, for a metric, its unit, group and the direction it
         improves in. New datasets, dimensions and metrics may appear.
       tags: [Reports]
+      x-stability-level: alpha
       responses:
         "200":
           description: The catalog.
@@ -1824,6 +2487,10 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ReportCatalog"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/reports/query:
@@ -1841,6 +2508,7 @@ paths:
         seconds, or has more than 10,000 rows, answers 422 with what to
         narrow.
       tags: [Reports]
+      x-stability-level: alpha
       requestBody:
         required: true
         content:
@@ -1854,6 +2522,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ReportResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/reports:
@@ -1864,6 +2544,7 @@ paths:
         The built-in reports first, then the reports shared with the
         instance and the caller's own, by name.
       tags: [Reports]
+      x-stability-level: alpha
       responses:
         "200":
           description: The reports.
@@ -1871,6 +2552,10 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SavedReportList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
     post:
@@ -1881,6 +2566,7 @@ paths:
         caller or shared with every user of the instance. An instance
         holds at most 500 saved reports.
       tags: [Reports]
+      x-stability-level: alpha
       requestBody:
         required: true
         content:
@@ -1894,6 +2580,20 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SavedReport"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/reports/{id}:
@@ -1901,6 +2601,7 @@ paths:
       operationId: getReport
       summary: Show a saved report
       tags: [Reports]
+      x-stability-level: alpha
       parameters:
         - name: id
           in: path
@@ -1908,6 +2609,7 @@ paths:
           description: A saved report's id, or builtin- and the name of a built-in report.
           schema:
             type: string
+            format: uuid
       responses:
         "200":
           description: The report.
@@ -1915,6 +2617,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SavedReport"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
     patch:
@@ -1925,6 +2635,7 @@ paths:
         admin changes any shared one; a built-in report does not change,
         but can be saved as a copy.
       tags: [Reports]
+      x-stability-level: alpha
       parameters:
         - name: id
           in: path
@@ -1932,6 +2643,7 @@ paths:
           description: A saved report's id, or builtin- and the name of a built-in report.
           schema:
             type: string
+            format: uuid
       requestBody:
         required: true
         content:
@@ -1945,6 +2657,22 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SavedReport"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
     delete:
@@ -1952,6 +2680,7 @@ paths:
       summary: Delete a saved report
       description: Who may change a report may delete it.
       tags: [Reports]
+      x-stability-level: alpha
       parameters:
         - name: id
           in: path
@@ -1959,9 +2688,22 @@ paths:
           description: A saved report's id, or builtin- and the name of a built-in report.
           schema:
             type: string
+            format: uuid
       responses:
         "204":
           description: The report is gone.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/reports/{id}/run:
@@ -1972,6 +2714,7 @@ paths:
         Runs the report's definition now, as queryReport does: a window
         ends now, a fixed range stays fixed.
       tags: [Reports]
+      x-stability-level: alpha
       parameters:
         - name: id
           in: path
@@ -1979,6 +2722,7 @@ paths:
           description: A saved report's id, or builtin- and the name of a built-in report.
           schema:
             type: string
+            format: uuid
       responses:
         "200":
           description: The report.
@@ -1986,6 +2730,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ReportResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/reports/{id}/export:
@@ -2002,6 +2758,7 @@ paths:
         +, -, @, a tab or a carriage return gets a leading ' so a
         spreadsheet does not run it.
       tags: [Reports]
+      x-stability-level: alpha
       parameters:
         - name: id
           in: path
@@ -2009,6 +2766,7 @@ paths:
           description: A saved report's id, or builtin- and the name of a built-in report.
           schema:
             type: string
+            format: uuid
         - name: format
           in: query
           description: The file format; only csv.
@@ -2028,6 +2786,16 @@ paths:
             text/csv:
               schema:
                 type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/stats/queue:
@@ -2035,16 +2803,17 @@ paths:
       operationId: getStatsQueue
       summary: Show the messages waiting in the queue now
       description: >-
-        The deferred messages at this moment, by mailbox provider and by
-        how long they have waited, with the sending rate of the last 10
-        minutes against the limit set for each provider. The queue holds
-        the messages a provider deferred, which the provider retries, and
-        the outbox the instance has not sent yet; expiring_24h counts only
-        the outbox, whose lifetime is AFLUEM_SEND_GIVE_UP_AFTER.
+        The deferred messages at this moment, by mailbox and by how long
+        they have waited, with the sending rate of the last 10 minutes to
+        each mailbox. The queue holds the messages a provider connection
+        deferred, which the provider retries, and
+        the messages the instance's own MTA has not delivered yet;
+        expiring_24h counts only the latter, whose lifetime is
+        AFLUEM_SEND_GIVE_UP_AFTER.
       tags: [Stats]
       parameters:
         - $ref: "#/components/parameters/SourceFilter"
-        - $ref: "#/components/parameters/ProviderFilter"
+        - $ref: "#/components/parameters/MailboxFilter"
         - $ref: "#/components/parameters/SendingDomainFilter"
         - $ref: "#/components/parameters/IpPoolFilter"
       responses:
@@ -2054,6 +2823,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/QueueSnapshot"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/providers:
@@ -2077,6 +2852,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ProviderRegionList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
     post:
@@ -2100,6 +2881,16 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ProviderConnection"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/providers/{id}:
@@ -2119,6 +2910,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ProviderConnectionDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/providers/{id}/verify:
@@ -2148,6 +2947,20 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ProviderAccessCheck"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/providers/{id}/discovery:
@@ -2169,6 +2982,16 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ProviderDiscovery"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/providers/{id}/event-stream:
@@ -2191,6 +3014,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ProviderEventStream"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
     put:
@@ -2220,6 +3051,22 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ProviderEventStream"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/providers/{id}/check:
@@ -2240,6 +3087,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ProviderConnectionDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
   /v1/providers/{id}/disconnect:
@@ -2263,6 +3122,20 @@ paths:
       responses:
         "204":
           description: The connection is gone.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Problem"
 components:
@@ -2273,6 +3146,7 @@ components:
       required: true
       schema:
         type: string
+        format: uuid
     Start:
       name: start
       in: query
@@ -2305,10 +3179,26 @@ components:
       schema:
         type: string
         enum: [github, google]
-    ProviderFilter:
-      name: provider
+    Mailbox:
+      name: mailbox
+      in: path
+      required: true
+      description: A mailbox id, such as gmail.
+      schema:
+        type: string
+        maxLength: 64
+    IpPoolName:
+      name: ip_pool
+      in: path
+      required: true
+      description: The name of an IP pool; an unknown name answers 404 with code pool_not_found.
+      schema:
+        type: string
+        maxLength: 63
+    MailboxFilter:
+      name: mailbox
       in: query
-      description: Keep messages to any of these mailbox providers, by provider id.
+      description: Keep messages to any of these mailboxes, by mailbox id such as gmail.
       style: form
       explode: true
       schema:
@@ -2436,8 +3326,9 @@ components:
       name: q
       in: query
       description: >-
-        Words that must all appear in the recipient, the subject or the
-        message id, in any case.
+        One term: a message whose id, provider message id or Message-ID
+        header (with or without its angle brackets) equals it, or whose
+        recipient address or subject starts with it, in any case.
       schema:
         type: string
         maxLength: 200
@@ -2451,6 +3342,19 @@ components:
         type: array
         items:
           $ref: "#/components/schemas/MessageStatus"
+    EngagementFilter:
+      name: engagement
+      in: query
+      description: >-
+        Keep messages a person opened or clicked: a machine open or click,
+        such as Apple Mail Privacy Protection or a link scanner, does not
+        count.
+      style: form
+      explode: true
+      schema:
+        type: array
+        items:
+          $ref: "#/components/schemas/EngagementType"
     MessageSort:
       name: sort
       in: query
@@ -2485,7 +3389,7 @@ components:
         forwarder or mailing list passed it on: the receiver says so
         (forwarded, trusted_forwarder, mailing_list, or local_policy with
         arc=pass), the source only forwards, or the mail carries the
-        instance's DKIM signature and a mailbox provider delivered it.
+        instance's DKIM signature and a mailbox delivered it.
         noncompliant failed from the instance or a known sender without
         that evidence, Google and Microsoft 365 included: a setting the
         domain owner can fix. threat failed from an unknown source without
@@ -2532,10 +3436,11 @@ components:
         the domain at the sender.
     DmarcSource:
       type: object
-      required: [domain_id, domain, source_ip, ours, ptr_confirmed, classes, messages, passed, dkim_passed, spf_passed, quarantined, rejected, reporters, last_seen]
+      required: [domain_id, domain, source_ip, ours, ptr_confirmed, classes, messages, passed, dkim_passed, spf_passed, quarantined, rejected, reporters, last_seen_at]
       properties:
         domain_id:
           type: string
+          format: uuid
         domain:
           type: string
           examples: [example.com]
@@ -2585,13 +3490,13 @@ components:
           type: integer
           format: int64
           description: How many organizations reported the source.
-        last_seen:
+        last_seen_at:
           type: string
           format: date-time
           description: The end of the latest report period that names it.
     DmarcSourceList:
       type: object
-      required: [window, from, totals, data]
+      required: [window, from, totals, data, has_more]
       properties:
         window:
           $ref: "#/components/schemas/DmarcWindow"
@@ -2604,6 +3509,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/DmarcSource"
+        has_more:
+          type: boolean
+        next_cursor:
+          type: string
+          description: Present when has_more; pass it as cursor for the next page.
     DmarcDay:
       type: object
       required: [day, compliant, forwarded, noncompliant, threat]
@@ -2642,8 +3552,10 @@ components:
       properties:
         id:
           type: string
+          format: uuid
         domain_id:
           type: string
+          format: uuid
         domain:
           type: string
         org_name:
@@ -2675,7 +3587,7 @@ components:
           format: date-time
     DmarcReportList:
       type: object
-      required: [window, from, data]
+      required: [window, from, data, has_more]
       properties:
         window:
           $ref: "#/components/schemas/DmarcWindow"
@@ -2686,6 +3598,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/DmarcReport"
+        has_more:
+          type: boolean
+        next_cursor:
+          type: string
+          description: Present when has_more; pass it as cursor for the next page.
     TlsReportFailure:
       type: object
       required: [result_type, failed_session_count]
@@ -2732,6 +3649,7 @@ components:
       properties:
         id:
           type: string
+          format: uuid
         org_name:
           type: string
           description: The organization that sent the report.
@@ -2755,7 +3673,7 @@ components:
             $ref: "#/components/schemas/TlsReportPolicy"
     TlsReportList:
       type: object
-      required: [window, from, data]
+      required: [window, from, data, has_more]
       properties:
         window:
           $ref: "#/components/schemas/DmarcWindow"
@@ -2766,6 +3684,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/TlsReport"
+        has_more:
+          type: boolean
+        next_cursor:
+          type: string
+          description: Present when has_more; pass it as cursor for the next page.
     StatsWindow:
       type: string
       enum: ["1h", "24h", "7d"]
@@ -2907,7 +3830,6 @@ components:
         - protocol
         - content
         - policy
-        - owner_changed
         - sender_authentication
         - sender_address
         - transport_security
@@ -2938,8 +3860,8 @@ components:
         last_seen_at:
           type: string
           format: date-time
-        top_provider:
-          description: The mailbox provider that gave this reply most often.
+        top_mailbox:
+          description: The mailbox that gave this reply most often.
           allOf:
             - $ref: "#/components/schemas/DimensionValue"
         deferred_first:
@@ -2966,10 +3888,11 @@ components:
         type:
           type: string
           description: >-
-            provider is a mailbox provider, such as gmail; connection is a
-            provider connection of the instance. New types may appear, so a
+            mailbox is a receiving mailbox service, such as gmail;
+            connection is a provider connection of the instance, such as
+            Amazon SES; node is a delivery node. New types may appear, so a
             client shows a subject of a type it does not know by its name.
-          x-extensible-enum: [domain, ip, pool, listener, queue, provider, webhook, connection]
+          x-extensible-enum: [domain, ip, pool, listener, queue, mailbox, webhook, connection, node]
         id:
           type: string
         name:
@@ -2977,7 +3900,7 @@ components:
           description: How the subject is written in the console, such as example.com or 203.0.113.25.
     Finding:
       type: object
-      required: [id, severity, code, title, detail, subject, since]
+      required: [id, severity, code, title, detail, subject, first_seen_at]
       properties:
         id:
           type: string
@@ -3000,7 +3923,7 @@ components:
           description: What was observed and its consequence.
         subject:
           $ref: "#/components/schemas/FindingSubject"
-        since:
+        first_seen_at:
           type: string
           format: date-time
           description: When a check first found it.
@@ -3021,7 +3944,7 @@ components:
       properties:
         name:
           type: string
-          enum: [smtp, submission, submissions]
+          enum: [smtp, submission]
         port:
           type: integer
           examples: [25]
@@ -3037,20 +3960,20 @@ components:
       properties:
         hostname:
           type: string
-          description: The name the instance gives in HELO and EHLO.
+          description: >-
+            The instance host name: the name its inbound listener greets
+            with, and the name each sending address is named under
+            (o1.<hostname>), which is that address's PTR and HELO name.
           examples: [mail.example.com]
         version:
           type: string
           examples: [v0.1.0]
-        latest_version:
-          type: string
-          description: A newer release, when the instance knows of one.
-          examples: [v0.2.0]
         listeners:
           type: array
           description: >-
-            The listeners a process in the submission mode ran; state is
-            stopped when none reported for 90 seconds.
+            The SMTP listeners processes ran: submission in the edge role,
+            inbound in the delivery role; state is stopped when none
+            reported for 90 seconds.
           items:
             $ref: "#/components/schemas/Listener"
         queue:
@@ -3079,6 +4002,60 @@ components:
             size_bytes:
               type: integer
               minimum: 0
+    Node:
+      type: object
+      required: [id, live, started_at, last_seen_at, settings, addresses]
+      properties:
+        id:
+          type: string
+          description: The node's AFLUEM_NODE_ID.
+          examples: [mta-1]
+        live:
+          type: boolean
+          description: True when it reported within 90 seconds.
+        started_at:
+          type: string
+          format: date-time
+        last_seen_at:
+          type: string
+          format: date-time
+        interface:
+          type: string
+          description: Its Amazon EC2 network interface, whose addresses it owns; absent off EC2.
+          examples: [eni-0123456789abcdef0]
+        settings:
+          $ref: "#/components/schemas/NodeSettings"
+        addresses:
+          type: integer
+          minimum: 0
+          description: The sending addresses it owns.
+    NodeSettings:
+      type: object
+      description: The settings the node delivers with, as its environment sets them.
+      required: [batch, messages_per_second, sessions_per_mailbox, sessions_per_domain]
+      properties:
+        batch:
+          type: integer
+          description: How many messages it delivers at once (AFLUEM_SEND_BATCH_SIZE).
+        messages_per_second:
+          type: integer
+          description: The instance rate it shares with every node (AFLUEM_SEND_MX_RATE); 0 for no limit.
+        sessions_per_mailbox:
+          type: integer
+          description: >-
+            The most sessions from one address to one known mailbox, such as
+            gmail; 0 takes each mailbox's own default.
+        sessions_per_domain:
+          type: integer
+          description: The most sessions from one address to any other recipient domain.
+    NodeList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Node"
     MessageStatus:
       type: string
       description: >-
@@ -3106,11 +4083,12 @@ components:
             - $ref: "#/components/schemas/ReplyCategory"
     Message:
       type: object
-      required: [id, created_at, from, to, subject, provider, status]
+      required: [id, created_at, from, to, subject, mailbox, status]
       properties:
         id:
           type: string
-          examples: [msg_01JDX4Q8ZK3V7Q2M]
+          format: uuid
+          examples: [0193a5c2-7d4e-7b1a-9f0e-2c6d8e4b1a3f]
         created_at:
           type: string
           format: date-time
@@ -3128,11 +4106,11 @@ components:
           description: The Subject header, decoded; empty when the message has none.
         source:
           $ref: "#/components/schemas/Source"
-        provider:
+        mailbox:
           description: >-
-            The mailbox provider of the recipient, resolved from its MX hosts
-            at delivery, or from its domain for a message read from a
-            provider.
+            The mailbox of the recipient, such as gmail, resolved from its MX
+            hosts at delivery, or from its domain for a message read from a
+            provider connection.
           allOf:
             - $ref: "#/components/schemas/DimensionValue"
         ip_pool:
@@ -3160,6 +4138,26 @@ components:
           type: integer
           minimum: 0
           description: Delivery attempts that finished; absent for a message read from a provider.
+        engagement:
+          description: >-
+            Its opens and clicks, machine ones included, as getMessage
+            counts them; present when the instance tracked the message and
+            it has any.
+          allOf:
+            - $ref: "#/components/schemas/EngagementCounts"
+    EngagementType:
+      type: string
+      enum: [opened, clicked]
+    EngagementCounts:
+      type: object
+      required: [opens, clicks]
+      properties:
+        opens:
+          type: integer
+          minimum: 0
+        clicks:
+          type: integer
+          minimum: 0
     MessageList:
       allOf:
         - $ref: "#/components/schemas/WindowBounds"
@@ -3238,7 +4236,7 @@ components:
         - peak_per_minute
     MetricDimension:
       type: string
-      enum: [time, provider, sending_domain, source, ip_pool]
+      enum: [time, mailbox, sending_domain, source, ip_pool]
       default: time
     MetricValues:
       type: object
@@ -3364,7 +4362,7 @@ components:
           maxItems: 2
           items:
             type: string
-          examples: [["provider", "sending_domain"]]
+          examples: [["mailbox", "sending_domain"]]
         granularity:
           type: string
           description: >-
@@ -3385,7 +4383,7 @@ components:
         filters:
           type: object
           description: >-
-            Per dimension, the values to keep: provider ids, sending
+            Per dimension, the values to keep: mailbox ids, sending
             domains, source ids, IP pool names, reply codes, enhanced
             codes, categories, public addresses, reporters, source
             addresses, dispositions, DKIM and SPF results, policy domains
@@ -3394,7 +4392,7 @@ components:
             type: array
             items:
               type: string
-          examples: [{"ip_pool": ["default"], "provider": ["gmail"]}]
+          examples: [{"ip_pool": ["default"], "mailbox": ["gmail"]}]
         compare:
           type: string
           description: previous_period adds the period before the range; none, the default, does not.
@@ -3480,6 +4478,7 @@ components:
       properties:
         id:
           type: string
+          format: uuid
         name:
           type: string
         description:
@@ -3585,11 +4584,11 @@ components:
         max_seconds:
           type: integer
           description: Absent for the last bucket.
-    QueueProviderRow:
+    QueueMailboxRow:
       type: object
-      required: [provider, total, counts, rate_per_minute]
+      required: [mailbox, total, counts, rate_per_minute]
       properties:
-        provider:
+        mailbox:
           $ref: "#/components/schemas/DimensionValue"
         total:
           type: integer
@@ -3600,19 +4599,16 @@ components:
             type: integer
         rate_per_minute:
           type: number
-          description: Messages sent to this provider per minute over the last 10 minutes.
-        limit_per_minute:
-          type: integer
-          description: The limit set for this provider, when one is.
+          description: Messages sent to this mailbox per minute over the last 10 minutes.
         paused_at:
           type: string
           format: date-time
-          description: When the provider's queue was paused; absent while it sends.
+          description: When the mailbox's queue was paused; absent while it sends.
     QueueSnapshot:
       type: object
-      required: [as_of, total, never_attempted, retrying, oldest_seconds, expiring_24h, age_buckets, providers]
+      required: [computed_at, total, never_attempted, retrying, oldest_seconds, expiring_24h, age_buckets, mailboxes]
       properties:
-        as_of:
+        computed_at:
           type: string
           format: date-time
         total:
@@ -3632,11 +4628,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/QueueAgeBucket"
-        providers:
+        mailboxes:
           type: array
-          description: The providers with messages in the queue or a limit, the most messages first.
+          description: The mailboxes with messages in the queue or paused, the most messages first.
           items:
-            $ref: "#/components/schemas/QueueProviderRow"
+            $ref: "#/components/schemas/QueueMailboxRow"
     ReplySampleText:
       type: object
       required: [text, count, last_seen_at]
@@ -3724,17 +4720,19 @@ components:
           description: True when position or total reached its limit, so it is a lower bound.
         previous_id:
           type: string
+          format: uuid
           description: The message above it in that list.
         next_id:
           type: string
+          format: uuid
           description: The message below it in that list.
     MessageDetail:
       allOf:
         - $ref: "#/components/schemas/Message"
         - type: object
-          required: [message_id, headers, sessions]
+          required: [header_message_id, headers, sessions]
           properties:
-            message_id:
+            header_message_id:
               type: string
               description: The Message-ID header.
             size_bytes:
@@ -3767,6 +4765,67 @@ components:
                 $ref: "#/components/schemas/Session"
             neighbors:
               $ref: "#/components/schemas/MessageNeighbors"
+            engagement:
+              $ref: "#/components/schemas/MessageEngagement"
+    EngagementMachine:
+      type: string
+      description: >-
+        Who made an open or click that no person made: apple_mpp, Apple
+        Mail Privacy Protection, which loads every image of a message when
+        it arrives; scanner, a security scanner or link preview that
+        fetches links; prefetch, a browser or client that loads ahead with
+        a Purpose or Sec-Purpose prefetch header.
+      enum: [apple_mpp, scanner, prefetch]
+    EngagementEvent:
+      type: object
+      required: [type, occurred_at]
+      properties:
+        type:
+          $ref: "#/components/schemas/EngagementType"
+        occurred_at:
+          type: string
+          format: date-time
+        url:
+          type: string
+          description: The address a click went to.
+          examples: [https://example.com/pricing]
+        link:
+          type: integer
+          minimum: 0
+          description: The position of the clicked link in the HTML part, from 0.
+        user_agent:
+          type: string
+        ip:
+          type: string
+          description: The client address the tracking host saw.
+        machine:
+          $ref: "#/components/schemas/EngagementMachine"
+    MessageEngagement:
+      type: object
+      required: [opens, clicks, events]
+      description: >-
+        The opens and clicks of a message the instance tracked; absent when
+        it has none.
+      properties:
+        opens:
+          type: integer
+          description: Every open, machine ones included.
+        clicks:
+          type: integer
+          description: Every click, machine ones included.
+        opened_at:
+          type: string
+          format: date-time
+          description: The first open a person made.
+        clicked_at:
+          type: string
+          format: date-time
+          description: The first click a person made.
+        events:
+          type: array
+          description: Newest first, the latest 50.
+          items:
+            $ref: "#/components/schemas/EngagementEvent"
     AuthState:
       type: object
       required: [setup_required, signup_open, providers]
@@ -3855,6 +4914,7 @@ components:
       properties:
         email:
           type: string
+          maxLength: 254
         password:
           type: string
           maxLength: 256
@@ -3864,6 +4924,7 @@ components:
       properties:
         id:
           type: string
+          format: uuid
         email:
           type: string
         name:
@@ -3925,7 +4986,9 @@ components:
           examples: [billing]
         ip_pool:
           type: string
-          description: The name of the IP pool to send through; the default pool when absent.
+          description: >-
+            The name of the IP pool to send through; the default pool when
+            absent. An unknown name answers 422 with code pool_not_found.
     EmailQueued:
       type: object
       required: [data, suppressed]
@@ -3946,6 +5009,7 @@ components:
       properties:
         id:
           type: string
+          format: uuid
           description: The message id, as Messages shows it.
         to:
           type: string
@@ -3974,8 +5038,8 @@ components:
       minimum: 1
       maximum: 100000000
       description: >-
-        The most recipients the key may send to in any hour; absent for no
-        limit. Each recipient of a request counts as one message.
+        The most recipients the key may send to in each UTC hour; absent
+        for no limit. Each recipient of a request counts as one message.
     ApiKeyUpdate:
       type: object
       required: [messages_per_hour]
@@ -3984,13 +5048,14 @@ components:
           type: integer
           minimum: 0
           maximum: 100000000
-          description: The most recipients the key may send to in any hour; 0 removes the limit.
+          description: The most recipients the key may send to in each UTC hour; 0 removes the limit.
     ApiKey:
       type: object
       required: [id, name, prefix, created_at]
       properties:
         id:
           type: string
+          format: uuid
         name:
           type: string
           examples: [billing-service]
@@ -4010,6 +5075,20 @@ components:
           format: date-time
         messages_per_hour:
           $ref: "#/components/schemas/MessagesPerHour"
+        created_by:
+          description: The user who created the key; absent when that user was deleted.
+          allOf:
+            - $ref: "#/components/schemas/UserRef"
+    UserRef:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          examples: [Ana Souza]
     OAuthConsent:
       type: object
       required: [client_id, client_name, redirect_uri, scope]
@@ -4087,17 +5166,19 @@ components:
           description: For an MCP client, the person who authorized it.
         grant_id:
           type: string
+          format: uuid
           description: >-
             For an MCP client, the OAuth grant the request used. The id is
             the client's, so a new authorization stays the same actor with
             a new grant.
     RequestLog:
       type: object
-      required: [id, at, source, method, path, status, duration_ms]
+      required: [id, received_at, source, method, path, status, duration_ms]
       properties:
         id:
           type: string
-        at:
+          format: uuid
+        received_at:
           type: string
           format: date-time
           description: When the request arrived.
@@ -4140,6 +5221,7 @@ components:
           type: array
           items:
             type: string
+            format: uuid
           description: The messages the request queued.
     RequestLogBody:
       type: object
@@ -4154,7 +5236,7 @@ components:
           description: The body as text, absent when empty.
         body_truncated:
           type: boolean
-          description: True when the body was longer than the instance's limit (AFLUEM_REQUEST_LOG_BODY_LIMIT, 16 KiB by default) and only its start was kept.
+          description: True when the body was longer than the instance's limit (AFLUEM_REQUEST_LOG_BODY_LIMIT, 16 KiB by default) and only its start was kept, or when it is the request body of a send, which the log leaves out unless AFLUEM_REQUEST_LOG_SEND_BODIES is set.
     RequestLogDetail:
       allOf:
         - $ref: "#/components/schemas/RequestLog"
@@ -4194,6 +5276,7 @@ components:
       properties:
         id:
           type: string
+          format: uuid
         name:
           type: string
           description: The name the client registered with.
@@ -4252,9 +5335,10 @@ components:
     RecordKind:
       type: string
       description: >-
-        tracking is the CNAME click.<domain> to the instance's tracking
-        host, which carries the links and the open pixel of marketing mail.
-        dmarc_report is the TXT record, in the zone of the instance's
+        tracking is the CNAME <subdomain>.<domain> (click.<domain> by
+        default) to the instance's track host, track.<hostname>, which serves the open
+        pixel and the redirects of tracked links; a domain needs it only
+        while open or click tracking is on. dmarc_report is the TXT record, in the zone of the instance's
         hostname, that lets it receive the domain's DMARC reports (RFC 7489
         section 7.1); a domain in the same organizational domain as the
         hostname needs none. mta_sts is the CNAME _mta-sts.bounce.<domain>
@@ -4314,17 +5398,69 @@ components:
           description: The answer as DNS gave it, or NXDOMAIN.
         ms:
           type: number
+    DomainTrackingState:
+      type: string
+      description: >-
+        off when opens and clicks are both off; pending while the tracking
+        CNAME is not verified, so mail goes out untracked; active once it
+        is, and the instance tracks the domain's mail.
+      enum: ["off", pending, active]
+    DomainTracking:
+      type: object
+      required: [opens, clicks, subdomain, host, state]
+      properties:
+        opens:
+          type: boolean
+          description: Adds a 1x1 pixel to the HTML part of each message.
+        clicks:
+          type: boolean
+          description: Sends the http and https links of the HTML part through the tracking host.
+        subdomain:
+          type: string
+          description: The label of the tracking host under the domain.
+          examples: [click]
+        host:
+          type: string
+          description: The tracking host, <subdomain>.<domain>, that tracked links and the pixel use.
+          examples: [click.example.com]
+        state:
+          $ref: "#/components/schemas/DomainTrackingState"
+    DomainTrackingUpdate:
+      type: object
+      properties:
+        opens:
+          type: boolean
+        clicks:
+          type: boolean
+        subdomain:
+          type: string
+          minLength: 1
+          maxLength: 63
+          pattern: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"
+          description: >-
+            One DNS label, such as click or links. A change asks for the
+            CNAME of the new host, which starts pending.
+          examples: [links]
+    DomainUpdate:
+      type: object
+      description: The fields to change; a field left out keeps its value.
+      properties:
+        tracking:
+          $ref: "#/components/schemas/DomainTrackingUpdate"
     Domain:
       type: object
-      required: [id, name, status, records, created_at]
+      required: [id, name, status, records, tracking, created_at]
       properties:
         id:
           type: string
+          format: uuid
         name:
           type: string
           examples: [example.com]
         status:
           $ref: "#/components/schemas/DomainStatus"
+        tracking:
+          $ref: "#/components/schemas/DomainTracking"
         records:
           type: array
           items:
@@ -4372,6 +5508,12 @@ components:
         address:
           type: string
           examples: [203.0.113.25]
+        node:
+          type: string
+          description: >-
+            The id of the delivery node that owns the address and sends
+            from it; absent while no node owns it, when it sends nothing.
+          examples: [mta-1]
         managed_by:
           type: string
           enum: [afluem, external]
@@ -4408,16 +5550,13 @@ components:
         deferred_rate_24h:
           type: number
           description: Deferred attempts over attempts, 0 to 1.
-        paused:
-          type: object
-          required: [at]
-          description: Present while the address is paused; state is then paused.
-          properties:
-            at:
-              type: string
-              format: date-time
-            reason:
-              type: string
+        paused_at:
+          type: string
+          format: date-time
+          description: When the address was paused; present while state is paused.
+        pause_reason:
+          type: string
+          description: Why it was paused, when the person who paused it said.
     DiscoveredIpList:
       type: object
       required: [data]
@@ -4450,10 +5589,8 @@ components:
           description: When it cannot be adopted, why and what to do.
     IpPool:
       type: object
-      required: [id, name, ips, sources]
+      required: [name, ips, sources]
       properties:
-        id:
-          type: string
         name:
           type: string
           examples: [transactional]
@@ -4477,12 +5614,10 @@ components:
     SuppressionReason:
       type: string
       description: >-
-        hard_bounce: the address or its domain does not exist. soft_bounce:
-        repeated temporary failures, such as a full mailbox; always
-        expires. complaint: the recipient reported a message as spam.
-        unsubscribe: the recipient asked to stop the topic. manual: an
-        operator or a rule decided.
-      enum: [hard_bounce, soft_bounce, complaint, unsubscribe, manual]
+        hard_bounce: the address or its domain does not exist. complaint:
+        the recipient reported a message as spam. manual: a person or an
+        agent added it.
+      enum: [hard_bounce, complaint, manual]
     Suppression:
       type: object
       required: [recipient, topic, reason, occurred_at, created_at]
@@ -4505,7 +5640,8 @@ components:
             - $ref: "#/components/schemas/Source"
         message_id:
           type: string
-          description: The message whose bounce, complaint or unsubscribe made the record, when one did.
+          format: uuid
+          description: The message whose bounce or complaint made the record, when one did.
         occurred_at:
           type: string
           format: date-time
@@ -4537,17 +5673,13 @@ components:
       description: >-
         The active records that match q, by reason, whatever the reason
         filter: what each choice of the filter would list.
-      required: [all, hard_bounce, soft_bounce, complaint, unsubscribe, manual]
+      required: [all, hard_bounce, complaint, manual]
       properties:
         all:
           type: integer
         hard_bounce:
           type: integer
-        soft_bounce:
-          type: integer
         complaint:
-          type: integer
-        unsubscribe:
           type: integer
         manual:
           type: integer
@@ -4562,11 +5694,15 @@ components:
         events:
           type: array
           minItems: 1
-          maxItems: 6
-          description: The event types to receive; "message.*" is every message event.
+          maxItems: 8
+          description: >-
+            The event types to receive; "message.*" is every message event.
+            message.opened and message.clicked come from open and click
+            tracking, each open or click once, with machine set when a
+            mailbox's image proxy or a link scanner made it.
           items:
             type: string
-            enum: ["message.*", message.delivered, message.deferred, message.returned, message.complained, message.unsubscribed]
+            enum: ["message.*", message.delivered, message.deferred, message.returned, message.complained, message.unsubscribed, message.opened, message.clicked]
     WebhookCreated:
       allOf:
         - $ref: "#/components/schemas/Webhook"
@@ -4578,14 +5714,20 @@ components:
               description: The signing secret, whsec_ and 32 bytes in base64; shown only here.
     WebhookEventType:
       type: string
-      enum: [message.delivered, message.deferred, message.returned, message.complained, message.unsubscribed]
+      description: >-
+        message.unsubscribed comes only from a provider connection's
+        events, such as an Amazon SES subscription event; the instance's
+        own mail has none. message.opened and message.clicked come only
+        from mail the instance tracked.
+      enum: [message.delivered, message.deferred, message.returned, message.complained, message.unsubscribed, message.opened, message.clicked]
     Webhook:
       type: object
       required: [id, url, status, events, secret_hint, retry, deliveries_24h, created_at]
       properties:
         id:
           type: string
-          examples: [wh_01]
+          format: uuid
+          examples: [0193a5c4-1b2e-7c3d-8e4f-5a6b7c8d9e0f]
         url:
           type: string
           format: uri
@@ -4645,12 +5787,14 @@ components:
       properties:
         id:
           type: string
+          format: uuid
         event_id:
           type: string
         event_type:
           $ref: "#/components/schemas/WebhookEventType"
         message_id:
           type: string
+          format: uuid
           description: The message the event is about.
         status:
           $ref: "#/components/schemas/WebhookDeliveryStatus"
@@ -4722,6 +5866,7 @@ components:
           properties:
             webhook_id:
               type: string
+              format: uuid
             max_attempts:
               type: integer
               description: How many tries it gets before it fails.
@@ -4753,7 +5898,7 @@ components:
       properties:
         name:
           type: string
-          enum: [smtp, submission, submissions]
+          enum: [smtp, submission]
         address:
           type: string
           description: The address it binds, 0.0.0.0 for every interface.
@@ -4764,8 +5909,8 @@ components:
           type: string
           description: >-
             starttls_optional offers STARTTLS; starttls_required refuses
-            MAIL before it; implicit starts in TLS.
-          enum: [starttls_optional, starttls_required, implicit]
+            MAIL before it.
+          enum: [starttls_optional, starttls_required]
         auth:
           type: string
           enum: [none, required]
@@ -4779,10 +5924,11 @@ components:
       properties:
         hostname:
           type: string
-          description: The name the instance gives in HELO and EHLO.
+          description: >-
+            The instance host name: the name its inbound listener greets
+            with, and the name each sending address is named under
+            (o1.<hostname>), which is that address's PTR and HELO name.
         version:
-          type: string
-        latest_version:
           type: string
         started_at:
           type: string
@@ -4790,8 +5936,9 @@ components:
         listeners:
           type: array
           description: >-
-            The listeners a process in the submission mode ran. state is
-            stopped when none reported for 90 seconds.
+            The SMTP listeners processes ran: submission in the edge role,
+            inbound in the delivery role. state is stopped when none
+            reported for 90 seconds.
           items:
             $ref: "#/components/schemas/ListenerSettings"
         certificate:
@@ -4799,9 +5946,9 @@ components:
           description: >-
             The ACME certificate of the hostname the listeners present,
             once the CA issued it. status is warn once its renewal, due 30
-            days before not_after, is 10 days late, and fail once it
+            days before expires_at, is 10 days late, and fail once it
             expired.
-          required: [names, issuer, not_after, status]
+          required: [names, issuer, expires_at, status]
           properties:
             names:
               type: array
@@ -4809,7 +5956,7 @@ components:
                 type: string
             issuer:
               type: string
-            not_after:
+            expires_at:
               type: string
               format: date-time
             status:
@@ -4904,19 +6051,16 @@ components:
         value:
           type: string
           examples: ["v=STSv1; id=3f9c2a7d41b0e6c85d12"]
-    ProviderLimit:
+    MailboxLimit:
       type: object
-      required: [provider, connections, connections_in_use, sent_last_minute]
+      required: [mailbox, sessions, sessions_in_use, sent_last_minute]
       properties:
-        provider:
+        mailbox:
           $ref: "#/components/schemas/DimensionValue"
-        connections:
+        sessions:
           type: integer
           description: The most sessions open at once from one sending address to it.
-        messages_per_minute:
-          type: integer
-          description: The most messages per minute from each IP; absent for no limit.
-        connections_in_use:
+        sessions_in_use:
           type: integer
         sent_last_minute:
           type: integer
@@ -4931,30 +6075,31 @@ components:
           description: The most it may send per hour; absent for no limit.
         sent_last_hour:
           type: integer
+          description: Recipients it queued in the current UTC hour.
     SendingLimits:
       type: object
-      required: [instance, providers, sources]
+      required: [instance, mailboxes, sources]
       properties:
         instance:
           type: object
-          required: [messages_per_second, connections, rate_last_minute, connections_in_use]
+          required: [messages_per_second, sessions, rate_last_minute, sessions_in_use]
           properties:
             messages_per_second:
               type: integer
-              description: The most messages a second delivered to MX hosts, over every worker; 0 for no limit.
-            connections:
+              description: The most messages a second delivered to MX hosts, over every delivery node; 0 for no limit.
+            sessions:
               type: integer
-              description: The most sessions one worker opens at once.
+              description: The most sessions one delivery node opens at once.
             rate_last_minute:
               type: number
               description: Messages per second, averaged over the last minute.
-            connections_in_use:
+            sessions_in_use:
               type: integer
-              description: Messages being delivered now, over every worker.
-        providers:
+              description: Messages being delivered now, over every delivery node.
+        mailboxes:
           type: array
           items:
-            $ref: "#/components/schemas/ProviderLimit"
+            $ref: "#/components/schemas/MailboxLimit"
         sources:
           type: array
           items:
@@ -4974,20 +6119,15 @@ components:
           description: An address at the instance's hostname or one of its domains.
         ip_pool:
           type: string
-          description: The name of the pool to send through.
+          description: The name of the pool to send through; an unknown name answers 422 with code pool_not_found.
     TestSend:
       type: object
-      required: [id, message_id, status, session]
+      required: [message_id]
       properties:
-        id:
-          type: string
         message_id:
           type: string
+          format: uuid
           description: The message it created, in Messages like any other.
-        status:
-          $ref: "#/components/schemas/MessageStatus"
-        session:
-          $ref: "#/components/schemas/Session"
     IpPtrState:
       type: string
       description: matches when the PTR equals the HELO name and resolves back to the address.
@@ -5015,19 +6155,15 @@ components:
       allOf:
         - $ref: "#/components/schemas/IpAddress"
         - type: object
-          required: [pool, helo, providers, blocklists]
+          required: [ip_pool, helo, mailboxes, blocklists]
           properties:
-            pool:
-              type: object
-              required: [id, name]
-              properties:
-                id:
-                  type: string
-                name:
-                  type: string
+            ip_pool:
+              type: string
+              description: The name of the pool the address sends for.
+              examples: [transactional]
             helo:
               type: string
-              description: The name the instance gives in HELO; the PTR should equal it or a name in its domain.
+              description: The name this address gives in HELO, o<n>.<hostname> (or its kept name when adopted); the PTR should equal it.
             warmup_days:
               type: array
               description: The last days of the warm-up, oldest first; present while the address warms up.
@@ -5044,14 +6180,14 @@ components:
                     type: integer
                   sent:
                     type: integer
-            providers:
+            mailboxes:
               type: array
-              description: What each mailbox provider did with the address's mail over the last 24 hours.
+              description: What each mailbox did with the address's mail over the last 24 hours.
               items:
                 type: object
-                required: [provider, delivered, deferred, returned]
+                required: [mailbox, delivered, deferred, returned]
                 properties:
-                  provider:
+                  mailbox:
                     $ref: "#/components/schemas/DimensionValue"
                   delivered:
                     type: integer
@@ -5093,17 +6229,17 @@ components:
           enum: [suppressed, not_suppressed]
     QueueRetry:
       type: object
-      required: [provider, retried]
+      required: [mailbox, retried]
       properties:
-        provider:
+        mailbox:
           $ref: "#/components/schemas/DimensionValue"
         retried:
           type: integer
     QueueState:
       type: object
-      required: [provider]
+      required: [mailbox]
       properties:
-        provider:
+        mailbox:
           $ref: "#/components/schemas/DimensionValue"
         paused_at:
           type: string
@@ -5175,7 +6311,8 @@ components:
       properties:
         connection_id:
           type: string
-          examples: [prv_01]
+          format: uuid
+          examples: [0193a5c4-2c3d-7e4f-9a0b-1c2d3e4f5a6b]
         provider:
           $ref: "#/components/schemas/ProviderKind"
         account_id:
@@ -5268,7 +6405,8 @@ components:
       properties:
         id:
           type: string
-          examples: [prv_01]
+          format: uuid
+          examples: [0193a5c4-2c3d-7e4f-9a0b-1c2d3e4f5a6b]
         provider:
           $ref: "#/components/schemas/ProviderKind"
         mode:
@@ -5429,7 +6567,7 @@ components:
       enum: [SEND, REJECT, BOUNCE, COMPLAINT, DELIVERY, OPEN, CLICK, RENDERING_FAILURE, DELIVERY_DELAY, SUBSCRIPTION]
     ProviderEvent:
       type: object
-      required: [id, type, at, recipient]
+      required: [id, type, occurred_at, recipient]
       properties:
         id:
           type: string
@@ -5439,7 +6577,7 @@ components:
           description: The state Afluem gives the message; absent for an event that does not change it.
           allOf:
             - $ref: "#/components/schemas/MessageStatus"
-        at:
+        occurred_at:
           type: string
           format: date-time
         recipient:
@@ -5562,6 +6700,7 @@ components:
       properties:
         id:
           type: string
+          format: uuid
         checked_at:
           type: string
           format: date-time
@@ -5591,15 +6730,15 @@ components:
       type: string
       description: >-
         on works now; not_granted needs a permission the role lacks;
-        not_set_up needs its own setup, or is not built in this version.
-      enum: [on, not_granted, not_set_up]
+        not_set_up needs its own setup, such as the event stream.
+      enum: ["on", not_granted, not_set_up]
     ProviderCapability:
       type: object
       required: [id, state]
       properties:
         id:
           type: string
-          enum: [events, account_health, identities, reputation, dns_automation, dedicated_ips]
+          enum: [events, account_health, identities]
         state:
           $ref: "#/components/schemas/ProviderCapabilityState"
     ProviderConnectionDetail:
@@ -5637,17 +6776,55 @@ components:
     Problem:
       type: object
       description: An error, as RFC 9457 problem details.
-      required: [type, title, status]
+      required: [type, title, status, code]
       properties:
         type:
           type: string
-          description: A URI that identifies the problem type.
+          description: A URI that identifies the problem type; about:blank for every problem today.
         title:
           type: string
           description: A short summary of the problem type.
         status:
           type: integer
           description: The HTTP status code.
+        code:
+          type: string
+          description: >-
+            What went wrong, in snake_case, stable across releases, so a
+            client can branch on it without reading detail. Each status
+            has a general code (invalid_request, unauthenticated,
+            forbidden, not_found, method_not_allowed, conflict, payload_too_large,
+            unprocessable, rate_limited, internal_error, unavailable,
+            upstream_failed) and some errors a more precise one, such as
+            pool_not_found, pool_name_taken, no_live_node, queue_paused or
+            admin_required. New codes may appear.
+          x-extensible-enum:
+            - invalid_request
+            - unauthenticated
+            - forbidden
+            - admin_required
+            - origin_refused
+            - signup_closed
+            - not_found
+            - pool_not_found
+            - method_not_allowed
+            - conflict
+            - pool_name_taken
+            - pool_not_empty
+            - no_live_node
+            - no_ready_address
+            - queue_paused
+            - already_suppressed
+            - domain_exists
+            - payload_too_large
+            - unprocessable
+            - rate_limited
+            - internal_error
+            - not_implemented
+            - upstream_failed
+            - unavailable
+            - secret_key_missing
+          examples: [pool_not_found]
         detail:
           type: string
           description: What happened in this occurrence.
@@ -5670,6 +6847,84 @@ components:
   responses:
     Problem:
       description: An error.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    BadRequest:
+      description: >-
+        A parameter or a field the operation does not take, such as an
+        enum value or a number out of range; code invalid_request. The
+        detail names it. Nothing was changed.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Unauthorized:
+      description: >-
+        No valid session cookie, or for sendEmail no valid API key; code
+        unauthenticated. Each 401 counts toward the per-address limit of
+        refused requests.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Forbidden:
+      description: >-
+        The signed-in user may not do this: code admin_required when only
+        an admin may, origin_refused when a change does not come from the
+        console's own origin, forbidden otherwise.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    NotFound:
+      description: >-
+        What the path names does not exist; code not_found, or a precise
+        one such as pool_not_found.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Conflict:
+      description: >-
+        The request conflicts with the instance's state; the code says
+        how, such as pool_name_taken, pool_not_empty, no_live_node or
+        queue_paused. Nothing was changed.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Unprocessable:
+      description: >-
+        The request is well formed but names something the instance does
+        not have or cannot use, such as an unknown pool (pool_not_found);
+        code unprocessable otherwise. Nothing was changed.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    PayloadTooLarge:
+      description: >-
+        The request body is larger than the operation takes: 1 MiB, or for
+        sendEmail about 14.3 MiB, a 10 MiB message sent as base64 plus 1 MiB.
+        The detail names the limit; code payload_too_large. Nothing was
+        changed.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    TooManyRequests:
+      description: >-
+        This client address sent too many requests, or an API key reached
+        its hourly limit; code rate_limited. Retry-After says in how many
+        seconds to try again. The address limits apply per client address
+        and per instance process.
+      headers:
+        Retry-After:
+          description: Seconds to wait before the next try.
+          schema:
+            type: integer
       content:
         application/problem+json:
           schema:

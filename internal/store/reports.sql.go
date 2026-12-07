@@ -178,7 +178,7 @@ GROUP BY 1, 2, 3, 4, 5, 6
 type DeliveryReportParams struct {
 	SlotSeconds    float64
 	RangeFrom      pgtype.Timestamptz
-	ByProvider     bool
+	ByMailbox      bool
 	ByDomain       bool
 	BySource       bool
 	ByPool         bool
@@ -229,7 +229,7 @@ func (q *Queries) DeliveryReport(ctx context.Context, arg DeliveryReportParams) 
 	rows, err := q.db.Query(ctx, deliveryReport,
 		arg.SlotSeconds,
 		arg.RangeFrom,
-		arg.ByProvider,
+		arg.ByMailbox,
 		arg.ByDomain,
 		arg.BySource,
 		arg.ByPool,
@@ -339,7 +339,7 @@ GROUP BY 1, 2, 3, 4, 5, 6
 type DeliveryReportFiveMinutesParams struct {
 	SlotSeconds    float64
 	RangeFrom      pgtype.Timestamptz
-	ByProvider     bool
+	ByMailbox      bool
 	ByDomain       bool
 	BySource       bool
 	ByPool         bool
@@ -389,7 +389,7 @@ func (q *Queries) DeliveryReportFiveMinutes(ctx context.Context, arg DeliveryRep
 	rows, err := q.db.Query(ctx, deliveryReportFiveMinutes,
 		arg.SlotSeconds,
 		arg.RangeFrom,
-		arg.ByProvider,
+		arg.ByMailbox,
 		arg.ByDomain,
 		arg.BySource,
 		arg.ByPool,
@@ -525,7 +525,7 @@ type IPReportParams struct {
 	SlotSeconds float64
 	RangeFrom   pgtype.Timestamptz
 	ByIp        bool
-	ByProvider  bool
+	ByMailbox   bool
 	ByPool      bool
 	RangeTo     pgtype.Timestamptz
 	Addresses   []string
@@ -548,7 +548,7 @@ func (q *Queries) IPReport(ctx context.Context, arg IPReportParams) ([]IPReportR
 		arg.SlotSeconds,
 		arg.RangeFrom,
 		arg.ByIp,
-		arg.ByProvider,
+		arg.ByMailbox,
 		arg.ByPool,
 		arg.RangeTo,
 		arg.Addresses,
@@ -617,7 +617,7 @@ GROUP BY 1, 2, 3, 4, 5, 6
 type ReplyReportParams struct {
 	SlotSeconds    float64
 	RangeFrom      pgtype.Timestamptz
-	ByProvider     bool
+	ByMailbox      bool
 	ByDomain       bool
 	ByCode         bool
 	ByEnhanced     bool
@@ -646,7 +646,7 @@ func (q *Queries) ReplyReport(ctx context.Context, arg ReplyReportParams) ([]Rep
 	rows, err := q.db.Query(ctx, replyReport,
 		arg.SlotSeconds,
 		arg.RangeFrom,
-		arg.ByProvider,
+		arg.ByMailbox,
 		arg.ByDomain,
 		arg.ByCode,
 		arg.ByEnhanced,

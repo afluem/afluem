@@ -140,33 +140,20 @@ type Provisioner struct {
 	// reverse DNS is set.
 	Zones []Zone
 	Log   *slog.Logger
-	// Interval is how often it looks for due addresses; Retry is how long
-	// a step waits before it tries again.
-	Interval, Retry time.Duration
+	// Retry is how long a step waits before it tries again.
+	Retry time.Duration
 	// Warmup is the schedule an address follows once it is ready to send;
 	// an adopted address marked warmed skips it.
 	Warmup Warmup
 	Now    func() time.Time
 }
 
-// Run provisions due addresses until ctx is done.
-func (p *Provisioner) Run(ctx context.Context) error {
-	t := time.NewTicker(p.Interval)
-	defer t.Stop()
+// Drain runs steps until no address is due or a step fails.
+func (p *Provisioner) Drain(ctx context.Context) error {
 	for {
-		for {
-			worked, err := p.Step(ctx)
-			if err != nil {
-				p.Log.WarnContext(ctx, "address provisioning failed", "error", err)
-			}
-			if !worked || err != nil {
-				break
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-t.C:
+		worked, err := p.Step(ctx)
+		if err != nil || !worked {
+			return err
 		}
 	}
 }
@@ -207,7 +194,7 @@ func (p *Provisioner) Step(ctx context.Context) (bool, error) {
 // A listed address waits for a person to replace it; a list that gives no
 // usable answer is asked again.
 func (p *Provisioner) blocklists(ctx context.Context, q *store.Queries, ip store.Ip, now time.Time) error {
-	public := deref(ip.PublicAddress)
+	public := store.Deref(ip.PublicAddress)
 	results, err := Check(ctx, p.Resolver, public, p.Zones)
 	if err != nil {
 		return err
@@ -247,8 +234,8 @@ func (p *Provisioner) reverseDNS(ctx context.Context, q *store.Queries, ip store
 	later := func(msg string) error {
 		return q.PostponeIP(ctx, store.PostponeIPParams{ID: ip.ID, LastError: &msg, NextAttemptAt: pgtype.Timestamptz{Time: now.Add(p.Retry), Valid: true}})
 	}
-	public, allocation := deref(ip.PublicAddress), deref(ip.AllocationID)
-	name := deref(ip.Hostname)
+	public, allocation := store.Deref(ip.PublicAddress), store.Deref(ip.AllocationID)
+	name := store.Deref(ip.Hostname)
 	if name == "" {
 		if p.Hostname == "" {
 			return later(ErrNoHostname.Error())
@@ -295,7 +282,7 @@ func (p *Provisioner) spf(ctx context.Context, q *store.Queries, ip store.Ip, no
 		msg := ErrNoHostname.Error()
 		return q.PostponeIP(ctx, store.PostponeIPParams{ID: ip.ID, LastError: &msg, NextAttemptAt: pgtype.Timestamptz{Time: now.Add(p.Retry), Valid: true}})
 	}
-	host, public := SPFHost(p.Hostname), deref(ip.PublicAddress)
+	host, public := SPFHost(p.Hostname), store.Deref(ip.PublicAddress)
 	txts, err := p.Resolver.LookupTXT(ctx, host)
 	if err == nil && SPFCovers(txts, public) {
 		return q.SetIPSPF(ctx, store.SetIPSPFParams{ID: ip.ID, At: pgtype.Timestamptz{Time: now, Valid: true}})
@@ -308,13 +295,6 @@ func (p *Provisioner) spf(ctx context.Context, q *store.Queries, ip store.Ip, no
 	return q.PostponeIP(ctx, store.PostponeIPParams{ID: ip.ID, LastError: &msg, NextAttemptAt: pgtype.Timestamptz{Time: now.Add(p.Retry), Valid: true}})
 }
 
-func deref(s *string) string {
-	if s == nil {
-		return ""
-	}
-	return *s
-}
-
 // ErrHasReverseDNS means the address's reverse DNS was requested, so the
 // instance cannot release it.
 var ErrHasReverseDNS = errors.New("ips: the address has reverse DNS; release it outside Afluem once its record is removed")
@@ -323,7 +303,7 @@ var ErrHasReverseDNS = errors.New("ips: the address has reverse DNS; release it 
 // one on a blocklist, and allocates a new one in its pool.
 func Replace(ctx context.Context, pool *pgxpool.Pool, cloud Cloud, address string, now time.Time) (store.Ip, error) {
 	q := store.New(pool)
-	ip, err := q.GetIPByAddress(ctx, &address)
+	ip, err := found(q.GetIPByAddress(ctx, &address))
 	if err != nil {
 		return store.Ip{}, err
 	}

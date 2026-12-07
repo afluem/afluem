@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -37,11 +38,11 @@ func TestParseReadsXMLGzipAndZip(t *testing.T) {
 			t.Fatalf("%s: records %+v", name, r.Records)
 		}
 		a, b := r.Records[0], r.Records[1]
-		if a.SourceIP != netip.MustParseAddr("203.0.113.7") || a.Count != 12 || a.DKIM != "pass" || a.SPF != "fail" || !a.Passed() ||
-			a.HeaderFrom != "example.com" || a.EnvelopeFrom != "bounce.example.com" || a.DKIMDomain != "example.com" || a.SPFDomain != "bounce.example.com" {
+		if a.SourceIP != netip.MustParseAddr("203.0.113.7") || a.Count != 12 || a.DKIM != "pass" || a.SPF != "fail" ||
+			a.HeaderFrom != "example.com" || a.EnvelopeFrom != "bounce.example.com" || !slices.Contains(a.Signatures, dmarc.Signature{Domain: "example.com", Result: "pass"}) {
 			t.Fatalf("%s: first %+v", name, a)
 		}
-		if b.SourceIP != netip.MustParseAddr("198.51.100.9") || b.Disposition != "quarantine" || b.Passed() || b.DKIMDomain != "other.example" {
+		if b.SourceIP != netip.MustParseAddr("198.51.100.9") || b.Disposition != "quarantine" || b.DKIM == "pass" || b.SPF == "pass" || !slices.ContainsFunc(b.Signatures, func(s dmarc.Signature) bool { return s.Domain == "other.example" }) {
 			t.Fatalf("%s: second %+v", name, b)
 		}
 	}

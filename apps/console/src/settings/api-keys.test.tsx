@@ -42,7 +42,9 @@ test("Revoke asks first, then marks the key revoked", async () => {
   expect(dialog.textContent).toContain("afl_s2g5p9qa_... get 401");
   fireEvent.click(within(dialog).getByRole("button", { name: "Revoke key" }));
   await waitFor(() => expect(row.textContent).toContain("Revoked"));
-  expect(listApiKeys().data.find((k) => k.id === "key_03")?.revoked_at).toBeTruthy();
+  expect(
+    listApiKeys().data.find((k) => k.id === "00000003-0000-7000-8000-0000000000a1")?.revoked_at,
+  ).toBeTruthy();
 });
 
 test("Create key refuses a blank name", async () => {
@@ -67,7 +69,10 @@ test("Limit sets and removes a key's hourly limit", async () => {
   fireEvent.change(input, { target: { value: "500" } });
   fireEvent.click(within(dialog).getByRole("button", { name: "Save limit" }));
   await waitFor(() => expect(row.textContent).toContain("500/h"));
-  expect(listApiKeys().data.find((k) => k.id === "key_05")?.messages_per_hour).toBe(500);
+  expect(
+    listApiKeys().data.find((k) => k.id === "00000005-0000-7000-8000-0000000000a1")
+      ?.messages_per_hour,
+  ).toBe(500);
 
   fireEvent.click(within(row).getByRole("button", { name: "Limit" }));
   const again = await screen.findByRole("dialog", { name: "Hourly limit of prod-renewals" });
@@ -76,7 +81,10 @@ test("Limit sets and removes a key's hourly limit", async () => {
   });
   fireEvent.click(within(again).getByRole("button", { name: "Save limit" }));
   await waitFor(() => expect(row.textContent).toContain("None"));
-  expect(listApiKeys().data.find((k) => k.id === "key_05")?.messages_per_hour).toBeUndefined();
+  expect(
+    listApiKeys().data.find((k) => k.id === "00000005-0000-7000-8000-0000000000a1")
+      ?.messages_per_hour,
+  ).toBeUndefined();
 });
 
 test("Create key sets an hourly limit", async () => {

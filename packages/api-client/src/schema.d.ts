@@ -33,9 +33,29 @@ export interface paths {
         };
         /**
          * Show the state of this instance
-         * @description The host name and version of the instance, a newer release when one exists, each SMTP listener, the delivery queue and the size of the database that holds it.
+         * @description The host name and version of the instance, each SMTP listener, the delivery queue and the size of the database that holds it.
          */
         get: operations["getInstance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/nodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the delivery nodes
+         * @description Each delivery process that reported in the last 24 hours, by its AFLUEM_NODE_ID: whether it is live (it reported within 90 seconds), its network interface on Amazon EC2, the settings it delivers with and how many sending addresses it owns. A node sends only from the addresses it owns; a pool whose addresses no live node owns holds its mail, and the test send answers 409 with code no_live_node.
+         */
+        get: operations["listNodes"];
         put?: never;
         post?: never;
         delete?: never;
@@ -113,7 +133,7 @@ export interface paths {
         };
         /**
          * List what needs an operator
-         * @description Problems the instance found in its own configuration and in DNS: records that do not match, reverse DNS, queues and listeners. A finding disappears when the next check passes. Failing findings come first, then warnings, the oldest first within each. Today the instance finds: connection_access_failed, account_sending_disabled, account_enforcement, account_rate_near_review (80% of the 5% bounce and 0.1% complaint levels at which Amazon SES reviews an account), account_sandbox, send_paused, and mailbox_deferring (a tenth of the last hour's mail to a mailbox provider deferred, from 100 messages). For account health, since is when the latest check saw it.
+         * @description Problems the instance found in its own configuration and in DNS: records that do not match, reverse DNS, queues and listeners. A finding disappears when the next check passes. Failing findings come first, then warnings, the oldest first within each. Today the instance finds: connection_access_failed, account_sending_disabled, account_enforcement, account_rate_near_review (80% of the 5% bounce and 0.1% complaint levels at which Amazon SES reviews an account), account_sandbox, send_paused, and mailbox_deferring (a tenth of the last hour's mail to a mailbox deferred, from 100 messages). For account health, first_seen_at is when the latest check saw it.
          */
         get: operations["listFindings"];
         put?: never;
@@ -195,7 +215,7 @@ export interface paths {
         put?: never;
         /**
          * Sign up
-         * @description While the instance has no user, creates the first admin and signs them in with a session cookie (201). After that, sign up is open only to emails in a domain the admin allowed, and only while the instance can send: it answers 202 and emails a 6-digit code, which verifySignUp exchanges for the account. An email that already has an account gets the same 202 and no code. A new code replaces the last one, at most once a minute. Sign up answers 403 while it is closed or the domain is not allowed.
+         * @description While the instance has no user, creates the first admin and signs them in with a session cookie (201). After that, sign up is open only to emails in a domain the admin allowed, and only while the instance can send: it answers 202 and emails a 6-digit code, which verifySignUp exchanges for the account. An email that already has an account gets the same 202 and no code. A new code replaces the last one, at most once a minute. Sign up answers 403 while it is closed or the domain is not allowed. One client address may sign up 20 times at once, then once every 30 seconds.
          */
         post: operations["signUp"];
         delete?: never;
@@ -215,7 +235,7 @@ export interface paths {
         put?: never;
         /**
          * Confirm a sign up with the emailed code
-         * @description Creates the account of a pending sign up as a member and signs it in. A code lasts 15 minutes; after 5 wrong codes the sign up has to start again. A wrong, expired or unknown code answers 400 without saying which.
+         * @description Creates the account of a pending sign up as a member and signs it in. One client address may try 10 codes at once, then one every 6 seconds. A code lasts 15 minutes; after 5 wrong codes the sign up has to start again. A wrong, expired or unknown code answers 400 without saying which.
          */
         post: operations["verifySignUp"];
         delete?: never;
@@ -275,7 +295,7 @@ export interface paths {
         put?: never;
         /**
          * Log in
-         * @description Signs in with email and password and sets the session cookie. A wrong email or password answers 401 without saying which; after 10 failures in 15 minutes an account answers 429 until the 15 minutes pass.
+         * @description Signs in with email and password and sets the session cookie. A wrong email or password answers 401 without saying which. One address may try 10 times at once, then once every 6 seconds. After 20 answers of 401 or 429 to one client address, from any operation, the address may make one request every 3 seconds and the rest answer 429 with Retry-After; a log in from another address is not delayed.
          */
         post: operations["logIn"];
         delete?: never;
@@ -332,7 +352,7 @@ export interface paths {
         put?: never;
         /**
          * Send an email
-         * @description Queues one message per recipient, signed with the DKIM key of the From domain, and answers before delivery. Suppressed recipients are left out and listed; when every recipient is suppressed nothing is queued and the answer is 422. Authenticate with an API key as Authorization Bearer. With Idempotency-Key, a retry within 24 hours answers the first response without queuing again. A key with messages_per_hour answers 429, with Retry-After in seconds, when its recipients of the last hour and this request's would pass it; nothing is queued.
+         * @description Queues one message per recipient, signed with the DKIM key of the From domain, and answers before delivery. Suppressed recipients are left out and listed; when every recipient is suppressed nothing is queued and the answer is 422. Authenticate with an API key as Authorization Bearer. With Idempotency-Key, a retry within 24 hours answers the first response without queuing again. A key with messages_per_hour answers 429, with Retry-After in seconds, when its recipients of the current UTC hour and this request's would pass it; nothing is queued.
          */
         post: operations["sendEmail"];
         delete?: never;
@@ -350,13 +370,13 @@ export interface paths {
         };
         /**
          * List API keys
-         * @description Every API key, newest first, revoked ones included. The secret is never shown again after the key is created; prefix identifies it.
+         * @description Every API key, newest first, revoked ones included, with who created it. The secret is never shown again after the key is created; prefix identifies it.
          */
         get: operations["listApiKeys"];
         put?: never;
         /**
          * Create an API key
-         * @description Creates a key that sends mail through POST /v1/emails and SMTP submission. The answer holds the whole key once; the instance keeps only its SHA-256. The MCP server at /mcp takes no API key: its clients sign in over OAuth.
+         * @description Creates a key that sends mail through POST /v1/emails and SMTP submission. The answer holds the whole key once; the instance keeps only its SHA-256. The signed-in user owns the key: a member changes and revokes only their own keys, an admin any key. The MCP server at /mcp takes no API key: its clients sign in over OAuth.
          */
         post: operations["createApiKey"];
         delete?: never;
@@ -377,12 +397,15 @@ export interface paths {
         post?: never;
         /**
          * Revoke an API key
-         * @description The key stops authenticating at once. It stays in the list with revoked_at, so the mail it sent keeps naming it.
+         * @description The key stops authenticating at once. It stays in the list with revoked_at, so the mail it sent keeps naming it. A member revokes only a key they created; another key answers 403 with code admin_required.
          */
         delete: operations["revokeApiKey"];
         options?: never;
         head?: never;
-        /** Change an API key's hourly limit */
+        /**
+         * Change an API key's hourly limit
+         * @description A member changes only a key they created; another key answers 403 with code admin_required.
+         */
         patch: operations["updateApiKey"];
         trace?: never;
     };
@@ -439,7 +462,7 @@ export interface paths {
         };
         /**
          * Show one request with what was sent and answered
-         * @description One request with its headers and body and the response's. Secrets never reach the log: the Authorization, Cookie and Set-Cookie headers, passwords, codes, API keys and OAuth tokens show as [redacted]. A body is kept up to AFLUEM_REQUEST_LOG_BODY_LIMIT bytes (16 KiB by default, 0 keeps none); body_truncated says when it was cut. An SMTP submission shows the envelope and the reply.
+         * @description One request with its headers and body and the response's. Secrets never reach the log: the Authorization, Cookie and Set-Cookie headers, passwords, codes, API keys and OAuth tokens show as [redacted]. A body is kept up to AFLUEM_REQUEST_LOG_BODY_LIMIT bytes (16 KiB by default, 0 keeps none); body_truncated says when it was cut. The request body of a send (POST /v1/emails, the message of an SMTP DATA) is left out and marked truncated unless the instance sets AFLUEM_REQUEST_LOG_SEND_BODIES. An SMTP submission shows the envelope and the reply.
          */
         get: operations["getRequestLog"];
         put?: never;
@@ -528,7 +551,11 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Update a domain
+         * @description Changes the fields the body names and keeps the others; an empty body changes nothing. Today a domain has one changeable field, tracking. Tracking is off for a new domain. With opens on, the instance adds a 1x1 pixel to the HTML part of each message from the domain; with clicks on, it rewrites the http and https links of the HTML part to the tracking host, <subdomain>.<domain>, which redirects to the original address. Plain text parts stay as they are. The tracking host needs the CNAME record kind tracking, to the instance's track host, track.<hostname>; until DNS returns it, mail goes out untracked and the domain needs attention. A change checks the domain's records at once when the instance has AFLUEM_HOSTNAME. A field left out keeps its value.
+         */
+        patch: operations["updateDomain"];
         trace?: never;
     };
     "/v1/domains/{id}/check": {
@@ -655,7 +682,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/ip-pools/{id}": {
+    "/v1/ip-pools/{ip_pool}": {
         parameters: {
             query?: never;
             header?: never;
@@ -790,7 +817,7 @@ export interface paths {
         };
         /**
          * Show how this instance is set up
-         * @description The name it gives in HELO, each SMTP listener with its TLS and authentication, the certificate it presents, how long the queue keeps a message and how it retries, and its database.
+         * @description Its host name, each SMTP listener with its TLS and authentication, the certificate it presents, how long the queue keeps a message and how it retries, and its database.
          */
         get: operations["getInstanceSettings"];
         put?: never;
@@ -854,7 +881,7 @@ export interface paths {
         };
         /**
          * Show the sending limits and how much of each is in use
-         * @description The instance-wide rate and session limits, the limits per receiving provider, and the hourly limit of each active API key, each with its use now. Providers are the known mailbox providers, and any other recipient domain while it has sessions open.
+         * @description The instance-wide rate and session limits, the limits per mailbox, and the hourly limit of each active API key, each with its use now. Mailboxes are the known ones, such as gmail, and any other recipient domain while it has sessions open.
          */
         get: operations["getSendingLimits"];
         put?: never;
@@ -875,8 +902,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Send a test message and wait for the receiver's reply
-         * @description Sends one short message from the given address through the given IP pool and answers when the receiving server replies to it, with the whole SMTP session. The message is kept like any other.
+         * Queue a test message
+         * @description Queues one short message from the given address through the given IP pool, due before every other message of the pool, and answers 202 with its message_id at once. A delivery node that owns an address of the pool sends it; read GET /v1/messages/{id} for its sessions and status. 409 with code no_ready_address when the pool has no address ready to send, or no_live_node when no live delivery node owns one; 422 with code pool_not_found for an unknown pool. The message is kept like any other.
          */
         post: operations["sendTest"];
         delete?: never;
@@ -894,7 +921,7 @@ export interface paths {
         };
         /**
          * Show one sending address
-         * @description Its reverse DNS against the HELO name, its warm-up day by day, what each mailbox provider did with its mail over the last 24 hours, and whether it is on a blocklist.
+         * @description Its reverse DNS against the HELO name, its warm-up day by day, what each mailbox did with its mail over the last 24 hours, and whether it is on a blocklist.
          */
         get: operations["getIp"];
         put?: never;
@@ -1006,7 +1033,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/queues/{provider}/retry": {
+    "/v1/queues/{mailbox}/retry": {
         parameters: {
             query?: never;
             header?: never;
@@ -1016,8 +1043,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Try every message waiting for a provider now
-         * @description Moves the next attempt of each message the instance delivers itself that waits for the provider after a deferral to now, and answers how many. A paused provider answers 409; a provider that is not a mailbox provider, such as gmail or other, answers 404.
+         * Try every message waiting for a mailbox now
+         * @description Moves the next attempt of each message the instance delivers itself that waits for the mailbox after a deferral to now, and answers how many. A paused mailbox answers 409 with code queue_paused; an id that is not a mailbox, such as gmail or other, answers 404.
          */
         post: operations["retryQueue"];
         delete?: never;
@@ -1026,7 +1053,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/queues/{provider}/pause": {
+    "/v1/queues/{mailbox}/pause": {
         parameters: {
             query?: never;
             header?: never;
@@ -1036,8 +1063,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Hold the mail for a provider
-         * @description The instance makes no delivery attempt to the provider until it is resumed; its messages keep waiting and keep their queue lifetime. Pausing a paused provider keeps when it was paused.
+         * Hold the mail for a mailbox
+         * @description The instance makes no delivery attempt to the mailbox until it is resumed; its messages keep waiting and keep their queue lifetime. Pausing a paused mailbox keeps when it was paused.
          */
         post: operations["pauseQueue"];
         delete?: never;
@@ -1046,7 +1073,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/queues/{provider}/resume": {
+    "/v1/queues/{mailbox}/resume": {
         parameters: {
             query?: never;
             header?: never;
@@ -1055,7 +1082,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Send to a paused provider again */
+        /** Send to a paused mailbox again */
         post: operations["resumeQueue"];
         delete?: never;
         options?: never;
@@ -1123,7 +1150,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/ip-pools/{id}/ips": {
+    "/v1/ip-pools/{ip_pool}/ips": {
         parameters: {
             query?: never;
             header?: never;
@@ -1143,7 +1170,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/ip-pools/{id}/adopt": {
+    "/v1/ip-pools/{ip_pool}/adopt": {
         parameters: {
             query?: never;
             header?: never;
@@ -1341,7 +1368,7 @@ export interface paths {
         };
         /**
          * Show the messages waiting in the queue now
-         * @description The deferred messages at this moment, by mailbox provider and by how long they have waited, with the sending rate of the last 10 minutes against the limit set for each provider. The queue holds the messages a provider deferred, which the provider retries, and the outbox the instance has not sent yet; expiring_24h counts only the outbox, whose lifetime is AFLUEM_SEND_GIVE_UP_AFTER.
+         * @description The deferred messages at this moment, by mailbox and by how long they have waited, with the sending rate of the last 10 minutes to each mailbox. The queue holds the messages a provider connection deferred, which the provider retries, and the messages the instance's own MTA has not delivered yet; expiring_24h counts only the latter, whose lifetime is AFLUEM_SEND_GIVE_UP_AFTER.
          */
         get: operations["getStatsQueue"];
         put?: never;
@@ -1524,7 +1551,7 @@ export interface components {
          */
         DmarcWindow: "7d" | "30d";
         /**
-         * @description compliant passed DMARC. forwarded failed with evidence that a forwarder or mailing list passed it on: the receiver says so (forwarded, trusted_forwarder, mailing_list, or local_policy with arc=pass), the source only forwards, or the mail carries the instance's DKIM signature and a mailbox provider delivered it. noncompliant failed from the instance or a known sender without that evidence, Google and Microsoft 365 included: a setting the domain owner can fix. threat failed from an unknown source without that evidence.
+         * @description compliant passed DMARC. forwarded failed with evidence that a forwarder or mailing list passed it on: the receiver says so (forwarded, trusted_forwarder, mailing_list, or local_policy with arc=pass), the source only forwards, or the mail carries the instance's DKIM signature and a mailbox delivered it. noncompliant failed from the instance or a known sender without that evidence, Google and Microsoft 365 included: a setting the domain owner can fix. threat failed from an unknown source without that evidence.
          * @enum {string}
          */
         DmarcClass: "compliant" | "forwarded" | "noncompliant" | "threat";
@@ -1552,6 +1579,7 @@ export interface components {
          */
         DmarcFix: "instance" | "workspace_dkim" | "microsoft_auth" | "sender";
         DmarcSource: {
+            /** Format: uuid */
             domain_id: string;
             /** @example example.com */
             domain: string;
@@ -1599,7 +1627,7 @@ export interface components {
              * Format: date-time
              * @description The end of the latest report period that names it.
              */
-            last_seen: string;
+            last_seen_at: string;
         };
         DmarcSourceList: {
             window: components["schemas"]["DmarcWindow"];
@@ -1607,6 +1635,9 @@ export interface components {
             from: string;
             totals: components["schemas"]["DmarcClassCounts"];
             data: components["schemas"]["DmarcSource"][];
+            has_more: boolean;
+            /** @description Present when has_more; pass it as cursor for the next page. */
+            next_cursor?: string;
         };
         DmarcDay: {
             /** Format: date */
@@ -1627,7 +1658,9 @@ export interface components {
             data: components["schemas"]["DmarcDay"][];
         };
         DmarcReport: {
+            /** Format: uuid */
             id: string;
+            /** Format: uuid */
             domain_id: string;
             domain: string;
             /**
@@ -1656,6 +1689,9 @@ export interface components {
             /** Format: date-time */
             from: string;
             data: components["schemas"]["DmarcReport"][];
+            has_more: boolean;
+            /** @description Present when has_more; pass it as cursor for the next page. */
+            next_cursor?: string;
         };
         TlsReportFailure: {
             /**
@@ -1685,6 +1721,7 @@ export interface components {
             failures: components["schemas"]["TlsReportFailure"][];
         };
         TlsReport: {
+            /** Format: uuid */
             id: string;
             /**
              * @description The organization that sent the report.
@@ -1706,6 +1743,9 @@ export interface components {
             /** Format: date-time */
             from: string;
             data: components["schemas"]["TlsReport"][];
+            has_more: boolean;
+            /** @description Present when has_more; pass it as cursor for the next page. */
+            next_cursor?: string;
         };
         /**
          * @default 24h
@@ -1777,7 +1817,7 @@ export interface components {
          * @description The likely cause of a 4xx or 5xx reply, from its enhanced status code or, without one, its reply code.
          * @enum {string}
          */
-        ReplyCategory: "recipient_unknown" | "domain_unknown" | "mailbox_disabled" | "mailbox_full" | "message_too_large" | "routing" | "expired" | "server" | "protocol" | "content" | "policy" | "owner_changed" | "sender_authentication" | "sender_address" | "transport_security" | "rate_limited" | "unknown";
+        ReplyCategory: "recipient_unknown" | "domain_unknown" | "mailbox_disabled" | "mailbox_full" | "message_too_large" | "routing" | "expired" | "server" | "protocol" | "content" | "policy" | "sender_authentication" | "sender_address" | "transport_security" | "rate_limited" | "unknown";
         ReplyStats: {
             /**
              * @description The SMTP reply code.
@@ -1795,8 +1835,8 @@ export interface components {
             count: number;
             /** Format: date-time */
             last_seen_at?: string;
-            /** @description The mailbox provider that gave this reply most often. */
-            top_provider?: components["schemas"]["DimensionValue"];
+            /** @description The mailbox that gave this reply most often. */
+            top_mailbox?: components["schemas"]["DimensionValue"];
             /** @description With class=returned, how many of these messages were deferred with the same cause first. */
             deferred_first?: number;
             samples?: components["schemas"]["ReplySampleText"][];
@@ -1805,7 +1845,7 @@ export interface components {
             data: components["schemas"]["ReplyStats"][];
         };
         FindingSubject: {
-            /** @description provider is a mailbox provider, such as gmail; connection is a provider connection of the instance. New types may appear, so a client shows a subject of a type it does not know by its name. */
+            /** @description mailbox is a receiving mailbox service, such as gmail; connection is a provider connection of the instance, such as Amazon SES; node is a delivery node. New types may appear, so a client shows a subject of a type it does not know by its name. */
             type: string;
             id: string;
             /** @description How the subject is written in the console, such as example.com or 203.0.113.25. */
@@ -1835,7 +1875,7 @@ export interface components {
              * Format: date-time
              * @description When a check first found it.
              */
-            since: string;
+            first_seen_at: string;
         };
         FindingList: {
             data: components["schemas"]["Finding"][];
@@ -1844,7 +1884,7 @@ export interface components {
         ListenerState: "listening" | "stopped" | "failed";
         Listener: {
             /** @enum {string} */
-            name: "smtp" | "submission" | "submissions";
+            name: "smtp" | "submission";
             /** @example 25 */
             port: number;
             state: components["schemas"]["ListenerState"];
@@ -1856,18 +1896,13 @@ export interface components {
         CheckStatus: "ok" | "warn" | "fail";
         Instance: {
             /**
-             * @description The name the instance gives in HELO and EHLO.
+             * @description The instance host name: the name its inbound listener greets with, and the name each sending address is named under (o1.<hostname>), which is that address's PTR and HELO name.
              * @example mail.example.com
              */
             hostname: string;
             /** @example v0.1.0 */
             version: string;
-            /**
-             * @description A newer release, when the instance knows of one.
-             * @example v0.2.0
-             */
-            latest_version?: string;
-            /** @description The listeners a process in the submission mode ran; state is stopped when none reported for 90 seconds. */
+            /** @description The SMTP listeners processes ran: submission in the edge role, inbound in the delivery role; state is stopped when none reported for 90 seconds. */
             listeners: components["schemas"]["Listener"][];
             /** @description What waits now, as getStatsQueue counts it. status is warn once the oldest message waited 3 hours. */
             queue: {
@@ -1880,6 +1915,41 @@ export interface components {
             database: {
                 size_bytes: number;
             };
+        };
+        Node: {
+            /**
+             * @description The node's AFLUEM_NODE_ID.
+             * @example mta-1
+             */
+            id: string;
+            /** @description True when it reported within 90 seconds. */
+            live: boolean;
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            last_seen_at: string;
+            /**
+             * @description Its Amazon EC2 network interface, whose addresses it owns; absent off EC2.
+             * @example eni-0123456789abcdef0
+             */
+            interface?: string;
+            settings: components["schemas"]["NodeSettings"];
+            /** @description The sending addresses it owns. */
+            addresses: number;
+        };
+        /** @description The settings the node delivers with, as its environment sets them. */
+        NodeSettings: {
+            /** @description How many messages it delivers at once (AFLUEM_SEND_BATCH_SIZE). */
+            batch: number;
+            /** @description The instance rate it shares with every node (AFLUEM_SEND_MX_RATE); 0 for no limit. */
+            messages_per_second: number;
+            /** @description The most sessions from one address to one known mailbox, such as gmail; 0 takes each mailbox's own default. */
+            sessions_per_mailbox: number;
+            /** @description The most sessions from one address to any other recipient domain. */
+            sessions_per_domain: number;
+        };
+        NodeList: {
+            data: components["schemas"]["Node"][];
         };
         /**
          * @description sent: a provider accepted it and has not reported its delivery yet. delivered: a receiving server accepted it with a 2xx reply. deferred: still in the queue, after a 4xx reply or before the first attempt finished. returned: it will not be delivered, after a 5xx reply or when the queue lifetime ran out.
@@ -1895,7 +1965,10 @@ export interface components {
             category?: components["schemas"]["ReplyCategory"];
         };
         Message: {
-            /** @example msg_01JDX4Q8ZK3V7Q2M */
+            /**
+             * Format: uuid
+             * @example 0193a5c2-7d4e-7b1a-9f0e-2c6d8e4b1a3f
+             */
             id: string;
             /**
              * Format: date-time
@@ -1915,8 +1988,8 @@ export interface components {
             /** @description The Subject header, decoded; empty when the message has none. */
             subject: string;
             source?: components["schemas"]["Source"];
-            /** @description The mailbox provider of the recipient, resolved from its MX hosts at delivery, or from its domain for a message read from a provider. */
-            provider: components["schemas"]["DimensionValue"];
+            /** @description The mailbox of the recipient, such as gmail, resolved from its MX hosts at delivery, or from its domain for a message read from a provider connection. */
+            mailbox: components["schemas"]["DimensionValue"];
             /**
              * @description Absent for a message read from a provider.
              * @example transactional
@@ -1934,6 +2007,14 @@ export interface components {
             next_attempt_at?: string;
             /** @description Delivery attempts that finished; absent for a message read from a provider. */
             attempts?: number;
+            /** @description Its opens and clicks, machine ones included, as getMessage counts them; present when the instance tracked the message and it has any. */
+            engagement?: components["schemas"]["EngagementCounts"];
+        };
+        /** @enum {string} */
+        EngagementType: "opened" | "clicked";
+        EngagementCounts: {
+            opens: number;
+            clicks: number;
         };
         MessageList: components["schemas"]["WindowBounds"] & {
             data: components["schemas"]["Message"][];
@@ -1954,7 +2035,7 @@ export interface components {
          * @default time
          * @enum {string}
          */
-        MetricDimension: "time" | "provider" | "sending_domain" | "source" | "ip_pool";
+        MetricDimension: "time" | "mailbox" | "sending_domain" | "source" | "ip_pool";
         /** @description One property per requested metric. */
         MetricValues: {
             [key: string]: number | null;
@@ -2038,7 +2119,7 @@ export interface components {
             /**
              * @description Up to two dimensions of the dataset, besides time.
              * @example [
-             *       "provider",
+             *       "mailbox",
              *       "sending_domain"
              *     ]
              */
@@ -2058,12 +2139,12 @@ export interface components {
             /** Format: date-time */
             end?: string;
             /**
-             * @description Per dimension, the values to keep: provider ids, sending domains, source ids, IP pool names, reply codes, enhanced codes, categories, public addresses, reporters, source addresses, dispositions, DKIM and SPF results, policy domains and types; at most 100 each.
+             * @description Per dimension, the values to keep: mailbox ids, sending domains, source ids, IP pool names, reply codes, enhanced codes, categories, public addresses, reporters, source addresses, dispositions, DKIM and SPF results, policy domains and types; at most 100 each.
              * @example {
              *       "ip_pool": [
              *         "default"
              *       ],
-             *       "provider": [
+             *       "mailbox": [
              *         "gmail"
              *       ]
              *     }
@@ -2128,6 +2209,7 @@ export interface components {
             rows: components["schemas"]["ReportRow"][];
         };
         SavedReport: {
+            /** Format: uuid */
             id: string;
             name: string;
             description: string;
@@ -2189,24 +2271,22 @@ export interface components {
             /** @description Absent for the last bucket. */
             max_seconds?: number;
         };
-        QueueProviderRow: {
-            provider: components["schemas"]["DimensionValue"];
+        QueueMailboxRow: {
+            mailbox: components["schemas"]["DimensionValue"];
             total: number;
             /** @description One count per age bucket, in their order. */
             counts: number[];
-            /** @description Messages sent to this provider per minute over the last 10 minutes. */
+            /** @description Messages sent to this mailbox per minute over the last 10 minutes. */
             rate_per_minute: number;
-            /** @description The limit set for this provider, when one is. */
-            limit_per_minute?: number;
             /**
              * Format: date-time
-             * @description When the provider's queue was paused; absent while it sends.
+             * @description When the mailbox's queue was paused; absent while it sends.
              */
             paused_at?: string;
         };
         QueueSnapshot: {
             /** Format: date-time */
-            as_of: string;
+            computed_at: string;
             total: number;
             /** @description Messages no attempt has finished for yet. */
             never_attempted: number;
@@ -2216,8 +2296,8 @@ export interface components {
             /** @description Messages whose queue lifetime ends within 24 hours. */
             expiring_24h: number;
             age_buckets: components["schemas"]["QueueAgeBucket"][];
-            /** @description The providers with messages in the queue or a limit, the most messages first. */
-            providers: components["schemas"]["QueueProviderRow"][];
+            /** @description The mailboxes with messages in the queue or paused, the most messages first. */
+            mailboxes: components["schemas"]["QueueMailboxRow"][];
         };
         ReplySampleText: {
             /** @description The reply as the receiving server wrote it, with the recipient address replaced by <recipient>. */
@@ -2278,14 +2358,20 @@ export interface components {
             total: number;
             /** @description True when position or total reached its limit, so it is a lower bound. */
             capped: boolean;
-            /** @description The message above it in that list. */
+            /**
+             * Format: uuid
+             * @description The message above it in that list.
+             */
             previous_id?: string;
-            /** @description The message below it in that list. */
+            /**
+             * Format: uuid
+             * @description The message below it in that list.
+             */
             next_id?: string;
         };
         MessageDetail: components["schemas"]["Message"] & {
             /** @description The Message-ID header. */
-            message_id: string;
+            header_message_id: string;
             size_bytes?: number;
             /** @description The address the last session used, or will use. */
             ip?: string;
@@ -2307,6 +2393,47 @@ export interface components {
             /** @description Oldest first; empty for a message read from a provider. */
             sessions: components["schemas"]["Session"][];
             neighbors?: components["schemas"]["MessageNeighbors"];
+            engagement?: components["schemas"]["MessageEngagement"];
+        };
+        /**
+         * @description Who made an open or click that no person made: apple_mpp, Apple Mail Privacy Protection, which loads every image of a message when it arrives; scanner, a security scanner or link preview that fetches links; prefetch, a browser or client that loads ahead with a Purpose or Sec-Purpose prefetch header.
+         * @enum {string}
+         */
+        EngagementMachine: "apple_mpp" | "scanner" | "prefetch";
+        EngagementEvent: {
+            type: components["schemas"]["EngagementType"];
+            /** Format: date-time */
+            occurred_at: string;
+            /**
+             * @description The address a click went to.
+             * @example https://example.com/pricing
+             */
+            url?: string;
+            /** @description The position of the clicked link in the HTML part, from 0. */
+            link?: number;
+            user_agent?: string;
+            /** @description The client address the tracking host saw. */
+            ip?: string;
+            machine?: components["schemas"]["EngagementMachine"];
+        };
+        /** @description The opens and clicks of a message the instance tracked; absent when it has none. */
+        MessageEngagement: {
+            /** @description Every open, machine ones included. */
+            opens: number;
+            /** @description Every click, machine ones included. */
+            clicks: number;
+            /**
+             * Format: date-time
+             * @description The first open a person made.
+             */
+            opened_at?: string;
+            /**
+             * Format: date-time
+             * @description The first click a person made.
+             */
+            clicked_at?: string;
+            /** @description Newest first, the latest 50. */
+            events: components["schemas"]["EngagementEvent"][];
         };
         AuthState: {
             /** @description True while the instance has no user; the first sign up creates its admin. */
@@ -2354,6 +2481,7 @@ export interface components {
             password: string;
         };
         User: {
+            /** Format: uuid */
             id: string;
             email: string;
             /** @description The name the person gave, or the part of the email before @. */
@@ -2401,7 +2529,7 @@ export interface components {
              * @example billing
              */
             topic?: string;
-            /** @description The name of the IP pool to send through; the default pool when absent. */
+            /** @description The name of the IP pool to send through; the default pool when absent. An unknown name answers 422 with code pool_not_found. */
             ip_pool?: string;
         };
         EmailQueued: {
@@ -2411,7 +2539,10 @@ export interface components {
             suppressed: components["schemas"]["SuppressedRecipient"][];
         };
         QueuedEmail: {
-            /** @description The message id, as Messages shows it. */
+            /**
+             * Format: uuid
+             * @description The message id, as Messages shows it.
+             */
             id: string;
             to: string;
         };
@@ -2427,13 +2558,14 @@ export interface components {
             name: string;
             messages_per_hour?: components["schemas"]["MessagesPerHour"];
         };
-        /** @description The most recipients the key may send to in any hour; absent for no limit. Each recipient of a request counts as one message. */
+        /** @description The most recipients the key may send to in each UTC hour; absent for no limit. Each recipient of a request counts as one message. */
         MessagesPerHour: number;
         ApiKeyUpdate: {
-            /** @description The most recipients the key may send to in any hour; 0 removes the limit. */
+            /** @description The most recipients the key may send to in each UTC hour; 0 removes the limit. */
             messages_per_hour: number;
         };
         ApiKey: {
+            /** Format: uuid */
             id: string;
             /** @example billing-service */
             name: string;
@@ -2452,6 +2584,14 @@ export interface components {
             /** Format: date-time */
             revoked_at?: string;
             messages_per_hour?: components["schemas"]["MessagesPerHour"];
+            /** @description The user who created the key; absent when that user was deleted. */
+            created_by?: components["schemas"]["UserRef"];
+        };
+        UserRef: {
+            /** Format: uuid */
+            id: string;
+            /** @example Ana Souza */
+            name: string;
         };
         OAuthConsent: {
             client_id: string;
@@ -2510,16 +2650,20 @@ export interface components {
              * @description For an MCP client, the person who authorized it.
              */
             on_behalf_of?: string;
-            /** @description For an MCP client, the OAuth grant the request used. The id is the client's, so a new authorization stays the same actor with a new grant. */
+            /**
+             * Format: uuid
+             * @description For an MCP client, the OAuth grant the request used. The id is the client's, so a new authorization stays the same actor with a new grant.
+             */
             grant_id?: string;
         };
         RequestLog: {
+            /** Format: uuid */
             id: string;
             /**
              * Format: date-time
              * @description When the request arrived.
              */
-            at: string;
+            received_at: string;
             source: components["schemas"]["RequestLogSource"];
             /**
              * @description The HTTP method, or SMTP for a submission.
@@ -2556,7 +2700,7 @@ export interface components {
             };
             /** @description The body as text, absent when empty. */
             body?: string;
-            /** @description True when the body was longer than the instance's limit (AFLUEM_REQUEST_LOG_BODY_LIMIT, 16 KiB by default) and only its start was kept. */
+            /** @description True when the body was longer than the instance's limit (AFLUEM_REQUEST_LOG_BODY_LIMIT, 16 KiB by default) and only its start was kept, or when it is the request body of a send, which the log leaves out unless AFLUEM_REQUEST_LOG_SEND_BODIES is set. */
             body_truncated: boolean;
         };
         RequestLogDetail: components["schemas"]["RequestLog"] & {
@@ -2576,6 +2720,7 @@ export interface components {
             next_cursor?: string;
         };
         McpClient: {
+            /** Format: uuid */
             id: string;
             /**
              * @description The name the client registered with.
@@ -2620,7 +2765,7 @@ export interface components {
          */
         DomainStatus: "verified" | "attention" | "failing" | "pending";
         /**
-         * @description tracking is the CNAME click.<domain> to the instance's tracking host, which carries the links and the open pixel of marketing mail. dmarc_report is the TXT record, in the zone of the instance's hostname, that lets it receive the domain's DMARC reports (RFC 7489 section 7.1); a domain in the same organizational domain as the hostname needs none. mta_sts is the CNAME _mta-sts.bounce.<domain> to _mta-sts.<hostname>, which announces the MTA-STS policy of the instance's inbound to senders of bounces and reports to the return path, and mta_sts_host the CNAME mta-sts.bounce.<domain> to the hostname, where the instance serves that policy (RFC 8461). tls_rpt is the CNAME _smtp._tls.bounce.<domain> to _smtp._tls.<hostname>, which sends the TLS reports about mail to the return path to the instance (RFC 8460).
+         * @description tracking is the CNAME <subdomain>.<domain> (click.<domain> by default) to the instance's track host, track.<hostname>, which serves the open pixel and the redirects of tracked links; a domain needs it only while open or click tracking is on. dmarc_report is the TXT record, in the zone of the instance's hostname, that lets it receive the domain's DMARC reports (RFC 7489 section 7.1); a domain in the same organizational domain as the hostname needs none. mta_sts is the CNAME _mta-sts.bounce.<domain> to _mta-sts.<hostname>, which announces the MTA-STS policy of the instance's inbound to senders of bounces and reports to the return path, and mta_sts_host the CNAME mta-sts.bounce.<domain> to the hostname, where the instance serves that policy (RFC 8461). tls_rpt is the CNAME _smtp._tls.bounce.<domain> to _smtp._tls.<hostname>, which sends the TLS reports about mail to the return path to the instance (RFC 8460).
          * @enum {string}
          */
         RecordKind: "spf" | "dkim" | "dmarc" | "return_path" | "tracking" | "mta_sts" | "mta_sts_host" | "tls_rpt" | "dmarc_report";
@@ -2652,11 +2797,48 @@ export interface components {
             answer: string;
             ms: number;
         };
+        /**
+         * @description off when opens and clicks are both off; pending while the tracking CNAME is not verified, so mail goes out untracked; active once it is, and the instance tracks the domain's mail.
+         * @enum {string}
+         */
+        DomainTrackingState: "off" | "pending" | "active";
+        DomainTracking: {
+            /** @description Adds a 1x1 pixel to the HTML part of each message. */
+            opens: boolean;
+            /** @description Sends the http and https links of the HTML part through the tracking host. */
+            clicks: boolean;
+            /**
+             * @description The label of the tracking host under the domain.
+             * @example click
+             */
+            subdomain: string;
+            /**
+             * @description The tracking host, <subdomain>.<domain>, that tracked links and the pixel use.
+             * @example click.example.com
+             */
+            host: string;
+            state: components["schemas"]["DomainTrackingState"];
+        };
+        DomainTrackingUpdate: {
+            opens?: boolean;
+            clicks?: boolean;
+            /**
+             * @description One DNS label, such as click or links. A change asks for the CNAME of the new host, which starts pending.
+             * @example links
+             */
+            subdomain?: string;
+        };
+        /** @description The fields to change; a field left out keeps its value. */
+        DomainUpdate: {
+            tracking?: components["schemas"]["DomainTrackingUpdate"];
+        };
         Domain: {
+            /** Format: uuid */
             id: string;
             /** @example example.com */
             name: string;
             status: components["schemas"]["DomainStatus"];
+            tracking: components["schemas"]["DomainTracking"];
             records: components["schemas"]["DnsRecordSummary"][];
             /**
              * Format: date-time
@@ -2681,6 +2863,11 @@ export interface components {
             /** @example 203.0.113.25 */
             address: string;
             /**
+             * @description The id of the delivery node that owns the address and sends from it; absent while no node owns it, when it sends nothing.
+             * @example mta-1
+             */
+            node?: string;
+            /**
              * @description afluem when the instance allocated the address and may release it before its reverse DNS is set; external when it was adopted, and only its owner releases it.
              * @enum {string}
              */
@@ -2701,12 +2888,13 @@ export interface components {
             sent_24h: number;
             /** @description Deferred attempts over attempts, 0 to 1. */
             deferred_rate_24h?: number;
-            /** @description Present while the address is paused; state is then paused. */
-            paused?: {
-                /** Format: date-time */
-                at: string;
-                reason?: string;
-            };
+            /**
+             * Format: date-time
+             * @description When the address was paused; present while state is paused.
+             */
+            paused_at?: string;
+            /** @description Why it was paused, when the person who paused it said. */
+            pause_reason?: string;
         };
         DiscoveredIpList: {
             data: components["schemas"]["DiscoveredIp"][];
@@ -2726,7 +2914,6 @@ export interface components {
             reason?: string;
         };
         IpPool: {
-            id: string;
             /** @example transactional */
             name: string;
             /** @description The sources that send through this pool. */
@@ -2737,10 +2924,10 @@ export interface components {
             data: components["schemas"]["IpPool"][];
         };
         /**
-         * @description hard_bounce: the address or its domain does not exist. soft_bounce: repeated temporary failures, such as a full mailbox; always expires. complaint: the recipient reported a message as spam. unsubscribe: the recipient asked to stop the topic. manual: an operator or a rule decided.
+         * @description hard_bounce: the address or its domain does not exist. complaint: the recipient reported a message as spam. manual: a person or an agent added it.
          * @enum {string}
          */
-        SuppressionReason: "hard_bounce" | "soft_bounce" | "complaint" | "unsubscribe" | "manual";
+        SuppressionReason: "hard_bounce" | "complaint" | "manual";
         Suppression: {
             recipient: string;
             /**
@@ -2756,7 +2943,10 @@ export interface components {
             evidence?: string;
             /** @description The source whose message caused it, when one did. */
             origin?: components["schemas"]["Source"];
-            /** @description The message whose bounce, complaint or unsubscribe made the record, when one did. */
+            /**
+             * Format: uuid
+             * @description The message whose bounce or complaint made the record, when one did.
+             */
             message_id?: string;
             /** Format: date-time */
             occurred_at: string;
@@ -2779,25 +2969,29 @@ export interface components {
         SuppressionCounts: {
             all: number;
             hard_bounce: number;
-            soft_bounce: number;
             complaint: number;
-            unsubscribe: number;
             manual: number;
         };
         WebhookCreate: {
             /** @example https://hooks.example.com/afluem */
             url: string;
-            /** @description The event types to receive; "message.*" is every message event. */
-            events: ("message.*" | "message.delivered" | "message.deferred" | "message.returned" | "message.complained" | "message.unsubscribed")[];
+            /** @description The event types to receive; "message.*" is every message event. message.opened and message.clicked come from open and click tracking, each open or click once, with machine set when a mailbox's image proxy or a link scanner made it. */
+            events: ("message.*" | "message.delivered" | "message.deferred" | "message.returned" | "message.complained" | "message.unsubscribed" | "message.opened" | "message.clicked")[];
         };
         WebhookCreated: components["schemas"]["Webhook"] & {
             /** @description The signing secret, whsec_ and 32 bytes in base64; shown only here. */
             secret: string;
         };
-        /** @enum {string} */
-        WebhookEventType: "message.delivered" | "message.deferred" | "message.returned" | "message.complained" | "message.unsubscribed";
+        /**
+         * @description message.unsubscribed comes only from a provider connection's events, such as an Amazon SES subscription event; the instance's own mail has none. message.opened and message.clicked come only from mail the instance tracked.
+         * @enum {string}
+         */
+        WebhookEventType: "message.delivered" | "message.deferred" | "message.returned" | "message.complained" | "message.unsubscribed" | "message.opened" | "message.clicked";
         Webhook: {
-            /** @example wh_01 */
+            /**
+             * Format: uuid
+             * @example 0193a5c4-1b2e-7c3d-8e4f-5a6b7c8d9e0f
+             */
             id: string;
             /** Format: uri */
             url: string;
@@ -2835,10 +3029,14 @@ export interface components {
         /** @enum {string} */
         WebhookDeliveryStatus: "delivered" | "retrying" | "failed";
         WebhookDelivery: {
+            /** Format: uuid */
             id: string;
             event_id: string;
             event_type: components["schemas"]["WebhookEventType"];
-            /** @description The message the event is about. */
+            /**
+             * Format: uuid
+             * @description The message the event is about.
+             */
             message_id?: string;
             status: components["schemas"]["WebhookDeliveryStatus"];
             attempts: number;
@@ -2877,6 +3075,7 @@ export interface components {
             body?: string;
         };
         WebhookDeliveryDetail: components["schemas"]["WebhookDelivery"] & {
+            /** Format: uuid */
             webhook_id: string;
             /** @description How many tries it gets before it fails. */
             max_attempts: number;
@@ -2897,7 +3096,7 @@ export interface components {
         };
         ListenerSettings: {
             /** @enum {string} */
-            name: "smtp" | "submission" | "submissions";
+            name: "smtp" | "submission";
             /**
              * @description The address it binds, 0.0.0.0 for every interface.
              * @example 0.0.0.0
@@ -2905,30 +3104,29 @@ export interface components {
             address: string;
             port: number;
             /**
-             * @description starttls_optional offers STARTTLS; starttls_required refuses MAIL before it; implicit starts in TLS.
+             * @description starttls_optional offers STARTTLS; starttls_required refuses MAIL before it.
              * @enum {string}
              */
-            tls: "starttls_optional" | "starttls_required" | "implicit";
+            tls: "starttls_optional" | "starttls_required";
             /** @enum {string} */
             auth: "none" | "required";
             max_message_bytes: number;
             state: components["schemas"]["ListenerState"];
         };
         InstanceSettings: {
-            /** @description The name the instance gives in HELO and EHLO. */
+            /** @description The instance host name: the name its inbound listener greets with, and the name each sending address is named under (o1.<hostname>), which is that address's PTR and HELO name. */
             hostname: string;
             version: string;
-            latest_version?: string;
             /** Format: date-time */
             started_at: string;
-            /** @description The listeners a process in the submission mode ran. state is stopped when none reported for 90 seconds. */
+            /** @description The SMTP listeners processes ran: submission in the edge role, inbound in the delivery role. state is stopped when none reported for 90 seconds. */
             listeners: components["schemas"]["ListenerSettings"][];
-            /** @description The ACME certificate of the hostname the listeners present, once the CA issued it. status is warn once its renewal, due 30 days before not_after, is 10 days late, and fail once it expired. */
+            /** @description The ACME certificate of the hostname the listeners present, once the CA issued it. status is warn once its renewal, due 30 days before expires_at, is 10 days late, and fail once it expired. */
             certificate?: {
                 names: string[];
                 issuer: string;
                 /** Format: date-time */
-                not_after: string;
+                expires_at: string;
                 status: components["schemas"]["CheckStatus"];
             };
             queue: {
@@ -2982,33 +3180,32 @@ export interface components {
             /** @example v=STSv1; id=3f9c2a7d41b0e6c85d12 */
             value: string;
         };
-        ProviderLimit: {
-            provider: components["schemas"]["DimensionValue"];
+        MailboxLimit: {
+            mailbox: components["schemas"]["DimensionValue"];
             /** @description The most sessions open at once from one sending address to it. */
-            connections: number;
-            /** @description The most messages per minute from each IP; absent for no limit. */
-            messages_per_minute?: number;
-            connections_in_use: number;
+            sessions: number;
+            sessions_in_use: number;
             sent_last_minute: number;
         };
         SourceLimit: {
             source: components["schemas"]["Source"];
             /** @description The most it may send per hour; absent for no limit. */
             messages_per_hour?: number;
+            /** @description Recipients it queued in the current UTC hour. */
             sent_last_hour: number;
         };
         SendingLimits: {
             instance: {
-                /** @description The most messages a second delivered to MX hosts, over every worker; 0 for no limit. */
+                /** @description The most messages a second delivered to MX hosts, over every delivery node; 0 for no limit. */
                 messages_per_second: number;
-                /** @description The most sessions one worker opens at once. */
-                connections: number;
+                /** @description The most sessions one delivery node opens at once. */
+                sessions: number;
                 /** @description Messages per second, averaged over the last minute. */
                 rate_last_minute: number;
-                /** @description Messages being delivered now, over every worker. */
-                connections_in_use: number;
+                /** @description Messages being delivered now, over every delivery node. */
+                sessions_in_use: number;
             };
-            providers: components["schemas"]["ProviderLimit"][];
+            mailboxes: components["schemas"]["MailboxLimit"][];
             sources: components["schemas"]["SourceLimit"][];
         };
         TestSendRequest: {
@@ -3019,15 +3216,15 @@ export interface components {
              * @description An address at the instance's hostname or one of its domains.
              */
             from: string;
-            /** @description The name of the pool to send through. */
+            /** @description The name of the pool to send through; an unknown name answers 422 with code pool_not_found. */
             ip_pool: string;
         };
         TestSend: {
-            id: string;
-            /** @description The message it created, in Messages like any other. */
+            /**
+             * Format: uuid
+             * @description The message it created, in Messages like any other.
+             */
             message_id: string;
-            status: components["schemas"]["MessageStatus"];
-            session: components["schemas"]["Session"];
         };
         /**
          * @description matches when the PTR equals the HELO name and resolves back to the address.
@@ -3047,11 +3244,12 @@ export interface components {
             detail?: string;
         };
         IpDetail: components["schemas"]["IpAddress"] & {
-            pool: {
-                id: string;
-                name: string;
-            };
-            /** @description The name the instance gives in HELO; the PTR should equal it or a name in its domain. */
+            /**
+             * @description The name of the pool the address sends for.
+             * @example transactional
+             */
+            ip_pool: string;
+            /** @description The name this address gives in HELO, o<n>.<hostname> (or its kept name when adopted); the PTR should equal it. */
             helo: string;
             /** @description The last days of the warm-up, oldest first; present while the address warms up. */
             warmup_days?: {
@@ -3061,9 +3259,9 @@ export interface components {
                 daily_limit: number;
                 sent: number;
             }[];
-            /** @description What each mailbox provider did with the address's mail over the last 24 hours. */
-            providers: {
-                provider: components["schemas"]["DimensionValue"];
+            /** @description What each mailbox did with the address's mail over the last 24 hours. */
+            mailboxes: {
+                mailbox: components["schemas"]["DimensionValue"];
                 delivered: number;
                 deferred: number;
                 returned: number;
@@ -3091,11 +3289,11 @@ export interface components {
             marketing: "suppressed" | "not_suppressed";
         };
         QueueRetry: {
-            provider: components["schemas"]["DimensionValue"];
+            mailbox: components["schemas"]["DimensionValue"];
             retried: number;
         };
         QueueState: {
-            provider: components["schemas"]["DimensionValue"];
+            mailbox: components["schemas"]["DimensionValue"];
             /** Format: date-time */
             paused_at?: string;
         };
@@ -3141,7 +3339,10 @@ export interface components {
         ProviderEnforcement: "healthy" | "probation" | "shutdown";
         /** @description One region of a connected account, since the provider keeps an account per region. */
         ProviderRegion: {
-            /** @example prv_01 */
+            /**
+             * Format: uuid
+             * @example 0193a5c4-2c3d-7e4f-9a0b-1c2d3e4f5a6b
+             */
             connection_id: string;
             provider: components["schemas"]["ProviderKind"];
             /** @example 123456789012 */
@@ -3186,7 +3387,10 @@ export interface components {
          */
         ProviderConnectionStatus: "pending" | "connected";
         ProviderConnection: {
-            /** @example prv_01 */
+            /**
+             * Format: uuid
+             * @example 0193a5c4-2c3d-7e4f-9a0b-1c2d3e4f5a6b
+             */
             id: string;
             provider: components["schemas"]["ProviderKind"];
             mode: components["schemas"]["ProviderMode"];
@@ -3284,7 +3488,7 @@ export interface components {
             /** @description The state Afluem gives the message; absent for an event that does not change it. */
             status?: components["schemas"]["MessageStatus"];
             /** Format: date-time */
-            at: string;
+            occurred_at: string;
             /**
              * @description The recipient, masked after its first letter.
              * @example l***@example.org
@@ -3340,6 +3544,7 @@ export interface components {
             publishing: components["schemas"]["ProviderEventPublishing"][];
         };
         ProviderCheckRun: {
+            /** Format: uuid */
             id: string;
             /** Format: date-time */
             checked_at: string;
@@ -3358,13 +3563,13 @@ export interface components {
             }[];
         };
         /**
-         * @description on works now; not_granted needs a permission the role lacks; not_set_up needs its own setup, or is not built in this version.
+         * @description on works now; not_granted needs a permission the role lacks; not_set_up needs its own setup, such as the event stream.
          * @enum {string}
          */
         ProviderCapabilityState: "on" | "not_granted" | "not_set_up";
         ProviderCapability: {
             /** @enum {string} */
-            id: "events" | "account_health" | "identities" | "reputation" | "dns_automation" | "dedicated_ips";
+            id: "events" | "account_health" | "identities";
             state: components["schemas"]["ProviderCapabilityState"];
         };
         ProviderConnectionDetail: components["schemas"]["ProviderConnection"] & {
@@ -3381,12 +3586,17 @@ export interface components {
         };
         /** @description An error, as RFC 9457 problem details. */
         Problem: {
-            /** @description A URI that identifies the problem type. */
+            /** @description A URI that identifies the problem type; about:blank for every problem today. */
             type: string;
             /** @description A short summary of the problem type. */
             title: string;
             /** @description The HTTP status code. */
             status: number;
+            /**
+             * @description What went wrong, in snake_case, stable across releases, so a client can branch on it without reading detail. Each status has a general code (invalid_request, unauthenticated, forbidden, not_found, method_not_allowed, conflict, payload_too_large, unprocessable, rate_limited, internal_error, unavailable, upstream_failed) and some errors a more precise one, such as pool_not_found, pool_name_taken, no_live_node, queue_paused or admin_required. New codes may appear.
+             * @example pool_not_found
+             */
+            code: string;
             /** @description What happened in this occurrence. */
             detail?: string;
             /** @description The request path. */
@@ -3403,6 +3613,80 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description A parameter or a field the operation does not take, such as an enum value or a number out of range; code invalid_request. The detail names it. Nothing was changed. */
+        BadRequest: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description No valid session cookie, or for sendEmail no valid API key; code unauthenticated. Each 401 counts toward the per-address limit of refused requests. */
+        Unauthorized: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description The signed-in user may not do this: code admin_required when only an admin may, origin_refused when a change does not come from the console's own origin, forbidden otherwise. */
+        Forbidden: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description What the path names does not exist; code not_found, or a precise one such as pool_not_found. */
+        NotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description The request conflicts with the instance's state; the code says how, such as pool_name_taken, pool_not_empty, no_live_node or queue_paused. Nothing was changed. */
+        Conflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description The request is well formed but names something the instance does not have or cannot use, such as an unknown pool (pool_not_found); code unprocessable otherwise. Nothing was changed. */
+        Unprocessable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description The request body is larger than the operation takes: 1 MiB, or for sendEmail about 14.3 MiB, a 10 MiB message sent as base64 plus 1 MiB. The detail names the limit; code payload_too_large. Nothing was changed. */
+        PayloadTooLarge: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description This client address sent too many requests, or an API key reached its hourly limit; code rate_limited. Retry-After says in how many seconds to try again. The address limits apply per client address and per instance process. */
+        TooManyRequests: {
+            headers: {
+                /** @description Seconds to wait before the next try. */
+                "Retry-After"?: number;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
     };
     parameters: {
         ProviderConnectionId: string;
@@ -3413,8 +3697,12 @@ export interface components {
         /** @description Keep messages from any of these sources, by source id. */
         SourceFilter: string[];
         OAuthProvider: "github" | "google";
-        /** @description Keep messages to any of these mailbox providers, by provider id. */
-        ProviderFilter: string[];
+        /** @description A mailbox id, such as gmail. */
+        Mailbox: string;
+        /** @description The name of an IP pool; an unknown name answers 404 with code pool_not_found. */
+        IpPoolName: string;
+        /** @description Keep messages to any of these mailboxes, by mailbox id such as gmail. */
+        MailboxFilter: string[];
         /** @description Keep messages sent from any of these domains. */
         SendingDomainFilter: string[];
         /** @description Keep messages sent from any of these addresses. */
@@ -3441,10 +3729,12 @@ export interface components {
         PageLimit: number;
         /** @description The next_cursor of the previous page, with the same filters and sort. */
         Cursor: string;
-        /** @description Words that must all appear in the recipient, the subject or the message id, in any case. */
+        /** @description One term: a message whose id, provider message id or Message-ID header (with or without its angle brackets) equals it, or whose recipient address or subject starts with it, in any case. */
         MessageSearch: string;
         /** @description Keep messages in any of these states. */
         MessageStatusFilter: components["schemas"]["MessageStatus"][];
+        /** @description Keep messages a person opened or clicked: a machine open or click, such as Apple Mail Privacy Protection or a link scanner, does not count. */
+        EngagementFilter: components["schemas"]["EngagementType"][];
         /** @description By the time the message was accepted, newest first by default. */
         MessageSort: components["schemas"]["MessageOrder"];
     };
@@ -3493,6 +3783,31 @@ export interface operations {
                     "application/json": components["schemas"]["Instance"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listNodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The nodes, by id. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -3517,6 +3832,9 @@ export interface operations {
                     "application/json": components["schemas"]["DeliveryStats"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -3543,6 +3861,9 @@ export interface operations {
                     "application/json": components["schemas"]["SourceStatsList"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -3563,8 +3884,8 @@ export interface operations {
                 samples?: number;
                 /** @description Keep messages from any of these sources, by source id. */
                 source?: components["parameters"]["SourceFilter"];
-                /** @description Keep messages to any of these mailbox providers, by provider id. */
-                provider?: components["parameters"]["ProviderFilter"];
+                /** @description Keep messages to any of these mailboxes, by mailbox id such as gmail. */
+                mailbox?: components["parameters"]["MailboxFilter"];
                 /** @description Keep messages sent from any of these domains. */
                 sending_domain?: components["parameters"]["SendingDomainFilter"];
                 /** @description Keep messages sent through any of these IP pools. */
@@ -3585,6 +3906,9 @@ export interface operations {
                     "application/json": components["schemas"]["ReplyStatsList"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -3606,6 +3930,8 @@ export interface operations {
                     "application/json": components["schemas"]["FindingList"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -3614,20 +3940,22 @@ export interface operations {
             query?: {
                 /** @description How far back to count from now. Buckets are 5 minutes for 1h, 1 hour for 24h and 6 hours for 7d. */
                 window?: components["parameters"]["Window"];
-                /** @description Words that must all appear in the recipient, the subject or the message id, in any case. */
+                /** @description One term: a message whose id, provider message id or Message-ID header (with or without its angle brackets) equals it, or whose recipient address or subject starts with it, in any case. */
                 q?: components["parameters"]["MessageSearch"];
                 /** @description Keep messages in any of these states. */
                 status?: components["parameters"]["MessageStatusFilter"];
                 /** @description Keep messages from any of these sources, by source id. */
                 source?: components["parameters"]["SourceFilter"];
-                /** @description Keep messages to any of these mailbox providers, by provider id. */
-                provider?: components["parameters"]["ProviderFilter"];
+                /** @description Keep messages to any of these mailboxes, by mailbox id such as gmail. */
+                mailbox?: components["parameters"]["MailboxFilter"];
                 /** @description Keep messages sent from any of these domains. */
                 sending_domain?: components["parameters"]["SendingDomainFilter"];
                 /** @description Keep messages sent through any of these IP pools. */
                 ip_pool?: components["parameters"]["IpPoolFilter"];
                 /** @description Keep messages sent from any of these addresses. */
                 ip?: components["parameters"]["IpFilter"];
+                /** @description Keep messages a person opened or clicked: a machine open or click, such as Apple Mail Privacy Protection or a link scanner, does not count. */
+                engagement?: components["parameters"]["EngagementFilter"];
                 /** @description The start of a fixed range, inclusive. Use with end, instead of window. */
                 start?: components["parameters"]["Start"];
                 /** @description The end of a fixed range, exclusive. */
@@ -3654,6 +3982,9 @@ export interface operations {
                     "application/json": components["schemas"]["MessageList"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -3666,20 +3997,22 @@ export interface operations {
                 start?: components["parameters"]["Start"];
                 /** @description The end of a fixed range, exclusive. */
                 end?: components["parameters"]["End"];
-                /** @description Words that must all appear in the recipient, the subject or the message id, in any case. */
+                /** @description One term: a message whose id, provider message id or Message-ID header (with or without its angle brackets) equals it, or whose recipient address or subject starts with it, in any case. */
                 q?: components["parameters"]["MessageSearch"];
                 /** @description Keep messages in any of these states. */
                 status?: components["parameters"]["MessageStatusFilter"];
                 /** @description Keep messages from any of these sources, by source id. */
                 source?: components["parameters"]["SourceFilter"];
-                /** @description Keep messages to any of these mailbox providers, by provider id. */
-                provider?: components["parameters"]["ProviderFilter"];
+                /** @description Keep messages to any of these mailboxes, by mailbox id such as gmail. */
+                mailbox?: components["parameters"]["MailboxFilter"];
                 /** @description Keep messages sent from any of these domains. */
                 sending_domain?: components["parameters"]["SendingDomainFilter"];
                 /** @description Keep messages sent through any of these IP pools. */
                 ip_pool?: components["parameters"]["IpPoolFilter"];
                 /** @description Keep messages sent from any of these addresses. */
                 ip?: components["parameters"]["IpFilter"];
+                /** @description Keep messages a person opened or clicked: a machine open or click, such as Apple Mail Privacy Protection or a link scanner, does not count. */
+                engagement?: components["parameters"]["EngagementFilter"];
                 /** @description By the time the message was accepted, newest first by default. */
                 sort?: components["parameters"]["MessageSort"];
             };
@@ -3700,6 +4033,10 @@ export interface operations {
                     "application/json": components["schemas"]["MessageDetail"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -3721,6 +4058,7 @@ export interface operations {
                     "application/json": components["schemas"]["AuthState"];
                 };
             };
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -3755,6 +4093,10 @@ export interface operations {
                     "application/json": components["schemas"]["SignUpPending"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -3780,6 +4122,11 @@ export interface operations {
                     "application/json": components["schemas"]["User"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -3802,6 +4149,9 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -3828,6 +4178,8 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["BadRequest"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -3853,6 +4205,10 @@ export interface operations {
                     "application/json": components["schemas"]["User"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -3872,6 +4228,8 @@ export interface operations {
                 };
                 content?: never;
             };
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -3893,6 +4251,8 @@ export interface operations {
                     "application/json": components["schemas"]["User"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -3923,6 +4283,12 @@ export interface operations {
                     "application/json": components["schemas"]["EmailQueued"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -3944,6 +4310,8 @@ export interface operations {
                     "application/json": components["schemas"]["ApiKeyList"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -3969,6 +4337,11 @@ export interface operations {
                     "application/json": components["schemas"]["ApiKeyCreated"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -3990,6 +4363,11 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4017,6 +4395,12 @@ export interface operations {
                     "application/json": components["schemas"]["ApiKey"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4041,6 +4425,9 @@ export interface operations {
                     "application/json": components["schemas"]["OAuthConsent"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4066,6 +4453,11 @@ export interface operations {
                     "application/json": components["schemas"]["OAuthRedirect"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4106,6 +4498,9 @@ export interface operations {
                     "application/json": components["schemas"]["RequestLogList"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4129,6 +4524,10 @@ export interface operations {
                     "application/json": components["schemas"]["RequestLogDetail"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4155,6 +4554,9 @@ export interface operations {
                     "application/json": components["schemas"]["McpClientList"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4176,6 +4578,11 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4197,6 +4604,8 @@ export interface operations {
                     "application/json": components["schemas"]["DomainList"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4225,6 +4634,12 @@ export interface operations {
                     "application/json": components["schemas"]["DomainDetail"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4248,6 +4663,43 @@ export interface operations {
                     "application/json": components["schemas"]["DomainDetail"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateDomain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DomainUpdate"];
+            };
+        };
+        responses: {
+            /** @description The domain after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DomainDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4271,6 +4723,11 @@ export interface operations {
                     "application/json": components["schemas"]["DomainDetail"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4283,8 +4740,10 @@ export interface operations {
                 domain?: components["parameters"]["DmarcDomain"];
                 /** @description Keep the sources with messages in this class, the most such messages first. */
                 class?: components["schemas"]["DmarcClass"];
-                /** @description The most rows to return, the most messages first. */
-                limit?: number;
+                /** @description The most rows in one page. */
+                limit?: components["parameters"]["PageLimit"];
+                /** @description The next_cursor of the previous page, with the same filters and sort. */
+                cursor?: components["parameters"]["Cursor"];
             };
             header?: never;
             path?: never;
@@ -4301,6 +4760,9 @@ export interface operations {
                     "application/json": components["schemas"]["DmarcSourceList"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4327,6 +4789,9 @@ export interface operations {
                     "application/json": components["schemas"]["DmarcSeries"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4337,8 +4802,10 @@ export interface operations {
                 window?: components["parameters"]["DmarcWindow"];
                 /** @description Keep one domain, by id. */
                 domain?: components["parameters"]["DmarcDomain"];
-                /** @description The most reports to return, the latest first. */
-                limit?: number;
+                /** @description The most rows in one page. */
+                limit?: components["parameters"]["PageLimit"];
+                /** @description The next_cursor of the previous page, with the same filters and sort. */
+                cursor?: components["parameters"]["Cursor"];
             };
             header?: never;
             path?: never;
@@ -4355,6 +4822,9 @@ export interface operations {
                     "application/json": components["schemas"]["DmarcReportList"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4363,8 +4833,10 @@ export interface operations {
             query?: {
                 /** @description The days whose reports count, ending now. */
                 window?: components["parameters"]["DmarcWindow"];
-                /** @description The most reports to return, the latest first. */
-                limit?: number;
+                /** @description The most rows in one page. */
+                limit?: components["parameters"]["PageLimit"];
+                /** @description The next_cursor of the previous page, with the same filters and sort. */
+                cursor?: components["parameters"]["Cursor"];
             };
             header?: never;
             path?: never;
@@ -4381,6 +4853,9 @@ export interface operations {
                     "application/json": components["schemas"]["TlsReportList"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4402,6 +4877,8 @@ export interface operations {
                     "application/json": components["schemas"]["IpPoolList"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4430,6 +4907,12 @@ export interface operations {
                     "application/json": components["schemas"]["IpPool"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4438,7 +4921,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                /** @description The name of an IP pool; an unknown name answers 404 with code pool_not_found. */
+                ip_pool: components["parameters"]["IpPoolName"];
             };
             cookie?: never;
         };
@@ -4451,6 +4935,12 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4480,6 +4970,9 @@ export interface operations {
                     "application/json": components["schemas"]["SuppressionList"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4505,6 +4998,12 @@ export interface operations {
                     "application/json": components["schemas"]["Suppression"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4526,6 +5025,8 @@ export interface operations {
                     "application/json": components["schemas"]["WebhookList"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4551,6 +5052,12 @@ export interface operations {
                     "application/json": components["schemas"]["WebhookCreated"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4574,6 +5081,10 @@ export interface operations {
                     "application/json": components["schemas"]["Webhook"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4595,6 +5106,11 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4624,6 +5140,10 @@ export interface operations {
                     "application/json": components["schemas"]["WebhookDeliveryList"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4648,6 +5168,10 @@ export interface operations {
                     "application/json": components["schemas"]["WebhookDeliveryDetail"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4669,6 +5193,8 @@ export interface operations {
                     "application/json": components["schemas"]["InstanceSettings"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4690,6 +5216,8 @@ export interface operations {
                     "application/json": components["schemas"]["SignUpSettings"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4715,6 +5243,12 @@ export interface operations {
                     "application/json": components["schemas"]["SignUpSettings"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4740,6 +5274,12 @@ export interface operations {
                     "application/json": components["schemas"]["InstanceMtaSts"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4761,6 +5301,8 @@ export interface operations {
                     "application/json": components["schemas"]["SendingLimits"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4777,8 +5319,8 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The receiving server replied. */
-            200: {
+            /** @description The message is queued. */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4786,6 +5328,13 @@ export interface operations {
                     "application/json": components["schemas"]["TestSend"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4809,6 +5358,10 @@ export interface operations {
                     "application/json": components["schemas"]["IpDetail"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4824,7 +5377,11 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    pool_id: string;
+                    /**
+                     * @description The name of the pool; an unknown name answers 422 with code pool_not_found.
+                     * @example transactional
+                     */
+                    ip_pool: string;
                 };
             };
         };
@@ -4838,6 +5395,13 @@ export interface operations {
                     "application/json": components["schemas"]["IpAddress"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4868,6 +5432,12 @@ export interface operations {
                     "application/json": components["schemas"]["IpAddress"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4891,6 +5461,11 @@ export interface operations {
                     "application/json": components["schemas"]["IpAddress"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4914,6 +5489,12 @@ export interface operations {
                     "application/json": components["schemas"]["IpAddress"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4937,6 +5518,10 @@ export interface operations {
                     "application/json": components["schemas"]["SuppressionDetail"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4960,6 +5545,11 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4968,7 +5558,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                provider: string;
+                /** @description A mailbox id, such as gmail. */
+                mailbox: components["parameters"]["Mailbox"];
             };
             cookie?: never;
         };
@@ -4983,6 +5574,12 @@ export interface operations {
                     "application/json": components["schemas"]["QueueRetry"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -4991,13 +5588,14 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                provider: string;
+                /** @description A mailbox id, such as gmail. */
+                mailbox: components["parameters"]["Mailbox"];
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description The provider's queue, paused. */
+            /** @description The mailbox's queue, paused. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5006,6 +5604,11 @@ export interface operations {
                     "application/json": components["schemas"]["QueueState"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -5014,13 +5617,14 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                provider: string;
+                /** @description A mailbox id, such as gmail. */
+                mailbox: components["parameters"]["Mailbox"];
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description The provider's queue, sending. */
+            /** @description The mailbox's queue, sending. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5029,6 +5633,11 @@ export interface operations {
                     "application/json": components["schemas"]["QueueState"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -5052,6 +5661,11 @@ export interface operations {
                     "application/json": components["schemas"]["Webhook"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -5075,6 +5689,11 @@ export interface operations {
                     "application/json": components["schemas"]["Webhook"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -5099,6 +5718,12 @@ export interface operations {
                     "application/json": components["schemas"]["WebhookDeliveryDetail"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -5107,7 +5732,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                /** @description The name of an IP pool; an unknown name answers 404 with code pool_not_found. */
+                ip_pool: components["parameters"]["IpPoolName"];
             };
             cookie?: never;
         };
@@ -5122,6 +5748,12 @@ export interface operations {
                     "application/json": components["schemas"]["IpAddress"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -5130,7 +5762,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                /** @description The name of an IP pool; an unknown name answers 404 with code pool_not_found. */
+                ip_pool: components["parameters"]["IpPoolName"];
             };
             cookie?: never;
         };
@@ -5154,6 +5787,13 @@ export interface operations {
                     "application/json": components["schemas"]["IpAddress"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -5175,6 +5815,9 @@ export interface operations {
                     "application/json": components["schemas"]["DiscoveredIpList"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -5198,8 +5841,8 @@ export interface operations {
                 limit?: components["parameters"]["TopLimit"];
                 /** @description Keep messages from any of these sources, by source id. */
                 source?: components["parameters"]["SourceFilter"];
-                /** @description Keep messages to any of these mailbox providers, by provider id. */
-                provider?: components["parameters"]["ProviderFilter"];
+                /** @description Keep messages to any of these mailboxes, by mailbox id such as gmail. */
+                mailbox?: components["parameters"]["MailboxFilter"];
                 /** @description Keep messages sent from any of these domains. */
                 sending_domain?: components["parameters"]["SendingDomainFilter"];
                 /** @description Keep messages sent through any of these IP pools. */
@@ -5220,6 +5863,9 @@ export interface operations {
                     "application/json": components["schemas"]["MetricsReport"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -5241,6 +5887,8 @@ export interface operations {
                     "application/json": components["schemas"]["ReportCatalog"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -5266,6 +5914,12 @@ export interface operations {
                     "application/json": components["schemas"]["ReportResult"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -5287,6 +5941,8 @@ export interface operations {
                     "application/json": components["schemas"]["SavedReportList"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -5312,6 +5968,13 @@ export interface operations {
                     "application/json": components["schemas"]["SavedReport"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -5336,6 +5999,10 @@ export interface operations {
                     "application/json": components["schemas"]["SavedReport"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -5358,6 +6025,12 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -5386,6 +6059,14 @@ export interface operations {
                     "application/json": components["schemas"]["SavedReport"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -5410,6 +6091,12 @@ export interface operations {
                     "application/json": components["schemas"]["ReportResult"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -5439,6 +6126,11 @@ export interface operations {
                     "text/csv": string;
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -5447,8 +6139,8 @@ export interface operations {
             query?: {
                 /** @description Keep messages from any of these sources, by source id. */
                 source?: components["parameters"]["SourceFilter"];
-                /** @description Keep messages to any of these mailbox providers, by provider id. */
-                provider?: components["parameters"]["ProviderFilter"];
+                /** @description Keep messages to any of these mailboxes, by mailbox id such as gmail. */
+                mailbox?: components["parameters"]["MailboxFilter"];
                 /** @description Keep messages sent from any of these domains. */
                 sending_domain?: components["parameters"]["SendingDomainFilter"];
                 /** @description Keep messages sent through any of these IP pools. */
@@ -5469,6 +6161,9 @@ export interface operations {
                     "application/json": components["schemas"]["QueueSnapshot"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -5495,6 +6190,9 @@ export interface operations {
                     "application/json": components["schemas"]["ProviderRegionList"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -5520,6 +6218,11 @@ export interface operations {
                     "application/json": components["schemas"]["ProviderConnection"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -5543,6 +6246,10 @@ export interface operations {
                     "application/json": components["schemas"]["ProviderConnectionDetail"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -5570,6 +6277,13 @@ export interface operations {
                     "application/json": components["schemas"]["ProviderAccessCheck"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -5593,6 +6307,11 @@ export interface operations {
                     "application/json": components["schemas"]["ProviderDiscovery"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -5616,6 +6335,10 @@ export interface operations {
                     "application/json": components["schemas"]["ProviderEventStream"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -5643,6 +6366,14 @@ export interface operations {
                     "application/json": components["schemas"]["ProviderEventStream"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -5666,6 +6397,12 @@ export interface operations {
                     "application/json": components["schemas"]["ProviderConnectionDetail"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };
@@ -5691,6 +6428,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Problem"];
         };
     };

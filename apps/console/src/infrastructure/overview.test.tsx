@@ -16,17 +16,19 @@ test("a finding about a provider connection opens the connection", async () => {
   const title = await screen.findByText(
     "Amazon SES 123456789012 eu-west-1 is in the Amazon SES sandbox",
   );
-  expect(title.closest("a")?.getAttribute("href")).toBe("/settings/providers/prv_01");
+  expect(title.closest("a")?.getAttribute("href")).toBe(
+    "/settings/providers/00000001-0000-7000-8000-0000000000b1",
+  );
 });
 
-test("a provider finding leads the page and opens its queue", async () => {
+test("a mailbox finding leads the page and opens its queue", async () => {
   renderOverview();
-  const lead = await screen.findByText(/^Microsoft 365 is deferring 1 in \d+ attempts$/);
+  const lead = await screen.findByText(/^Outlook.com is deferring 1 in \d+ attempts$/);
   expect(
     within(screen.getByRole("list", { name: "Setup to fix" })).queryByText(lead.textContent ?? ""),
   ).toBeNull();
   expect(screen.getByRole("link", { name: "Open queue" }).getAttribute("href")).toBe(
-    "/infrastructure/queues/microsoft_365",
+    "/infrastructure/queues/outlook",
   );
 });
 
@@ -43,7 +45,9 @@ test("shows the counts, sources, findings and replies of the window", async () =
   fireEvent.click(screen.getByRole("button", { name: "Sources" }));
   const sources = await screen.findByRole("list", { name: "Sources" });
   const billing = (await within(sources).findByText("prod-billing")).closest("a");
-  expect(billing?.getAttribute("href")).toBe("/infrastructure/messages?window=24h&source=key_01");
+  expect(billing?.getAttribute("href")).toBe(
+    "/infrastructure/messages?window=24h&source=00000001-0000-7000-8000-0000000000a1",
+  );
   expect(billing?.textContent).toMatch(/API key, [\d.]+% delivered, [\d.]+% returned/);
   expect(screen.getByRole("figure", { name: /Messages per hour, last 24 hours/ })).toBeTruthy();
 });
@@ -99,14 +103,14 @@ test("a set-up instance with no mail in 7 days keeps its overview under the last
 
 test("a sentence answers whether mail leaves before any number", async () => {
   renderOverview();
-  expect(await screen.findByText("Mail is leaving, except to Microsoft 365.")).toBeTruthy();
+  expect(await screen.findByText("Mail is leaving, except to Outlook.com.")).toBeTruthy();
   expect(screen.getByText(/^\d[\d,]* messages? waits?, the oldest for /)).toBeTruthy();
-  const providers = await screen.findByRole("list", { name: "Providers" });
-  expect(within(providers).getByText("Microsoft 365").closest("a")?.getAttribute("href")).toBe(
-    "/infrastructure/queues/microsoft_365",
+  const mailboxes = await screen.findByRole("list", { name: "Mailboxes" });
+  expect(within(mailboxes).getByText("Outlook.com").closest("a")?.getAttribute("href")).toBe(
+    "/infrastructure/queues/outlook",
   );
   expect(
-    within(providers)
+    within(mailboxes)
       .getByRole("link", { name: /All queues/ })
       .getAttribute("href"),
   ).toBe("/infrastructure/queues");

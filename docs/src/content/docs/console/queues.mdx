@@ -1,35 +1,40 @@
 ---
 title: Queues
-description: What waits for each receiving provider, and how to retry or hold it.
+description: What waits for each mailbox, and how to retry or hold it.
 ---
 
 The sidebar count is the number of messages waiting now.
 
-## Providers
+## Mailboxes
 
-One row per receiving provider: what waits, how long the oldest has
-waited, its state and its rate against its limit.
+One row per mailbox (Gmail, Outlook.com, Yahoo, Apple iCloud and
+Proton), with every other recipient domain, Google Workspace and
+Microsoft 365 included, under Other: what waits, how long the oldest has
+waited, its state and the messages a minute it took over the last 10
+minutes.
 
 | State | Meaning |
 |---|---|
 | Clear | Nothing waits |
 | Waiting | Messages wait for their next try |
-| Paused | The instance holds all mail to this provider |
+| Paused | The instance holds all mail to this mailbox |
 
-The age matrix below counts what waits by provider and by age.
+The age matrix below counts what waits by mailbox and by age.
 
-## A provider's queue
+## A mailbox's queue
 
-A provider opens its queue: an alert while it is paused, the findings
+A mailbox opens its queue: an alert while it is paused, the findings
 about it, the counts, the 4xx replies of the last 24 hours, and the
 deferred messages with their tries, last reply and next try.
 
 ## Retry, pause and resume
 
+Retry, pause and resume are admin changes; a member sees them disabled.
+
 - **Retry now** moves the next try of every waiting message to now. Use
-  it once the cause of the deferrals is fixed. A paused provider refuses
-  it.
-- **Pause** holds all mail to the provider; nothing tries until you
-  resume. Use it while a provider rejects your mail and every try costs
+  it once the cause of the deferrals is fixed. A paused mailbox refuses
+  it with `queue_paused`.
+- **Pause** holds all mail to the mailbox; nothing tries until you
+  resume. Use it while a mailbox rejects your mail and every try costs
   reputation.
 - **Resume** releases it.

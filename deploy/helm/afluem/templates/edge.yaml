@@ -1,0 +1,138 @@
+{{- include "afluem.validate" . -}}
+{{- if .Values.edge.enabled }}
+{{- $ctx := dict "root" . "component" "edge" "role" .Values.edge }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "afluem.name" (list . "edge") }}
+  labels:
+    {{- include "afluem.labels" $ctx | nindent 4 }}
+spec:
+  {{- if not .Values.edge.autoscaling.enabled }}
+  replicas: {{ .Values.edge.replicas }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "afluem.selector" $ctx | nindent 6 }}
+  template:
+    metadata:
+      {{- include "afluem.podMeta" $ctx | nindent 6 }}
+    spec:
+      {{- include "afluem.podCommon" $ctx | nindent 6 }}
+      containers:
+        - name: afluem
+          image: {{ include "afluem.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["serve"]
+          env:
+            {{- include "afluem.commonEnv" $ctx | nindent 12 }}
+            - name: AFLUEM_SUBMISSION_ADDR
+              value: {{ printf ":%d" (int .Values.edge.submissionPort) | quote }}
+            {{- with include "afluem.trustedProxiesEnv" . | trim }}
+            {{- . | nindent 12 }}
+            {{- end }}
+            {{- with include "afluem.extraEnv" $ctx | trim }}
+            {{- . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: submission
+              containerPort: {{ .Values.edge.submissionPort }}
+            - name: admin
+              containerPort: 9090
+          {{- include "afluem.probes" $ctx | nindent 10 }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.edge.resources | nindent 12 }}
+      {{- with include "afluem.scheduling" $ctx | trim }}
+      {{- . | nindent 6 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "afluem.name" (list . "edge") }}
+  labels:
+    {{- include "afluem.labels" $ctx | nindent 4 }}
+  {{- with .Values.edge.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.edge.service.type }}
+  selector:
+    {{- include "afluem.selector" $ctx | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.edge.service.port }}
+      targetPort: http
+{{- with .Values.edge.submission.service }}
+{{- if .enabled }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "afluem.name" (list $ "submission") }}
+  labels:
+    {{- include "afluem.labels" $ctx | nindent 4 }}
+  {{- with .annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .type }}
+  {{- with .externalTrafficPolicy }}
+  externalTrafficPolicy: {{ . }}
+  {{- end }}
+  selector:
+    {{- include "afluem.selector" $ctx | nindent 4 }}
+  ports:
+    - name: submission
+      port: {{ .port }}
+      targetPort: submission
+{{- end }}
+{{- end }}
+{{- include "afluem.pdb" $ctx }}
+{{- include "afluem.hpa" $ctx }}
+{{- with .Values.edge.ingress }}
+{{- if .enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "afluem.name" (list $ "edge") }}
+  labels:
+    {{- include "afluem.labels" $ctx | nindent 4 }}
+  {{- with .annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with .tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    {{- if not .hosts }}
+    {{- fail "edge.ingress.hosts lists no host: add the console's name, such as --set 'edge.ingress.hosts[0]=console.example.com'" }}
+    {{- end }}
+    {{- range .hosts }}
+    - host: {{ . | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "afluem.name" (list $ "edge") }}
+                port:
+                  name: http
+    {{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

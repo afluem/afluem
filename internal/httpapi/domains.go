@@ -2,76 +2,38 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
-
 	"github.com/afluem/afluem/internal/domains"
 	"github.com/afluem/afluem/internal/secrets"
-	"github.com/afluem/afluem/internal/store"
 )
 
-// severityOf: a missing DMARC record, a missing or wrong report
-// authorization, or a missing or wrong MTA-STS or TLS-RPT record costs
-// deliverability, reports or the TLS of mail to the return path; any
-// other missing or wrong record stops mail or bounces it.
-func severityOf(kind, state string) CheckStatus {
-	switch {
-	case state == domains.Verified || state == "pending":
-		return CheckStatusOk
-	case kind == domains.KindDMARC && state == domains.Missing, kind == domains.KindDMARCReport,
-		kind == domains.KindMTASTS, kind == domains.KindMTASTSHost, kind == domains.KindTLSRPT:
-		return CheckStatusWarn
+// domainDetail answers a domain's view.
+func domainDetail(v domains.View) DomainDetail {
+	out := DomainDetail{
+		Id: v.ID.String(), Name: v.Name, CreatedAt: v.CreatedAt.Time.UTC(), Status: DomainStatus(v.Status),
+		Tracking: DomainTracking{
+			Opens: v.OpenTracking, Clicks: v.ClickTracking, Subdomain: v.TrackingSubdomain,
+			Host: domains.TrackingHost(v.Domain), State: DomainTrackingState(v.Tracking),
+		},
 	}
-	return CheckStatusFail
-}
-
-var statusOrder = map[DomainStatus]int{DomainStatusFailing: 0, DomainStatusAttention: 1, DomainStatusPending: 2, DomainStatusVerified: 3}
-
-func (s Server) domainDetail(d store.Domain, recs []store.DomainRecord) (DomainDetail, error) {
-	byKind := map[string]store.DomainRecord{}
-	for _, r := range recs {
-		byKind[r.Kind] = r
-	}
-	out := DomainDetail{Id: d.ID.String(), Name: d.Name, CreatedAt: d.CreatedAt.Time.UTC(), Status: DomainStatusVerified}
-	if d.CheckedAt.Valid {
-		t := d.CheckedAt.Time.UTC()
+	if v.CheckedAt.Valid {
+		t := v.CheckedAt.Time.UTC()
 		out.CheckedAt = &t
 	}
-	for _, e := range domains.Expected(d, s.instance.Hostname) {
-		state := "pending"
-		var found *string
-		if r, ok := byKind[e.Kind]; ok && d.CheckedAt.Valid {
-			state, found = r.State, r.Found
-		}
-		sev := severityOf(e.Kind, state)
+	for _, c := range v.Records {
 		out.DnsRecords = append(out.DnsRecords, DnsRecordCheck{
-			Kind: RecordKind(e.Kind), State: RecordState(state), Severity: sev,
-			Type: DnsRecordCheckType(e.Type), Host: e.Host, Expected: e.Value, Found: found,
+			Kind: RecordKind(c.Kind), State: RecordState(c.State), Severity: CheckStatus(c.Severity),
+			Type: DnsRecordCheckType(c.Type), Host: c.Host, Expected: c.Value, Found: c.Found,
 		})
-		out.Records = append(out.Records, DnsRecordSummary{Kind: RecordKind(e.Kind), State: RecordState(state), Severity: sev})
-		switch {
-		case state == "pending":
-			out.Status = DomainStatusPending
-		case sev == CheckStatusFail && out.Status != DomainStatusPending:
-			out.Status = DomainStatusFailing
-		case sev == CheckStatusWarn && out.Status == DomainStatusVerified:
-			out.Status = DomainStatusAttention
-		}
+		out.Records = append(out.Records, DnsRecordSummary{Kind: RecordKind(c.Kind), State: RecordState(c.State), Severity: CheckStatus(c.Severity)})
 	}
-	if len(d.LastCheck) > 0 {
-		var last domains.LastCheck
-		if err := json.Unmarshal(d.LastCheck, &last); err != nil {
-			return out, fmt.Errorf("domain %s: last check: %w", d.Name, err)
-		}
+	if last := v.LastCheck; last != nil {
 		out.LastCheck = &struct {
 			Queries  []DnsQuery `json:"queries"`
 			Resolver string     `json:"resolver"`
@@ -80,24 +42,20 @@ func (s Server) domainDetail(d store.Domain, recs []store.DomainRecord) (DomainD
 			out.LastCheck.Queries = append(out.LastCheck.Queries, DnsQuery{Kind: RecordKind(q.Kind), Question: q.Question, Answer: q.Answer, Ms: float32(q.MS)})
 		}
 	}
-	return out, nil
+	return out
 }
 
-func (s Server) loadDomain(ctx context.Context, raw string) (store.Domain, []store.DomainRecord, error) {
-	var id pgtype.UUID
-	if err := id.Scan(raw); err != nil {
-		return store.Domain{}, nil, notFound("no domain " + raw)
+// domainError answers an error of domains about the domain id.
+func domainError(id string, err error) error {
+	switch {
+	case errors.Is(err, domains.ErrNotFound):
+		return notFound("no domain " + id)
+	case errors.Is(err, domains.ErrSubdomain):
+		return badRequest(err.Error())
+	case errors.Is(err, domains.ErrNoHostname):
+		return problem{http.StatusServiceUnavailable, "", err.Error()}
 	}
-	q := store.New(s.pool)
-	d, err := q.GetDomain(ctx, id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return d, nil, notFound("no domain " + raw)
-	}
-	if err != nil {
-		return d, nil, fmt.Errorf("domain: %w", err)
-	}
-	recs, err := q.ListDomainRecords(ctx, []pgtype.UUID{d.ID})
-	return d, recs, err
+	return err
 }
 
 func (s Server) resolver() domains.Resolver {
@@ -110,48 +68,25 @@ func (s Server) resolver() domains.Resolver {
 // ListDomains answers the domains, failing first, then needing attention,
 // pending and verified, each by name.
 func (s Server) ListDomains(ctx context.Context, _ ListDomainsRequestObject) (ListDomainsResponseObject, error) {
-	q := store.New(s.pool)
-	ds, err := q.ListDomains(ctx)
+	views, err := domains.List(ctx, s.pool, s.instance.Hostname)
 	if err != nil {
-		return nil, fmt.Errorf("domains: %w", err)
+		return nil, err
 	}
-	ids := make([]pgtype.UUID, len(ds))
-	for i, d := range ds {
-		ids[i] = d.ID
+	out := ListDomains200JSONResponse{Data: make([]Domain, 0, len(views))}
+	for _, v := range views {
+		det := domainDetail(v)
+		out.Data = append(out.Data, Domain{Id: det.Id, Name: det.Name, Status: det.Status, Tracking: det.Tracking, Records: det.Records, CheckedAt: det.CheckedAt, CreatedAt: det.CreatedAt})
 	}
-	recs, err := q.ListDomainRecords(ctx, ids)
-	if err != nil {
-		return nil, fmt.Errorf("domains: records: %w", err)
-	}
-	out := ListDomains200JSONResponse{Data: make([]Domain, 0, len(ds))}
-	for _, d := range ds {
-		mine := slices.DeleteFunc(slices.Clone(recs), func(r store.DomainRecord) bool { return r.DomainID != d.ID })
-		det, err := s.domainDetail(d, mine)
-		if err != nil {
-			return nil, err
-		}
-		out.Data = append(out.Data, Domain{Id: det.Id, Name: det.Name, Status: det.Status, Records: det.Records, CheckedAt: det.CheckedAt, CreatedAt: det.CreatedAt})
-	}
-	slices.SortStableFunc(out.Data, func(a, b Domain) int {
-		if c := statusOrder[a.Status] - statusOrder[b.Status]; c != 0 {
-			return c
-		}
-		return strings.Compare(a.Name, b.Name)
-	})
 	return out, nil
 }
 
 // GetDomain answers one domain with its records and its last check.
 func (s Server) GetDomain(ctx context.Context, req GetDomainRequestObject) (GetDomainResponseObject, error) {
-	d, recs, err := s.loadDomain(ctx, req.Id)
+	v, err := domains.Get(ctx, s.pool, req.Id, s.instance.Hostname)
 	if err != nil {
-		return nil, err
+		return nil, domainError(req.Id, err)
 	}
-	det, err := s.domainDetail(d, recs)
-	if err != nil {
-		return nil, err
-	}
-	return GetDomain200JSONResponse(det), nil
+	return GetDomain200JSONResponse(domainDetail(v)), nil
 }
 
 // AddDomain generates the domain's DKIM key and answers its records to
@@ -162,39 +97,37 @@ func (s Server) AddDomain(ctx context.Context, req AddDomainRequestObject) (AddD
 	case errors.Is(err, domains.ErrName):
 		return nil, badRequest(err.Error())
 	case errors.Is(err, domains.ErrExists):
-		return nil, conflict(strings.TrimSpace(req.Body.Name) + " is already on this instance")
+		return nil, problem{http.StatusConflict, codeDomainExists, strings.TrimSpace(req.Body.Name) + " is already on this instance"}
 	case errors.Is(err, domains.ErrNoHostname), errors.Is(err, secrets.ErrNoKey):
-		return nil, problem{http.StatusServiceUnavailable, err.Error()}
+		return nil, problem{http.StatusServiceUnavailable, "", err.Error()}
 	case err != nil:
 		return nil, fmt.Errorf("add domain: %w", err)
 	}
-	det, err := s.domainDetail(d, nil)
+	v, err := domains.ViewOf(d, nil, s.instance.Hostname)
 	if err != nil {
 		return nil, err
 	}
-	return AddDomain201JSONResponse(det), nil
+	return AddDomain201JSONResponse(domainDetail(v)), nil
 }
 
 // CheckDomain checks the domain's records now.
 func (s Server) CheckDomain(ctx context.Context, req CheckDomainRequestObject) (CheckDomainResponseObject, error) {
-	if s.instance.Hostname == "" {
-		return nil, problem{http.StatusServiceUnavailable, domains.ErrNoHostname.Error()}
-	}
-	d, _, err := s.loadDomain(ctx, req.Id)
+	v, err := domains.Recheck(ctx, s.pool, s.resolver(), req.Id, s.instance.Hostname, time.Now().UTC())
 	if err != nil {
-		return nil, err
+		return nil, domainError(req.Id, err)
 	}
-	d, err = domains.Check(ctx, s.pool, s.resolver(), d, s.instance.Hostname, time.Now().UTC())
+	return CheckDomain200JSONResponse(domainDetail(v)), nil
+}
+
+// UpdateDomain turns open and click tracking on or off and sets the
+// tracking subdomain; a new subdomain forgets the old record's state.
+// With a hostname, it checks the records at once, so the answer says
+// whether tracking is active.
+func (s Server) UpdateDomain(ctx context.Context, req UpdateDomainRequestObject) (UpdateDomainResponseObject, error) {
+	t := req.Body.Tracking
+	v, err := domains.SetTracking(ctx, s.pool, s.resolver(), req.Id, t.Opens, t.Clicks, t.Subdomain, s.instance.Hostname, time.Now().UTC())
 	if err != nil {
-		return nil, fmt.Errorf("check domain: %w", err)
+		return nil, domainError(req.Id, err)
 	}
-	recs, err := store.New(s.pool).ListDomainRecords(ctx, []pgtype.UUID{d.ID})
-	if err != nil {
-		return nil, err
-	}
-	det, err := s.domainDetail(d, recs)
-	if err != nil {
-		return nil, err
-	}
-	return CheckDomain200JSONResponse(det), nil
+	return UpdateDomain200JSONResponse(domainDetail(v)), nil
 }

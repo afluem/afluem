@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/afluem/afluem/internal/rollups"
@@ -423,5 +422,3 @@ func build(ds string, def Definition, sp span, rows, prev []Sum, names Names) (R
 	}
 	return res, nil
 }
-
-func ts(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }

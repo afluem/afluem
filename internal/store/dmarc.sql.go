@@ -196,27 +196,10 @@ func (q *Queries) DMARCSourceIPsDue(ctx context.Context, arg DMARCSourceIPsDuePa
 	return items, nil
 }
 
-const getDMARCSourceName = `-- name: GetDMARCSourceName :one
-SELECT source_ip, ptr, confirmed, looked_up_at, last_error FROM dmarc_source_names WHERE source_ip = $1
-`
-
-func (q *Queries) GetDMARCSourceName(ctx context.Context, sourceIp netip.Addr) (DmarcSourceName, error) {
-	row := q.db.QueryRow(ctx, getDMARCSourceName, sourceIp)
-	var i DmarcSourceName
-	err := row.Scan(
-		&i.SourceIp,
-		&i.Ptr,
-		&i.Confirmed,
-		&i.LookedUpAt,
-		&i.LastError,
-	)
-	return i, err
-}
-
 const insertDMARCRecord = `-- name: InsertDMARCRecord :exec
-INSERT INTO dmarc_records (report_id, source_ip, count, disposition, dkim, spf, header_from, envelope_from, dkim_domain, spf_domain, dkim_result, spf_result,
-    dkim_signatures, override_reasons, afluem_signed, receiver_forwarded, aligned_signature, google_default_key)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+INSERT INTO dmarc_records (report_id, source_ip, count, disposition, dkim, spf, header_from, envelope_from,
+    afluem_signed, receiver_forwarded, aligned_signature, google_default_key)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 `
 
 type InsertDMARCRecordParams struct {
@@ -228,12 +211,6 @@ type InsertDMARCRecordParams struct {
 	Spf               string
 	HeaderFrom        string
 	EnvelopeFrom      string
-	DkimDomain        string
-	SpfDomain         string
-	DkimResult        string
-	SpfResult         string
-	DkimSignatures    []byte
-	OverrideReasons   []byte
 	AfluemSigned      bool
 	ReceiverForwarded bool
 	AlignedSignature  bool
@@ -250,12 +227,6 @@ func (q *Queries) InsertDMARCRecord(ctx context.Context, arg InsertDMARCRecordPa
 		arg.Spf,
 		arg.HeaderFrom,
 		arg.EnvelopeFrom,
-		arg.DkimDomain,
-		arg.SpfDomain,
-		arg.DkimResult,
-		arg.SpfResult,
-		arg.DkimSignatures,
-		arg.OverrideReasons,
 		arg.AfluemSigned,
 		arg.ReceiverForwarded,
 		arg.AlignedSignature,
@@ -309,12 +280,13 @@ WHERE r.end_at > $1::timestamptz
     AND ($2::uuid IS NULL OR r.domain_id = $2::uuid)
 GROUP BY r.id, d.id, d.name
 ORDER BY r.end_at DESC, r.org_name, r.id
-LIMIT $3
+LIMIT $4 OFFSET $3
 `
 
 type ListDMARCReportsParams struct {
 	RangeFrom pgtype.Timestamptz
 	DomainID  pgtype.UUID
+	Skip      int32
 	Max       int32
 }
 
@@ -334,7 +306,12 @@ type ListDMARCReportsRow struct {
 }
 
 func (q *Queries) ListDMARCReports(ctx context.Context, arg ListDMARCReportsParams) ([]ListDMARCReportsRow, error) {
-	rows, err := q.db.Query(ctx, listDMARCReports, arg.RangeFrom, arg.DomainID, arg.Max)
+	rows, err := q.db.Query(ctx, listDMARCReports,
+		arg.RangeFrom,
+		arg.DomainID,
+		arg.Skip,
+		arg.Max,
+	)
 	if err != nil {
 		return nil, err
 	}

@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 
@@ -175,7 +174,7 @@ func parseRecord(body []byte, connectionID string) ([]delivery.Event, error) {
 		}
 		bo := r.Bounce
 		return b.statuses(bo.BouncedRecipients, bo.Timestamp, bo.RemoteMtaIP, bounce.ActionFailed, delivery.TypeBounced, func(e *delivery.Event) {
-			e.BounceType, e.BounceSubType = bo.BounceType, bo.BounceSubType
+			e.BounceType = bo.BounceType
 		})
 	case "DeliveryDelay":
 		if r.DeliveryDelay == nil {
@@ -183,7 +182,6 @@ func parseRecord(body []byte, connectionID string) ([]delivery.Event, error) {
 		}
 		dd := r.DeliveryDelay
 		return b.statuses(dd.DelayedRecipients, dd.Timestamp, dd.RemoteMtaIP, bounce.ActionDelayed, delivery.TypeDeferred, func(e *delivery.Event) {
-			e.BounceSubType = dd.DelayType
 		})
 	case "Complaint":
 		if r.Complaint == nil {
@@ -332,21 +330,12 @@ func classify(rs recipientStatus, defaultAction bounce.Action, remoteMTA string)
 		reply.Enhanced = rcpt.Status.String()
 	}
 	res := rcpt.Classify()
-	c := delivery.Classification{
-		Failure:      res.Failure,
-		Category:     res.Category,
-		Retry:        res.Retry,
-		Suppression:  res.Suppression,
-		RulesVersion: res.RulesVersion,
-	}
+	code := ""
 	for _, ev := range res.Basis {
 		if ev.Source != bounce.SourceDSNAction && ev.Source != bounce.SourceStage && strings.Contains(ev.Value, ".") {
-			c.Code = ev.Value
+			code = ev.Value
 			break
 		}
 	}
-	if c.Code == "" && res.Category != bounce.CategoryUnknown && reply.Code != 0 {
-		c.Code = strconv.Itoa(reply.Code)
-	}
-	return reply, c
+	return reply, delivery.Classify(res, code, reply.Code)
 }

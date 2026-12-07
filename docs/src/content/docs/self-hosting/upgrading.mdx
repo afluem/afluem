@@ -4,31 +4,83 @@ description: Move an instance to a new release, and what to do if you need to go
 ---
 
 Read the release notes, and `UPGRADING.md` in the repository, for every
-minor version between yours and the target. Then back up the database:
-migrations only move forward, and the backup is the only way back.
+minor version between yours and the target. Then back up the database
+([Backup and restore](/docs/self-hosting/backup/)): migrations only move
+forward, and the backup is the only way back.
+
+Every release is tested for this path before it ships: the release
+workflow runs `just upgrade-check`, which starts the previous release on
+its own schema, migrates the database with the new release while the
+old one keeps running, and fails the release if the old one stops being
+ready or logs an error, or if the new one does not start on the result.
 
 ## Docker Compose
 
-Download the compose file of the new tag, change `AFLUEM_VERSION` in
-`.env`, and restart:
+Download the compose file and the Caddyfile of the new tag, change
+`AFLUEM_VERSION` in `.env`, and restart:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/afluem/afluem/v0.2.0/deploy/compose/compose.yaml
+for f in compose.yaml Caddyfile; do
+  curl -fsSLO "https://raw.githubusercontent.com/afluem/afluem/v0.2.0/deploy/compose/$f"
+done
 sed -i 's/^AFLUEM_VERSION=.*/AFLUEM_VERSION=v0.2.0/' .env
 docker compose up -d
 ```
 
+The new container migrates at start, under a lock, before it serves.
+
 ## Kubernetes
 
 ```bash
-helm upgrade afluem oci://ghcr.io/afluem/charts/afluem --version 0.2.0 --reuse-values
+helm upgrade afluem oci://ghcr.io/afluem/charts/afluem --version 0.2.0 --reset-then-reuse-values
 ```
 
-With `migrations.mode: boot`, the first new pod migrates while the old
-ones keep serving. With `migrations.mode: job`, a Job migrates before any
-pod is replaced. Either way, old pods stay ready on the newer schema until
-they are replaced, because every migration is written to work with the
-previous release.
+With `migrations.mode: job`, the default, a pre-upgrade Job migrates
+before any pod is replaced. With `migrations.mode: boot`, the first new
+pod migrates while the old ones keep serving. Either way, old pods stay
+ready on the newer schema until they are replaced, because every
+migration is written to work with the previous release. Delivery nodes
+are replaced one at a time with `Recreate`: a node's queue waits while
+its pod restarts, and its claimed messages return to the queue after
+`AFLUEM_SEND_SENDING_TIMEOUT` if the pod stopped mid-delivery.
+
+`--reset-then-reuse-values` starts from the new chart's defaults and
+applies the values of the previous release on top, so a value the new
+chart adds takes its default. `--reuse-values` would take the previous
+release's values alone, and a template that reads a new value would
+render it empty.
+
+## Builds from before delivery nodes
+
+Before the first release, migration `00068` moves every queued message
+into `mta_bodies`, drops `mta_queue.raw`, and gives each queue row a
+`body_id`, a destination and an owning node; rebuilds `messages`,
+`delivery_events`, `mta_sessions` and `message_engagement` as daily
+partitions, giving older messages new UUIDv7 ids; and adds the owner of
+an API key and renames the `provider` dimension and filter of saved
+reports to `mailbox`, all in one transaction. Migration `00069` builds
+the claim's indexes concurrently. A process of a build from before
+`00068` reads `raw` and the old message tables, so it fails. If an
+instance runs such a build, stop every role (scale the Deployments to 0,
+or stop the container) before it migrates, then start the new release.
+`00068` holds its locks while it copies, so
+the migration takes longer the more messages the database keeps. The release check does not cover this path, because no
+release carries the older schema.
+
+The same builds ordered certificates from every role that served TLS,
+and the track role served HTTPS on `:8443` by default. Now the jobs
+role orders every certificate, and `AFLUEM_TRACK_TLS_ADDR` is empty by
+default, which leaves TLS to a proxy in front. A track role that serves
+TLS itself needs `AFLUEM_TRACK_TLS_ADDR=:8443` set again, on the track
+and the jobs roles, and the jobs role needs `AFLUEM_SECRET_KEY` and the
+same `AFLUEM_SUBMISSION_HOSTNAME` as the edge. The certificates already
+stored stay in use.
+
+## Amazon Web Services
+
+The [afluem-terraform](/docs/self-hosting/aws-terraform/) modules define
+the migration as a one-off task; their upgrade runbook runs it with the
+new release before the services roll.
 
 ## Going back
 

@@ -18,7 +18,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { CloudOff, MessageSquareText } from "lucide-react";
 import { api, type McpClient, type User } from "../api/index.ts";
 import { currentScenario } from "../api/scenario.ts";
-import { failure } from "../infrastructure/copy.ts";
+import { errorText, failure } from "../infrastructure/copy.ts";
 import { stamp } from "../infrastructure/messages-model.ts";
 import { dash, placeholder } from "../infrastructure/placeholder.tsx";
 import { mcpClientsQuery, meQuery, PAGE_SIZE, useWantedPages } from "../queries.ts";
@@ -38,7 +38,7 @@ function DisconnectMcpClient({ client }: { client: McpClient }) {
       toast.add({
         kind: "fail",
         title: "The client was not disconnected.",
-        description: error.message,
+        description: errorText(error),
       }),
   });
   return (

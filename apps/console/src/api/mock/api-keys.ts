@@ -1,9 +1,10 @@
 import { ApiError } from "../errors.ts";
 import type { ApiKey, ApiKeyCreated, ApiKeyList, ApiKeyUpdate } from "../types.ts";
+import { uuidOf } from "./wire.ts";
 
 const INITIAL: ApiKey[] = [
   {
-    id: "key_05",
+    id: "00000005-0000-7000-8000-0000000000a1",
     name: "prod-renewals",
     prefix: "afl_r4w8n2kd",
     messages_per_hour: 20_000,
@@ -11,35 +12,35 @@ const INITIAL: ApiKey[] = [
     last_used_at: "2026-11-30T21:40:00Z",
   },
   {
-    id: "key_04",
+    id: "00000004-0000-7000-8000-0000000000a1",
     name: "prod-lifecycle",
     prefix: "afl_l6c3y7tm",
     created_at: "2026-09-02T15:30:00Z",
     last_used_at: "2026-11-30T21:52:00Z",
   },
   {
-    id: "key_03",
+    id: "00000003-0000-7000-8000-0000000000a1",
     name: "staging-app",
     prefix: "afl_s2g5p9qa",
     created_at: "2026-07-21T11:05:00Z",
     last_used_at: "2026-11-28T16:18:00Z",
   },
   {
-    id: "key_02",
+    id: "00000002-0000-7000-8000-0000000000a1",
     name: "prod-auth",
     prefix: "afl_a7h4t3ue",
     created_at: "2026-05-11T08:47:00Z",
     last_used_at: "2026-11-30T21:55:00Z",
   },
   {
-    id: "key_01",
+    id: "00000001-0000-7000-8000-0000000000a1",
     name: "prod-billing",
     prefix: "afl_b3l9g6vx",
     created_at: "2026-03-03T13:20:00Z",
     last_used_at: "2026-11-30T21:49:00Z",
   },
   {
-    id: "key_00",
+    id: "00000000-0000-7000-8000-0000000000a1",
     name: "legacy-billing",
     prefix: "afl_x5q2m8zc",
     created_at: "2025-11-19T10:00:00Z",
@@ -83,7 +84,7 @@ export function createApiKey(name: string, now: number, messagesPerHour?: number
   created += 1;
   const prefix = `afl_${random(ALPHABET, 8)}`;
   const key: ApiKey = {
-    id: `key_new_${created}`,
+    id: uuidOf(0x100 + created, 0xa1),
     name: trimmed,
     prefix,
     created_at: iso(now),

@@ -13,6 +13,7 @@ import (
 	"github.com/afluem/afluem/internal/connection/connectiontest"
 	"github.com/afluem/afluem/internal/ips"
 	"github.com/afluem/afluem/internal/ips/ipstest"
+	"github.com/afluem/afluem/internal/nodes"
 	"github.com/afluem/afluem/internal/store"
 )
 
@@ -37,12 +38,18 @@ func TestAllocate(t *testing.T) {
 	q := store.New(pool)
 	id := defaultPool(t, q)
 	cloud := ipstest.New()
+	if _, err := nodes.See(t.Context(), pool, nodes.Node{ID: "node-a", Interface: "eni-1"}); err != nil {
+		t.Fatal(err)
+	}
 	ip, err := ips.Allocate(t.Context(), pool, cloud, id, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if deref(ip.PublicAddress) == "" || deref(ip.PrivateAddress) == "" || ip.NetworkInterfaceID != "eni-1" || ip.State != "provisioning" || !ip.AllocatedAt.Valid || ip.AssociationID == nil {
 		t.Fatalf("recorded %+v", ip)
+	}
+	if deref(ip.NodeID) != "node-a" {
+		t.Fatalf("the address belongs to node %q, want node-a, the node on eni-1", deref(ip.NodeID))
 	}
 	if alloc := deref(ip.AllocationID); cloud.Allocated[alloc] != deref(ip.PublicAddress) || cloud.Tags[alloc] != ip.ID.String() || len(cloud.Private) != 1 {
 		t.Errorf("cloud %+v", cloud)
@@ -67,7 +74,10 @@ func TestReconcilerRepairsAndReportsDrift(t *testing.T) {
 	id := defaultPool(t, q)
 	cloud := ipstest.New()
 	now := time.Now()
-	r := &ips.Reconciler{Pool: pool, Cloud: cloud, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Interval: time.Minute, Now: func() time.Time { return now }}
+	if _, err := nodes.See(t.Context(), pool, nodes.Node{ID: "node-a", Interface: "eni-1"}); err != nil {
+		t.Fatal(err)
+	}
+	r := &ips.Reconciler{Pool: pool, Cloud: cloud, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: func() time.Time { return now }}
 	kept, err := ips.Allocate(t.Context(), pool, cloud, id, now)
 	if err != nil {
 		t.Fatal(err)
@@ -153,7 +163,7 @@ func TestProvisionerNamesTheAddressAndConfirmsItsReverseDNS(t *testing.T) {
 	now := time.Now()
 	resolver := ipstest.Resolver{}
 	p := &ips.Provisioner{Pool: pool, Cloud: cloud, Resolver: resolver, Hostname: "mail.example.com",
-		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Interval: time.Second, Retry: time.Minute, Now: func() time.Time { return now }}
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Retry: time.Minute, Now: func() time.Time { return now }}
 	step := func() store.Ip {
 		t.Helper()
 		now = now.Add(2 * time.Minute)
@@ -202,7 +212,7 @@ func TestProvisionerNamesTheAddressAndConfirmsItsReverseDNS(t *testing.T) {
 		t.Fatalf("confirmed: %+v", got)
 	}
 
-	unnamed := &ips.Provisioner{Pool: pool, Cloud: cloud, Resolver: resolver, Log: p.Log, Interval: time.Second, Retry: time.Minute, Now: func() time.Time { return now }}
+	unnamed := &ips.Provisioner{Pool: pool, Cloud: cloud, Resolver: resolver, Log: p.Log, Retry: time.Minute, Now: func() time.Time { return now }}
 	other, _ := ips.Allocate(t.Context(), pool, cloud, defaultPool(t, q), now)
 	for range 3 {
 		now = now.Add(2 * time.Minute)
@@ -235,7 +245,7 @@ func TestBlocklistsRunBeforeReverseDNSAndAListedAddressIsReplaced(t *testing.T) 
 	current := public
 	now := time.Now()
 	p := &ips.Provisioner{Pool: pool, Cloud: cloud, Resolver: resolver, Hostname: "mail.example.com", Zones: zones,
-		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Interval: time.Second, Retry: time.Minute, Now: func() time.Time { return now }}
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Retry: time.Minute, Now: func() time.Time { return now }}
 	step := func() store.Ip {
 		t.Helper()
 		now = now.Add(2 * time.Hour)
@@ -351,7 +361,7 @@ func TestAdoptRecordsATaggedAddressAndNeverReleasesIt(t *testing.T) {
 		t.Fatal("an adopted address was released")
 	}
 
-	r := &ips.Reconciler{Pool: pool, Cloud: cloud, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Interval: time.Minute, Now: func() time.Time { return now }}
+	r := &ips.Reconciler{Pool: pool, Cloud: cloud, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: func() time.Time { return now }}
 	cloud.Untagged[loose] = true
 	if err := r.Once(t.Context()); err != nil {
 		t.Fatal(err)
@@ -381,7 +391,7 @@ func TestWarmupStartsOnceReadyAndEnds(t *testing.T) {
 	now := time.Now().UTC().Truncate(24 * time.Hour).Add(47 * time.Hour)
 	resolver := ipstest.Resolver{"_spf.mail.example.com": {"v=spf1 ip4:198.51.100.31 -all"}}
 	p := &ips.Provisioner{Pool: pool, Cloud: ipstest.New(), Resolver: resolver, Hostname: "mail.example.com",
-		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Interval: time.Second, Retry: time.Minute,
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Retry: time.Minute,
 		Warmup: ips.Warmup{50, 100}, Now: func() time.Time { return now }}
 	state := func(address string) store.Ip {
 		t.Helper()
@@ -455,5 +465,64 @@ func TestWarmupDaysAreUTCDays(t *testing.T) {
 		if over := start.Before(w.EndsBefore(tc.at)); over != !tc.on {
 			t.Errorf("%s: over %v, want %v", tc.at, over, !tc.on)
 		}
+	}
+}
+
+func TestFleetPicksTheLiveNodeWithFewestAddresses(t *testing.T) {
+	pool := connectiontest.Database(t)
+	q := store.New(pool)
+	id := defaultPool(t, q)
+	fleet := ips.Fleet{Cloud: ipstest.New(), Pool: pool}
+	if _, err := fleet.NetworkInterface(t.Context()); !errors.Is(err, ips.ErrNoNode) {
+		t.Fatalf("without a delivery node: %v, want ErrNoNode", err)
+	}
+	if _, err := nodes.See(t.Context(), pool, nodes.Node{ID: "dev"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fleet.NetworkInterface(t.Context()); !errors.Is(err, ips.ErrNoNode) {
+		t.Fatalf("with a node off EC2 only: %v, want ErrNoNode", err)
+	}
+	for _, eni := range []string{"eni-a", "eni-a", "eni-b"} {
+		if _, err := q.InsertPendingIP(t.Context(), store.InsertPendingIPParams{PoolID: id, NetworkInterfaceID: eni}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, n := range []nodes.Node{{ID: "node-a", Interface: "eni-a"}, {ID: "node-b", Interface: "eni-b"}} {
+		if moved, err := nodes.See(t.Context(), pool, n); err != nil || moved == 0 {
+			t.Fatalf("%s took %d addresses: %v", n.ID, moved, err)
+		}
+	}
+	if eni, err := fleet.NetworkInterface(t.Context()); eni != "eni-b" || err != nil {
+		t.Fatalf("picked %q %v, want eni-b, whose node owns 1 address against 2", eni, err)
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE mta_nodes SET seen_at = now() - interval '5 minutes' WHERE id = 'node-b'`); err != nil {
+		t.Fatal(err)
+	}
+	if eni, err := fleet.NetworkInterface(t.Context()); eni != "eni-a" || err != nil {
+		t.Fatalf("picked %q %v, want eni-a: node-b stopped beating", eni, err)
+	}
+	owners := map[string]int{}
+	rows, _ := q.ListAllIPs(t.Context())
+	for _, r := range rows {
+		owners[deref(r.NodeID)]++
+	}
+	if owners["node-a"] != 2 || owners["node-b"] != 1 {
+		t.Fatalf("owners %v", owners)
+	}
+}
+
+func TestReconcilerCallsNothingWithoutAddressesOrNodes(t *testing.T) {
+	pool := connectiontest.Database(t)
+	cloud := ipstest.New()
+	cloud.Fail["list"] = true
+	r := &ips.Reconciler{Pool: pool, Cloud: cloud, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: time.Now}
+	if err := r.Once(t.Context()); err != nil {
+		t.Fatalf("an instance with no address and no delivery node on EC2 asked EC2: %v", err)
+	}
+	if _, err := nodes.See(t.Context(), pool, nodes.Node{ID: "node-a", Interface: "eni-1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Once(t.Context()); err == nil {
+		t.Fatal("a delivery node on EC2 was not reconciled")
 	}
 }

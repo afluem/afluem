@@ -27,7 +27,7 @@ import {
   type ProviderCheckRun,
   type ProviderConnectionDetail,
 } from "../api/index.ts";
-import { failure } from "../infrastructure/copy.ts";
+import { errorText, failure } from "../infrastructure/copy.ts";
 import { providerConnectionQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
 import { REGION_HEALTH } from "./providers.tsx";
@@ -140,7 +140,7 @@ export function DisconnectDialog({
             </Dialog.Description>
             <Field
               label={`Type ${account} to confirm`}
-              error={disconnect.isError ? disconnect.error.message : undefined}
+              error={disconnect.isError ? errorText(disconnect.error) : undefined}
             >
               <Input
                 mono
@@ -183,7 +183,7 @@ export function ProviderPage({
     mutationFn: () => api.checkProviderConnection(id),
     onSuccess: (next) => queryClient.setQueryData(providerConnectionQuery(id).queryKey, next),
     onError: (error: Error) =>
-      toast.add({ kind: "fail", title: "The checks did not run.", description: error.message }),
+      toast.add({ kind: "fail", title: "The checks did not run.", description: errorText(error) }),
   });
 
   useTitle(c ? connectionName(c) : "Provider");

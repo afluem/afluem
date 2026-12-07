@@ -12,14 +12,11 @@ import type { Log } from "./engine.ts";
 import { suppressionOf, words } from "./messages.ts";
 import { iso, pageOf } from "./wire.ts";
 
-const SOFT_DAYS = 7;
-
 let cache: { key: string; records: Suppression[] } | undefined;
 
 /**
- * The records the log would have written: a hard bounce for each address that does
- * not exist, a soft bounce for a full mailbox (for 7 days), and the unsubscribes and
- * complaints of marketing mail. The newest record of an address wins.
+ * The records the log would have written: a hard bounce for each address that does not
+ * exist and the complaints of marketing mail. The newest record of an address wins.
  */
 function logRecords(log: Log): Suppression[] {
   const key = `${log.now}|${log.size}`;
@@ -32,26 +29,20 @@ function logRecords(log: Log): Suppression[] {
   for (let i = 0; i < log.size; i += 1) {
     const event = suppressionOf(log, i);
     if (!event) continue;
-    const created = log.created[i] ?? 0;
     const source = SOURCES[log.source[i] ?? 0];
-    const soft = event.reason === "soft_bounce";
-    if (soft && created + SOFT_DAYS * 86_400 < log.now) continue;
-    const bounce = event.reason === "hard_bounce" || soft;
     const at = iso(event.at);
     put({
       recipient: words(log, i).to,
-      topic: event.reason === "unsubscribe" ? "*marketing" : "*",
+      topic: "*",
       reason: event.reason,
-      evidence: bounce
-        ? `dsn:${REPLIES[log.last[i] ?? 0]?.enhanced ?? ""}`
-        : event.reason === "complaint"
-          ? "fbl:abuse"
-          : "List-Unsubscribe-Post",
+      evidence:
+        event.reason === "hard_bounce"
+          ? `dsn:${REPLIES[log.last[i] ?? 0]?.enhanced ?? ""}`
+          : "fbl:abuse",
       message_id: words(log, i).id,
       ...(source ? { origin: { type: source.type, id: source.id, name: source.name } } : {}),
       occurred_at: at,
       created_at: at,
-      ...(soft ? { expires_at: iso(created + SOFT_DAYS * 86_400) } : {}),
     });
   }
   const manual = iso(log.now - 12 * 86_400);
@@ -75,9 +66,6 @@ function logRecords(log: Log): Suppression[] {
 const added = new Map<string, Suppression>();
 const removed = new Set<string>();
 
-/** Counts the records added and removed in this session. */
-let changes = 0;
-export const suppressionsVersion = () => changes;
 const keyOf = (r: { recipient: string; topic: string }) => `${r.recipient}|${r.topic}`;
 
 /** The records of the log, less those removed in this session, plus those added in it. */
@@ -102,7 +90,10 @@ export function addSuppression(log: Log, request: SuppressionRequest, now: numbe
   const active = records(log).find(
     (r) => r.recipient === recipient && r.topic === topic && (!r.expires_at || r.expires_at > at),
   );
-  if (active) throw new ApiError(409, `${recipient} already has a record on this topic.`);
+  if (active)
+    throw new ApiError(409, `${recipient} already has a record on this topic.`, {
+      code: "already_suppressed",
+    });
   const record: Suppression = {
     recipient,
     topic,
@@ -112,7 +103,6 @@ export function addSuppression(log: Log, request: SuppressionRequest, now: numbe
     created_at: at,
   };
   added.set(keyOf(record), record);
-  changes += 1;
   return record;
 }
 
@@ -123,12 +113,6 @@ export function removeSuppression(log: Log, recipient: string, topic: string): v
     throw new ApiError(404, `No record for ${recipient} on ${topic}.`);
   if (added.has(key)) added.delete(key);
   else removed.add(key);
-  changes += 1;
-}
-
-export function activeRecords(log: Log): Suppression[] {
-  const now = iso(log.now);
-  return records(log).filter((r) => !r.expires_at || r.expires_at > now);
 }
 
 export function listSuppressions(log: Log, query: ListSuppressionsQuery): SuppressionList {
@@ -139,9 +123,7 @@ export function listSuppressions(log: Log, query: ListSuppressionsQuery): Suppre
   const counts: SuppressionCounts = {
     all: searched.length,
     hard_bounce: 0,
-    soft_bounce: 0,
     complaint: 0,
-    unsubscribe: 0,
     manual: 0,
   };
   for (const r of searched) counts[r.reason] += 1;

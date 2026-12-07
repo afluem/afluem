@@ -1,9 +1,13 @@
 package ips
 
 import (
+	"context"
+	"fmt"
 	"net/netip"
 	"slices"
 	"strings"
+
+	"github.com/afluem/afluem/internal/store"
 )
 
 // SPFHost is the name of the TXT record that lists every sending address;
@@ -48,4 +52,14 @@ func SPFCovers(txts []string, address string) bool {
 		}
 	}
 	return false
+}
+
+// SPF answers the instance's SPF record, which lists every sending
+// address, and how many addresses it lists.
+func SPF(ctx context.Context, db store.DBTX) (string, int, error) {
+	addrs, err := store.New(db).ListIPAddresses(ctx)
+	if err != nil {
+		return "", 0, fmt.Errorf("ips: spf: %w", err)
+	}
+	return SPFRecord(addrs), len(addrs), nil
 }

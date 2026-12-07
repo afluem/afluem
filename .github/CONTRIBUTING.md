@@ -33,6 +33,20 @@ here before the first change lands there.
 ## Releases
 
 release-please keeps a release pull request with the next version and its
-changelog. Merging it tags the version, builds the binaries and the
-multi-arch image (signed, with SBOM and provenance) and publishes the Helm
-chart.
+changelog. It runs with a token of the release GitHub App
+(`RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY` secrets), so CI runs
+on its pull request without a maintainer's approval. Merging it tags the
+version and creates the GitHub release as a draft (`draft` with
+`force-tag-creation`, so the tag exists at once and the next release pull
+request finds the previous release); `release.yml` then runs `just check-ci` and `just upgrade-check`
+on the tag, and only when both pass builds the binaries and the multi-arch
+image (scanned with Trivy, signed with cosign, with SBOM and provenance),
+publishes the Helm chart pinned to that image's digest (signed and
+attested the same way), and publishes the docs of the tag to
+https://docs.afluem.com through `docs.yml`. GoReleaser uploads the
+binaries to the draft (`use_existing_draft`), and the `publish` job
+publishes the release only after every one of those jobs passed.
+
+Pull request CI (`ci.yml`) runs `just check-ci`, `just upgrade-check`, an
+image build with a Trivy scan and, on pull requests, GitHub's dependency
+review. Every action is pinned by commit SHA with its version in a comment.

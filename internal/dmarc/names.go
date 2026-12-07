@@ -31,8 +31,6 @@ type Namer struct {
 	Pool     *pgxpool.Pool
 	Resolver Resolver
 	Log      *slog.Logger
-	// Interval is how often it looks for addresses to name.
-	Interval time.Duration
 	// Refresh is how long a name holds before it is looked up again.
 	Refresh time.Duration
 	// Retry is how long a failed lookup waits before the next try.
@@ -42,22 +40,6 @@ type Namer struct {
 	// Batch is how many addresses it names per pass.
 	Batch int32
 	Now   func() time.Time
-}
-
-// Run names addresses until ctx is done.
-func (n *Namer) Run(ctx context.Context) error {
-	t := time.NewTicker(n.Interval)
-	defer t.Stop()
-	for {
-		if _, err := n.Once(ctx); err != nil {
-			n.Log.WarnContext(ctx, "dmarc source names failed", "error", err)
-		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-t.C:
-		}
-	}
 }
 
 // Once names the addresses that have no name or a stale one, up to Batch,

@@ -26,7 +26,8 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/afluem/afluem/internal/mta"
+	"github.com/afluem/afluem/internal/jobs"
+	"github.com/afluem/afluem/internal/queue"
 	"github.com/afluem/afluem/internal/store"
 )
 
@@ -213,7 +214,7 @@ type Resolver interface {
 
 // Enqueuer queues a message for delivery.
 type Enqueuer interface {
-	Enqueue(ctx context.Context, m mta.Message) ([]mta.Queued, error)
+	Enqueue(ctx context.Context, m queue.Message) ([]queue.Queued, error)
 }
 
 // Reporter sends the reports of the days that ended.
@@ -238,18 +239,10 @@ type Reporter struct {
 
 // Run sends reports until ctx is done.
 func (r *Reporter) Run(ctx context.Context) error {
-	t := time.NewTicker(r.Interval)
-	defer t.Stop()
-	for {
-		if _, err := r.Once(ctx); err != nil && ctx.Err() == nil {
-			r.Log.ErrorContext(ctx, "tlsrpt: report", "error", err)
-		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-t.C:
-		}
-	}
+	return jobs.Every(ctx, r.Interval, r.Log, "tlsrpt: report", func(ctx context.Context) error {
+		_, err := r.Once(ctx)
+		return err
+	})
 }
 
 // MaxAttempts is how many times a report that reached no destination
@@ -304,9 +297,6 @@ func (r *Reporter) Once(ctx context.Context) (int, error) {
 			return 0, fmt.Errorf("tlsrpt: delete the counts: %w", err)
 		}
 	}
-	if err := q.PruneTLSReports(ctx, pgtype.Date{Time: now.Add(-30 * 24 * time.Hour), Valid: true}); err != nil {
-		return 0, fmt.Errorf("tlsrpt: prune: %w", err)
-	}
 	return len(claimed), nil
 }
 
@@ -340,9 +330,9 @@ func (r *Reporter) report(ctx context.Context, day time.Time, domain string) (st
 	case len(mailto) > 0 && r.Enqueuer == nil:
 		problems = append(problems, "set AFLUEM_SECRET_KEY: the report email is signed with the sender domain's DKIM key")
 	case len(mailto) > 0:
-		_, err := r.Enqueuer.Enqueue(ctx, mta.Message{
+		_, err := r.Enqueuer.Enqueue(ctx, queue.Message{
 			Raw: Message(rep, domain, r.From, mailto, body, r.Now()), To: mailto,
-			Origin: mta.Origin{Type: "account", ID: "tlsrpt"},
+			Origin: queue.Origin{Type: queue.AccountOrigin, ID: "tlsrpt"},
 		})
 		if err != nil {
 			problems = append(problems, "queue the email: "+err.Error())

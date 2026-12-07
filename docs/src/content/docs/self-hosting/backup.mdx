@@ -1,0 +1,116 @@
+---
+title: Backup and restore
+description: What to back up, how often, how to restore, and how to rehearse it.
+---
+
+import { Aside } from "@astrojs/starlight/components";
+
+An instance keeps all of its state in PostgreSQL: the queue, messages
+and events, domains with their sealed DKIM keys, sending addresses,
+users, keys, reports and the ACME certificates. A backup is the database
+plus the one secret that opens what it seals:
+
+| What | Why | How |
+|---|---|---|
+| PostgreSQL | All state | `pg_dump` for a daily copy; WAL archiving for point-in-time recovery |
+| `AFLUEM_SECRET_KEY` | Opens the DKIM keys, webhook secrets and certificates in the database | Escrowed apart from the database backups |
+| `.env` (Compose) or the chart values | The configuration | With your infrastructure code |
+
+Caddy's certificates (the `caddy-data` volume) need no backup: Caddy
+orders them again.
+
+## Choose the recovery point and time
+
+The recovery point (RPO) is how much you can lose: everything written
+after the backup you restore. For Afluem that is the messages queued
+since, their events and the reports and suppressions they caused. A
+lost suppression can send to an address that complained, so keep the
+RPO small:
+
+- A daily `pg_dump` gives an RPO of up to 24 hours. It fits a trial or
+  an instance that sends little.
+- Point-in-time recovery (PITR), from a base backup plus archived WAL,
+  gives an RPO of minutes. Use it in production: Amazon RDS and Aurora
+  keep it with automated backups, and a PostgreSQL you run yourself
+  needs a WAL archiver such as pgBackRest or WAL-G.
+
+The recovery time (RTO) is how long the restore takes, and it grows with
+the database's size. Measure it in the drill below rather than estimate
+it.
+
+## Back up with pg_dump
+
+With Docker Compose, from the directory of `compose.yaml`:
+
+```bash
+docker compose exec -T postgres pg_dump -U afluem -d afluem --format=custom \
+  > "afluem-$(date -u +%Y%m%dT%H%MZ).dump"
+```
+
+`pg_dump` reads one consistent snapshot while the instance runs. Copy
+the file off the server, encrypted, and keep several days of them. On
+Kubernetes or a managed database, run the same `pg_dump` against
+`AFLUEM_DATABASE_URL` from a job, or use the provider's snapshots.
+
+## Escrow the secret key
+
+Without `AFLUEM_SECRET_KEY`, a restored database cannot sign mail: every
+domain must be added again with new DKIM records, and every webhook
+secret replaced. Keep the key:
+
+- in a secret manager or password vault that is not the backup storage,
+  so one leak does not hold both;
+- readable by at least two people, and its location written in your
+  runbook;
+- current: after a rotation (see Rotating the secret key in
+  Architecture), escrow the new key at once and keep the old one until
+  it leaves `AFLUEM_SECRET_KEY`, since a backup taken before the jobs
+  role sealed every value again still needs it.
+
+## Restore
+
+<Aside type="caution">
+  A restore to an earlier point brings back queue rows that were
+  delivered after it, and the instance would send them again. Restore
+  with delivery stopped, look at the queue, and only then start
+  delivery.
+</Aside>
+
+With Docker Compose:
+
+```bash
+docker compose stop afluem
+docker compose exec -T postgres dropdb -U afluem --force afluem
+docker compose exec -T postgres createdb -U afluem afluem
+docker compose exec -T postgres pg_restore -U afluem -d afluem --no-owner < afluem-20261206T0300Z.dump
+echo 'AFLUEM_MODES=edge,jobs' >> .env
+docker compose up -d afluem
+```
+
+The instance starts without the `delivery` role, so nothing leaves.
+In the console, open Queues: each mailbox's queue lists the messages
+waiting. Pause the mailboxes whose messages went out after the backup's
+point, decide what to suppress or resend, then remove the `AFLUEM_MODES` line from `.env` and run
+`docker compose up -d` to start delivery. The `.env` must hold the same
+`AFLUEM_SECRET_KEY` as when the backup was taken.
+
+On Kubernetes, scale the delivery Deployments to zero
+(`kubectl scale deployment -l app.kubernetes.io/component=delivery --replicas=0`)
+before the restore and back to one after the queue check. For PITR on
+Amazon RDS, restore to a new instance at the chosen time and point
+`AFLUEM_DATABASE_URL` at it.
+
+## Rehearse the restore
+
+Run a drill every quarter and after any change to the backup setup, on
+a scratch machine, never on the production database:
+
+1. Restore the latest backup into a new PostgreSQL 18.
+2. Start Afluem against it with `AFLUEM_MODES=edge,jobs` and the
+   escrowed `AFLUEM_SECRET_KEY`.
+3. Check `/readyz` on the admin port, log in, and open Domains,
+   Settings > Instance and a recent message.
+4. Record the time from the start of the restore to a ready instance:
+   that is your RTO. Record the newest message in the restored copy:
+   its age at the time of the backup is your RPO.
+5. Delete the scratch copy.

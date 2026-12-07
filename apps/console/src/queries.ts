@@ -1,8 +1,11 @@
 import {
   infiniteQueryOptions,
   keepPreviousData,
+  MutationCache,
+  QueryCache,
   QueryClient,
   queryOptions,
+  useQuery,
 } from "@tanstack/react-query";
 import { useEffect } from "react";
 import {
@@ -25,16 +28,41 @@ import {
   type StatsWindow,
 } from "./api/index.ts";
 
-/** One client for the app and its tests, so both retry the same way. */
+/** The longest Retry-After, in seconds, a query waits out before it asks once more. */
+export const MAX_RETRY_AFTER = 30;
+
+/** A 429 or 503 whose Retry-After the console waits out once instead of showing the error. */
+const waits = (error: ApiError) =>
+  (error.status === 429 || error.status === 503) &&
+  error.retryAfter !== undefined &&
+  error.retryAfter <= MAX_RETRY_AFTER;
+
+/**
+ * One client for the app and its tests, so both retry the same way. A query
+ * that failed without an answer is asked once more; a 429 or 503 is asked once
+ * more after its Retry-After, when that is at most MAX_RETRY_AFTER seconds. A
+ * 401 while a user is signed in drops the user once, so the console shows Log in.
+ */
 export function createQueryClient() {
-  return new QueryClient({
+  const signOut = (error: Error) => {
+    if (!(error instanceof ApiError) || error.status !== 401) return;
+    const { queryKey } = meQuery();
+    const me = client.getQueryState(queryKey);
+    if (!me?.data) return;
+    void client.resetQueries({ queryKey, exact: true });
+  };
+  const client: QueryClient = new QueryClient({
+    queryCache: new QueryCache({ onError: signOut }),
+    mutationCache: new MutationCache({ onError: signOut }),
     defaultOptions: {
       queries: {
-        retry: (failures, error) => !(error instanceof ApiError) && failures < 1,
-        retryDelay: 500,
+        retry: (failures, error) => failures < 1 && (!(error instanceof ApiError) || waits(error)),
+        retryDelay: (_failures, error) =>
+          error instanceof ApiError && waits(error) ? (error.retryAfter ?? 0) * 1000 : 500,
       },
     },
   });
+  return client;
 }
 
 const key = (...parts: unknown[]) => [...parts, { scenario: currentScenario() ?? null }];
@@ -55,6 +83,19 @@ const pages = <P extends { has_more: boolean; next_cursor?: string }>(
     getNextPageParam: (last) => (last.has_more ? last.next_cursor : undefined),
     placeholderData: keepPreviousData,
   });
+
+/** Every page of a list, read in turn, as one page. */
+async function every<T, P extends { data: T[]; has_more: boolean; next_cursor?: string }>(
+  fetch: (cursor: string | undefined) => Promise<P>,
+): Promise<P> {
+  let page = await fetch(undefined);
+  const data = [...page.data];
+  while (page.has_more && page.next_cursor) {
+    page = await fetch(page.next_cursor);
+    data.push(...page.data);
+  }
+  return { ...page, data, has_more: false, next_cursor: undefined };
+}
 
 export function useWantedPages<T>(
   list: {
@@ -172,7 +213,7 @@ export const domainQuery = (id: string) =>
 export const dmarcSourcesQuery = (query: ListDmarcSourcesQuery) =>
   queryOptions({
     queryKey: key("dmarc-sources", query),
-    queryFn: () => api.listDmarcSources(query),
+    queryFn: () => every((cursor) => api.listDmarcSources({ ...query, cursor })),
     placeholderData: keepPreviousData,
   });
 
@@ -186,14 +227,14 @@ export const dmarcSeriesQuery = (query: GetDmarcSeriesQuery) =>
 export const dmarcReportsQuery = (query: ListDmarcReportsQuery) =>
   queryOptions({
     queryKey: key("dmarc-reports", query),
-    queryFn: () => api.listDmarcReports(query),
+    queryFn: () => every((cursor) => api.listDmarcReports({ ...query, cursor })),
     placeholderData: keepPreviousData,
   });
 
 export const tlsReportsQuery = (query: ListTlsReportsQuery) =>
   queryOptions({
     queryKey: key("tls-reports", query),
-    queryFn: () => api.listTlsReports(query),
+    queryFn: () => every((cursor) => api.listTlsReports({ ...query, cursor })),
     placeholderData: keepPreviousData,
   });
 
@@ -252,15 +293,18 @@ export const sendingLimitsQuery = () =>
     refetchInterval: LIVE,
   });
 
-/** The 4xx replies of one provider over the last 24 hours, the most frequent first. */
+/** The 4xx replies of one mailbox over the last 24 hours, the most frequent first. */
 export const QUEUE_REPLIES = { window: "24h", class: "deferred", limit: 10 } as const;
 
-export const queueRepliesQuery = (provider: string, live = true) =>
+export const queueRepliesQuery = (mailbox: string, live = true) =>
   queryOptions({
-    queryKey: key("stats", "replies", "queue", provider),
-    queryFn: () => api.listReplyStats({ ...QUEUE_REPLIES, provider: [provider] }),
+    queryKey: key("stats", "replies", "queue", mailbox),
+    queryFn: () => api.listReplyStats({ ...QUEUE_REPLIES, mailbox: [mailbox] }),
     refetchInterval: live ? LIVE : false,
   });
+
+export const nodesQuery = () =>
+  queryOptions({ queryKey: key("nodes"), queryFn: () => api.listNodes(), refetchInterval: LIVE });
 
 export const discoveredIpsQuery = () =>
   queryOptions({ queryKey: key("ips", "discovered"), queryFn: () => api.listDiscoveredIps() });
@@ -286,6 +330,9 @@ export const signUpSettingsQuery = () =>
 
 export const meQuery = () =>
   queryOptions({ queryKey: key("auth", "me"), queryFn: () => api.getMe(), retry: false });
+
+/** Whether the signed-in user may change the instance: false only once a member is known. */
+export const useAdmin = () => useQuery(meQuery()).data?.role !== "member";
 
 export const apiKeysQuery = () =>
   queryOptions({ queryKey: key("api-keys"), queryFn: () => api.listApiKeys() });

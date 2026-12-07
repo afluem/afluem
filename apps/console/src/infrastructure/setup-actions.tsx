@@ -4,6 +4,7 @@ import { Download, Plus } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { api } from "../api/index.ts";
 import { discoveredIpsQuery, ipPoolsQuery } from "../queries.ts";
+import { errorText } from "./copy.ts";
 
 function AddDialog({
   label,
@@ -45,7 +46,7 @@ function AddDialog({
             <Dialog.Title>{title}</Dialog.Title>
             {error ? (
               <Alert tone="fail" title={failed}>
-                {error.message}
+                {errorText(error)}
               </Alert>
             ) : null}
             {children}
@@ -116,8 +117,8 @@ export function AddIp({ onAdded }: { onAdded?: (address: string) => void }) {
   const queryClient = useQueryClient();
   const toast = useToast();
   const list = pools.data?.data ?? [];
-  const chosen = pool || list[0]?.id || "";
-  const name = list.find((p) => p.id === chosen)?.name ?? chosen;
+  const chosen = pool || list[0]?.name || "";
+  const name = chosen;
   const add = useMutation({
     mutationFn: () => api.addIp(chosen),
     onSuccess: async (ip) => {
@@ -155,7 +156,7 @@ export function AddIp({ onAdded }: { onAdded?: (address: string) => void }) {
             </Dialog.Description>
             {add.isError ? (
               <Alert tone="fail" title="The IP was not added.">
-                {add.error.message}
+                {errorText(add.error)}
               </Alert>
             ) : null}
             <Field label="Pool">
@@ -165,7 +166,7 @@ export function AddIp({ onAdded }: { onAdded?: (address: string) => void }) {
                 onChange={(event) => setPool(event.currentTarget.value)}
               >
                 {list.map((p) => (
-                  <option key={p.id} value={p.id}>
+                  <option key={p.name} value={p.name}>
                     {`${p.name}, ${p.ips.length} IPs`}
                   </option>
                 ))}
@@ -198,9 +199,9 @@ export function AdoptIp({ onAdopted }: { onAdopted?: (address: string) => void }
   const found = discovered.data?.data ?? [];
   const adoptable = found.filter((d) => d.adoptable);
   const blocked = found.filter((d) => !d.adoptable);
-  const chosenPool = pool || list[0]?.id || "";
+  const chosenPool = pool || list[0]?.name || "";
   const chosen = allocation || adoptable[0]?.allocation_id || "";
-  const name = list.find((p) => p.id === chosenPool)?.name ?? chosenPool;
+  const name = chosenPool;
   const adopt = useMutation({
     mutationFn: () => api.adoptIp(chosenPool, chosen),
     onSuccess: async (ip) => {
@@ -242,12 +243,12 @@ export function AdoptIp({ onAdopted }: { onAdopted?: (address: string) => void }
             </Dialog.Description>
             {adopt.isError ? (
               <Alert tone="fail" title="The IP was not adopted.">
-                {adopt.error.message}
+                {errorText(adopt.error)}
               </Alert>
             ) : null}
             {discovered.isError ? (
               <Alert tone="fail" title="The Elastic IPs did not load.">
-                {discovered.error.message}
+                {errorText(discovered.error)}
               </Alert>
             ) : null}
             {discovered.isSuccess && found.length === 0 ? (
@@ -275,7 +276,7 @@ export function AdoptIp({ onAdopted }: { onAdopted?: (address: string) => void }
                     onChange={(event) => setPool(event.currentTarget.value)}
                   >
                     {list.map((p) => (
-                      <option key={p.id} value={p.id}>
+                      <option key={p.name} value={p.name}>
                         {`${p.name}, ${p.ips.length} IPs`}
                       </option>
                     ))}

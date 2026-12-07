@@ -2,6 +2,7 @@ import { Alert, Button, KeyValue } from "@afluem/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { ApiError, api } from "../api/index.ts";
+import { errorText } from "../infrastructure/copy.ts";
 import { meQuery } from "../queries.ts";
 import { useTitle } from "../title.ts";
 import { LOGIN_PATH } from "./auth-model.ts";
@@ -67,7 +68,7 @@ export function ConsentPage({
     return (
       <Frame title="Authorize a client" subtitle="An MCP client asked to use this instance">
         <Alert tone="fail" title="The request cannot be answered.">
-          {consent.error.message}
+          {errorText(consent.error)}
         </Alert>
       </Frame>
     );
@@ -95,7 +96,7 @@ export function ConsentPage({
       />
       {answer.isError ? (
         <Alert tone="fail" title="The answer was not saved.">
-          {answer.error.message}
+          {errorText(answer.error)}
         </Alert>
       ) : null}
       <div className="flex flex-col gap-3">

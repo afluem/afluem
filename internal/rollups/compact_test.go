@@ -13,7 +13,7 @@ import (
 func TestCompactionMovesOldBucketsIntoHoursAndDropsExpiredRows(t *testing.T) {
 	pool := connectiontest.Database(t)
 	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
-	c := &rollups.Compactor{Pool: pool, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Retention: 30 * 24 * time.Hour, Now: func() time.Time { return now }}
+	c := &rollups.Compactor{Pool: pool, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: func() time.Time { return now }}
 	start := now
 	old := now.Add(-20 * 24 * time.Hour)
 	recent := now.Add(-24 * time.Hour)
@@ -34,7 +34,6 @@ func TestCompactionMovesOldBucketsIntoHoursAndDropsExpiredRows(t *testing.T) {
 		VALUES ($1, 'gmail', 'example.com', 421, '4.7.0', 'rate_limited', $2, $3, 1, $1)`
 	exec(reply, old, 0, 2)
 	exec(reply, old.Add(5*time.Minute), 3, 6)
-	exec(`INSERT INTO delivery_rollups_hourly (hour, mailbox, sending_domain, source_type, source_id, ip_pool, sent) VALUES ($1, 'gmail', 'example.com', '', '', '', 9)`, now.Add(-40*24*time.Hour))
 
 	if _, err := c.Once(t.Context()); err != nil {
 		t.Fatal(err)
@@ -59,7 +58,7 @@ func TestCompactionMovesOldBucketsIntoHoursAndDropsExpiredRows(t *testing.T) {
 	}
 	want := map[time.Time][4]int64{old: {12, 12, 12, 12}, old.Add(time.Hour): {1, 1, 1, 1}, recent: {7, 7, 7, 7}}
 	if got := hourly(); len(got) != len(want) || got[old] != want[old] || got[old.Add(time.Hour)] != want[old.Add(time.Hour)] || got[recent] != want[recent] {
-		t.Fatalf("hourly rows %v, want %v (the 40-day row past retention dropped, the recent hour copied)", got, want)
+		t.Fatalf("hourly rows %v, want %v (the recent hour copied)", got, want)
 	}
 	count := func(sql string) int64 {
 		t.Helper()

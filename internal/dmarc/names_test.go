@@ -11,13 +11,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/afluem/afluem/internal/connection/connectiontest"
 	"github.com/afluem/afluem/internal/dmarc"
 	"github.com/afluem/afluem/internal/dmarc/dmarctest"
 	"github.com/afluem/afluem/internal/domains"
 	"github.com/afluem/afluem/internal/ips/ipstest"
 	"github.com/afluem/afluem/internal/secrets"
-	"github.com/afluem/afluem/internal/store"
 )
 
 type failing struct{ ipstest.Resolver }
@@ -44,10 +45,6 @@ func TestNamerKeepsOnlyNamesThatResolveBack(t *testing.T) {
 	if n, err := dmarc.Store(t.Context(), pool, report, now); err != nil || n != 1 {
 		t.Fatalf("stored %d: %v", n, err)
 	}
-	var auth, domain string
-	if err := pool.QueryRow(t.Context(), `SELECT spf_result, spf_domain FROM dmarc_records WHERE source_ip = '192.0.2.60'`).Scan(&auth, &domain); err != nil || auth != "softfail" || domain != "sendgrid.net" {
-		t.Fatalf("raw SPF result %q %q: %v", auth, domain, err)
-	}
 
 	resolver := ipstest.Resolver{
 		"192.0.2.60":              {"o1.ptr4021.SendGrid.net."},
@@ -61,7 +58,6 @@ func TestNamerKeepsOnlyNamesThatResolveBack(t *testing.T) {
 	if got, err := n.Once(t.Context()); err != nil || got != 4 {
 		t.Fatalf("named %d: %v", got, err)
 	}
-	q := store.New(pool)
 	for ip, want := range map[string]struct {
 		ptr       string
 		confirmed bool
@@ -71,7 +67,7 @@ func TestNamerKeepsOnlyNamesThatResolveBack(t *testing.T) {
 		"192.0.2.62":  {"", false},
 		"2001:db8::1": {"mx.example.org", true},
 	} {
-		got, err := q.GetDMARCSourceName(t.Context(), netip.MustParseAddr(ip))
+		got, err := sourceName(t, pool, netip.MustParseAddr(ip))
 		if err != nil {
 			t.Fatalf("%s: %v", ip, err)
 		}
@@ -79,8 +75,8 @@ func TestNamerKeepsOnlyNamesThatResolveBack(t *testing.T) {
 		if got.Ptr != nil {
 			ptr = *got.Ptr
 		}
-		if ptr != want.ptr || got.Confirmed != want.confirmed || got.LastError != nil || !got.LookedUpAt.Time.Equal(now) {
-			t.Errorf("%s: %q confirmed=%v error=%v at %v", ip, ptr, got.Confirmed, got.LastError, got.LookedUpAt.Time)
+		if ptr != want.ptr || got.Confirmed != want.confirmed || got.LastError != nil || !got.LookedUpAt.Equal(now) {
+			t.Errorf("%s: %q confirmed=%v error=%v at %v", ip, ptr, got.Confirmed, got.LastError, got.LookedUpAt)
 		}
 	}
 	if got, err := n.Once(t.Context()); err != nil || got != 0 {
@@ -92,7 +88,7 @@ func TestNamerKeepsOnlyNamesThatResolveBack(t *testing.T) {
 	if got, err := n.Once(t.Context()); err != nil || got != 4 {
 		t.Fatalf("refresh %d: %v", got, err)
 	}
-	got, err := q.GetDMARCSourceName(t.Context(), netip.MustParseAddr("192.0.2.60"))
+	got, err := sourceName(t, pool, netip.MustParseAddr("192.0.2.60"))
 	if err != nil || got.LastError == nil || !strings.Contains(*got.LastError, "server misbehaving") || got.Ptr == nil || *got.Ptr != "o1.ptr4021.sendgrid.net" || !got.Confirmed {
 		t.Fatalf("a failed lookup keeps the name %+v: %v", got, err)
 	}
@@ -104,4 +100,19 @@ func TestNamerKeepsOnlyNamesThatResolveBack(t *testing.T) {
 	if got, err := n.Once(t.Context()); err != nil || got != 4 {
 		t.Fatalf("retried after an hour %d: %v", got, err)
 	}
+}
+
+type name struct {
+	Ptr        *string
+	Confirmed  bool
+	LookedUpAt time.Time
+	LastError  *string
+}
+
+func sourceName(t *testing.T, pool *pgxpool.Pool, ip netip.Addr) (name, error) {
+	t.Helper()
+	var n name
+	err := pool.QueryRow(t.Context(), `SELECT ptr, confirmed, looked_up_at, last_error FROM dmarc_source_names WHERE source_ip = $1`, ip).
+		Scan(&n.Ptr, &n.Confirmed, &n.LookedUpAt, &n.LastError)
+	return n, err
 }

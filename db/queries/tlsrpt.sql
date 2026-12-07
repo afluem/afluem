@@ -1,8 +1,8 @@
 -- name: AddTLSResult :exec
 INSERT INTO tlsrpt_results (day, domain, policy_type, policy_id, result, sending_ip, mx_host, sessions)
-VALUES ($1, $2, $3, $4, $5, $6, $7, 1)
+VALUES ($1, $2, $3, $4, $5, $6, $7, sqlc.arg(sessions))
 ON CONFLICT (day, domain, policy_type, policy_id, result, sending_ip, mx_host)
-DO UPDATE SET sessions = tlsrpt_results.sessions + 1;
+DO UPDATE SET sessions = tlsrpt_results.sessions + EXCLUDED.sessions;
 
 -- name: ClaimTLSReports :many
 INSERT INTO tlsrpt_reports (day, domain, status, claimed_at)
@@ -43,9 +43,6 @@ UPDATE tlsrpt_reports SET status = $3, detail = $4, finished_at = sqlc.arg(at)::
 -- name: DeleteTLSResults :exec
 DELETE FROM tlsrpt_results WHERE day = $1 AND domain = $2;
 
--- name: PruneTLSReports :exec
-DELETE FROM tlsrpt_reports WHERE day < sqlc.arg(before)::date;
-
 -- name: InsertReceivedTLSReport :one
 INSERT INTO tlsrpt_received (org_name, contact, report_id, begin_at, end_at, received_at)
 VALUES ($1, $2, $3, $4, $5, $6)
@@ -60,7 +57,7 @@ VALUES ($1, $2, $3, $4, $5, $6);
 SELECT * FROM tlsrpt_received
 WHERE end_at > sqlc.arg(range_from)::timestamptz
 ORDER BY end_at DESC, org_name, id
-LIMIT sqlc.arg(max);
+LIMIT sqlc.arg(max) OFFSET sqlc.arg(skip);
 
 -- name: ListReceivedTLSPolicies :many
 SELECT * FROM tlsrpt_received_policies

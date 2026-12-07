@@ -26,39 +26,19 @@ const Refresh = 48 * time.Hour
 // moveSpan is the most 5-minute rows, by bucket time, one statement moves.
 const moveSpan = 24 * time.Hour
 
-// Compactor keeps the hourly delivery rows current for every closed hour,
-// moves 5-minute delivery and reply rows older than Recent into hourly
-// rows, deletes source rows older than Recent, and deletes hourly, IP and
-// request rows older than Retention.
+// Compactor keeps the hourly delivery rows current for every closed hour
+// and moves 5-minute delivery and reply rows older than Recent into hourly
+// rows; internal/retention deletes the hourly rows past their retention.
 type Compactor struct {
-	Pool      *pgxpool.Pool
-	Log       *slog.Logger
-	Interval  time.Duration
-	Retention time.Duration
-	Now       func() time.Time
-}
-
-// Run compacts every Interval until ctx ends.
-func (c *Compactor) Run(ctx context.Context) error {
-	t := time.NewTicker(c.Interval)
-	defer t.Stop()
-	for {
-		if _, err := c.Once(ctx); err != nil {
-			c.Log.WarnContext(ctx, "rollup compaction failed", "error", err)
-		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-t.C:
-		}
-	}
+	Pool *pgxpool.Pool
+	Log  *slog.Logger
+	Now  func() time.Time
 }
 
 // Once moves every 5-minute row older than Recent, a day of buckets per
 // statement, copies the closed delivery hours of the last Refresh, or
 // since the last copy or Recent when the last copy is older, into the
-// hourly rows and marks them current (rollup_state), and deletes the
-// rows past their retention. A move deletes the 5-minute rows and writes
+// hourly rows and marks them current (rollup_state). A move deletes the 5-minute rows and writes
 // their sums in one statement: the first move of an hour replaces its
 // copy with the full sum and marks it final, a later one adds the late
 // rows to it, so a row is counted once. It returns how many hourly rows
@@ -66,7 +46,7 @@ func (c *Compactor) Run(ctx context.Context) error {
 func (c *Compactor) Once(ctx context.Context) (int64, error) {
 	now := c.Now().UTC()
 	q := store.New(c.Pool)
-	recent := ts(now.Add(-Recent).Truncate(time.Hour))
+	recent := store.Time(now.Add(-Recent).Truncate(time.Hour))
 	var moved int64
 	for _, m := range []struct {
 		name   string
@@ -93,7 +73,7 @@ func (c *Compactor) Once(ctx context.Context) (int64, error) {
 			if to.After(recent.Time) {
 				to = recent.Time
 			}
-			n, err := m.move(ctx, ts(from), ts(to))
+			n, err := m.move(ctx, store.Time(from), store.Time(to))
 			if err != nil {
 				return moved, fmt.Errorf("rollups: move %s rows: %w", m.name, err)
 			}
@@ -114,28 +94,15 @@ func (c *Compactor) Once(ctx context.Context) (int64, error) {
 				from = last.Time
 			}
 		}
-		n, err := tq.CopyDeliveryRollups(ctx, store.CopyDeliveryRollupsParams{RangeFrom: ts(from), RangeTo: ts(until)})
+		n, err := tq.CopyDeliveryRollups(ctx, store.CopyDeliveryRollupsParams{RangeFrom: store.Time(from), RangeTo: store.Time(until)})
 		if err != nil {
 			return err
 		}
 		moved += n
-		return tq.SetDeliveryHourlyUntil(ctx, ts(until))
+		return tq.SetDeliveryHourlyUntil(ctx, store.Time(until))
 	})
 	if err != nil {
 		return moved, fmt.Errorf("rollups: copy closed hours: %w", err)
 	}
-	expired := ts(now.Add(-c.Retention).Truncate(time.Hour))
-	for name, del := range map[string]func(context.Context, pgtype.Timestamptz) (int64, error){
-		"hourly delivery": q.DeleteOldHourlyRollups,
-		"hourly reply":    q.DeleteOldHourlyReplyRollups,
-		"IP":              q.DeleteOldIPRollups,
-		"request":         q.DeleteOldRequestRollups,
-	} {
-		if _, err := del(ctx, expired); err != nil {
-			return moved, fmt.Errorf("rollups: delete old %s rows: %w", name, err)
-		}
-	}
 	return moved, nil
 }
-
-func ts(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }

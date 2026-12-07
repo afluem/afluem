@@ -169,6 +169,27 @@ func (e DomainStatus) Valid() bool {
 	}
 }
 
+// Defines values for DomainTrackingState.
+const (
+	DomainTrackingStateActive  DomainTrackingState = "active"
+	DomainTrackingStateOff     DomainTrackingState = "off"
+	DomainTrackingStatePending DomainTrackingState = "pending"
+)
+
+// Valid indicates whether the value is a known member of the DomainTrackingState enum.
+func (e DomainTrackingState) Valid() bool {
+	switch e {
+	case DomainTrackingStateActive:
+		return true
+	case DomainTrackingStateOff:
+		return true
+	case DomainTrackingStatePending:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for EmailRequestCategory.
 const (
 	EmailRequestCategoryMarketing     EmailRequestCategory = "marketing"
@@ -181,6 +202,45 @@ func (e EmailRequestCategory) Valid() bool {
 	case EmailRequestCategoryMarketing:
 		return true
 	case EmailRequestCategoryTransactional:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EngagementMachine.
+const (
+	EngagementMachineAppleMpp EngagementMachine = "apple_mpp"
+	EngagementMachinePrefetch EngagementMachine = "prefetch"
+	EngagementMachineScanner  EngagementMachine = "scanner"
+)
+
+// Valid indicates whether the value is a known member of the EngagementMachine enum.
+func (e EngagementMachine) Valid() bool {
+	switch e {
+	case EngagementMachineAppleMpp:
+		return true
+	case EngagementMachinePrefetch:
+		return true
+	case EngagementMachineScanner:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EngagementType.
+const (
+	EngagementTypeClicked EngagementType = "clicked"
+	EngagementTypeOpened  EngagementType = "opened"
+)
+
+// Valid indicates whether the value is a known member of the EngagementType enum.
+func (e EngagementType) Valid() bool {
+	switch e {
+	case EngagementTypeClicked:
+		return true
+	case EngagementTypeOpened:
 		return true
 	default:
 		return false
@@ -369,9 +429,8 @@ func (e IpState) Valid() bool {
 
 // Defines values for ListenerName.
 const (
-	ListenerNameSmtp        ListenerName = "smtp"
-	ListenerNameSubmission  ListenerName = "submission"
-	ListenerNameSubmissions ListenerName = "submissions"
+	ListenerNameSmtp       ListenerName = "smtp"
+	ListenerNameSubmission ListenerName = "submission"
 )
 
 // Valid indicates whether the value is a known member of the ListenerName enum.
@@ -380,8 +439,6 @@ func (e ListenerName) Valid() bool {
 	case ListenerNameSmtp:
 		return true
 	case ListenerNameSubmission:
-		return true
-	case ListenerNameSubmissions:
 		return true
 	default:
 		return false
@@ -408,9 +465,8 @@ func (e ListenerSettingsAuth) Valid() bool {
 
 // Defines values for ListenerSettingsName.
 const (
-	ListenerSettingsNameSmtp        ListenerSettingsName = "smtp"
-	ListenerSettingsNameSubmission  ListenerSettingsName = "submission"
-	ListenerSettingsNameSubmissions ListenerSettingsName = "submissions"
+	ListenerSettingsNameSmtp       ListenerSettingsName = "smtp"
+	ListenerSettingsNameSubmission ListenerSettingsName = "submission"
 )
 
 // Valid indicates whether the value is a known member of the ListenerSettingsName enum.
@@ -420,8 +476,6 @@ func (e ListenerSettingsName) Valid() bool {
 		return true
 	case ListenerSettingsNameSubmission:
 		return true
-	case ListenerSettingsNameSubmissions:
-		return true
 	default:
 		return false
 	}
@@ -429,7 +483,6 @@ func (e ListenerSettingsName) Valid() bool {
 
 // Defines values for ListenerSettingsTls.
 const (
-	ListenerSettingsTlsImplicit         ListenerSettingsTls = "implicit"
 	ListenerSettingsTlsStarttlsOptional ListenerSettingsTls = "starttls_optional"
 	ListenerSettingsTlsStarttlsRequired ListenerSettingsTls = "starttls_required"
 )
@@ -437,8 +490,6 @@ const (
 // Valid indicates whether the value is a known member of the ListenerSettingsTls enum.
 func (e ListenerSettingsTls) Valid() bool {
 	switch e {
-	case ListenerSettingsTlsImplicit:
-		return true
 	case ListenerSettingsTlsStarttlsOptional:
 		return true
 	case ListenerSettingsTlsStarttlsRequired:
@@ -514,7 +565,7 @@ func (e MessageStatus) Valid() bool {
 // Defines values for MetricDimension.
 const (
 	MetricDimensionIpPool        MetricDimension = "ip_pool"
-	MetricDimensionProvider      MetricDimension = "provider"
+	MetricDimensionMailbox       MetricDimension = "mailbox"
 	MetricDimensionSendingDomain MetricDimension = "sending_domain"
 	MetricDimensionSource        MetricDimension = "source"
 	MetricDimensionTime          MetricDimension = "time"
@@ -525,7 +576,7 @@ func (e MetricDimension) Valid() bool {
 	switch e {
 	case MetricDimensionIpPool:
 		return true
-	case MetricDimensionProvider:
+	case MetricDimensionMailbox:
 		return true
 	case MetricDimensionSendingDomain:
 		return true
@@ -676,11 +727,8 @@ func (e OAuthConsentAnswerCodeChallengeMethod) Valid() bool {
 // Defines values for ProviderCapabilityId.
 const (
 	ProviderCapabilityIdAccountHealth ProviderCapabilityId = "account_health"
-	ProviderCapabilityIdDedicatedIps  ProviderCapabilityId = "dedicated_ips"
-	ProviderCapabilityIdDnsAutomation ProviderCapabilityId = "dns_automation"
 	ProviderCapabilityIdEvents        ProviderCapabilityId = "events"
 	ProviderCapabilityIdIdentities    ProviderCapabilityId = "identities"
-	ProviderCapabilityIdReputation    ProviderCapabilityId = "reputation"
 )
 
 // Valid indicates whether the value is a known member of the ProviderCapabilityId enum.
@@ -688,15 +736,9 @@ func (e ProviderCapabilityId) Valid() bool {
 	switch e {
 	case ProviderCapabilityIdAccountHealth:
 		return true
-	case ProviderCapabilityIdDedicatedIps:
-		return true
-	case ProviderCapabilityIdDnsAutomation:
-		return true
 	case ProviderCapabilityIdEvents:
 		return true
 	case ProviderCapabilityIdIdentities:
-		return true
-	case ProviderCapabilityIdReputation:
 		return true
 	default:
 		return false
@@ -1029,7 +1071,6 @@ const (
 	ReplyCategoryMailboxDisabled      ReplyCategory = "mailbox_disabled"
 	ReplyCategoryMailboxFull          ReplyCategory = "mailbox_full"
 	ReplyCategoryMessageTooLarge      ReplyCategory = "message_too_large"
-	ReplyCategoryOwnerChanged         ReplyCategory = "owner_changed"
 	ReplyCategoryPolicy               ReplyCategory = "policy"
 	ReplyCategoryProtocol             ReplyCategory = "protocol"
 	ReplyCategoryRateLimited          ReplyCategory = "rate_limited"
@@ -1056,8 +1097,6 @@ func (e ReplyCategory) Valid() bool {
 	case ReplyCategoryMailboxFull:
 		return true
 	case ReplyCategoryMessageTooLarge:
-		return true
-	case ReplyCategoryOwnerChanged:
 		return true
 	case ReplyCategoryPolicy:
 		return true
@@ -1416,11 +1455,9 @@ func (e SuppressionDetailTransactional) Valid() bool {
 
 // Defines values for SuppressionReason.
 const (
-	SuppressionReasonComplaint   SuppressionReason = "complaint"
-	SuppressionReasonHardBounce  SuppressionReason = "hard_bounce"
-	SuppressionReasonManual      SuppressionReason = "manual"
-	SuppressionReasonSoftBounce  SuppressionReason = "soft_bounce"
-	SuppressionReasonUnsubscribe SuppressionReason = "unsubscribe"
+	SuppressionReasonComplaint  SuppressionReason = "complaint"
+	SuppressionReasonHardBounce SuppressionReason = "hard_bounce"
+	SuppressionReasonManual     SuppressionReason = "manual"
 )
 
 // Valid indicates whether the value is a known member of the SuppressionReason enum.
@@ -1431,10 +1468,6 @@ func (e SuppressionReason) Valid() bool {
 	case SuppressionReasonHardBounce:
 		return true
 	case SuppressionReasonManual:
-		return true
-	case SuppressionReasonSoftBounce:
-		return true
-	case SuppressionReasonUnsubscribe:
 		return true
 	default:
 		return false
@@ -1537,9 +1570,11 @@ func (e WebhookAttemptError) Valid() bool {
 // Defines values for WebhookCreateEvents.
 const (
 	WebhookCreateEventsMessage             WebhookCreateEvents = "message.*"
+	WebhookCreateEventsMessageClicked      WebhookCreateEvents = "message.clicked"
 	WebhookCreateEventsMessageComplained   WebhookCreateEvents = "message.complained"
 	WebhookCreateEventsMessageDeferred     WebhookCreateEvents = "message.deferred"
 	WebhookCreateEventsMessageDelivered    WebhookCreateEvents = "message.delivered"
+	WebhookCreateEventsMessageOpened       WebhookCreateEvents = "message.opened"
 	WebhookCreateEventsMessageReturned     WebhookCreateEvents = "message.returned"
 	WebhookCreateEventsMessageUnsubscribed WebhookCreateEvents = "message.unsubscribed"
 )
@@ -1549,11 +1584,15 @@ func (e WebhookCreateEvents) Valid() bool {
 	switch e {
 	case WebhookCreateEventsMessage:
 		return true
+	case WebhookCreateEventsMessageClicked:
+		return true
 	case WebhookCreateEventsMessageComplained:
 		return true
 	case WebhookCreateEventsMessageDeferred:
 		return true
 	case WebhookCreateEventsMessageDelivered:
+		return true
+	case WebhookCreateEventsMessageOpened:
 		return true
 	case WebhookCreateEventsMessageReturned:
 		return true
@@ -1623,9 +1662,11 @@ func (e WebhookDeliveryStatus) Valid() bool {
 
 // Defines values for WebhookEventType.
 const (
+	WebhookEventTypeMessageClicked      WebhookEventType = "message.clicked"
 	WebhookEventTypeMessageComplained   WebhookEventType = "message.complained"
 	WebhookEventTypeMessageDeferred     WebhookEventType = "message.deferred"
 	WebhookEventTypeMessageDelivered    WebhookEventType = "message.delivered"
+	WebhookEventTypeMessageOpened       WebhookEventType = "message.opened"
 	WebhookEventTypeMessageReturned     WebhookEventType = "message.returned"
 	WebhookEventTypeMessageUnsubscribed WebhookEventType = "message.unsubscribed"
 )
@@ -1633,11 +1674,15 @@ const (
 // Valid indicates whether the value is a known member of the WebhookEventType enum.
 func (e WebhookEventType) Valid() bool {
 	switch e {
+	case WebhookEventTypeMessageClicked:
+		return true
 	case WebhookEventTypeMessageComplained:
 		return true
 	case WebhookEventTypeMessageDeferred:
 		return true
 	case WebhookEventTypeMessageDelivered:
+		return true
+	case WebhookEventTypeMessageOpened:
 		return true
 	case WebhookEventTypeMessageReturned:
 		return true
@@ -1777,12 +1822,15 @@ func (e ListReplyStatsParamsClass) Valid() bool {
 // ApiKey defines model for ApiKey.
 type ApiKey struct {
 	CreatedAt time.Time `json:"created_at"`
-	Id        string    `json:"id"`
+
+	// CreatedBy The user who created the key; absent when that user was deleted.
+	CreatedBy *UserRef `json:"created_by,omitempty"`
+	Id        string   `json:"id"`
 
 	// LastUsedAt When the key last authenticated a request, to the minute.
 	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
 
-	// MessagesPerHour The most recipients the key may send to in any hour; absent for no limit. Each recipient of a request counts as one message.
+	// MessagesPerHour The most recipients the key may send to in each UTC hour; absent for no limit. Each recipient of a request counts as one message.
 	MessagesPerHour *MessagesPerHour `json:"messages_per_hour,omitempty"`
 
 	// Name Examples: billing-service
@@ -1798,7 +1846,10 @@ type ApiKey struct {
 // ApiKeyCreated defines model for ApiKeyCreated.
 type ApiKeyCreated struct {
 	CreatedAt time.Time `json:"created_at"`
-	Id        string    `json:"id"`
+
+	// CreatedBy The user who created the key; absent when that user was deleted.
+	CreatedBy *UserRef `json:"created_by,omitempty"`
+	Id        string   `json:"id"`
 
 	// Key The whole key, shown only in this answer. Send it as Authorization Bearer.
 	//
@@ -1808,7 +1859,7 @@ type ApiKeyCreated struct {
 	// LastUsedAt When the key last authenticated a request, to the minute.
 	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
 
-	// MessagesPerHour The most recipients the key may send to in any hour; absent for no limit. Each recipient of a request counts as one message.
+	// MessagesPerHour The most recipients the key may send to in each UTC hour; absent for no limit. Each recipient of a request counts as one message.
 	MessagesPerHour *MessagesPerHour `json:"messages_per_hour,omitempty"`
 
 	// Name Examples: billing-service
@@ -1828,7 +1879,7 @@ type ApiKeyList struct {
 
 // ApiKeyRequest defines model for ApiKeyRequest.
 type ApiKeyRequest struct {
-	// MessagesPerHour The most recipients the key may send to in any hour; absent for no limit. Each recipient of a request counts as one message.
+	// MessagesPerHour The most recipients the key may send to in each UTC hour; absent for no limit. Each recipient of a request counts as one message.
 	MessagesPerHour *MessagesPerHour `json:"messages_per_hour,omitempty"`
 
 	// Name What the key is for, such as the application that holds it.
@@ -1839,7 +1890,7 @@ type ApiKeyRequest struct {
 
 // ApiKeyUpdate defines model for ApiKeyUpdate.
 type ApiKeyUpdate struct {
-	// MessagesPerHour The most recipients the key may send to in any hour; 0 removes the limit.
+	// MessagesPerHour The most recipients the key may send to in each UTC hour; 0 removes the limit.
 	MessagesPerHour int `json:"messages_per_hour"`
 }
 
@@ -1929,7 +1980,7 @@ type DiscoveredIpList struct {
 	Data []DiscoveredIp `json:"data"`
 }
 
-// DmarcClass compliant passed DMARC. forwarded failed with evidence that a forwarder or mailing list passed it on: the receiver says so (forwarded, trusted_forwarder, mailing_list, or local_policy with arc=pass), the source only forwards, or the mail carries the instance's DKIM signature and a mailbox provider delivered it. noncompliant failed from the instance or a known sender without that evidence, Google and Microsoft 365 included: a setting the domain owner can fix. threat failed from an unknown source without that evidence.
+// DmarcClass compliant passed DMARC. forwarded failed with evidence that a forwarder or mailing list passed it on: the receiver says so (forwarded, trusted_forwarder, mailing_list, or local_policy with arc=pass), the source only forwards, or the mail carries the instance's DKIM signature and a mailbox delivered it. noncompliant failed from the instance or a known sender without that evidence, Google and Microsoft 365 included: a setting the domain owner can fix. threat failed from an unknown source without that evidence.
 type DmarcClass string
 
 // DmarcClassCounts Messages by DMARC class.
@@ -1978,9 +2029,13 @@ type DmarcReport struct {
 
 // DmarcReportList defines model for DmarcReportList.
 type DmarcReportList struct {
-	Data   []DmarcReport `json:"data"`
-	From   time.Time     `json:"from"`
-	Window DmarcWindow   `json:"window"`
+	Data    []DmarcReport `json:"data"`
+	From    time.Time     `json:"from"`
+	HasMore bool          `json:"has_more"`
+
+	// NextCursor Present when has_more; pass it as cursor for the next page.
+	NextCursor *string     `json:"next_cursor,omitempty"`
+	Window     DmarcWindow `json:"window"`
 }
 
 // DmarcSender The sender in Afluem's catalog the source's confirmed reverse DNS ends in.
@@ -2014,9 +2069,9 @@ type DmarcSource struct {
 	// Fix What to change so the source's non-compliant mail passes. instance: the instance's own mail failed; check the domain's DKIM and Return-Path records. workspace_dkim: Google signed only with its default gappssmtp.com key, which never aligns; turn on DKIM for the domain in Google Workspace. microsoft_auth: Microsoft 365 sent without the domain's signature; set up DKIM for the domain there and include spf.protection.outlook.com in SPF. sender: set up DKIM for the domain at the sender.
 	Fix *DmarcFix `json:"fix,omitempty"`
 
-	// LastSeen The end of the latest report period that names it.
-	LastSeen time.Time `json:"last_seen"`
-	Messages int64     `json:"messages"`
+	// LastSeenAt The end of the latest report period that names it.
+	LastSeenAt time.Time `json:"last_seen_at"`
+	Messages   int64     `json:"messages"`
 
 	// Ours The address is one of the instance's sending addresses.
 	Ours bool `json:"ours"`
@@ -2049,8 +2104,12 @@ type DmarcSource struct {
 
 // DmarcSourceList defines model for DmarcSourceList.
 type DmarcSourceList struct {
-	Data []DmarcSource `json:"data"`
-	From time.Time     `json:"from"`
+	Data    []DmarcSource `json:"data"`
+	From    time.Time     `json:"from"`
+	HasMore bool          `json:"has_more"`
+
+	// NextCursor Present when has_more; pass it as cursor for the next page.
+	NextCursor *string `json:"next_cursor,omitempty"`
 
 	// Totals Messages by DMARC class.
 	Totals DmarcClassCounts `json:"totals"`
@@ -2065,7 +2124,7 @@ type DnsQuery struct {
 	// Answer The answer as DNS gave it, or NXDOMAIN.
 	Answer string `json:"answer"`
 
-	// Kind tracking is the CNAME click.<domain> to the instance's tracking host, which carries the links and the open pixel of marketing mail. dmarc_report is the TXT record, in the zone of the instance's hostname, that lets it receive the domain's DMARC reports (RFC 7489 section 7.1); a domain in the same organizational domain as the hostname needs none. mta_sts is the CNAME _mta-sts.bounce.<domain> to _mta-sts.<hostname>, which announces the MTA-STS policy of the instance's inbound to senders of bounces and reports to the return path, and mta_sts_host the CNAME mta-sts.bounce.<domain> to the hostname, where the instance serves that policy (RFC 8461). tls_rpt is the CNAME _smtp._tls.bounce.<domain> to _smtp._tls.<hostname>, which sends the TLS reports about mail to the return path to the instance (RFC 8460).
+	// Kind tracking is the CNAME <subdomain>.<domain> (click.<domain> by default) to the instance's track host, track.<hostname>, which serves the open pixel and the redirects of tracked links; a domain needs it only while open or click tracking is on. dmarc_report is the TXT record, in the zone of the instance's hostname, that lets it receive the domain's DMARC reports (RFC 7489 section 7.1); a domain in the same organizational domain as the hostname needs none. mta_sts is the CNAME _mta-sts.bounce.<domain> to _mta-sts.<hostname>, which announces the MTA-STS policy of the instance's inbound to senders of bounces and reports to the return path, and mta_sts_host the CNAME mta-sts.bounce.<domain> to the hostname, where the instance serves that policy (RFC 8461). tls_rpt is the CNAME _smtp._tls.bounce.<domain> to _smtp._tls.<hostname>, which sends the TLS reports about mail to the return path to the instance (RFC 8460).
 	Kind RecordKind `json:"kind"`
 	Ms   float32    `json:"ms"`
 
@@ -2086,7 +2145,7 @@ type DnsRecordCheck struct {
 	// Examples: afl1._domainkey
 	Host string `json:"host"`
 
-	// Kind tracking is the CNAME click.<domain> to the instance's tracking host, which carries the links and the open pixel of marketing mail. dmarc_report is the TXT record, in the zone of the instance's hostname, that lets it receive the domain's DMARC reports (RFC 7489 section 7.1); a domain in the same organizational domain as the hostname needs none. mta_sts is the CNAME _mta-sts.bounce.<domain> to _mta-sts.<hostname>, which announces the MTA-STS policy of the instance's inbound to senders of bounces and reports to the return path, and mta_sts_host the CNAME mta-sts.bounce.<domain> to the hostname, where the instance serves that policy (RFC 8461). tls_rpt is the CNAME _smtp._tls.bounce.<domain> to _smtp._tls.<hostname>, which sends the TLS reports about mail to the return path to the instance (RFC 8460).
+	// Kind tracking is the CNAME <subdomain>.<domain> (click.<domain> by default) to the instance's track host, track.<hostname>, which serves the open pixel and the redirects of tracked links; a domain needs it only while open or click tracking is on. dmarc_report is the TXT record, in the zone of the instance's hostname, that lets it receive the domain's DMARC reports (RFC 7489 section 7.1); a domain in the same organizational domain as the hostname needs none. mta_sts is the CNAME _mta-sts.bounce.<domain> to _mta-sts.<hostname>, which announces the MTA-STS policy of the instance's inbound to senders of bounces and reports to the return path, and mta_sts_host the CNAME mta-sts.bounce.<domain> to the hostname, where the instance serves that policy (RFC 8461). tls_rpt is the CNAME _smtp._tls.bounce.<domain> to _smtp._tls.<hostname>, which sends the TLS reports about mail to the return path to the instance (RFC 8460).
 	Kind RecordKind `json:"kind"`
 
 	// Severity ok, or warn and fail past the thresholds set for this instance.
@@ -2100,7 +2159,7 @@ type DnsRecordCheckType string
 
 // DnsRecordSummary defines model for DnsRecordSummary.
 type DnsRecordSummary struct {
-	// Kind tracking is the CNAME click.<domain> to the instance's tracking host, which carries the links and the open pixel of marketing mail. dmarc_report is the TXT record, in the zone of the instance's hostname, that lets it receive the domain's DMARC reports (RFC 7489 section 7.1); a domain in the same organizational domain as the hostname needs none. mta_sts is the CNAME _mta-sts.bounce.<domain> to _mta-sts.<hostname>, which announces the MTA-STS policy of the instance's inbound to senders of bounces and reports to the return path, and mta_sts_host the CNAME mta-sts.bounce.<domain> to the hostname, where the instance serves that policy (RFC 8461). tls_rpt is the CNAME _smtp._tls.bounce.<domain> to _smtp._tls.<hostname>, which sends the TLS reports about mail to the return path to the instance (RFC 8460).
+	// Kind tracking is the CNAME <subdomain>.<domain> (click.<domain> by default) to the instance's track host, track.<hostname>, which serves the open pixel and the redirects of tracked links; a domain needs it only while open or click tracking is on. dmarc_report is the TXT record, in the zone of the instance's hostname, that lets it receive the domain's DMARC reports (RFC 7489 section 7.1); a domain in the same organizational domain as the hostname needs none. mta_sts is the CNAME _mta-sts.bounce.<domain> to _mta-sts.<hostname>, which announces the MTA-STS policy of the instance's inbound to senders of bounces and reports to the return path, and mta_sts_host the CNAME mta-sts.bounce.<domain> to the hostname, where the instance serves that policy (RFC 8461). tls_rpt is the CNAME _smtp._tls.bounce.<domain> to _smtp._tls.<hostname>, which sends the TLS reports about mail to the return path to the instance (RFC 8460).
 	Kind RecordKind `json:"kind"`
 
 	// Severity ok, or warn and fail past the thresholds set for this instance.
@@ -2120,7 +2179,8 @@ type Domain struct {
 	Records []DnsRecordSummary `json:"records"`
 
 	// Status verified when every record matches; attention when a record that costs deliverability is missing; failing when a record that stops mail or bounces is wrong; pending before the first check.
-	Status DomainStatus `json:"status"`
+	Status   DomainStatus   `json:"status"`
+	Tracking DomainTracking `json:"tracking"`
 }
 
 // DomainDetail defines model for DomainDetail.
@@ -2142,7 +2202,8 @@ type DomainDetail struct {
 	Records []DnsRecordSummary `json:"records"`
 
 	// Status verified when every record matches; attention when a record that costs deliverability is missing; failing when a record that stops mail or bounces is wrong; pending before the first check.
-	Status DomainStatus `json:"status"`
+	Status   DomainStatus   `json:"status"`
+	Tracking DomainTracking `json:"tracking"`
 }
 
 // DomainList defines model for DomainList.
@@ -2152,6 +2213,47 @@ type DomainList struct {
 
 // DomainStatus verified when every record matches; attention when a record that costs deliverability is missing; failing when a record that stops mail or bounces is wrong; pending before the first check.
 type DomainStatus string
+
+// DomainTracking defines model for DomainTracking.
+type DomainTracking struct {
+	// Clicks Sends the http and https links of the HTML part through the tracking host.
+	Clicks bool `json:"clicks"`
+
+	// Host The tracking host, <subdomain>.<domain>, that tracked links and the pixel use.
+	//
+	// Examples: click.example.com
+	Host string `json:"host"`
+
+	// Opens Adds a 1x1 pixel to the HTML part of each message.
+	Opens bool `json:"opens"`
+
+	// State off when opens and clicks are both off; pending while the tracking CNAME is not verified, so mail goes out untracked; active once it is, and the instance tracks the domain's mail.
+	State DomainTrackingState `json:"state"`
+
+	// Subdomain The label of the tracking host under the domain.
+	//
+	// Examples: click
+	Subdomain string `json:"subdomain"`
+}
+
+// DomainTrackingState off when opens and clicks are both off; pending while the tracking CNAME is not verified, so mail goes out untracked; active once it is, and the instance tracks the domain's mail.
+type DomainTrackingState string
+
+// DomainTrackingUpdate defines model for DomainTrackingUpdate.
+type DomainTrackingUpdate struct {
+	Clicks *bool `json:"clicks,omitempty"`
+	Opens  *bool `json:"opens,omitempty"`
+
+	// Subdomain One DNS label, such as click or links. A change asks for the CNAME of the new host, which starts pending.
+	//
+	// Examples: links
+	Subdomain *string `json:"subdomain,omitempty"`
+}
+
+// DomainUpdate The fields to change; a field left out keeps its value.
+type DomainUpdate struct {
+	Tracking *DomainTrackingUpdate `json:"tracking,omitempty"`
+}
 
 // EmailQueued defines model for EmailQueued.
 type EmailQueued struct {
@@ -2178,7 +2280,7 @@ type EmailRequest struct {
 	// Html The HTML body. At least one of html and text is required.
 	Html *string `json:"html,omitempty"`
 
-	// IpPool The name of the IP pool to send through; the default pool when absent.
+	// IpPool The name of the IP pool to send through; the default pool when absent. An unknown name answers 422 with code pool_not_found.
 	IpPool *string `json:"ip_pool,omitempty"`
 
 	// ReplyTo An address replies go to.
@@ -2202,6 +2304,38 @@ type EmailRequest struct {
 // EmailRequestCategory transactional ignores records that stop only marketing mail; marketing respects them. Records that stop all mail apply to both.
 type EmailRequestCategory string
 
+// EngagementCounts defines model for EngagementCounts.
+type EngagementCounts struct {
+	Clicks int `json:"clicks"`
+	Opens  int `json:"opens"`
+}
+
+// EngagementEvent defines model for EngagementEvent.
+type EngagementEvent struct {
+	// Ip The client address the tracking host saw.
+	Ip *string `json:"ip,omitempty"`
+
+	// Link The position of the clicked link in the HTML part, from 0.
+	Link *int `json:"link,omitempty"`
+
+	// Machine Who made an open or click that no person made: apple_mpp, Apple Mail Privacy Protection, which loads every image of a message when it arrives; scanner, a security scanner or link preview that fetches links; prefetch, a browser or client that loads ahead with a Purpose or Sec-Purpose prefetch header.
+	Machine    *EngagementMachine `json:"machine,omitempty"`
+	OccurredAt time.Time          `json:"occurred_at"`
+	Type       EngagementType     `json:"type"`
+
+	// Url The address a click went to.
+	//
+	// Examples: https://example.com/pricing
+	Url       *string `json:"url,omitempty"`
+	UserAgent *string `json:"user_agent,omitempty"`
+}
+
+// EngagementMachine Who made an open or click that no person made: apple_mpp, Apple Mail Privacy Protection, which loads every image of a message when it arrives; scanner, a security scanner or link preview that fetches links; prefetch, a browser or client that loads ahead with a Purpose or Sec-Purpose prefetch header.
+type EngagementMachine string
+
+// EngagementType defines model for EngagementType.
+type EngagementType string
+
 // Finding defines model for Finding.
 type Finding struct {
 	// Code What was found, stable across releases, such as return_path_mismatch or ptr_missing. New codes may appear.
@@ -2211,14 +2345,14 @@ type Finding struct {
 
 	// Detail What was observed and its consequence.
 	Detail string `json:"detail"`
-	Id     string `json:"id"`
+
+	// FirstSeenAt When a check first found it.
+	FirstSeenAt time.Time `json:"first_seen_at"`
+	Id          string    `json:"id"`
 
 	// Severity fail stops mail now; warn will, or costs deliverability.
 	Severity FindingSeverity `json:"severity"`
-
-	// Since When a check first found it.
-	Since   time.Time      `json:"since"`
-	Subject FindingSubject `json:"subject"`
+	Subject  FindingSubject  `json:"subject"`
 
 	// Title The fact, with the subject named.
 	//
@@ -2241,7 +2375,7 @@ type FindingSubject struct {
 	// Name How the subject is written in the console, such as example.com or 203.0.113.25.
 	Name string `json:"name"`
 
-	// Type provider is a mailbox provider, such as gmail; connection is a provider connection of the instance. New types may appear, so a client shows a subject of a type it does not know by its name.
+	// Type mailbox is a receiving mailbox service, such as gmail; connection is a provider connection of the instance, such as Amazon SES; node is a delivery node. New types may appear, so a client shows a subject of a type it does not know by its name.
 	Type string `json:"type"`
 }
 
@@ -2274,17 +2408,12 @@ type Instance struct {
 		SizeBytes int `json:"size_bytes"`
 	} `json:"database"`
 
-	// Hostname The name the instance gives in HELO and EHLO.
+	// Hostname The instance host name: the name its inbound listener greets with, and the name each sending address is named under (o1.<hostname>), which is that address's PTR and HELO name.
 	//
 	// Examples: mail.example.com
 	Hostname string `json:"hostname"`
 
-	// LatestVersion A newer release, when the instance knows of one.
-	//
-	// Examples: v0.2.0
-	LatestVersion *string `json:"latest_version,omitempty"`
-
-	// Listeners The listeners a process in the submission mode ran; state is stopped when none reported for 90 seconds.
+	// Listeners The SMTP listeners processes ran: submission in the edge role, inbound in the delivery role; state is stopped when none reported for 90 seconds.
 	Listeners []Listener `json:"listeners"`
 
 	// Queue What waits now, as getStatsQueue counts it. status is warn once the oldest message waited 3 hours.
@@ -2317,11 +2446,11 @@ type InstanceMtaStsMode string
 
 // InstanceSettings defines model for InstanceSettings.
 type InstanceSettings struct {
-	// Certificate The ACME certificate of the hostname the listeners present, once the CA issued it. status is warn once its renewal, due 30 days before not_after, is 10 days late, and fail once it expired.
+	// Certificate The ACME certificate of the hostname the listeners present, once the CA issued it. status is warn once its renewal, due 30 days before expires_at, is 10 days late, and fail once it expired.
 	Certificate *struct {
-		Issuer   string    `json:"issuer"`
-		Names    []string  `json:"names"`
-		NotAfter time.Time `json:"not_after"`
+		ExpiresAt time.Time `json:"expires_at"`
+		Issuer    string    `json:"issuer"`
+		Names     []string  `json:"names"`
 
 		// Status ok, or warn and fail past the thresholds set for this instance.
 		Status CheckStatus `json:"status"`
@@ -2337,11 +2466,10 @@ type InstanceSettings struct {
 		Status CheckStatus `json:"status"`
 	} `json:"database"`
 
-	// Hostname The name the instance gives in HELO and EHLO.
-	Hostname      string  `json:"hostname"`
-	LatestVersion *string `json:"latest_version,omitempty"`
+	// Hostname The instance host name: the name its inbound listener greets with, and the name each sending address is named under (o1.<hostname>), which is that address's PTR and HELO name.
+	Hostname string `json:"hostname"`
 
-	// Listeners The listeners a process in the submission mode ran. state is stopped when none reported for 90 seconds.
+	// Listeners The SMTP listeners processes ran: submission in the edge role, inbound in the delivery role. state is stopped when none reported for 90 seconds.
 	Listeners []ListenerSettings `json:"listeners"`
 
 	// MtaSts The MTA-STS policy (RFC 8461) of the instance's inbound, which the HTTPS listener serves, and the records to publish in the zone of the hostname so senders find it: an MX of the hostname to itself, mta-sts.<hostname> to the instance, the _mta-sts TXT record with the policy's id, and the _smtp._tls TXT record that sends senders' TLS reports (RFC 8460) to tlsrpt@<hostname>. Each domain's mta_sts, mta_sts_host and tls_rpt CNAMEs lead to these. Absent while AFLUEM_HOSTNAME is not set.
@@ -2382,11 +2510,16 @@ type IpAddress struct {
 	// ManagedBy afluem when the instance allocated the address and may release it before its reverse DNS is set; external when it was adopted, and only its owner releases it.
 	ManagedBy *IpAddressManagedBy `json:"managed_by,omitempty"`
 
-	// Paused Present while the address is paused; state is then paused.
-	Paused *struct {
-		At     time.Time `json:"at"`
-		Reason *string   `json:"reason,omitempty"`
-	} `json:"paused,omitempty"`
+	// Node The id of the delivery node that owns the address and sends from it; absent while no node owns it, when it sends nothing.
+	//
+	// Examples: mta-1
+	Node *string `json:"node,omitempty"`
+
+	// PauseReason Why it was paused, when the person who paused it said.
+	PauseReason *string `json:"pause_reason,omitempty"`
+
+	// PausedAt When the address was paused; present while state is paused.
+	PausedAt *time.Time `json:"paused_at,omitempty"`
 
 	// Provisioning The steps that make a new address ready to send; present while it provisions.
 	Provisioning *[]IpProvisioningStep `json:"provisioning,omitempty"`
@@ -2426,29 +2559,35 @@ type IpDetail struct {
 	// DeferredRate24h Deferred attempts over attempts, 0 to 1.
 	DeferredRate24h *float32 `json:"deferred_rate_24h,omitempty"`
 
-	// Helo The name the instance gives in HELO; the PTR should equal it or a name in its domain.
+	// Helo The name this address gives in HELO, o<n>.<hostname> (or its kept name when adopted); the PTR should equal it.
 	Helo string `json:"helo"`
+
+	// IpPool The name of the pool the address sends for.
+	//
+	// Examples: transactional
+	IpPool string `json:"ip_pool"`
+
+	// Mailboxes What each mailbox did with the address's mail over the last 24 hours.
+	Mailboxes []struct {
+		Deferred  int            `json:"deferred"`
+		Delivered int            `json:"delivered"`
+		Mailbox   DimensionValue `json:"mailbox"`
+		Returned  int            `json:"returned"`
+	} `json:"mailboxes"`
 
 	// ManagedBy afluem when the instance allocated the address and may release it before its reverse DNS is set; external when it was adopted, and only its owner releases it.
 	ManagedBy *IpDetailManagedBy `json:"managed_by,omitempty"`
 
-	// Paused Present while the address is paused; state is then paused.
-	Paused *struct {
-		At     time.Time `json:"at"`
-		Reason *string   `json:"reason,omitempty"`
-	} `json:"paused,omitempty"`
-	Pool struct {
-		Id   string `json:"id"`
-		Name string `json:"name"`
-	} `json:"pool"`
+	// Node The id of the delivery node that owns the address and sends from it; absent while no node owns it, when it sends nothing.
+	//
+	// Examples: mta-1
+	Node *string `json:"node,omitempty"`
 
-	// Providers What each mailbox provider did with the address's mail over the last 24 hours.
-	Providers []struct {
-		Deferred  int            `json:"deferred"`
-		Delivered int            `json:"delivered"`
-		Provider  DimensionValue `json:"provider"`
-		Returned  int            `json:"returned"`
-	} `json:"providers"`
+	// PauseReason Why it was paused, when the person who paused it said.
+	PauseReason *string `json:"pause_reason,omitempty"`
+
+	// PausedAt When the address was paused; present while state is paused.
+	PausedAt *time.Time `json:"paused_at,omitempty"`
 
 	// Provisioning The steps that make a new address ready to send; present while it provisions.
 	Provisioning *[]IpProvisioningStep `json:"provisioning,omitempty"`
@@ -2483,7 +2622,6 @@ type IpDetailManagedBy string
 
 // IpPool defines model for IpPool.
 type IpPool struct {
-	Id  string      `json:"id"`
 	Ips []IpAddress `json:"ips"`
 
 	// Name Examples: transactional
@@ -2543,7 +2681,7 @@ type ListenerSettings struct {
 	Port            int                  `json:"port"`
 	State           ListenerState        `json:"state"`
 
-	// Tls starttls_optional offers STARTTLS; starttls_required refuses MAIL before it; implicit starts in TLS.
+	// Tls starttls_optional offers STARTTLS; starttls_required refuses MAIL before it.
 	Tls ListenerSettingsTls `json:"tls"`
 }
 
@@ -2553,7 +2691,7 @@ type ListenerSettingsAuth string
 // ListenerSettingsName defines model for ListenerSettings.Name.
 type ListenerSettingsName string
 
-// ListenerSettingsTls starttls_optional offers STARTTLS; starttls_required refuses MAIL before it; implicit starts in TLS.
+// ListenerSettingsTls starttls_optional offers STARTTLS; starttls_required refuses MAIL before it.
 type ListenerSettingsTls string
 
 // ListenerState defines model for ListenerState.
@@ -2563,6 +2701,16 @@ type ListenerState string
 type LogInRequest struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
+}
+
+// MailboxLimit defines model for MailboxLimit.
+type MailboxLimit struct {
+	Mailbox        DimensionValue `json:"mailbox"`
+	SentLastMinute int            `json:"sent_last_minute"`
+
+	// Sessions The most sessions open at once from one sending address to it.
+	Sessions      int `json:"sessions"`
+	SessionsInUse int `json:"sessions_in_use"`
 }
 
 // McpClient defines model for McpClient.
@@ -2599,12 +2747,15 @@ type Message struct {
 	// CreatedAt When the instance accepted the message.
 	CreatedAt time.Time `json:"created_at"`
 
+	// Engagement Its opens and clicks, machine ones included, as getMessage counts them; present when the instance tracked the message and it has any.
+	Engagement *EngagementCounts `json:"engagement,omitempty"`
+
 	// From The envelope sender (MAIL FROM).
 	//
 	// Examples: bounce@example.com
 	From string `json:"from"`
 
-	// Id Examples: msg_01JDX4Q8ZK3V7Q2M
+	// Id Examples: 0193a5c2-7d4e-7b1a-9f0e-2c6d8e4b1a3f
 	Id string `json:"id"`
 
 	// IpPool Absent for a message read from a provider.
@@ -2615,15 +2766,15 @@ type Message struct {
 	// LastReply The reply to the latest finished attempt; absent before the first one.
 	LastReply *Reply `json:"last_reply,omitempty"`
 
+	// Mailbox The mailbox of the recipient, such as gmail, resolved from its MX hosts at delivery, or from its domain for a message read from a provider connection.
+	Mailbox DimensionValue `json:"mailbox"`
+
 	// NextAttemptAt When the instance tries again; present while the message is deferred.
 	NextAttemptAt *time.Time `json:"next_attempt_at,omitempty"`
 
 	// Observed Present when the message was read from a provider's events in Observe mode instead of sent by the instance; such a message has no source, IP pool or attempts.
 	Observed *MessageObserved `json:"observed,omitempty"`
-
-	// Provider The mailbox provider of the recipient, resolved from its MX hosts at delivery, or from its domain for a message read from a provider.
-	Provider DimensionValue `json:"provider"`
-	Source   *Source        `json:"source,omitempty"`
+	Source   *Source          `json:"source,omitempty"`
 
 	// Status sent: a provider accepted it and has not reported its delivery yet. delivered: a receiving server accepted it with a 2xx reply. deferred: still in the queue, after a 4xx reply or before the first attempt finished. returned: it will not be delivered, after a 5xx reply or when the queue lifetime ran out.
 	Status MessageStatus `json:"status"`
@@ -2648,6 +2799,9 @@ type MessageDetail struct {
 	// DkimDomain The d= of the DKIM signature the instance added.
 	DkimDomain *string `json:"dkim_domain,omitempty"`
 
+	// Engagement The opens and clicks of a message the instance tracked; absent when it has none.
+	Engagement *MessageEngagement `json:"engagement,omitempty"`
+
 	// ExpiresAt When a deferred message stops being retried and is returned.
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
 
@@ -2657,10 +2811,13 @@ type MessageDetail struct {
 	// From The envelope sender (MAIL FROM).
 	//
 	// Examples: bounce@example.com
-	From    string          `json:"from"`
-	Headers []MessageHeader `json:"headers"`
+	From string `json:"from"`
 
-	// Id Examples: msg_01JDX4Q8ZK3V7Q2M
+	// HeaderMessageId The Message-ID header.
+	HeaderMessageId string          `json:"header_message_id"`
+	Headers         []MessageHeader `json:"headers"`
+
+	// Id Examples: 0193a5c2-7d4e-7b1a-9f0e-2c6d8e4b1a3f
 	Id string `json:"id"`
 
 	// Ip The address the last session used, or will use.
@@ -2674,16 +2831,13 @@ type MessageDetail struct {
 	// LastReply The reply to the latest finished attempt; absent before the first one.
 	LastReply *Reply `json:"last_reply,omitempty"`
 
-	// MessageId The Message-ID header.
-	MessageId     string            `json:"message_id"`
+	// Mailbox The mailbox of the recipient, such as gmail, resolved from its MX hosts at delivery, or from its domain for a message read from a provider connection.
+	Mailbox       DimensionValue    `json:"mailbox"`
 	Neighbors     *MessageNeighbors `json:"neighbors,omitempty"`
 	NextAttemptAt *time.Time        `json:"next_attempt_at,omitempty"`
 
 	// Observed Present when the message was read from a provider's events in Observe mode instead of sent by the instance; such a message has no source, IP pool or attempts.
 	Observed *MessageObserved `json:"observed,omitempty"`
-
-	// Provider The mailbox provider of the recipient, resolved from its MX hosts at delivery, or from its domain for a message read from a provider.
-	Provider DimensionValue `json:"provider"`
 
 	// Sessions Oldest first; empty for a message read from a provider.
 	Sessions  []Session `json:"sessions"`
@@ -2700,6 +2854,24 @@ type MessageDetail struct {
 	//
 	// Examples: lena@example.org
 	To string `json:"to"`
+}
+
+// MessageEngagement The opens and clicks of a message the instance tracked; absent when it has none.
+type MessageEngagement struct {
+	// ClickedAt The first click a person made.
+	ClickedAt *time.Time `json:"clicked_at,omitempty"`
+
+	// Clicks Every click, machine ones included.
+	Clicks int `json:"clicks"`
+
+	// Events Newest first, the latest 50.
+	Events []EngagementEvent `json:"events"`
+
+	// OpenedAt The first open a person made.
+	OpenedAt *time.Time `json:"opened_at,omitempty"`
+
+	// Opens Every open, machine ones included.
+	Opens int `json:"opens"`
 }
 
 // MessageHeader defines model for MessageHeader.
@@ -2771,7 +2943,7 @@ type MessageOrder string
 // MessageStatus sent: a provider accepted it and has not reported its delivery yet. delivered: a receiving server accepted it with a 2xx reply. deferred: still in the queue, after a 4xx reply or before the first attempt finished. returned: it will not be delivered, after a 5xx reply or when the queue lifetime ran out.
 type MessageStatus string
 
-// MessagesPerHour The most recipients the key may send to in any hour; absent for no limit. Each recipient of a request counts as one message.
+// MessagesPerHour The most recipients the key may send to in each UTC hour; absent for no limit. Each recipient of a request counts as one message.
 type MessagesPerHour = int
 
 // MetricDimension defines model for MetricDimension.
@@ -2832,6 +3004,50 @@ type MtaStsSettingsUpdate struct {
 
 // MtaStsSettingsUpdateMode defines model for MtaStsSettingsUpdate.Mode.
 type MtaStsSettingsUpdateMode string
+
+// Node defines model for Node.
+type Node struct {
+	// Addresses The sending addresses it owns.
+	Addresses int `json:"addresses"`
+
+	// Id The node's AFLUEM_NODE_ID.
+	//
+	// Examples: mta-1
+	Id string `json:"id"`
+
+	// Interface Its Amazon EC2 network interface, whose addresses it owns; absent off EC2.
+	//
+	// Examples: eni-0123456789abcdef0
+	Interface  *string   `json:"interface,omitempty"`
+	LastSeenAt time.Time `json:"last_seen_at"`
+
+	// Live True when it reported within 90 seconds.
+	Live bool `json:"live"`
+
+	// Settings The settings the node delivers with, as its environment sets them.
+	Settings  NodeSettings `json:"settings"`
+	StartedAt time.Time    `json:"started_at"`
+}
+
+// NodeList defines model for NodeList.
+type NodeList struct {
+	Data []Node `json:"data"`
+}
+
+// NodeSettings The settings the node delivers with, as its environment sets them.
+type NodeSettings struct {
+	// Batch How many messages it delivers at once (AFLUEM_SEND_BATCH_SIZE).
+	Batch int `json:"batch"`
+
+	// MessagesPerSecond The instance rate it shares with every node (AFLUEM_SEND_MX_RATE); 0 for no limit.
+	MessagesPerSecond int `json:"messages_per_second"`
+
+	// SessionsPerDomain The most sessions from one address to any other recipient domain.
+	SessionsPerDomain int `json:"sessions_per_domain"`
+
+	// SessionsPerMailbox The most sessions from one address to one known mailbox, such as gmail; 0 takes each mailbox's own default.
+	SessionsPerMailbox int `json:"sessions_per_mailbox"`
+}
 
 // OAuthConsent defines model for OAuthConsent.
 type OAuthConsent struct {
@@ -2897,6 +3113,11 @@ type OutcomeCounts struct {
 
 // Problem An error, as RFC 9457 problem details.
 type Problem struct {
+	// Code What went wrong, in snake_case, stable across releases, so a client can branch on it without reading detail. Each status has a general code (invalid_request, unauthenticated, forbidden, not_found, method_not_allowed, conflict, payload_too_large, unprocessable, rate_limited, internal_error, unavailable, upstream_failed) and some errors a more precise one, such as pool_not_found, pool_name_taken, no_live_node, queue_paused or admin_required. New codes may appear.
+	//
+	// Examples: pool_not_found
+	Code string `json:"code"`
+
 	// Detail What happened in this occurrence.
 	Detail *string `json:"detail,omitempty"`
 
@@ -2909,7 +3130,7 @@ type Problem struct {
 	// Title A short summary of the problem type.
 	Title string `json:"title"`
 
-	// Type A URI that identifies the problem type.
+	// Type A URI that identifies the problem type; about:blank for every problem today.
 	Type string `json:"type"`
 }
 
@@ -2940,14 +3161,14 @@ type ProviderAccessRequest struct {
 type ProviderCapability struct {
 	Id ProviderCapabilityId `json:"id"`
 
-	// State on works now; not_granted needs a permission the role lacks; not_set_up needs its own setup, or is not built in this version.
+	// State on works now; not_granted needs a permission the role lacks; not_set_up needs its own setup, such as the event stream.
 	State ProviderCapabilityState `json:"state"`
 }
 
 // ProviderCapabilityId defines model for ProviderCapability.Id.
 type ProviderCapabilityId string
 
-// ProviderCapabilityState on works now; not_granted needs a permission the role lacks; not_set_up needs its own setup, or is not built in this version.
+// ProviderCapabilityState on works now; not_granted needs a permission the role lacks; not_set_up needs its own setup, such as the event stream.
 type ProviderCapabilityState string
 
 // ProviderCheck defines model for ProviderCheck.
@@ -3027,7 +3248,7 @@ type ProviderConnection struct {
 	// Examples: afl-ext-4c1d9e7a2b6f
 	ExternalId string `json:"external_id"`
 
-	// Id Examples: prv_01
+	// Id Examples: 0193a5c4-2c3d-7e4f-9a0b-1c2d3e4f5a6b
 	Id string `json:"id"`
 
 	// Mode observe reads events and account health and sends nothing.
@@ -3070,7 +3291,7 @@ type ProviderConnectionDetail struct {
 	// Examples: afl-ext-4c1d9e7a2b6f
 	ExternalId string `json:"external_id"`
 
-	// Id Examples: prv_01
+	// Id Examples: 0193a5c4-2c3d-7e4f-9a0b-1c2d3e4f5a6b
 	Id string `json:"id"`
 
 	// Mode observe reads events and account health and sends nothing.
@@ -3123,14 +3344,13 @@ type ProviderEnforcement string
 
 // ProviderEvent defines model for ProviderEvent.
 type ProviderEvent struct {
-	At time.Time `json:"at"`
-
 	// ConfigurationSet Absent when the event did not name one.
 	ConfigurationSet *string `json:"configuration_set,omitempty"`
 	Id               string  `json:"id"`
 
 	// Identity The sending identity; absent when the event did not name one.
-	Identity *string `json:"identity,omitempty"`
+	Identity   *string   `json:"identity,omitempty"`
+	OccurredAt time.Time `json:"occurred_at"`
 
 	// Recipient The recipient, masked after its first letter.
 	//
@@ -3223,18 +3443,6 @@ type ProviderIdentityStatus string
 // ProviderKind amazon_ses, read in observe mode.
 type ProviderKind string
 
-// ProviderLimit defines model for ProviderLimit.
-type ProviderLimit struct {
-	// Connections The most sessions open at once from one sending address to it.
-	Connections      int `json:"connections"`
-	ConnectionsInUse int `json:"connections_in_use"`
-
-	// MessagesPerMinute The most messages per minute from each IP; absent for no limit.
-	MessagesPerMinute *int           `json:"messages_per_minute,omitempty"`
-	Provider          DimensionValue `json:"provider"`
-	SentLastMinute    int            `json:"sent_last_minute"`
-}
-
 // ProviderMode observe reads events and account health and sends nothing.
 type ProviderMode string
 
@@ -3249,7 +3457,7 @@ type ProviderRegion struct {
 	// ComplaintRate The share of the region's messages of the last 24 hours with a complaint, 0 to 1, from the events Afluem stored, as of the last check; absent until the first check stores it.
 	ComplaintRate *float32 `json:"complaint_rate,omitempty"`
 
-	// ConnectionId Examples: prv_01
+	// ConnectionId Examples: 0193a5c4-2c3d-7e4f-9a0b-1c2d3e4f5a6b
 	ConnectionId string `json:"connection_id"`
 
 	// EnforcementStatus The provider's own standing of the account in the region.
@@ -3301,53 +3509,50 @@ type QueueAgeBucket struct {
 	MinSeconds int  `json:"min_seconds"`
 }
 
-// QueueProviderRow defines model for QueueProviderRow.
-type QueueProviderRow struct {
+// QueueMailboxRow defines model for QueueMailboxRow.
+type QueueMailboxRow struct {
 	// Counts One count per age bucket, in their order.
-	Counts []int `json:"counts"`
+	Counts  []int          `json:"counts"`
+	Mailbox DimensionValue `json:"mailbox"`
 
-	// LimitPerMinute The limit set for this provider, when one is.
-	LimitPerMinute *int `json:"limit_per_minute,omitempty"`
+	// PausedAt When the mailbox's queue was paused; absent while it sends.
+	PausedAt *time.Time `json:"paused_at,omitempty"`
 
-	// PausedAt When the provider's queue was paused; absent while it sends.
-	PausedAt *time.Time     `json:"paused_at,omitempty"`
-	Provider DimensionValue `json:"provider"`
-
-	// RatePerMinute Messages sent to this provider per minute over the last 10 minutes.
+	// RatePerMinute Messages sent to this mailbox per minute over the last 10 minutes.
 	RatePerMinute float32 `json:"rate_per_minute"`
 	Total         int     `json:"total"`
 }
 
 // QueueRetry defines model for QueueRetry.
 type QueueRetry struct {
-	Provider DimensionValue `json:"provider"`
-	Retried  int            `json:"retried"`
+	Mailbox DimensionValue `json:"mailbox"`
+	Retried int            `json:"retried"`
 }
 
 // QueueSnapshot defines model for QueueSnapshot.
 type QueueSnapshot struct {
 	AgeBuckets []QueueAgeBucket `json:"age_buckets"`
-	AsOf       time.Time        `json:"as_of"`
+	ComputedAt time.Time        `json:"computed_at"`
 
 	// Expiring24h Messages whose queue lifetime ends within 24 hours.
 	Expiring24h int `json:"expiring_24h"`
+
+	// Mailboxes The mailboxes with messages in the queue or paused, the most messages first.
+	Mailboxes []QueueMailboxRow `json:"mailboxes"`
 
 	// NeverAttempted Messages no attempt has finished for yet.
 	NeverAttempted int `json:"never_attempted"`
 
 	// OldestSeconds How long the oldest message has waited; 0 when the queue is empty.
 	OldestSeconds int `json:"oldest_seconds"`
-
-	// Providers The providers with messages in the queue or a limit, the most messages first.
-	Providers []QueueProviderRow `json:"providers"`
-	Retrying  int                `json:"retrying"`
-	Total     int                `json:"total"`
+	Retrying      int `json:"retrying"`
+	Total         int `json:"total"`
 }
 
 // QueueState defines model for QueueState.
 type QueueState struct {
+	Mailbox  DimensionValue `json:"mailbox"`
 	PausedAt *time.Time     `json:"paused_at,omitempty"`
-	Provider DimensionValue `json:"provider"`
 }
 
 // QueuedEmail defines model for QueuedEmail.
@@ -3357,7 +3562,7 @@ type QueuedEmail struct {
 	To string `json:"to"`
 }
 
-// RecordKind tracking is the CNAME click.<domain> to the instance's tracking host, which carries the links and the open pixel of marketing mail. dmarc_report is the TXT record, in the zone of the instance's hostname, that lets it receive the domain's DMARC reports (RFC 7489 section 7.1); a domain in the same organizational domain as the hostname needs none. mta_sts is the CNAME _mta-sts.bounce.<domain> to _mta-sts.<hostname>, which announces the MTA-STS policy of the instance's inbound to senders of bounces and reports to the return path, and mta_sts_host the CNAME mta-sts.bounce.<domain> to the hostname, where the instance serves that policy (RFC 8461). tls_rpt is the CNAME _smtp._tls.bounce.<domain> to _smtp._tls.<hostname>, which sends the TLS reports about mail to the return path to the instance (RFC 8460).
+// RecordKind tracking is the CNAME <subdomain>.<domain> (click.<domain> by default) to the instance's track host, track.<hostname>, which serves the open pixel and the redirects of tracked links; a domain needs it only while open or click tracking is on. dmarc_report is the TXT record, in the zone of the instance's hostname, that lets it receive the domain's DMARC reports (RFC 7489 section 7.1); a domain in the same organizational domain as the hostname needs none. mta_sts is the CNAME _mta-sts.bounce.<domain> to _mta-sts.<hostname>, which announces the MTA-STS policy of the instance's inbound to senders of bounces and reports to the return path, and mta_sts_host the CNAME mta-sts.bounce.<domain> to the hostname, where the instance serves that policy (RFC 8461). tls_rpt is the CNAME _smtp._tls.bounce.<domain> to _smtp._tls.<hostname>, which sends the TLS reports about mail to the return path to the instance (RFC 8460).
 type RecordKind string
 
 // RecordState defines model for RecordState.
@@ -3410,8 +3615,8 @@ type ReplyStats struct {
 	LastSeenAt   *time.Time         `json:"last_seen_at,omitempty"`
 	Samples      *[]ReplySampleText `json:"samples,omitempty"`
 
-	// TopProvider The mailbox provider that gave this reply most often.
-	TopProvider *DimensionValue `json:"top_provider,omitempty"`
+	// TopMailbox The mailbox that gave this reply most often.
+	TopMailbox *DimensionValue `json:"top_mailbox,omitempty"`
 }
 
 // ReplyStatsList defines model for ReplyStatsList.
@@ -3500,13 +3705,13 @@ type ReportQuery struct {
 
 	// Dimensions Up to two dimensions of the dataset, besides time.
 	//
-	// Examples: ["provider","sending_domain"]
+	// Examples: ["mailbox","sending_domain"]
 	Dimensions *[]string  `json:"dimensions,omitempty"`
 	End        *time.Time `json:"end,omitempty"`
 
-	// Filters Per dimension, the values to keep: provider ids, sending domains, source ids, IP pool names, reply codes, enhanced codes, categories, public addresses, reporters, source addresses, dispositions, DKIM and SPF results, policy domains and types; at most 100 each.
+	// Filters Per dimension, the values to keep: mailbox ids, sending domains, source ids, IP pool names, reply codes, enhanced codes, categories, public addresses, reporters, source addresses, dispositions, DKIM and SPF results, policy domains and types; at most 100 each.
 	//
-	// Examples: {"ip_pool":["default"],"provider":["gmail"]}
+	// Examples: {"ip_pool":["default"],"mailbox":["gmail"]}
 	Filters *map[string][]string `json:"filters,omitempty"`
 
 	// Granularity The time slots; without it, each row sums the range. The ips dataset counts by hour, so 5m is refused there; dmarc and tls_reports count by day, so 5m and hour are refused there.
@@ -3585,12 +3790,9 @@ type ReportValues map[string]*float64
 // RequestLog defines model for RequestLog.
 type RequestLog struct {
 	// Actor Who made the request; absent when it did not authenticate.
-	Actor *RequestLogActor `json:"actor,omitempty"`
-
-	// At When the request arrived.
-	At         time.Time `json:"at"`
-	DurationMs int       `json:"duration_ms"`
-	Id         string    `json:"id"`
+	Actor      *RequestLogActor `json:"actor,omitempty"`
+	DurationMs int              `json:"duration_ms"`
+	Id         string           `json:"id"`
 
 	// Ip The client's address.
 	Ip *string `json:"ip,omitempty"`
@@ -3612,6 +3814,9 @@ type RequestLog struct {
 	//
 	// Examples: /v1/emails
 	Path string `json:"path"`
+
+	// ReceivedAt When the request arrived.
+	ReceivedAt time.Time `json:"received_at"`
 
 	// Source api_key is /v1 with an API key, console a console session, mcp a tool call over OAuth, smtp a submission on port 587.
 	Source RequestLogSource `json:"source"`
@@ -3647,7 +3852,7 @@ type RequestLogBody struct {
 	// Body The body as text, absent when empty.
 	Body *string `json:"body,omitempty"`
 
-	// BodyTruncated True when the body was longer than the instance's limit (AFLUEM_REQUEST_LOG_BODY_LIMIT, 16 KiB by default) and only its start was kept.
+	// BodyTruncated True when the body was longer than the instance's limit (AFLUEM_REQUEST_LOG_BODY_LIMIT, 16 KiB by default) and only its start was kept, or when it is the request body of a send, which the log leaves out unless AFLUEM_REQUEST_LOG_SEND_BODIES is set.
 	BodyTruncated bool              `json:"body_truncated"`
 	Headers       map[string]string `json:"headers"`
 }
@@ -3655,12 +3860,9 @@ type RequestLogBody struct {
 // RequestLogDetail defines model for RequestLogDetail.
 type RequestLogDetail struct {
 	// Actor Who made the request; absent when it did not authenticate.
-	Actor *RequestLogActor `json:"actor,omitempty"`
-
-	// At When the request arrived.
-	At         time.Time `json:"at"`
-	DurationMs int       `json:"duration_ms"`
-	Id         string    `json:"id"`
+	Actor      *RequestLogActor `json:"actor,omitempty"`
+	DurationMs int              `json:"duration_ms"`
+	Id         string           `json:"id"`
 
 	// Ip The client's address.
 	Ip *string `json:"ip,omitempty"`
@@ -3684,9 +3886,12 @@ type RequestLogDetail struct {
 	Path string `json:"path"`
 
 	// Query The query string, without the leading question mark.
-	Query    *string        `json:"query,omitempty"`
-	Request  RequestLogBody `json:"request"`
-	Response RequestLogBody `json:"response"`
+	Query *string `json:"query,omitempty"`
+
+	// ReceivedAt When the request arrived.
+	ReceivedAt time.Time      `json:"received_at"`
+	Request    RequestLogBody `json:"request"`
+	Response   RequestLogBody `json:"response"`
 
 	// Source api_key is /v1 with an API key, console a console session, mcp a tool call over OAuth, smtp a submission on port 587.
 	Source RequestLogSource `json:"source"`
@@ -3764,20 +3969,20 @@ type SavedReportUpdate struct {
 // SendingLimits defines model for SendingLimits.
 type SendingLimits struct {
 	Instance struct {
-		// Connections The most sessions one worker opens at once.
-		Connections int `json:"connections"`
-
-		// ConnectionsInUse Messages being delivered now, over every worker.
-		ConnectionsInUse int `json:"connections_in_use"`
-
-		// MessagesPerSecond The most messages a second delivered to MX hosts, over every worker; 0 for no limit.
+		// MessagesPerSecond The most messages a second delivered to MX hosts, over every delivery node; 0 for no limit.
 		MessagesPerSecond int `json:"messages_per_second"`
 
 		// RateLastMinute Messages per second, averaged over the last minute.
 		RateLastMinute float32 `json:"rate_last_minute"`
+
+		// Sessions The most sessions one delivery node opens at once.
+		Sessions int `json:"sessions"`
+
+		// SessionsInUse Messages being delivered now, over every delivery node.
+		SessionsInUse int `json:"sessions_in_use"`
 	} `json:"instance"`
-	Providers []ProviderLimit `json:"providers"`
-	Sources   []SourceLimit   `json:"sources"`
+	Mailboxes []MailboxLimit `json:"mailboxes"`
+	Sources   []SourceLimit  `json:"sources"`
 }
 
 // Session defines model for Session.
@@ -3869,9 +4074,11 @@ type Source struct {
 // SourceLimit defines model for SourceLimit.
 type SourceLimit struct {
 	// MessagesPerHour The most it may send per hour; absent for no limit.
-	MessagesPerHour *int   `json:"messages_per_hour,omitempty"`
-	SentLastHour    int    `json:"sent_last_hour"`
-	Source          Source `json:"source"`
+	MessagesPerHour *int `json:"messages_per_hour,omitempty"`
+
+	// SentLastHour Recipients it queued in the current UTC hour.
+	SentLastHour int    `json:"sent_last_hour"`
+	Source       Source `json:"source"`
 }
 
 // SourceStats defines model for SourceStats.
@@ -3910,7 +4117,7 @@ type StatsWindow string
 
 // SuppressedRecipient defines model for SuppressedRecipient.
 type SuppressedRecipient struct {
-	// Reason hard_bounce: the address or its domain does not exist. soft_bounce: repeated temporary failures, such as a full mailbox; always expires. complaint: the recipient reported a message as spam. unsubscribe: the recipient asked to stop the topic. manual: an operator or a rule decided.
+	// Reason hard_bounce: the address or its domain does not exist. complaint: the recipient reported a message as spam. manual: a person or an agent added it.
 	Reason SuppressionReason `json:"reason"`
 	To     string            `json:"to"`
 }
@@ -3927,14 +4134,14 @@ type Suppression struct {
 	// ExpiresAt When it stops applying; absent for never.
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
 
-	// MessageId The message whose bounce, complaint or unsubscribe made the record, when one did.
+	// MessageId The message whose bounce or complaint made the record, when one did.
 	MessageId  *string   `json:"message_id,omitempty"`
 	OccurredAt time.Time `json:"occurred_at"`
 
 	// Origin The source whose message caused it, when one did.
 	Origin *Source `json:"origin,omitempty"`
 
-	// Reason hard_bounce: the address or its domain does not exist. soft_bounce: repeated temporary failures, such as a full mailbox; always expires. complaint: the recipient reported a message as spam. unsubscribe: the recipient asked to stop the topic. manual: an operator or a rule decided.
+	// Reason hard_bounce: the address or its domain does not exist. complaint: the recipient reported a message as spam. manual: a person or an agent added it.
 	Reason    SuppressionReason `json:"reason"`
 	Recipient string            `json:"recipient"`
 
@@ -3946,12 +4153,10 @@ type Suppression struct {
 
 // SuppressionCounts The active records that match q, by reason, whatever the reason filter: what each choice of the filter would list.
 type SuppressionCounts struct {
-	All         int `json:"all"`
-	Complaint   int `json:"complaint"`
-	HardBounce  int `json:"hard_bounce"`
-	Manual      int `json:"manual"`
-	SoftBounce  int `json:"soft_bounce"`
-	Unsubscribe int `json:"unsubscribe"`
+	All        int `json:"all"`
+	Complaint  int `json:"complaint"`
+	HardBounce int `json:"hard_bounce"`
+	Manual     int `json:"manual"`
 }
 
 // SuppressionDetail defines model for SuppressionDetail.
@@ -3981,7 +4186,7 @@ type SuppressionList struct {
 	Total      int               `json:"total"`
 }
 
-// SuppressionReason hard_bounce: the address or its domain does not exist. soft_bounce: repeated temporary failures, such as a full mailbox; always expires. complaint: the recipient reported a message as spam. unsubscribe: the recipient asked to stop the topic. manual: an operator or a rule decided.
+// SuppressionReason hard_bounce: the address or its domain does not exist. complaint: the recipient reported a message as spam. manual: a person or an agent added it.
 type SuppressionReason string
 
 // SuppressionRequest defines model for SuppressionRequest.
@@ -3996,14 +4201,8 @@ type SuppressionRequest struct {
 
 // TestSend defines model for TestSend.
 type TestSend struct {
-	Id string `json:"id"`
-
 	// MessageId The message it created, in Messages like any other.
-	MessageId string  `json:"message_id"`
-	Session   Session `json:"session"`
-
-	// Status sent: a provider accepted it and has not reported its delivery yet. delivered: a receiving server accepted it with a 2xx reply. deferred: still in the queue, after a 4xx reply or before the first attempt finished. returned: it will not be delivered, after a 5xx reply or when the queue lifetime ran out.
-	Status MessageStatus `json:"status"`
+	MessageId string `json:"message_id"`
 }
 
 // TestSendRequest defines model for TestSendRequest.
@@ -4011,7 +4210,7 @@ type TestSendRequest struct {
 	// From An address at the instance's hostname or one of its domains.
 	From openapi_types.Email `json:"from"`
 
-	// IpPool The name of the pool to send through.
+	// IpPool The name of the pool to send through; an unknown name answers 422 with code pool_not_found.
 	IpPool string              `json:"ip_pool"`
 	To     openapi_types.Email `json:"to"`
 }
@@ -4048,9 +4247,13 @@ type TlsReportFailure struct {
 
 // TlsReportList defines model for TlsReportList.
 type TlsReportList struct {
-	Data   []TlsReport `json:"data"`
-	From   time.Time   `json:"from"`
-	Window DmarcWindow `json:"window"`
+	Data    []TlsReport `json:"data"`
+	From    time.Time   `json:"from"`
+	HasMore bool        `json:"has_more"`
+
+	// NextCursor Present when has_more; pass it as cursor for the next page.
+	NextCursor *string     `json:"next_cursor,omitempty"`
+	Window     DmarcWindow `json:"window"`
 }
 
 // TlsReportPolicy defines model for TlsReportPolicy.
@@ -4099,6 +4302,14 @@ type User struct {
 // UserRole The first account is the admin; accounts that sign up later are members.
 type UserRole string
 
+// UserRef defines model for UserRef.
+type UserRef struct {
+	Id string `json:"id"`
+
+	// Name Examples: Ana Souza
+	Name string `json:"name"`
+}
+
 // Webhook defines model for Webhook.
 type Webhook struct {
 	CreatedAt     time.Time  `json:"created_at"`
@@ -4111,7 +4322,7 @@ type Webhook struct {
 	// Events The event types it receives; "message.*" is every message event.
 	Events []string `json:"events"`
 
-	// Id Examples: wh_01
+	// Id Examples: 0193a5c4-1b2e-7c3d-8e4f-5a6b7c8d9e0f
 	Id             string     `json:"id"`
 	LastDeliveryAt *time.Time `json:"last_delivery_at,omitempty"`
 	Retry          struct {
@@ -4156,7 +4367,7 @@ type WebhookAttemptError string
 
 // WebhookCreate defines model for WebhookCreate.
 type WebhookCreate struct {
-	// Events The event types to receive; "message.*" is every message event.
+	// Events The event types to receive; "message.*" is every message event. message.opened and message.clicked come from open and click tracking, each open or click once, with machine set when a mailbox's image proxy or a link scanner made it.
 	Events []WebhookCreateEvents `json:"events"`
 
 	// Url Examples: https://hooks.example.com/afluem
@@ -4178,7 +4389,7 @@ type WebhookCreated struct {
 	// Events The event types it receives; "message.*" is every message event.
 	Events []string `json:"events"`
 
-	// Id Examples: wh_01
+	// Id Examples: 0193a5c4-1b2e-7c3d-8e4f-5a6b7c8d9e0f
 	Id             string     `json:"id"`
 	LastDeliveryAt *time.Time `json:"last_delivery_at,omitempty"`
 	Retry          struct {
@@ -4212,10 +4423,12 @@ type WebhookDelivery struct {
 	CreatedAt time.Time `json:"created_at"`
 
 	// DurationMs How long the last attempt took.
-	DurationMs *int             `json:"duration_ms,omitempty"`
-	EventId    string           `json:"event_id"`
-	EventType  WebhookEventType `json:"event_type"`
-	Id         string           `json:"id"`
+	DurationMs *int   `json:"duration_ms,omitempty"`
+	EventId    string `json:"event_id"`
+
+	// EventType message.unsubscribed comes only from a provider connection's events, such as an Amazon SES subscription event; the instance's own mail has none. message.opened and message.clicked come only from mail the instance tracked.
+	EventType WebhookEventType `json:"event_type"`
+	Id        string           `json:"id"`
 
 	// MessageId The message the event is about.
 	MessageId *string `json:"message_id,omitempty"`
@@ -4232,10 +4445,12 @@ type WebhookDeliveryDetail struct {
 	CreatedAt  time.Time        `json:"created_at"`
 
 	// DurationMs How long the last attempt took.
-	DurationMs *int             `json:"duration_ms,omitempty"`
-	Endpoint   string           `json:"endpoint"`
-	EventId    string           `json:"event_id"`
-	EventType  WebhookEventType `json:"event_type"`
+	DurationMs *int   `json:"duration_ms,omitempty"`
+	Endpoint   string `json:"endpoint"`
+	EventId    string `json:"event_id"`
+
+	// EventType message.unsubscribed comes only from a provider connection's events, such as an Amazon SES subscription event; the instance's own mail has none. message.opened and message.clicked come only from mail the instance tracked.
+	EventType WebhookEventType `json:"event_type"`
 
 	// ExpiresAt When it stops retrying.
 	ExpiresAt time.Time `json:"expires_at"`
@@ -4271,7 +4486,7 @@ type WebhookDeliveryList struct {
 // WebhookDeliveryStatus defines model for WebhookDeliveryStatus.
 type WebhookDeliveryStatus string
 
-// WebhookEventType defines model for WebhookEventType.
+// WebhookEventType message.unsubscribed comes only from a provider connection's events, such as an Amazon SES subscription event; the instance's own mail has none. message.opened and message.clicked come only from mail the instance tracked.
 type WebhookEventType string
 
 // WebhookList defines model for WebhookList.
@@ -4313,11 +4528,23 @@ type DmarcDomain = string
 // End defines model for End.
 type End = time.Time
 
+// EngagementFilter defines model for EngagementFilter.
+type EngagementFilter = []EngagementType
+
 // IpFilter defines model for IpFilter.
 type IpFilter = []string
 
 // IpPoolFilter defines model for IpPoolFilter.
 type IpPoolFilter = []string
+
+// IpPoolName defines model for IpPoolName.
+type IpPoolName = string
+
+// Mailbox defines model for Mailbox.
+type Mailbox = string
+
+// MailboxFilter defines model for MailboxFilter.
+type MailboxFilter = []string
 
 // MessageSearch defines model for MessageSearch.
 type MessageSearch = string
@@ -4336,9 +4563,6 @@ type PageLimit = int
 
 // ProviderConnectionId defines model for ProviderConnectionId.
 type ProviderConnectionId = string
-
-// ProviderFilter defines model for ProviderFilter.
-type ProviderFilter = []string
 
 // RequestLogActorFilter defines model for RequestLogActorFilter.
 type RequestLogActorFilter = string
@@ -4367,6 +4591,30 @@ type TopLimit = int
 // Window defines model for Window.
 type Window = StatsWindow
 
+// BadRequest An error, as RFC 9457 problem details.
+type BadRequest = Problem
+
+// Conflict An error, as RFC 9457 problem details.
+type Conflict = Problem
+
+// Forbidden An error, as RFC 9457 problem details.
+type Forbidden = Problem
+
+// NotFound An error, as RFC 9457 problem details.
+type NotFound = Problem
+
+// PayloadTooLarge An error, as RFC 9457 problem details.
+type PayloadTooLarge = Problem
+
+// TooManyRequests An error, as RFC 9457 problem details.
+type TooManyRequests = Problem
+
+// Unauthorized An error, as RFC 9457 problem details.
+type Unauthorized = Problem
+
+// Unprocessable An error, as RFC 9457 problem details.
+type Unprocessable = Problem
+
 // FinishOAuthParams defines parameters for FinishOAuth.
 type FinishOAuthParams struct {
 	Code  *string `form:"code,omitempty" json:"code,omitempty"`
@@ -4388,8 +4636,11 @@ type ListDmarcReportsParams struct {
 	// Domain Keep one domain, by id.
 	Domain *DmarcDomain `form:"domain,omitempty" json:"domain,omitempty"`
 
-	// Limit The most reports to return, the latest first.
-	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+	// Limit The most rows in one page.
+	Limit *PageLimit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The next_cursor of the previous page, with the same filters and sort.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
 // GetDmarcSeriesParams defines parameters for GetDmarcSeries.
@@ -4412,8 +4663,11 @@ type ListDmarcSourcesParams struct {
 	// Class Keep the sources with messages in this class, the most such messages first.
 	Class *DmarcClass `form:"class,omitempty" json:"class,omitempty"`
 
-	// Limit The most rows to return, the most messages first.
-	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+	// Limit The most rows in one page.
+	Limit *PageLimit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The next_cursor of the previous page, with the same filters and sort.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
 // AddDomainJSONBody defines parameters for AddDomain.
@@ -4445,7 +4699,10 @@ type AdoptIpJSONBody struct {
 
 // MoveIpJSONBody defines parameters for MoveIp.
 type MoveIpJSONBody struct {
-	PoolId string `json:"pool_id"`
+	// IpPool The name of the pool; an unknown name answers 422 with code pool_not_found.
+	//
+	// Examples: transactional
+	IpPool string `json:"ip_pool"`
 }
 
 // PauseIpJSONBody defines parameters for PauseIp.
@@ -4468,7 +4725,7 @@ type ListMessagesParams struct {
 	// Window How far back to count from now. Buckets are 5 minutes for 1h, 1 hour for 24h and 6 hours for 7d.
 	Window *Window `form:"window,omitempty" json:"window,omitempty"`
 
-	// Q Words that must all appear in the recipient, the subject or the message id, in any case.
+	// Q One term: a message whose id, provider message id or Message-ID header (with or without its angle brackets) equals it, or whose recipient address or subject starts with it, in any case.
 	Q *MessageSearch `form:"q,omitempty" json:"q,omitempty"`
 
 	// Status Keep messages in any of these states.
@@ -4477,8 +4734,8 @@ type ListMessagesParams struct {
 	// Source Keep messages from any of these sources, by source id.
 	Source *SourceFilter `form:"source,omitempty" json:"source,omitempty"`
 
-	// Provider Keep messages to any of these mailbox providers, by provider id.
-	Provider *ProviderFilter `form:"provider,omitempty" json:"provider,omitempty"`
+	// Mailbox Keep messages to any of these mailboxes, by mailbox id such as gmail.
+	Mailbox *MailboxFilter `form:"mailbox,omitempty" json:"mailbox,omitempty"`
 
 	// SendingDomain Keep messages sent from any of these domains.
 	SendingDomain *SendingDomainFilter `form:"sending_domain,omitempty" json:"sending_domain,omitempty"`
@@ -4488,6 +4745,9 @@ type ListMessagesParams struct {
 
 	// Ip Keep messages sent from any of these addresses.
 	Ip *IpFilter `form:"ip,omitempty" json:"ip,omitempty"`
+
+	// Engagement Keep messages a person opened or clicked: a machine open or click, such as Apple Mail Privacy Protection or a link scanner, does not count.
+	Engagement *EngagementFilter `form:"engagement,omitempty" json:"engagement,omitempty"`
 
 	// Start The start of a fixed range, inclusive. Use with end, instead of window.
 	Start *Start `form:"start,omitempty" json:"start,omitempty"`
@@ -4516,7 +4776,7 @@ type GetMessageParams struct {
 	// End The end of a fixed range, exclusive.
 	End *End `form:"end,omitempty" json:"end,omitempty"`
 
-	// Q Words that must all appear in the recipient, the subject or the message id, in any case.
+	// Q One term: a message whose id, provider message id or Message-ID header (with or without its angle brackets) equals it, or whose recipient address or subject starts with it, in any case.
 	Q *MessageSearch `form:"q,omitempty" json:"q,omitempty"`
 
 	// Status Keep messages in any of these states.
@@ -4525,8 +4785,8 @@ type GetMessageParams struct {
 	// Source Keep messages from any of these sources, by source id.
 	Source *SourceFilter `form:"source,omitempty" json:"source,omitempty"`
 
-	// Provider Keep messages to any of these mailbox providers, by provider id.
-	Provider *ProviderFilter `form:"provider,omitempty" json:"provider,omitempty"`
+	// Mailbox Keep messages to any of these mailboxes, by mailbox id such as gmail.
+	Mailbox *MailboxFilter `form:"mailbox,omitempty" json:"mailbox,omitempty"`
 
 	// SendingDomain Keep messages sent from any of these domains.
 	SendingDomain *SendingDomainFilter `form:"sending_domain,omitempty" json:"sending_domain,omitempty"`
@@ -4536,6 +4796,9 @@ type GetMessageParams struct {
 
 	// Ip Keep messages sent from any of these addresses.
 	Ip *IpFilter `form:"ip,omitempty" json:"ip,omitempty"`
+
+	// Engagement Keep messages a person opened or clicked: a machine open or click, such as Apple Mail Privacy Protection or a link scanner, does not count.
+	Engagement *EngagementFilter `form:"engagement,omitempty" json:"engagement,omitempty"`
 
 	// Sort By the time the message was accepted, newest first by default.
 	Sort *MessageSort `form:"sort,omitempty" json:"sort,omitempty"`
@@ -4628,8 +4891,8 @@ type GetStatsMetricsParams struct {
 	// Source Keep messages from any of these sources, by source id.
 	Source *SourceFilter `form:"source,omitempty" json:"source,omitempty"`
 
-	// Provider Keep messages to any of these mailbox providers, by provider id.
-	Provider *ProviderFilter `form:"provider,omitempty" json:"provider,omitempty"`
+	// Mailbox Keep messages to any of these mailboxes, by mailbox id such as gmail.
+	Mailbox *MailboxFilter `form:"mailbox,omitempty" json:"mailbox,omitempty"`
 
 	// SendingDomain Keep messages sent from any of these domains.
 	SendingDomain *SendingDomainFilter `form:"sending_domain,omitempty" json:"sending_domain,omitempty"`
@@ -4646,8 +4909,8 @@ type GetStatsQueueParams struct {
 	// Source Keep messages from any of these sources, by source id.
 	Source *SourceFilter `form:"source,omitempty" json:"source,omitempty"`
 
-	// Provider Keep messages to any of these mailbox providers, by provider id.
-	Provider *ProviderFilter `form:"provider,omitempty" json:"provider,omitempty"`
+	// Mailbox Keep messages to any of these mailboxes, by mailbox id such as gmail.
+	Mailbox *MailboxFilter `form:"mailbox,omitempty" json:"mailbox,omitempty"`
 
 	// SendingDomain Keep messages sent from any of these domains.
 	SendingDomain *SendingDomainFilter `form:"sending_domain,omitempty" json:"sending_domain,omitempty"`
@@ -4679,8 +4942,8 @@ type ListReplyStatsParams struct {
 	// Source Keep messages from any of these sources, by source id.
 	Source *SourceFilter `form:"source,omitempty" json:"source,omitempty"`
 
-	// Provider Keep messages to any of these mailbox providers, by provider id.
-	Provider *ProviderFilter `form:"provider,omitempty" json:"provider,omitempty"`
+	// Mailbox Keep messages to any of these mailboxes, by mailbox id such as gmail.
+	Mailbox *MailboxFilter `form:"mailbox,omitempty" json:"mailbox,omitempty"`
 
 	// SendingDomain Keep messages sent from any of these domains.
 	SendingDomain *SendingDomainFilter `form:"sending_domain,omitempty" json:"sending_domain,omitempty"`
@@ -4724,8 +4987,11 @@ type ListTlsReportsParams struct {
 	// Window The days whose reports count, ending now.
 	Window *DmarcWindow `form:"window,omitempty" json:"window,omitempty"`
 
-	// Limit The most reports to return, the latest first.
-	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+	// Limit The most rows in one page.
+	Limit *PageLimit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The next_cursor of the previous page, with the same filters and sort.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
 // ListWebhookDeliveriesParams defines parameters for ListWebhookDeliveries.
@@ -4756,6 +5022,9 @@ type VerifySignUpJSONRequestBody = SignUpCode
 
 // AddDomainJSONRequestBody defines body for AddDomain for application/json ContentType.
 type AddDomainJSONRequestBody AddDomainJSONBody
+
+// UpdateDomainJSONRequestBody defines body for UpdateDomain for application/json ContentType.
+type UpdateDomainJSONRequestBody = DomainUpdate
 
 // SendEmailJSONRequestBody defines body for SendEmail for application/json ContentType.
 type SendEmailJSONRequestBody = EmailRequest
@@ -4864,6 +5133,9 @@ type ServerInterface interface {
 	// GetDomain Show a domain, its DNS records and the last check
 	// (GET /v1/domains/{id})
 	GetDomain(w http.ResponseWriter, r *http.Request, id string)
+	// UpdateDomain Update a domain
+	// (PATCH /v1/domains/{id})
+	UpdateDomain(w http.ResponseWriter, r *http.Request, id string)
 	// CheckDomain Check the DNS records of a domain now
 	// (POST /v1/domains/{id}/check)
 	CheckDomain(w http.ResponseWriter, r *http.Request, id string)
@@ -4886,14 +5158,14 @@ type ServerInterface interface {
 	// (POST /v1/ip-pools)
 	CreateIpPool(w http.ResponseWriter, r *http.Request)
 	// DeleteIpPool Delete an empty IP pool
-	// (DELETE /v1/ip-pools/{id})
-	DeleteIpPool(w http.ResponseWriter, r *http.Request, id string)
+	// (DELETE /v1/ip-pools/{ip_pool})
+	DeleteIpPool(w http.ResponseWriter, r *http.Request, ipPool IpPoolName)
 	// AdoptIp Adopt an Elastic IP into a pool
-	// (POST /v1/ip-pools/{id}/adopt)
-	AdoptIp(w http.ResponseWriter, r *http.Request, id string)
+	// (POST /v1/ip-pools/{ip_pool}/adopt)
+	AdoptIp(w http.ResponseWriter, r *http.Request, ipPool IpPoolName)
 	// AddIp Add an address to a pool
-	// (POST /v1/ip-pools/{id}/ips)
-	AddIp(w http.ResponseWriter, r *http.Request, id string)
+	// (POST /v1/ip-pools/{ip_pool}/ips)
+	AddIp(w http.ResponseWriter, r *http.Request, ipPool IpPoolName)
 	// ListDiscoveredIps List the Elastic IPs no sending address records
 	// (GET /v1/ips/discovered)
 	ListDiscoveredIps(w http.ResponseWriter, r *http.Request)
@@ -4927,6 +5199,9 @@ type ServerInterface interface {
 	// GetMessage Show one message and every delivery attempt
 	// (GET /v1/messages/{id})
 	GetMessage(w http.ResponseWriter, r *http.Request, id string, params GetMessageParams)
+	// ListNodes List the delivery nodes
+	// (GET /v1/nodes)
+	ListNodes(w http.ResponseWriter, r *http.Request)
 	// GetOAuthConsent Show what an OAuth client asks for
 	// (GET /v1/oauth/consent)
 	GetOAuthConsent(w http.ResponseWriter, r *http.Request, params GetOAuthConsentParams)
@@ -4960,15 +5235,15 @@ type ServerInterface interface {
 	// VerifyProviderAccess Verify the access of a pending connection
 	// (POST /v1/providers/{id}/verify)
 	VerifyProviderAccess(w http.ResponseWriter, r *http.Request, id ProviderConnectionId)
-	// PauseQueue Hold the mail for a provider
-	// (POST /v1/queues/{provider}/pause)
-	PauseQueue(w http.ResponseWriter, r *http.Request, provider string)
-	// ResumeQueue Send to a paused provider again
-	// (POST /v1/queues/{provider}/resume)
-	ResumeQueue(w http.ResponseWriter, r *http.Request, provider string)
-	// RetryQueue Try every message waiting for a provider now
-	// (POST /v1/queues/{provider}/retry)
-	RetryQueue(w http.ResponseWriter, r *http.Request, provider string)
+	// PauseQueue Hold the mail for a mailbox
+	// (POST /v1/queues/{mailbox}/pause)
+	PauseQueue(w http.ResponseWriter, r *http.Request, mailbox Mailbox)
+	// ResumeQueue Send to a paused mailbox again
+	// (POST /v1/queues/{mailbox}/resume)
+	ResumeQueue(w http.ResponseWriter, r *http.Request, mailbox Mailbox)
+	// RetryQueue Try every message waiting for a mailbox now
+	// (POST /v1/queues/{mailbox}/retry)
+	RetryQueue(w http.ResponseWriter, r *http.Request, mailbox Mailbox)
 	// ListReports List saved reports
 	// (GET /v1/reports)
 	ListReports(w http.ResponseWriter, r *http.Request)
@@ -5044,7 +5319,7 @@ type ServerInterface interface {
 	// GetSuppression Show the records that stop mail to one address
 	// (GET /v1/suppressions/{recipient})
 	GetSuppression(w http.ResponseWriter, r *http.Request, recipient string)
-	// SendTest Send a test message and wait for the receiver's reply
+	// SendTest Queue a test message
 	// (POST /v1/test-sends)
 	SendTest(w http.ResponseWriter, r *http.Request)
 	// ListTlsReports List the TLS reports received about the instance's inbound
@@ -5125,7 +5400,7 @@ func (siw *ServerInterfaceWrapper) RevokeApiKey(w http.ResponseWriter, r *http.R
 	// ------------- Path parameter "id" -------------
 	var id string
 
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
 		return
@@ -5151,7 +5426,7 @@ func (siw *ServerInterfaceWrapper) UpdateApiKey(w http.ResponseWriter, r *http.R
 	// ------------- Path parameter "id" -------------
 	var id string
 
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
 		return
@@ -5380,6 +5655,19 @@ func (siw *ServerInterfaceWrapper) ListDmarcReports(w http.ResponseWriter, r *ht
 		return
 	}
 
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListDmarcReports(w, r, params)
 	}))
@@ -5498,6 +5786,19 @@ func (siw *ServerInterfaceWrapper) ListDmarcSources(w http.ResponseWriter, r *ht
 		return
 	}
 
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListDmarcSources(w, r, params)
 	}))
@@ -5546,7 +5847,7 @@ func (siw *ServerInterfaceWrapper) GetDomain(w http.ResponseWriter, r *http.Requ
 	// ------------- Path parameter "id" -------------
 	var id string
 
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
 		return
@@ -5554,6 +5855,32 @@ func (siw *ServerInterfaceWrapper) GetDomain(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetDomain(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateDomain operation middleware
+func (siw *ServerInterfaceWrapper) UpdateDomain(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateDomain(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5572,7 +5899,7 @@ func (siw *ServerInterfaceWrapper) CheckDomain(w http.ResponseWriter, r *http.Re
 	// ------------- Path parameter "id" -------------
 	var id string
 
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
 		return
@@ -5706,17 +6033,17 @@ func (siw *ServerInterfaceWrapper) DeleteIpPool(w http.ResponseWriter, r *http.R
 	var err error
 	_ = err
 
-	// ------------- Path parameter "id" -------------
-	var id string
+	// ------------- Path parameter "ip_pool" -------------
+	var ipPool IpPoolName
 
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "ip_pool", r.PathValue("ip_pool"), &ipPool, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
 	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ip_pool", Err: err})
 		return
 	}
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.DeleteIpPool(w, r, id)
+		siw.Handler.DeleteIpPool(w, r, ipPool)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5732,17 +6059,17 @@ func (siw *ServerInterfaceWrapper) AdoptIp(w http.ResponseWriter, r *http.Reques
 	var err error
 	_ = err
 
-	// ------------- Path parameter "id" -------------
-	var id string
+	// ------------- Path parameter "ip_pool" -------------
+	var ipPool IpPoolName
 
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "ip_pool", r.PathValue("ip_pool"), &ipPool, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
 	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ip_pool", Err: err})
 		return
 	}
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.AdoptIp(w, r, id)
+		siw.Handler.AdoptIp(w, r, ipPool)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5758,17 +6085,17 @@ func (siw *ServerInterfaceWrapper) AddIp(w http.ResponseWriter, r *http.Request)
 	var err error
 	_ = err
 
-	// ------------- Path parameter "id" -------------
-	var id string
+	// ------------- Path parameter "ip_pool" -------------
+	var ipPool IpPoolName
 
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "ip_pool", r.PathValue("ip_pool"), &ipPool, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
 	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ip_pool", Err: err})
 		return
 	}
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.AddIp(w, r, id)
+		siw.Handler.AddIp(w, r, ipPool)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5977,7 +6304,7 @@ func (siw *ServerInterfaceWrapper) DisconnectMcpClient(w http.ResponseWriter, r 
 	// ------------- Path parameter "id" -------------
 	var id string
 
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
 		return
@@ -6069,15 +6396,15 @@ func (siw *ServerInterfaceWrapper) ListMessages(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	// ------------- Optional query parameter "provider" -------------
+	// ------------- Optional query parameter "mailbox" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "provider", r.URL.Query(), &params.Provider, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "mailbox", r.URL.Query(), &params.Mailbox, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "provider"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "mailbox"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mailbox", Err: err})
 		}
 		return
 	}
@@ -6117,6 +6444,19 @@ func (siw *ServerInterfaceWrapper) ListMessages(w http.ResponseWriter, r *http.R
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "ip"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ip", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "engagement" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "engagement", r.URL.Query(), &params.Engagement, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "engagement"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "engagement", Err: err})
 		}
 		return
 	}
@@ -6206,7 +6546,7 @@ func (siw *ServerInterfaceWrapper) GetMessage(w http.ResponseWriter, r *http.Req
 	// ------------- Path parameter "id" -------------
 	var id string
 
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
 		return
@@ -6293,15 +6633,15 @@ func (siw *ServerInterfaceWrapper) GetMessage(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	// ------------- Optional query parameter "provider" -------------
+	// ------------- Optional query parameter "mailbox" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "provider", r.URL.Query(), &params.Provider, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "mailbox", r.URL.Query(), &params.Mailbox, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "provider"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "mailbox"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mailbox", Err: err})
 		}
 		return
 	}
@@ -6345,6 +6685,19 @@ func (siw *ServerInterfaceWrapper) GetMessage(w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	// ------------- Optional query parameter "engagement" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "engagement", r.URL.Query(), &params.Engagement, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "engagement"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "engagement", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "sort" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "sort", r.URL.Query(), &params.Sort, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
@@ -6360,6 +6713,20 @@ func (siw *ServerInterfaceWrapper) GetMessage(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMessage(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListNodes operation middleware
+func (siw *ServerInterfaceWrapper) ListNodes(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListNodes(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6498,7 +6865,7 @@ func (siw *ServerInterfaceWrapper) GetProviderConnection(w http.ResponseWriter, 
 	// ------------- Path parameter "id" -------------
 	var id ProviderConnectionId
 
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
 		return
@@ -6524,7 +6891,7 @@ func (siw *ServerInterfaceWrapper) CheckProviderConnection(w http.ResponseWriter
 	// ------------- Path parameter "id" -------------
 	var id ProviderConnectionId
 
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
 		return
@@ -6550,7 +6917,7 @@ func (siw *ServerInterfaceWrapper) DisconnectProviderConnection(w http.ResponseW
 	// ------------- Path parameter "id" -------------
 	var id ProviderConnectionId
 
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
 		return
@@ -6576,7 +6943,7 @@ func (siw *ServerInterfaceWrapper) GetProviderDiscovery(w http.ResponseWriter, r
 	// ------------- Path parameter "id" -------------
 	var id ProviderConnectionId
 
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
 		return
@@ -6602,7 +6969,7 @@ func (siw *ServerInterfaceWrapper) GetProviderEventStream(w http.ResponseWriter,
 	// ------------- Path parameter "id" -------------
 	var id ProviderConnectionId
 
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
 		return
@@ -6628,7 +6995,7 @@ func (siw *ServerInterfaceWrapper) PutProviderEventStream(w http.ResponseWriter,
 	// ------------- Path parameter "id" -------------
 	var id ProviderConnectionId
 
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
 		return
@@ -6654,7 +7021,7 @@ func (siw *ServerInterfaceWrapper) VerifyProviderAccess(w http.ResponseWriter, r
 	// ------------- Path parameter "id" -------------
 	var id ProviderConnectionId
 
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
 		return
@@ -6677,17 +7044,17 @@ func (siw *ServerInterfaceWrapper) PauseQueue(w http.ResponseWriter, r *http.Req
 	var err error
 	_ = err
 
-	// ------------- Path parameter "provider" -------------
-	var provider string
+	// ------------- Path parameter "mailbox" -------------
+	var mailbox Mailbox
 
-	err = runtime.BindStyledParameterWithOptions("simple", "provider", r.PathValue("provider"), &provider, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "mailbox", r.PathValue("mailbox"), &mailbox, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
 	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mailbox", Err: err})
 		return
 	}
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.PauseQueue(w, r, provider)
+		siw.Handler.PauseQueue(w, r, mailbox)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6703,17 +7070,17 @@ func (siw *ServerInterfaceWrapper) ResumeQueue(w http.ResponseWriter, r *http.Re
 	var err error
 	_ = err
 
-	// ------------- Path parameter "provider" -------------
-	var provider string
+	// ------------- Path parameter "mailbox" -------------
+	var mailbox Mailbox
 
-	err = runtime.BindStyledParameterWithOptions("simple", "provider", r.PathValue("provider"), &provider, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "mailbox", r.PathValue("mailbox"), &mailbox, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
 	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mailbox", Err: err})
 		return
 	}
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ResumeQueue(w, r, provider)
+		siw.Handler.ResumeQueue(w, r, mailbox)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6729,17 +7096,17 @@ func (siw *ServerInterfaceWrapper) RetryQueue(w http.ResponseWriter, r *http.Req
 	var err error
 	_ = err
 
-	// ------------- Path parameter "provider" -------------
-	var provider string
+	// ------------- Path parameter "mailbox" -------------
+	var mailbox Mailbox
 
-	err = runtime.BindStyledParameterWithOptions("simple", "provider", r.PathValue("provider"), &provider, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "mailbox", r.PathValue("mailbox"), &mailbox, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
 	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mailbox", Err: err})
 		return
 	}
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.RetryQueue(w, r, provider)
+		siw.Handler.RetryQueue(w, r, mailbox)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6814,7 +7181,7 @@ func (siw *ServerInterfaceWrapper) DeleteReport(w http.ResponseWriter, r *http.R
 	// ------------- Path parameter "id" -------------
 	var id string
 
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
 		return
@@ -6840,7 +7207,7 @@ func (siw *ServerInterfaceWrapper) GetReport(w http.ResponseWriter, r *http.Requ
 	// ------------- Path parameter "id" -------------
 	var id string
 
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
 		return
@@ -6866,7 +7233,7 @@ func (siw *ServerInterfaceWrapper) UpdateReport(w http.ResponseWriter, r *http.R
 	// ------------- Path parameter "id" -------------
 	var id string
 
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
 		return
@@ -6892,7 +7259,7 @@ func (siw *ServerInterfaceWrapper) ExportReport(w http.ResponseWriter, r *http.R
 	// ------------- Path parameter "id" -------------
 	var id string
 
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
 		return
@@ -6934,7 +7301,7 @@ func (siw *ServerInterfaceWrapper) RunReport(w http.ResponseWriter, r *http.Requ
 	// ------------- Path parameter "id" -------------
 	var id string
 
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
 		return
@@ -7097,7 +7464,7 @@ func (siw *ServerInterfaceWrapper) GetRequestLog(w http.ResponseWriter, r *http.
 	// ------------- Path parameter "id" -------------
 	var id string
 
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
 		return
@@ -7343,15 +7710,15 @@ func (siw *ServerInterfaceWrapper) GetStatsMetrics(w http.ResponseWriter, r *htt
 		return
 	}
 
-	// ------------- Optional query parameter "provider" -------------
+	// ------------- Optional query parameter "mailbox" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "provider", r.URL.Query(), &params.Provider, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "mailbox", r.URL.Query(), &params.Mailbox, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "provider"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "mailbox"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mailbox", Err: err})
 		}
 		return
 	}
@@ -7415,15 +7782,15 @@ func (siw *ServerInterfaceWrapper) GetStatsQueue(w http.ResponseWriter, r *http.
 		return
 	}
 
-	// ------------- Optional query parameter "provider" -------------
+	// ------------- Optional query parameter "mailbox" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "provider", r.URL.Query(), &params.Provider, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "mailbox", r.URL.Query(), &params.Mailbox, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "provider"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "mailbox"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mailbox", Err: err})
 		}
 		return
 	}
@@ -7565,15 +7932,15 @@ func (siw *ServerInterfaceWrapper) ListReplyStats(w http.ResponseWriter, r *http
 		return
 	}
 
-	// ------------- Optional query parameter "provider" -------------
+	// ------------- Optional query parameter "mailbox" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "provider", r.URL.Query(), &params.Provider, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "mailbox", r.URL.Query(), &params.Mailbox, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "provider"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "mailbox"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mailbox", Err: err})
 		}
 		return
 	}
@@ -7864,6 +8231,19 @@ func (siw *ServerInterfaceWrapper) ListTlsReports(w http.ResponseWriter, r *http
 		return
 	}
 
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListTlsReports(w, r, params)
 	}))
@@ -7912,7 +8292,7 @@ func (siw *ServerInterfaceWrapper) DeleteWebhook(w http.ResponseWriter, r *http.
 	// ------------- Path parameter "id" -------------
 	var id string
 
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
 		return
@@ -7938,7 +8318,7 @@ func (siw *ServerInterfaceWrapper) GetWebhook(w http.ResponseWriter, r *http.Req
 	// ------------- Path parameter "id" -------------
 	var id string
 
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
 		return
@@ -7964,7 +8344,7 @@ func (siw *ServerInterfaceWrapper) ListWebhookDeliveries(w http.ResponseWriter, 
 	// ------------- Path parameter "id" -------------
 	var id string
 
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
 		return
@@ -8032,7 +8412,7 @@ func (siw *ServerInterfaceWrapper) GetWebhookDelivery(w http.ResponseWriter, r *
 	// ------------- Path parameter "id" -------------
 	var id string
 
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
 		return
@@ -8041,7 +8421,7 @@ func (siw *ServerInterfaceWrapper) GetWebhookDelivery(w http.ResponseWriter, r *
 	// ------------- Path parameter "delivery_id" -------------
 	var deliveryId string
 
-	err = runtime.BindStyledParameterWithOptions("simple", "delivery_id", r.PathValue("delivery_id"), &deliveryId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "delivery_id", r.PathValue("delivery_id"), &deliveryId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "delivery_id", Err: err})
 		return
@@ -8067,7 +8447,7 @@ func (siw *ServerInterfaceWrapper) RedeliverWebhook(w http.ResponseWriter, r *ht
 	// ------------- Path parameter "id" -------------
 	var id string
 
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
 		return
@@ -8076,7 +8456,7 @@ func (siw *ServerInterfaceWrapper) RedeliverWebhook(w http.ResponseWriter, r *ht
 	// ------------- Path parameter "delivery_id" -------------
 	var deliveryId string
 
-	err = runtime.BindStyledParameterWithOptions("simple", "delivery_id", r.PathValue("delivery_id"), &deliveryId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "delivery_id", r.PathValue("delivery_id"), &deliveryId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "delivery_id", Err: err})
 		return
@@ -8102,7 +8482,7 @@ func (siw *ServerInterfaceWrapper) DisableWebhook(w http.ResponseWriter, r *http
 	// ------------- Path parameter "id" -------------
 	var id string
 
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
 		return
@@ -8128,7 +8508,7 @@ func (siw *ServerInterfaceWrapper) EnableWebhook(w http.ResponseWriter, r *http.
 	// ------------- Path parameter "id" -------------
 	var id string
 
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
 		return
@@ -8267,6 +8647,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/health", wrapper.GetHealth)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/instance", wrapper.GetInstance)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/nodes", wrapper.ListNodes)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/stats/delivery", wrapper.GetDeliveryStats)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/stats/sources", wrapper.ListSourceStats)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/stats/replies", wrapper.ListReplyStats)
@@ -8295,6 +8676,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/domains", wrapper.ListDomains)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/domains", wrapper.AddDomain)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/domains/{id}", wrapper.GetDomain)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/domains/{id}", wrapper.UpdateDomain)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/domains/{id}/check", wrapper.CheckDomain)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/dmarc/sources", wrapper.ListDmarcSources)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/dmarc/series", wrapper.GetDmarcSeries)
@@ -8302,7 +8684,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/tlsrpt/reports", wrapper.ListTlsReports)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/ip-pools", wrapper.ListIpPools)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/ip-pools", wrapper.CreateIpPool)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/ip-pools/{id}", wrapper.DeleteIpPool)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/ip-pools/{ip_pool}", wrapper.DeleteIpPool)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/suppressions", wrapper.ListSuppressions)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/suppressions", wrapper.AddSuppression)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/webhooks", wrapper.ListWebhooks)
@@ -8324,14 +8706,14 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/ips/{address}/replace", wrapper.ReplaceIp)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/suppressions/{recipient}", wrapper.RemoveSuppression)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/suppressions/{recipient}", wrapper.GetSuppression)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/queues/{provider}/retry", wrapper.RetryQueue)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/queues/{provider}/pause", wrapper.PauseQueue)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/queues/{provider}/resume", wrapper.ResumeQueue)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/queues/{mailbox}/retry", wrapper.RetryQueue)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/queues/{mailbox}/pause", wrapper.PauseQueue)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/queues/{mailbox}/resume", wrapper.ResumeQueue)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/webhooks/{id}/disable", wrapper.DisableWebhook)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/webhooks/{id}/enable", wrapper.EnableWebhook)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/webhooks/{id}/deliveries/{delivery_id}/redeliver", wrapper.RedeliverWebhook)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/ip-pools/{id}/ips", wrapper.AddIp)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/ip-pools/{id}/adopt", wrapper.AdoptIp)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/ip-pools/{ip_pool}/ips", wrapper.AddIp)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/ip-pools/{ip_pool}/adopt", wrapper.AdoptIp)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/ips/discovered", wrapper.ListDiscoveredIps)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/stats/metrics", wrapper.GetStatsMetrics)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/reports/catalog", wrapper.GetReportCatalog)
@@ -8357,7 +8739,30 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	return m
 }
 
+type BadRequestApplicationProblemPlusJSONResponse Problem
+
+type ConflictApplicationProblemPlusJSONResponse Problem
+
+type ForbiddenApplicationProblemPlusJSONResponse Problem
+
+type NotFoundApplicationProblemPlusJSONResponse Problem
+
+type PayloadTooLargeApplicationProblemPlusJSONResponse Problem
+
 type ProblemApplicationProblemPlusJSONResponse Problem
+
+type TooManyRequestsResponseHeaders struct {
+	RetryAfter *int
+}
+type TooManyRequestsApplicationProblemPlusJSONResponse struct {
+	Body Problem
+
+	Headers TooManyRequestsResponseHeaders
+}
+
+type UnauthorizedApplicationProblemPlusJSONResponse Problem
+
+type UnprocessableApplicationProblemPlusJSONResponse Problem
 
 type ListApiKeysRequestObject struct {
 }
@@ -8376,6 +8781,41 @@ func (response ListApiKeys200JSONResponse) VisitListApiKeysResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListApiKeys401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListApiKeys401ApplicationProblemPlusJSONResponse) VisitListApiKeysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListApiKeys429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ListApiKeys429ApplicationProblemPlusJSONResponse) VisitListApiKeysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -8419,6 +8859,89 @@ func (response CreateApiKey201JSONResponse) VisitCreateApiKeyResponse(w http.Res
 	return err
 }
 
+type CreateApiKey400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response CreateApiKey400ApplicationProblemPlusJSONResponse) VisitCreateApiKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateApiKey401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response CreateApiKey401ApplicationProblemPlusJSONResponse) VisitCreateApiKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateApiKey403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response CreateApiKey403ApplicationProblemPlusJSONResponse) VisitCreateApiKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateApiKey413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response CreateApiKey413ApplicationProblemPlusJSONResponse) VisitCreateApiKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateApiKey429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response CreateApiKey429ApplicationProblemPlusJSONResponse) VisitCreateApiKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreateApiKeydefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -8450,6 +8973,89 @@ type RevokeApiKey204Response struct {
 func (response RevokeApiKey204Response) VisitRevokeApiKeyResponse(w http.ResponseWriter) error {
 	w.WriteHeader(204)
 	return nil
+}
+
+type RevokeApiKey400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response RevokeApiKey400ApplicationProblemPlusJSONResponse) VisitRevokeApiKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeApiKey401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response RevokeApiKey401ApplicationProblemPlusJSONResponse) VisitRevokeApiKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeApiKey403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response RevokeApiKey403ApplicationProblemPlusJSONResponse) VisitRevokeApiKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeApiKey404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response RevokeApiKey404ApplicationProblemPlusJSONResponse) VisitRevokeApiKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeApiKey429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response RevokeApiKey429ApplicationProblemPlusJSONResponse) VisitRevokeApiKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type RevokeApiKeydefaultApplicationProblemPlusJSONResponse struct {
@@ -8488,6 +9094,105 @@ func (response UpdateApiKey200JSONResponse) VisitUpdateApiKeyResponse(w http.Res
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateApiKey400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateApiKey400ApplicationProblemPlusJSONResponse) VisitUpdateApiKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateApiKey401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateApiKey401ApplicationProblemPlusJSONResponse) VisitUpdateApiKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateApiKey403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateApiKey403ApplicationProblemPlusJSONResponse) VisitUpdateApiKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateApiKey404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateApiKey404ApplicationProblemPlusJSONResponse) VisitUpdateApiKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateApiKey413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateApiKey413ApplicationProblemPlusJSONResponse) VisitUpdateApiKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateApiKey429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateApiKey429ApplicationProblemPlusJSONResponse) VisitUpdateApiKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -8531,6 +9236,73 @@ func (response LogIn200JSONResponse) VisitLogInResponse(w http.ResponseWriter) e
 	return err
 }
 
+type LogIn400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response LogIn400ApplicationProblemPlusJSONResponse) VisitLogInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LogIn403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response LogIn403ApplicationProblemPlusJSONResponse) VisitLogInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LogIn413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response LogIn413ApplicationProblemPlusJSONResponse) VisitLogInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LogIn429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response LogIn429ApplicationProblemPlusJSONResponse) VisitLogInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type LogIndefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -8561,6 +9333,41 @@ type LogOut204Response struct {
 func (response LogOut204Response) VisitLogOutResponse(w http.ResponseWriter) error {
 	w.WriteHeader(204)
 	return nil
+}
+
+type LogOut403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response LogOut403ApplicationProblemPlusJSONResponse) VisitLogOutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LogOut429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response LogOut429ApplicationProblemPlusJSONResponse) VisitLogOutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type LogOutdefaultApplicationProblemPlusJSONResponse struct {
@@ -8616,6 +9423,73 @@ func (response SignUp202JSONResponse) VisitSignUpResponse(w http.ResponseWriter)
 	return err
 }
 
+type SignUp400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response SignUp400ApplicationProblemPlusJSONResponse) VisitSignUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SignUp403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response SignUp403ApplicationProblemPlusJSONResponse) VisitSignUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SignUp413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response SignUp413ApplicationProblemPlusJSONResponse) VisitSignUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SignUp429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response SignUp429ApplicationProblemPlusJSONResponse) VisitSignUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SignUpdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -8655,6 +9529,89 @@ func (response VerifySignUp201JSONResponse) VisitVerifySignUpResponse(w http.Res
 	return err
 }
 
+type VerifySignUp400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response VerifySignUp400ApplicationProblemPlusJSONResponse) VisitVerifySignUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerifySignUp403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response VerifySignUp403ApplicationProblemPlusJSONResponse) VisitVerifySignUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerifySignUp409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response VerifySignUp409ApplicationProblemPlusJSONResponse) VisitVerifySignUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerifySignUp413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response VerifySignUp413ApplicationProblemPlusJSONResponse) VisitVerifySignUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerifySignUp429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response VerifySignUp429ApplicationProblemPlusJSONResponse) VisitVerifySignUpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type VerifySignUpdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -8689,6 +9646,25 @@ func (response GetAuthState200JSONResponse) VisitGetAuthStateResponse(w http.Res
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAuthState429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetAuthState429ApplicationProblemPlusJSONResponse) VisitGetAuthStateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -8733,6 +9709,41 @@ func (response FinishOAuth302Response) VisitFinishOAuthResponse(w http.ResponseW
 	return nil
 }
 
+type FinishOAuth400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response FinishOAuth400ApplicationProblemPlusJSONResponse) VisitFinishOAuthResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishOAuth429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response FinishOAuth429ApplicationProblemPlusJSONResponse) VisitFinishOAuthResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type FinishOAuthdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -8772,6 +9783,57 @@ func (response StartOAuth302Response) VisitStartOAuthResponse(w http.ResponseWri
 	return nil
 }
 
+type StartOAuth400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response StartOAuth400ApplicationProblemPlusJSONResponse) VisitStartOAuthResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartOAuth404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response StartOAuth404ApplicationProblemPlusJSONResponse) VisitStartOAuthResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartOAuth429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response StartOAuth429ApplicationProblemPlusJSONResponse) VisitStartOAuthResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type StartOAuthdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -8807,6 +9869,57 @@ func (response ListDmarcReports200JSONResponse) VisitListDmarcReportsResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDmarcReports400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ListDmarcReports400ApplicationProblemPlusJSONResponse) VisitListDmarcReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDmarcReports401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListDmarcReports401ApplicationProblemPlusJSONResponse) VisitListDmarcReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDmarcReports429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ListDmarcReports429ApplicationProblemPlusJSONResponse) VisitListDmarcReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -8850,6 +9963,57 @@ func (response GetDmarcSeries200JSONResponse) VisitGetDmarcSeriesResponse(w http
 	return err
 }
 
+type GetDmarcSeries400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response GetDmarcSeries400ApplicationProblemPlusJSONResponse) VisitGetDmarcSeriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDmarcSeries401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetDmarcSeries401ApplicationProblemPlusJSONResponse) VisitGetDmarcSeriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDmarcSeries429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetDmarcSeries429ApplicationProblemPlusJSONResponse) VisitGetDmarcSeriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetDmarcSeriesdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -8889,6 +10053,57 @@ func (response ListDmarcSources200JSONResponse) VisitListDmarcSourcesResponse(w 
 	return err
 }
 
+type ListDmarcSources400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ListDmarcSources400ApplicationProblemPlusJSONResponse) VisitListDmarcSourcesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDmarcSources401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListDmarcSources401ApplicationProblemPlusJSONResponse) VisitListDmarcSourcesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDmarcSources429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ListDmarcSources429ApplicationProblemPlusJSONResponse) VisitListDmarcSourcesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListDmarcSourcesdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -8923,6 +10138,41 @@ func (response ListDomains200JSONResponse) VisitListDomainsResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDomains401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListDomains401ApplicationProblemPlusJSONResponse) VisitListDomainsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDomains429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ListDomains429ApplicationProblemPlusJSONResponse) VisitListDomainsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -8966,6 +10216,105 @@ func (response AddDomain201JSONResponse) VisitAddDomainResponse(w http.ResponseW
 	return err
 }
 
+type AddDomain400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response AddDomain400ApplicationProblemPlusJSONResponse) VisitAddDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddDomain401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response AddDomain401ApplicationProblemPlusJSONResponse) VisitAddDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddDomain403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response AddDomain403ApplicationProblemPlusJSONResponse) VisitAddDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddDomain409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response AddDomain409ApplicationProblemPlusJSONResponse) VisitAddDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddDomain413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response AddDomain413ApplicationProblemPlusJSONResponse) VisitAddDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddDomain429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response AddDomain429ApplicationProblemPlusJSONResponse) VisitAddDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type AddDomaindefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -9005,12 +10354,218 @@ func (response GetDomain200JSONResponse) VisitGetDomainResponse(w http.ResponseW
 	return err
 }
 
+type GetDomain400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response GetDomain400ApplicationProblemPlusJSONResponse) VisitGetDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDomain401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetDomain401ApplicationProblemPlusJSONResponse) VisitGetDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDomain404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetDomain404ApplicationProblemPlusJSONResponse) VisitGetDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDomain429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetDomain429ApplicationProblemPlusJSONResponse) VisitGetDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetDomaindefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
 }
 
 func (response GetDomaindefaultApplicationProblemPlusJSONResponse) VisitGetDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateDomainRequestObject struct {
+	Id   string `json:"id"`
+	Body *UpdateDomainJSONRequestBody
+}
+
+type UpdateDomainResponseObject interface {
+	VisitUpdateDomainResponse(w http.ResponseWriter) error
+}
+
+type UpdateDomain200JSONResponse DomainDetail
+
+func (response UpdateDomain200JSONResponse) VisitUpdateDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateDomain400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateDomain400ApplicationProblemPlusJSONResponse) VisitUpdateDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateDomain401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateDomain401ApplicationProblemPlusJSONResponse) VisitUpdateDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateDomain403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateDomain403ApplicationProblemPlusJSONResponse) VisitUpdateDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateDomain404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateDomain404ApplicationProblemPlusJSONResponse) VisitUpdateDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateDomain413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateDomain413ApplicationProblemPlusJSONResponse) VisitUpdateDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateDomain429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateDomain429ApplicationProblemPlusJSONResponse) VisitUpdateDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateDomaindefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateDomaindefaultApplicationProblemPlusJSONResponse) VisitUpdateDomainResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -9040,6 +10595,89 @@ func (response CheckDomain200JSONResponse) VisitCheckDomainResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckDomain400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response CheckDomain400ApplicationProblemPlusJSONResponse) VisitCheckDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckDomain401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response CheckDomain401ApplicationProblemPlusJSONResponse) VisitCheckDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckDomain403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response CheckDomain403ApplicationProblemPlusJSONResponse) VisitCheckDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckDomain404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response CheckDomain404ApplicationProblemPlusJSONResponse) VisitCheckDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckDomain429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response CheckDomain429ApplicationProblemPlusJSONResponse) VisitCheckDomainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -9094,6 +10732,105 @@ func (response SendEmail202JSONResponse) VisitSendEmailResponse(w http.ResponseW
 	return err
 }
 
+type SendEmail400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response SendEmail400ApplicationProblemPlusJSONResponse) VisitSendEmailResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendEmail401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response SendEmail401ApplicationProblemPlusJSONResponse) VisitSendEmailResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendEmail409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response SendEmail409ApplicationProblemPlusJSONResponse) VisitSendEmailResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendEmail413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response SendEmail413ApplicationProblemPlusJSONResponse) VisitSendEmailResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendEmail422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableApplicationProblemPlusJSONResponse
+}
+
+func (response SendEmail422ApplicationProblemPlusJSONResponse) VisitSendEmailResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendEmail429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response SendEmail429ApplicationProblemPlusJSONResponse) VisitSendEmailResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SendEmaildefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -9128,6 +10865,41 @@ func (response ListFindings200JSONResponse) VisitListFindingsResponse(w http.Res
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFindings401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListFindings401ApplicationProblemPlusJSONResponse) VisitListFindingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFindings429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ListFindings429ApplicationProblemPlusJSONResponse) VisitListFindingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -9208,6 +10980,41 @@ func (response GetInstance200JSONResponse) VisitGetInstanceResponse(w http.Respo
 	return err
 }
 
+type GetInstance401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetInstance401ApplicationProblemPlusJSONResponse) VisitGetInstanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInstance429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetInstance429ApplicationProblemPlusJSONResponse) VisitGetInstanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetInstancedefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -9242,6 +11049,41 @@ func (response ListIpPools200JSONResponse) VisitListIpPoolsResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIpPools401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListIpPools401ApplicationProblemPlusJSONResponse) VisitListIpPoolsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIpPools429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ListIpPools429ApplicationProblemPlusJSONResponse) VisitListIpPoolsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -9285,6 +11127,105 @@ func (response CreateIpPool201JSONResponse) VisitCreateIpPoolResponse(w http.Res
 	return err
 }
 
+type CreateIpPool400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response CreateIpPool400ApplicationProblemPlusJSONResponse) VisitCreateIpPoolResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIpPool401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response CreateIpPool401ApplicationProblemPlusJSONResponse) VisitCreateIpPoolResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIpPool403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response CreateIpPool403ApplicationProblemPlusJSONResponse) VisitCreateIpPoolResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIpPool409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response CreateIpPool409ApplicationProblemPlusJSONResponse) VisitCreateIpPoolResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIpPool413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response CreateIpPool413ApplicationProblemPlusJSONResponse) VisitCreateIpPoolResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIpPool429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response CreateIpPool429ApplicationProblemPlusJSONResponse) VisitCreateIpPoolResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreateIpPooldefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -9303,7 +11244,7 @@ func (response CreateIpPooldefaultApplicationProblemPlusJSONResponse) VisitCreat
 }
 
 type DeleteIpPoolRequestObject struct {
-	Id string `json:"id"`
+	IpPool IpPoolName `json:"ip_pool"`
 }
 
 type DeleteIpPoolResponseObject interface {
@@ -9316,6 +11257,105 @@ type DeleteIpPool204Response struct {
 func (response DeleteIpPool204Response) VisitDeleteIpPoolResponse(w http.ResponseWriter) error {
 	w.WriteHeader(204)
 	return nil
+}
+
+type DeleteIpPool400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteIpPool400ApplicationProblemPlusJSONResponse) VisitDeleteIpPoolResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIpPool401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteIpPool401ApplicationProblemPlusJSONResponse) VisitDeleteIpPoolResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIpPool403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteIpPool403ApplicationProblemPlusJSONResponse) VisitDeleteIpPoolResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIpPool404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteIpPool404ApplicationProblemPlusJSONResponse) VisitDeleteIpPoolResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIpPool409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteIpPool409ApplicationProblemPlusJSONResponse) VisitDeleteIpPoolResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIpPool429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteIpPool429ApplicationProblemPlusJSONResponse) VisitDeleteIpPoolResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type DeleteIpPooldefaultApplicationProblemPlusJSONResponse struct {
@@ -9336,8 +11376,8 @@ func (response DeleteIpPooldefaultApplicationProblemPlusJSONResponse) VisitDelet
 }
 
 type AdoptIpRequestObject struct {
-	Id   string `json:"id"`
-	Body *AdoptIpJSONRequestBody
+	IpPool IpPoolName `json:"ip_pool"`
+	Body   *AdoptIpJSONRequestBody
 }
 
 type AdoptIpResponseObject interface {
@@ -9354,6 +11394,121 @@ func (response AdoptIp201JSONResponse) VisitAdoptIpResponse(w http.ResponseWrite
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdoptIp400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response AdoptIp400ApplicationProblemPlusJSONResponse) VisitAdoptIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdoptIp401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response AdoptIp401ApplicationProblemPlusJSONResponse) VisitAdoptIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdoptIp403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response AdoptIp403ApplicationProblemPlusJSONResponse) VisitAdoptIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdoptIp404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response AdoptIp404ApplicationProblemPlusJSONResponse) VisitAdoptIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdoptIp409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response AdoptIp409ApplicationProblemPlusJSONResponse) VisitAdoptIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdoptIp413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response AdoptIp413ApplicationProblemPlusJSONResponse) VisitAdoptIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdoptIp429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response AdoptIp429ApplicationProblemPlusJSONResponse) VisitAdoptIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -9376,7 +11531,7 @@ func (response AdoptIpdefaultApplicationProblemPlusJSONResponse) VisitAdoptIpRes
 }
 
 type AddIpRequestObject struct {
-	Id string `json:"id"`
+	IpPool IpPoolName `json:"ip_pool"`
 }
 
 type AddIpResponseObject interface {
@@ -9393,6 +11548,105 @@ func (response AddIp201JSONResponse) VisitAddIpResponse(w http.ResponseWriter) e
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddIp400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response AddIp400ApplicationProblemPlusJSONResponse) VisitAddIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddIp401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response AddIp401ApplicationProblemPlusJSONResponse) VisitAddIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddIp403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response AddIp403ApplicationProblemPlusJSONResponse) VisitAddIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddIp404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response AddIp404ApplicationProblemPlusJSONResponse) VisitAddIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddIp409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response AddIp409ApplicationProblemPlusJSONResponse) VisitAddIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddIp429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response AddIp429ApplicationProblemPlusJSONResponse) VisitAddIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -9435,6 +11689,57 @@ func (response ListDiscoveredIps200JSONResponse) VisitListDiscoveredIpsResponse(
 	return err
 }
 
+type ListDiscoveredIps401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListDiscoveredIps401ApplicationProblemPlusJSONResponse) VisitListDiscoveredIpsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDiscoveredIps409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response ListDiscoveredIps409ApplicationProblemPlusJSONResponse) VisitListDiscoveredIpsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDiscoveredIps429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ListDiscoveredIps429ApplicationProblemPlusJSONResponse) VisitListDiscoveredIpsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListDiscoveredIpsdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -9470,6 +11775,73 @@ func (response GetIp200JSONResponse) VisitGetIpResponse(w http.ResponseWriter) e
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIp400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response GetIp400ApplicationProblemPlusJSONResponse) VisitGetIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIp401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetIp401ApplicationProblemPlusJSONResponse) VisitGetIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIp404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetIp404ApplicationProblemPlusJSONResponse) VisitGetIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIp429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetIp429ApplicationProblemPlusJSONResponse) VisitGetIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -9514,6 +11886,121 @@ func (response MoveIp200JSONResponse) VisitMoveIpResponse(w http.ResponseWriter)
 	return err
 }
 
+type MoveIp400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response MoveIp400ApplicationProblemPlusJSONResponse) VisitMoveIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveIp401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response MoveIp401ApplicationProblemPlusJSONResponse) VisitMoveIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveIp403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response MoveIp403ApplicationProblemPlusJSONResponse) VisitMoveIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveIp404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response MoveIp404ApplicationProblemPlusJSONResponse) VisitMoveIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveIp413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response MoveIp413ApplicationProblemPlusJSONResponse) VisitMoveIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveIp422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableApplicationProblemPlusJSONResponse
+}
+
+func (response MoveIp422ApplicationProblemPlusJSONResponse) VisitMoveIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveIp429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response MoveIp429ApplicationProblemPlusJSONResponse) VisitMoveIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type MoveIpdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -9550,6 +12037,105 @@ func (response PauseIp200JSONResponse) VisitPauseIpResponse(w http.ResponseWrite
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseIp400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response PauseIp400ApplicationProblemPlusJSONResponse) VisitPauseIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseIp401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response PauseIp401ApplicationProblemPlusJSONResponse) VisitPauseIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseIp403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response PauseIp403ApplicationProblemPlusJSONResponse) VisitPauseIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseIp404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response PauseIp404ApplicationProblemPlusJSONResponse) VisitPauseIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseIp413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response PauseIp413ApplicationProblemPlusJSONResponse) VisitPauseIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseIp429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response PauseIp429ApplicationProblemPlusJSONResponse) VisitPauseIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -9593,6 +12179,105 @@ func (response ReplaceIp201JSONResponse) VisitReplaceIpResponse(w http.ResponseW
 	return err
 }
 
+type ReplaceIp400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ReplaceIp400ApplicationProblemPlusJSONResponse) VisitReplaceIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceIp401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ReplaceIp401ApplicationProblemPlusJSONResponse) VisitReplaceIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceIp403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response ReplaceIp403ApplicationProblemPlusJSONResponse) VisitReplaceIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceIp404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response ReplaceIp404ApplicationProblemPlusJSONResponse) VisitReplaceIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceIp409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response ReplaceIp409ApplicationProblemPlusJSONResponse) VisitReplaceIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceIp429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ReplaceIp429ApplicationProblemPlusJSONResponse) VisitReplaceIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ReplaceIpdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -9628,6 +12313,89 @@ func (response ResumeIp200JSONResponse) VisitResumeIpResponse(w http.ResponseWri
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeIp400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ResumeIp400ApplicationProblemPlusJSONResponse) VisitResumeIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeIp401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ResumeIp401ApplicationProblemPlusJSONResponse) VisitResumeIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeIp403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response ResumeIp403ApplicationProblemPlusJSONResponse) VisitResumeIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeIp404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response ResumeIp404ApplicationProblemPlusJSONResponse) VisitResumeIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeIp429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ResumeIp429ApplicationProblemPlusJSONResponse) VisitResumeIpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -9671,6 +12439,57 @@ func (response ListMcpClients200JSONResponse) VisitListMcpClientsResponse(w http
 	return err
 }
 
+type ListMcpClients400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ListMcpClients400ApplicationProblemPlusJSONResponse) VisitListMcpClientsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMcpClients401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListMcpClients401ApplicationProblemPlusJSONResponse) VisitListMcpClientsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMcpClients429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ListMcpClients429ApplicationProblemPlusJSONResponse) VisitListMcpClientsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListMcpClientsdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -9702,6 +12521,89 @@ type DisconnectMcpClient204Response struct {
 func (response DisconnectMcpClient204Response) VisitDisconnectMcpClientResponse(w http.ResponseWriter) error {
 	w.WriteHeader(204)
 	return nil
+}
+
+type DisconnectMcpClient400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response DisconnectMcpClient400ApplicationProblemPlusJSONResponse) VisitDisconnectMcpClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DisconnectMcpClient401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response DisconnectMcpClient401ApplicationProblemPlusJSONResponse) VisitDisconnectMcpClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DisconnectMcpClient403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response DisconnectMcpClient403ApplicationProblemPlusJSONResponse) VisitDisconnectMcpClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DisconnectMcpClient404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response DisconnectMcpClient404ApplicationProblemPlusJSONResponse) VisitDisconnectMcpClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DisconnectMcpClient429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response DisconnectMcpClient429ApplicationProblemPlusJSONResponse) VisitDisconnectMcpClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type DisconnectMcpClientdefaultApplicationProblemPlusJSONResponse struct {
@@ -9742,6 +12644,41 @@ func (response GetMe200JSONResponse) VisitGetMeResponse(w http.ResponseWriter) e
 	return err
 }
 
+type GetMe401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetMe401ApplicationProblemPlusJSONResponse) VisitGetMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMe429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetMe429ApplicationProblemPlusJSONResponse) VisitGetMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetMedefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -9777,6 +12714,57 @@ func (response ListMessages200JSONResponse) VisitListMessagesResponse(w http.Res
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMessages400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ListMessages400ApplicationProblemPlusJSONResponse) VisitListMessagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMessages401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListMessages401ApplicationProblemPlusJSONResponse) VisitListMessagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMessages429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ListMessages429ApplicationProblemPlusJSONResponse) VisitListMessagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -9821,12 +12809,152 @@ func (response GetMessage200JSONResponse) VisitGetMessageResponse(w http.Respons
 	return err
 }
 
+type GetMessage400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response GetMessage400ApplicationProblemPlusJSONResponse) VisitGetMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMessage401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetMessage401ApplicationProblemPlusJSONResponse) VisitGetMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMessage404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetMessage404ApplicationProblemPlusJSONResponse) VisitGetMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMessage429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetMessage429ApplicationProblemPlusJSONResponse) VisitGetMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetMessagedefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
 }
 
 func (response GetMessagedefaultApplicationProblemPlusJSONResponse) VisitGetMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListNodesRequestObject struct {
+}
+
+type ListNodesResponseObject interface {
+	VisitListNodesResponse(w http.ResponseWriter) error
+}
+
+type ListNodes200JSONResponse NodeList
+
+func (response ListNodes200JSONResponse) VisitListNodesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListNodes401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListNodes401ApplicationProblemPlusJSONResponse) VisitListNodesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListNodes429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ListNodes429ApplicationProblemPlusJSONResponse) VisitListNodesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListNodesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListNodesdefaultApplicationProblemPlusJSONResponse) VisitListNodesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -9856,6 +12984,57 @@ func (response GetOAuthConsent200JSONResponse) VisitGetOAuthConsentResponse(w ht
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOAuthConsent400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response GetOAuthConsent400ApplicationProblemPlusJSONResponse) VisitGetOAuthConsentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOAuthConsent401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetOAuthConsent401ApplicationProblemPlusJSONResponse) VisitGetOAuthConsentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOAuthConsent429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetOAuthConsent429ApplicationProblemPlusJSONResponse) VisitGetOAuthConsentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -9899,6 +13078,89 @@ func (response AnswerOAuthConsent200JSONResponse) VisitAnswerOAuthConsentRespons
 	return err
 }
 
+type AnswerOAuthConsent400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response AnswerOAuthConsent400ApplicationProblemPlusJSONResponse) VisitAnswerOAuthConsentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AnswerOAuthConsent401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response AnswerOAuthConsent401ApplicationProblemPlusJSONResponse) VisitAnswerOAuthConsentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AnswerOAuthConsent403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response AnswerOAuthConsent403ApplicationProblemPlusJSONResponse) VisitAnswerOAuthConsentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AnswerOAuthConsent413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response AnswerOAuthConsent413ApplicationProblemPlusJSONResponse) VisitAnswerOAuthConsentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AnswerOAuthConsent429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response AnswerOAuthConsent429ApplicationProblemPlusJSONResponse) VisitAnswerOAuthConsentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type AnswerOAuthConsentdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -9934,6 +13196,57 @@ func (response ListProviderConnections200JSONResponse) VisitListProviderConnecti
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListProviderConnections400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ListProviderConnections400ApplicationProblemPlusJSONResponse) VisitListProviderConnectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListProviderConnections401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListProviderConnections401ApplicationProblemPlusJSONResponse) VisitListProviderConnectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListProviderConnections429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ListProviderConnections429ApplicationProblemPlusJSONResponse) VisitListProviderConnectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -9977,6 +13290,89 @@ func (response CreateProviderConnection201JSONResponse) VisitCreateProviderConne
 	return err
 }
 
+type CreateProviderConnection400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response CreateProviderConnection400ApplicationProblemPlusJSONResponse) VisitCreateProviderConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateProviderConnection401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response CreateProviderConnection401ApplicationProblemPlusJSONResponse) VisitCreateProviderConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateProviderConnection403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response CreateProviderConnection403ApplicationProblemPlusJSONResponse) VisitCreateProviderConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateProviderConnection413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response CreateProviderConnection413ApplicationProblemPlusJSONResponse) VisitCreateProviderConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateProviderConnection429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response CreateProviderConnection429ApplicationProblemPlusJSONResponse) VisitCreateProviderConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreateProviderConnectiondefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -10012,6 +13408,73 @@ func (response GetProviderConnection200JSONResponse) VisitGetProviderConnectionR
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProviderConnection400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response GetProviderConnection400ApplicationProblemPlusJSONResponse) VisitGetProviderConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProviderConnection401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetProviderConnection401ApplicationProblemPlusJSONResponse) VisitGetProviderConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProviderConnection404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetProviderConnection404ApplicationProblemPlusJSONResponse) VisitGetProviderConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProviderConnection429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetProviderConnection429ApplicationProblemPlusJSONResponse) VisitGetProviderConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -10055,6 +13518,105 @@ func (response CheckProviderConnection200JSONResponse) VisitCheckProviderConnect
 	return err
 }
 
+type CheckProviderConnection400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response CheckProviderConnection400ApplicationProblemPlusJSONResponse) VisitCheckProviderConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckProviderConnection401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response CheckProviderConnection401ApplicationProblemPlusJSONResponse) VisitCheckProviderConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckProviderConnection403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response CheckProviderConnection403ApplicationProblemPlusJSONResponse) VisitCheckProviderConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckProviderConnection404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response CheckProviderConnection404ApplicationProblemPlusJSONResponse) VisitCheckProviderConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckProviderConnection409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response CheckProviderConnection409ApplicationProblemPlusJSONResponse) VisitCheckProviderConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckProviderConnection429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response CheckProviderConnection429ApplicationProblemPlusJSONResponse) VisitCheckProviderConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CheckProviderConnectiondefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -10087,6 +13649,121 @@ type DisconnectProviderConnection204Response struct {
 func (response DisconnectProviderConnection204Response) VisitDisconnectProviderConnectionResponse(w http.ResponseWriter) error {
 	w.WriteHeader(204)
 	return nil
+}
+
+type DisconnectProviderConnection400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response DisconnectProviderConnection400ApplicationProblemPlusJSONResponse) VisitDisconnectProviderConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DisconnectProviderConnection401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response DisconnectProviderConnection401ApplicationProblemPlusJSONResponse) VisitDisconnectProviderConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DisconnectProviderConnection403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response DisconnectProviderConnection403ApplicationProblemPlusJSONResponse) VisitDisconnectProviderConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DisconnectProviderConnection404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response DisconnectProviderConnection404ApplicationProblemPlusJSONResponse) VisitDisconnectProviderConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DisconnectProviderConnection413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response DisconnectProviderConnection413ApplicationProblemPlusJSONResponse) VisitDisconnectProviderConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DisconnectProviderConnection422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableApplicationProblemPlusJSONResponse
+}
+
+func (response DisconnectProviderConnection422ApplicationProblemPlusJSONResponse) VisitDisconnectProviderConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DisconnectProviderConnection429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response DisconnectProviderConnection429ApplicationProblemPlusJSONResponse) VisitDisconnectProviderConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type DisconnectProviderConnectiondefaultApplicationProblemPlusJSONResponse struct {
@@ -10128,6 +13805,89 @@ func (response GetProviderDiscovery200JSONResponse) VisitGetProviderDiscoveryRes
 	return err
 }
 
+type GetProviderDiscovery400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response GetProviderDiscovery400ApplicationProblemPlusJSONResponse) VisitGetProviderDiscoveryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProviderDiscovery401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetProviderDiscovery401ApplicationProblemPlusJSONResponse) VisitGetProviderDiscoveryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProviderDiscovery404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetProviderDiscovery404ApplicationProblemPlusJSONResponse) VisitGetProviderDiscoveryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProviderDiscovery409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response GetProviderDiscovery409ApplicationProblemPlusJSONResponse) VisitGetProviderDiscoveryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProviderDiscovery429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetProviderDiscovery429ApplicationProblemPlusJSONResponse) VisitGetProviderDiscoveryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetProviderDiscoverydefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -10163,6 +13923,73 @@ func (response GetProviderEventStream200JSONResponse) VisitGetProviderEventStrea
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProviderEventStream400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response GetProviderEventStream400ApplicationProblemPlusJSONResponse) VisitGetProviderEventStreamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProviderEventStream401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetProviderEventStream401ApplicationProblemPlusJSONResponse) VisitGetProviderEventStreamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProviderEventStream404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetProviderEventStream404ApplicationProblemPlusJSONResponse) VisitGetProviderEventStreamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProviderEventStream429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetProviderEventStream429ApplicationProblemPlusJSONResponse) VisitGetProviderEventStreamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -10207,6 +14034,137 @@ func (response PutProviderEventStream200JSONResponse) VisitPutProviderEventStrea
 	return err
 }
 
+type PutProviderEventStream400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response PutProviderEventStream400ApplicationProblemPlusJSONResponse) VisitPutProviderEventStreamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutProviderEventStream401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response PutProviderEventStream401ApplicationProblemPlusJSONResponse) VisitPutProviderEventStreamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutProviderEventStream403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response PutProviderEventStream403ApplicationProblemPlusJSONResponse) VisitPutProviderEventStreamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutProviderEventStream404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response PutProviderEventStream404ApplicationProblemPlusJSONResponse) VisitPutProviderEventStreamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutProviderEventStream409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response PutProviderEventStream409ApplicationProblemPlusJSONResponse) VisitPutProviderEventStreamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutProviderEventStream413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response PutProviderEventStream413ApplicationProblemPlusJSONResponse) VisitPutProviderEventStreamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutProviderEventStream422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableApplicationProblemPlusJSONResponse
+}
+
+func (response PutProviderEventStream422ApplicationProblemPlusJSONResponse) VisitPutProviderEventStreamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutProviderEventStream429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response PutProviderEventStream429ApplicationProblemPlusJSONResponse) VisitPutProviderEventStreamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PutProviderEventStreamdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -10247,6 +14205,121 @@ func (response VerifyProviderAccess200JSONResponse) VisitVerifyProviderAccessRes
 	return err
 }
 
+type VerifyProviderAccess400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response VerifyProviderAccess400ApplicationProblemPlusJSONResponse) VisitVerifyProviderAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerifyProviderAccess401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response VerifyProviderAccess401ApplicationProblemPlusJSONResponse) VisitVerifyProviderAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerifyProviderAccess403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response VerifyProviderAccess403ApplicationProblemPlusJSONResponse) VisitVerifyProviderAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerifyProviderAccess404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response VerifyProviderAccess404ApplicationProblemPlusJSONResponse) VisitVerifyProviderAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerifyProviderAccess409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response VerifyProviderAccess409ApplicationProblemPlusJSONResponse) VisitVerifyProviderAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerifyProviderAccess413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response VerifyProviderAccess413ApplicationProblemPlusJSONResponse) VisitVerifyProviderAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerifyProviderAccess429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response VerifyProviderAccess429ApplicationProblemPlusJSONResponse) VisitVerifyProviderAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type VerifyProviderAccessdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -10265,7 +14338,7 @@ func (response VerifyProviderAccessdefaultApplicationProblemPlusJSONResponse) Vi
 }
 
 type PauseQueueRequestObject struct {
-	Provider string `json:"provider"`
+	Mailbox Mailbox `json:"mailbox"`
 }
 
 type PauseQueueResponseObject interface {
@@ -10282,6 +14355,89 @@ func (response PauseQueue200JSONResponse) VisitPauseQueueResponse(w http.Respons
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseQueue400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response PauseQueue400ApplicationProblemPlusJSONResponse) VisitPauseQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseQueue401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response PauseQueue401ApplicationProblemPlusJSONResponse) VisitPauseQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseQueue403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response PauseQueue403ApplicationProblemPlusJSONResponse) VisitPauseQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseQueue404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response PauseQueue404ApplicationProblemPlusJSONResponse) VisitPauseQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PauseQueue429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response PauseQueue429ApplicationProblemPlusJSONResponse) VisitPauseQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -10304,7 +14460,7 @@ func (response PauseQueuedefaultApplicationProblemPlusJSONResponse) VisitPauseQu
 }
 
 type ResumeQueueRequestObject struct {
-	Provider string `json:"provider"`
+	Mailbox Mailbox `json:"mailbox"`
 }
 
 type ResumeQueueResponseObject interface {
@@ -10321,6 +14477,89 @@ func (response ResumeQueue200JSONResponse) VisitResumeQueueResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeQueue400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ResumeQueue400ApplicationProblemPlusJSONResponse) VisitResumeQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeQueue401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ResumeQueue401ApplicationProblemPlusJSONResponse) VisitResumeQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeQueue403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response ResumeQueue403ApplicationProblemPlusJSONResponse) VisitResumeQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeQueue404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response ResumeQueue404ApplicationProblemPlusJSONResponse) VisitResumeQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeQueue429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ResumeQueue429ApplicationProblemPlusJSONResponse) VisitResumeQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -10343,7 +14582,7 @@ func (response ResumeQueuedefaultApplicationProblemPlusJSONResponse) VisitResume
 }
 
 type RetryQueueRequestObject struct {
-	Provider string `json:"provider"`
+	Mailbox Mailbox `json:"mailbox"`
 }
 
 type RetryQueueResponseObject interface {
@@ -10360,6 +14599,105 @@ func (response RetryQueue200JSONResponse) VisitRetryQueueResponse(w http.Respons
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryQueue400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response RetryQueue400ApplicationProblemPlusJSONResponse) VisitRetryQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryQueue401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response RetryQueue401ApplicationProblemPlusJSONResponse) VisitRetryQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryQueue403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response RetryQueue403ApplicationProblemPlusJSONResponse) VisitRetryQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryQueue404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response RetryQueue404ApplicationProblemPlusJSONResponse) VisitRetryQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryQueue409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response RetryQueue409ApplicationProblemPlusJSONResponse) VisitRetryQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryQueue429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response RetryQueue429ApplicationProblemPlusJSONResponse) VisitRetryQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -10398,6 +14736,41 @@ func (response ListReports200JSONResponse) VisitListReportsResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListReports401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListReports401ApplicationProblemPlusJSONResponse) VisitListReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListReports429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ListReports429ApplicationProblemPlusJSONResponse) VisitListReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -10441,6 +14814,121 @@ func (response CreateReport201JSONResponse) VisitCreateReportResponse(w http.Res
 	return err
 }
 
+type CreateReport400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response CreateReport400ApplicationProblemPlusJSONResponse) VisitCreateReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateReport401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response CreateReport401ApplicationProblemPlusJSONResponse) VisitCreateReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateReport403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response CreateReport403ApplicationProblemPlusJSONResponse) VisitCreateReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateReport409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response CreateReport409ApplicationProblemPlusJSONResponse) VisitCreateReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateReport413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response CreateReport413ApplicationProblemPlusJSONResponse) VisitCreateReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateReport422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableApplicationProblemPlusJSONResponse
+}
+
+func (response CreateReport422ApplicationProblemPlusJSONResponse) VisitCreateReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateReport429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response CreateReport429ApplicationProblemPlusJSONResponse) VisitCreateReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreateReportdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -10475,6 +14963,41 @@ func (response GetReportCatalog200JSONResponse) VisitGetReportCatalogResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetReportCatalog401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetReportCatalog401ApplicationProblemPlusJSONResponse) VisitGetReportCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetReportCatalog429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetReportCatalog429ApplicationProblemPlusJSONResponse) VisitGetReportCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -10518,6 +15041,105 @@ func (response QueryReport200JSONResponse) VisitQueryReportResponse(w http.Respo
 	return err
 }
 
+type QueryReport400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response QueryReport400ApplicationProblemPlusJSONResponse) VisitQueryReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type QueryReport401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response QueryReport401ApplicationProblemPlusJSONResponse) VisitQueryReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type QueryReport403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response QueryReport403ApplicationProblemPlusJSONResponse) VisitQueryReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type QueryReport413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response QueryReport413ApplicationProblemPlusJSONResponse) VisitQueryReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type QueryReport422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableApplicationProblemPlusJSONResponse
+}
+
+func (response QueryReport422ApplicationProblemPlusJSONResponse) VisitQueryReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type QueryReport429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response QueryReport429ApplicationProblemPlusJSONResponse) VisitQueryReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type QueryReportdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -10549,6 +15171,105 @@ type DeleteReport204Response struct {
 func (response DeleteReport204Response) VisitDeleteReportResponse(w http.ResponseWriter) error {
 	w.WriteHeader(204)
 	return nil
+}
+
+type DeleteReport400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteReport400ApplicationProblemPlusJSONResponse) VisitDeleteReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteReport401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteReport401ApplicationProblemPlusJSONResponse) VisitDeleteReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteReport403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteReport403ApplicationProblemPlusJSONResponse) VisitDeleteReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteReport404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteReport404ApplicationProblemPlusJSONResponse) VisitDeleteReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteReport409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteReport409ApplicationProblemPlusJSONResponse) VisitDeleteReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteReport429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteReport429ApplicationProblemPlusJSONResponse) VisitDeleteReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type DeleteReportdefaultApplicationProblemPlusJSONResponse struct {
@@ -10590,6 +15311,73 @@ func (response GetReport200JSONResponse) VisitGetReportResponse(w http.ResponseW
 	return err
 }
 
+type GetReport400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response GetReport400ApplicationProblemPlusJSONResponse) VisitGetReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetReport401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetReport401ApplicationProblemPlusJSONResponse) VisitGetReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetReport404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetReport404ApplicationProblemPlusJSONResponse) VisitGetReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetReport429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetReport429ApplicationProblemPlusJSONResponse) VisitGetReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetReportdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -10626,6 +15414,137 @@ func (response UpdateReport200JSONResponse) VisitUpdateReportResponse(w http.Res
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateReport400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateReport400ApplicationProblemPlusJSONResponse) VisitUpdateReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateReport401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateReport401ApplicationProblemPlusJSONResponse) VisitUpdateReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateReport403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateReport403ApplicationProblemPlusJSONResponse) VisitUpdateReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateReport404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateReport404ApplicationProblemPlusJSONResponse) VisitUpdateReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateReport409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateReport409ApplicationProblemPlusJSONResponse) VisitUpdateReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateReport413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateReport413ApplicationProblemPlusJSONResponse) VisitUpdateReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateReport422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateReport422ApplicationProblemPlusJSONResponse) VisitUpdateReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateReport429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateReport429ApplicationProblemPlusJSONResponse) VisitUpdateReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -10684,6 +15603,89 @@ func (response ExportReport200TextcsvResponse) VisitExportReportResponse(w http.
 	return err
 }
 
+type ExportReport400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ExportReport400ApplicationProblemPlusJSONResponse) VisitExportReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportReport401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ExportReport401ApplicationProblemPlusJSONResponse) VisitExportReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportReport404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response ExportReport404ApplicationProblemPlusJSONResponse) VisitExportReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportReport422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableApplicationProblemPlusJSONResponse
+}
+
+func (response ExportReport422ApplicationProblemPlusJSONResponse) VisitExportReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportReport429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ExportReport429ApplicationProblemPlusJSONResponse) VisitExportReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ExportReportdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -10719,6 +15721,105 @@ func (response RunReport200JSONResponse) VisitRunReportResponse(w http.ResponseW
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RunReport400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response RunReport400ApplicationProblemPlusJSONResponse) VisitRunReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RunReport401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response RunReport401ApplicationProblemPlusJSONResponse) VisitRunReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RunReport403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response RunReport403ApplicationProblemPlusJSONResponse) VisitRunReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RunReport404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response RunReport404ApplicationProblemPlusJSONResponse) VisitRunReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RunReport422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableApplicationProblemPlusJSONResponse
+}
+
+func (response RunReport422ApplicationProblemPlusJSONResponse) VisitRunReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RunReport429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response RunReport429ApplicationProblemPlusJSONResponse) VisitRunReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -10762,6 +15863,57 @@ func (response ListRequestLogs200JSONResponse) VisitListRequestLogsResponse(w ht
 	return err
 }
 
+type ListRequestLogs400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ListRequestLogs400ApplicationProblemPlusJSONResponse) VisitListRequestLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRequestLogs401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListRequestLogs401ApplicationProblemPlusJSONResponse) VisitListRequestLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRequestLogs429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ListRequestLogs429ApplicationProblemPlusJSONResponse) VisitListRequestLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListRequestLogsdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -10801,6 +15953,73 @@ func (response GetRequestLog200JSONResponse) VisitGetRequestLogResponse(w http.R
 	return err
 }
 
+type GetRequestLog400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response GetRequestLog400ApplicationProblemPlusJSONResponse) VisitGetRequestLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRequestLog401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetRequestLog401ApplicationProblemPlusJSONResponse) VisitGetRequestLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRequestLog404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetRequestLog404ApplicationProblemPlusJSONResponse) VisitGetRequestLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRequestLog429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetRequestLog429ApplicationProblemPlusJSONResponse) VisitGetRequestLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetRequestLogdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -10835,6 +16054,41 @@ func (response GetInstanceSettings200JSONResponse) VisitGetInstanceSettingsRespo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInstanceSettings401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetInstanceSettings401ApplicationProblemPlusJSONResponse) VisitGetInstanceSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInstanceSettings429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetInstanceSettings429ApplicationProblemPlusJSONResponse) VisitGetInstanceSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -10878,6 +16132,105 @@ func (response UpdateMtaStsSettings200JSONResponse) VisitUpdateMtaStsSettingsRes
 	return err
 }
 
+type UpdateMtaStsSettings400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateMtaStsSettings400ApplicationProblemPlusJSONResponse) VisitUpdateMtaStsSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMtaStsSettings401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateMtaStsSettings401ApplicationProblemPlusJSONResponse) VisitUpdateMtaStsSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMtaStsSettings403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateMtaStsSettings403ApplicationProblemPlusJSONResponse) VisitUpdateMtaStsSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMtaStsSettings409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateMtaStsSettings409ApplicationProblemPlusJSONResponse) VisitUpdateMtaStsSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMtaStsSettings413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateMtaStsSettings413ApplicationProblemPlusJSONResponse) VisitUpdateMtaStsSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMtaStsSettings429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateMtaStsSettings429ApplicationProblemPlusJSONResponse) VisitUpdateMtaStsSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type UpdateMtaStsSettingsdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -10916,6 +16269,41 @@ func (response GetSendingLimits200JSONResponse) VisitGetSendingLimitsResponse(w 
 	return err
 }
 
+type GetSendingLimits401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetSendingLimits401ApplicationProblemPlusJSONResponse) VisitGetSendingLimitsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSendingLimits429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetSendingLimits429ApplicationProblemPlusJSONResponse) VisitGetSendingLimitsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetSendingLimitsdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -10950,6 +16338,41 @@ func (response GetSignUpSettings200JSONResponse) VisitGetSignUpSettingsResponse(
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSignUpSettings401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetSignUpSettings401ApplicationProblemPlusJSONResponse) VisitGetSignUpSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSignUpSettings429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetSignUpSettings429ApplicationProblemPlusJSONResponse) VisitGetSignUpSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -10993,6 +16416,105 @@ func (response UpdateSignUpSettings200JSONResponse) VisitUpdateSignUpSettingsRes
 	return err
 }
 
+type UpdateSignUpSettings400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateSignUpSettings400ApplicationProblemPlusJSONResponse) VisitUpdateSignUpSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSignUpSettings401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateSignUpSettings401ApplicationProblemPlusJSONResponse) VisitUpdateSignUpSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSignUpSettings403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateSignUpSettings403ApplicationProblemPlusJSONResponse) VisitUpdateSignUpSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSignUpSettings413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateSignUpSettings413ApplicationProblemPlusJSONResponse) VisitUpdateSignUpSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSignUpSettings422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateSignUpSettings422ApplicationProblemPlusJSONResponse) VisitUpdateSignUpSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSignUpSettings429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateSignUpSettings429ApplicationProblemPlusJSONResponse) VisitUpdateSignUpSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type UpdateSignUpSettingsdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -11028,6 +16550,57 @@ func (response GetDeliveryStats200JSONResponse) VisitGetDeliveryStatsResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDeliveryStats400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response GetDeliveryStats400ApplicationProblemPlusJSONResponse) VisitGetDeliveryStatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDeliveryStats401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetDeliveryStats401ApplicationProblemPlusJSONResponse) VisitGetDeliveryStatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDeliveryStats429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetDeliveryStats429ApplicationProblemPlusJSONResponse) VisitGetDeliveryStatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -11071,6 +16644,57 @@ func (response GetStatsMetrics200JSONResponse) VisitGetStatsMetricsResponse(w ht
 	return err
 }
 
+type GetStatsMetrics400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response GetStatsMetrics400ApplicationProblemPlusJSONResponse) VisitGetStatsMetricsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStatsMetrics401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetStatsMetrics401ApplicationProblemPlusJSONResponse) VisitGetStatsMetricsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStatsMetrics429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetStatsMetrics429ApplicationProblemPlusJSONResponse) VisitGetStatsMetricsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetStatsMetricsdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -11106,6 +16730,57 @@ func (response GetStatsQueue200JSONResponse) VisitGetStatsQueueResponse(w http.R
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStatsQueue400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response GetStatsQueue400ApplicationProblemPlusJSONResponse) VisitGetStatsQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStatsQueue401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetStatsQueue401ApplicationProblemPlusJSONResponse) VisitGetStatsQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStatsQueue429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetStatsQueue429ApplicationProblemPlusJSONResponse) VisitGetStatsQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -11149,6 +16824,57 @@ func (response ListReplyStats200JSONResponse) VisitListReplyStatsResponse(w http
 	return err
 }
 
+type ListReplyStats400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ListReplyStats400ApplicationProblemPlusJSONResponse) VisitListReplyStatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListReplyStats401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListReplyStats401ApplicationProblemPlusJSONResponse) VisitListReplyStatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListReplyStats429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ListReplyStats429ApplicationProblemPlusJSONResponse) VisitListReplyStatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListReplyStatsdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -11184,6 +16910,57 @@ func (response ListSourceStats200JSONResponse) VisitListSourceStatsResponse(w ht
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSourceStats400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ListSourceStats400ApplicationProblemPlusJSONResponse) VisitListSourceStatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSourceStats401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListSourceStats401ApplicationProblemPlusJSONResponse) VisitListSourceStatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSourceStats429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ListSourceStats429ApplicationProblemPlusJSONResponse) VisitListSourceStatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -11227,6 +17004,57 @@ func (response ListSuppressions200JSONResponse) VisitListSuppressionsResponse(w 
 	return err
 }
 
+type ListSuppressions400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ListSuppressions400ApplicationProblemPlusJSONResponse) VisitListSuppressionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSuppressions401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListSuppressions401ApplicationProblemPlusJSONResponse) VisitListSuppressionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSuppressions429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ListSuppressions429ApplicationProblemPlusJSONResponse) VisitListSuppressionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListSuppressionsdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -11266,6 +17094,105 @@ func (response AddSuppression201JSONResponse) VisitAddSuppressionResponse(w http
 	return err
 }
 
+type AddSuppression400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response AddSuppression400ApplicationProblemPlusJSONResponse) VisitAddSuppressionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddSuppression401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response AddSuppression401ApplicationProblemPlusJSONResponse) VisitAddSuppressionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddSuppression403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response AddSuppression403ApplicationProblemPlusJSONResponse) VisitAddSuppressionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddSuppression409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response AddSuppression409ApplicationProblemPlusJSONResponse) VisitAddSuppressionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddSuppression413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response AddSuppression413ApplicationProblemPlusJSONResponse) VisitAddSuppressionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddSuppression429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response AddSuppression429ApplicationProblemPlusJSONResponse) VisitAddSuppressionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type AddSuppressiondefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -11298,6 +17225,89 @@ type RemoveSuppression204Response struct {
 func (response RemoveSuppression204Response) VisitRemoveSuppressionResponse(w http.ResponseWriter) error {
 	w.WriteHeader(204)
 	return nil
+}
+
+type RemoveSuppression400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response RemoveSuppression400ApplicationProblemPlusJSONResponse) VisitRemoveSuppressionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveSuppression401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response RemoveSuppression401ApplicationProblemPlusJSONResponse) VisitRemoveSuppressionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveSuppression403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response RemoveSuppression403ApplicationProblemPlusJSONResponse) VisitRemoveSuppressionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveSuppression404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response RemoveSuppression404ApplicationProblemPlusJSONResponse) VisitRemoveSuppressionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveSuppression429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response RemoveSuppression429ApplicationProblemPlusJSONResponse) VisitRemoveSuppressionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type RemoveSuppressiondefaultApplicationProblemPlusJSONResponse struct {
@@ -11339,6 +17349,73 @@ func (response GetSuppression200JSONResponse) VisitGetSuppressionResponse(w http
 	return err
 }
 
+type GetSuppression400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response GetSuppression400ApplicationProblemPlusJSONResponse) VisitGetSuppressionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSuppression401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetSuppression401ApplicationProblemPlusJSONResponse) VisitGetSuppressionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSuppression404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetSuppression404ApplicationProblemPlusJSONResponse) VisitGetSuppressionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSuppression429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetSuppression429ApplicationProblemPlusJSONResponse) VisitGetSuppressionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetSuppressiondefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -11364,16 +17441,131 @@ type SendTestResponseObject interface {
 	VisitSendTestResponse(w http.ResponseWriter) error
 }
 
-type SendTest200JSONResponse TestSend
+type SendTest202JSONResponse TestSend
 
-func (response SendTest200JSONResponse) VisitSendTestResponse(w http.ResponseWriter) error {
+func (response SendTest202JSONResponse) VisitSendTestResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendTest400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response SendTest400ApplicationProblemPlusJSONResponse) VisitSendTestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendTest401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response SendTest401ApplicationProblemPlusJSONResponse) VisitSendTestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendTest403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response SendTest403ApplicationProblemPlusJSONResponse) VisitSendTestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendTest409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response SendTest409ApplicationProblemPlusJSONResponse) VisitSendTestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendTest413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response SendTest413ApplicationProblemPlusJSONResponse) VisitSendTestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendTest422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableApplicationProblemPlusJSONResponse
+}
+
+func (response SendTest422ApplicationProblemPlusJSONResponse) VisitSendTestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendTest429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response SendTest429ApplicationProblemPlusJSONResponse) VisitSendTestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -11417,6 +17609,57 @@ func (response ListTlsReports200JSONResponse) VisitListTlsReportsResponse(w http
 	return err
 }
 
+type ListTlsReports400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ListTlsReports400ApplicationProblemPlusJSONResponse) VisitListTlsReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTlsReports401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListTlsReports401ApplicationProblemPlusJSONResponse) VisitListTlsReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTlsReports429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ListTlsReports429ApplicationProblemPlusJSONResponse) VisitListTlsReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListTlsReportsdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -11451,6 +17694,41 @@ func (response ListWebhooks200JSONResponse) VisitListWebhooksResponse(w http.Res
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWebhooks401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListWebhooks401ApplicationProblemPlusJSONResponse) VisitListWebhooksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWebhooks429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ListWebhooks429ApplicationProblemPlusJSONResponse) VisitListWebhooksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -11494,6 +17772,105 @@ func (response CreateWebhook201JSONResponse) VisitCreateWebhookResponse(w http.R
 	return err
 }
 
+type CreateWebhook400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response CreateWebhook400ApplicationProblemPlusJSONResponse) VisitCreateWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateWebhook401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response CreateWebhook401ApplicationProblemPlusJSONResponse) VisitCreateWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateWebhook403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response CreateWebhook403ApplicationProblemPlusJSONResponse) VisitCreateWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateWebhook409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response CreateWebhook409ApplicationProblemPlusJSONResponse) VisitCreateWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateWebhook413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response CreateWebhook413ApplicationProblemPlusJSONResponse) VisitCreateWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateWebhook429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response CreateWebhook429ApplicationProblemPlusJSONResponse) VisitCreateWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreateWebhookdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -11525,6 +17902,89 @@ type DeleteWebhook204Response struct {
 func (response DeleteWebhook204Response) VisitDeleteWebhookResponse(w http.ResponseWriter) error {
 	w.WriteHeader(204)
 	return nil
+}
+
+type DeleteWebhook400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteWebhook400ApplicationProblemPlusJSONResponse) VisitDeleteWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteWebhook401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteWebhook401ApplicationProblemPlusJSONResponse) VisitDeleteWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteWebhook403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteWebhook403ApplicationProblemPlusJSONResponse) VisitDeleteWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteWebhook404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteWebhook404ApplicationProblemPlusJSONResponse) VisitDeleteWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteWebhook429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteWebhook429ApplicationProblemPlusJSONResponse) VisitDeleteWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type DeleteWebhookdefaultApplicationProblemPlusJSONResponse struct {
@@ -11562,6 +18022,73 @@ func (response GetWebhook200JSONResponse) VisitGetWebhookResponse(w http.Respons
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWebhook400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response GetWebhook400ApplicationProblemPlusJSONResponse) VisitGetWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWebhook401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetWebhook401ApplicationProblemPlusJSONResponse) VisitGetWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWebhook404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetWebhook404ApplicationProblemPlusJSONResponse) VisitGetWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWebhook429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetWebhook429ApplicationProblemPlusJSONResponse) VisitGetWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -11606,6 +18133,73 @@ func (response ListWebhookDeliveries200JSONResponse) VisitListWebhookDeliveriesR
 	return err
 }
 
+type ListWebhookDeliveries400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ListWebhookDeliveries400ApplicationProblemPlusJSONResponse) VisitListWebhookDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWebhookDeliveries401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListWebhookDeliveries401ApplicationProblemPlusJSONResponse) VisitListWebhookDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWebhookDeliveries404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response ListWebhookDeliveries404ApplicationProblemPlusJSONResponse) VisitListWebhookDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWebhookDeliveries429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ListWebhookDeliveries429ApplicationProblemPlusJSONResponse) VisitListWebhookDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListWebhookDeliveriesdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -11642,6 +18236,73 @@ func (response GetWebhookDelivery200JSONResponse) VisitGetWebhookDeliveryRespons
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWebhookDelivery400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response GetWebhookDelivery400ApplicationProblemPlusJSONResponse) VisitGetWebhookDeliveryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWebhookDelivery401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetWebhookDelivery401ApplicationProblemPlusJSONResponse) VisitGetWebhookDeliveryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWebhookDelivery404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetWebhookDelivery404ApplicationProblemPlusJSONResponse) VisitGetWebhookDeliveryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWebhookDelivery429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetWebhookDelivery429ApplicationProblemPlusJSONResponse) VisitGetWebhookDeliveryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -11686,6 +18347,105 @@ func (response RedeliverWebhook200JSONResponse) VisitRedeliverWebhookResponse(w 
 	return err
 }
 
+type RedeliverWebhook400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response RedeliverWebhook400ApplicationProblemPlusJSONResponse) VisitRedeliverWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RedeliverWebhook401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response RedeliverWebhook401ApplicationProblemPlusJSONResponse) VisitRedeliverWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RedeliverWebhook403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response RedeliverWebhook403ApplicationProblemPlusJSONResponse) VisitRedeliverWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RedeliverWebhook404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response RedeliverWebhook404ApplicationProblemPlusJSONResponse) VisitRedeliverWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RedeliverWebhook409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response RedeliverWebhook409ApplicationProblemPlusJSONResponse) VisitRedeliverWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RedeliverWebhook429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response RedeliverWebhook429ApplicationProblemPlusJSONResponse) VisitRedeliverWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RedeliverWebhookdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -11725,6 +18485,89 @@ func (response DisableWebhook200JSONResponse) VisitDisableWebhookResponse(w http
 	return err
 }
 
+type DisableWebhook400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response DisableWebhook400ApplicationProblemPlusJSONResponse) VisitDisableWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DisableWebhook401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response DisableWebhook401ApplicationProblemPlusJSONResponse) VisitDisableWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DisableWebhook403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response DisableWebhook403ApplicationProblemPlusJSONResponse) VisitDisableWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DisableWebhook404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response DisableWebhook404ApplicationProblemPlusJSONResponse) VisitDisableWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DisableWebhook429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response DisableWebhook429ApplicationProblemPlusJSONResponse) VisitDisableWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DisableWebhookdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -11760,6 +18603,89 @@ func (response EnableWebhook200JSONResponse) VisitEnableWebhookResponse(w http.R
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EnableWebhook400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response EnableWebhook400ApplicationProblemPlusJSONResponse) VisitEnableWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EnableWebhook401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response EnableWebhook401ApplicationProblemPlusJSONResponse) VisitEnableWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EnableWebhook403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response EnableWebhook403ApplicationProblemPlusJSONResponse) VisitEnableWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EnableWebhook404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response EnableWebhook404ApplicationProblemPlusJSONResponse) VisitEnableWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EnableWebhook429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response EnableWebhook429ApplicationProblemPlusJSONResponse) VisitEnableWebhookResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -11834,6 +18760,9 @@ type StrictServerInterface interface {
 	// GetDomain Show a domain, its DNS records and the last check
 	// (GET /v1/domains/{id})
 	GetDomain(ctx context.Context, request GetDomainRequestObject) (GetDomainResponseObject, error)
+	// UpdateDomain Update a domain
+	// (PATCH /v1/domains/{id})
+	UpdateDomain(ctx context.Context, request UpdateDomainRequestObject) (UpdateDomainResponseObject, error)
 	// CheckDomain Check the DNS records of a domain now
 	// (POST /v1/domains/{id}/check)
 	CheckDomain(ctx context.Context, request CheckDomainRequestObject) (CheckDomainResponseObject, error)
@@ -11856,13 +18785,13 @@ type StrictServerInterface interface {
 	// (POST /v1/ip-pools)
 	CreateIpPool(ctx context.Context, request CreateIpPoolRequestObject) (CreateIpPoolResponseObject, error)
 	// DeleteIpPool Delete an empty IP pool
-	// (DELETE /v1/ip-pools/{id})
+	// (DELETE /v1/ip-pools/{ip_pool})
 	DeleteIpPool(ctx context.Context, request DeleteIpPoolRequestObject) (DeleteIpPoolResponseObject, error)
 	// AdoptIp Adopt an Elastic IP into a pool
-	// (POST /v1/ip-pools/{id}/adopt)
+	// (POST /v1/ip-pools/{ip_pool}/adopt)
 	AdoptIp(ctx context.Context, request AdoptIpRequestObject) (AdoptIpResponseObject, error)
 	// AddIp Add an address to a pool
-	// (POST /v1/ip-pools/{id}/ips)
+	// (POST /v1/ip-pools/{ip_pool}/ips)
 	AddIp(ctx context.Context, request AddIpRequestObject) (AddIpResponseObject, error)
 	// ListDiscoveredIps List the Elastic IPs no sending address records
 	// (GET /v1/ips/discovered)
@@ -11897,6 +18826,9 @@ type StrictServerInterface interface {
 	// GetMessage Show one message and every delivery attempt
 	// (GET /v1/messages/{id})
 	GetMessage(ctx context.Context, request GetMessageRequestObject) (GetMessageResponseObject, error)
+	// ListNodes List the delivery nodes
+	// (GET /v1/nodes)
+	ListNodes(ctx context.Context, request ListNodesRequestObject) (ListNodesResponseObject, error)
 	// GetOAuthConsent Show what an OAuth client asks for
 	// (GET /v1/oauth/consent)
 	GetOAuthConsent(ctx context.Context, request GetOAuthConsentRequestObject) (GetOAuthConsentResponseObject, error)
@@ -11930,14 +18862,14 @@ type StrictServerInterface interface {
 	// VerifyProviderAccess Verify the access of a pending connection
 	// (POST /v1/providers/{id}/verify)
 	VerifyProviderAccess(ctx context.Context, request VerifyProviderAccessRequestObject) (VerifyProviderAccessResponseObject, error)
-	// PauseQueue Hold the mail for a provider
-	// (POST /v1/queues/{provider}/pause)
+	// PauseQueue Hold the mail for a mailbox
+	// (POST /v1/queues/{mailbox}/pause)
 	PauseQueue(ctx context.Context, request PauseQueueRequestObject) (PauseQueueResponseObject, error)
-	// ResumeQueue Send to a paused provider again
-	// (POST /v1/queues/{provider}/resume)
+	// ResumeQueue Send to a paused mailbox again
+	// (POST /v1/queues/{mailbox}/resume)
 	ResumeQueue(ctx context.Context, request ResumeQueueRequestObject) (ResumeQueueResponseObject, error)
-	// RetryQueue Try every message waiting for a provider now
-	// (POST /v1/queues/{provider}/retry)
+	// RetryQueue Try every message waiting for a mailbox now
+	// (POST /v1/queues/{mailbox}/retry)
 	RetryQueue(ctx context.Context, request RetryQueueRequestObject) (RetryQueueResponseObject, error)
 	// ListReports List saved reports
 	// (GET /v1/reports)
@@ -12014,7 +18946,7 @@ type StrictServerInterface interface {
 	// GetSuppression Show the records that stop mail to one address
 	// (GET /v1/suppressions/{recipient})
 	GetSuppression(ctx context.Context, request GetSuppressionRequestObject) (GetSuppressionResponseObject, error)
-	// SendTest Send a test message and wait for the receiver's reply
+	// SendTest Queue a test message
 	// (POST /v1/test-sends)
 	SendTest(ctx context.Context, request SendTestRequestObject) (SendTestResponseObject, error)
 	// ListTlsReports List the TLS reports received about the instance's inbound
@@ -12555,6 +19487,39 @@ func (sh *strictHandler) GetDomain(w http.ResponseWriter, r *http.Request, id st
 	}
 }
 
+// UpdateDomain operation middleware
+func (sh *strictHandler) UpdateDomain(w http.ResponseWriter, r *http.Request, id string) {
+	var request UpdateDomainRequestObject
+
+	request.Id = id
+
+	var body UpdateDomainJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateDomain(ctx, request.(UpdateDomainRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateDomain")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateDomainResponseObject); ok {
+		if err := validResponse.VisitUpdateDomainResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // CheckDomain operation middleware
 func (sh *strictHandler) CheckDomain(w http.ResponseWriter, r *http.Request, id string) {
 	var request CheckDomainRequestObject
@@ -12742,10 +19707,10 @@ func (sh *strictHandler) CreateIpPool(w http.ResponseWriter, r *http.Request) {
 }
 
 // DeleteIpPool operation middleware
-func (sh *strictHandler) DeleteIpPool(w http.ResponseWriter, r *http.Request, id string) {
+func (sh *strictHandler) DeleteIpPool(w http.ResponseWriter, r *http.Request, ipPool IpPoolName) {
 	var request DeleteIpPoolRequestObject
 
-	request.Id = id
+	request.IpPool = ipPool
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.DeleteIpPool(ctx, request.(DeleteIpPoolRequestObject))
@@ -12768,10 +19733,10 @@ func (sh *strictHandler) DeleteIpPool(w http.ResponseWriter, r *http.Request, id
 }
 
 // AdoptIp operation middleware
-func (sh *strictHandler) AdoptIp(w http.ResponseWriter, r *http.Request, id string) {
+func (sh *strictHandler) AdoptIp(w http.ResponseWriter, r *http.Request, ipPool IpPoolName) {
 	var request AdoptIpRequestObject
 
-	request.Id = id
+	request.IpPool = ipPool
 
 	var body AdoptIpJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -12801,10 +19766,10 @@ func (sh *strictHandler) AdoptIp(w http.ResponseWriter, r *http.Request, id stri
 }
 
 // AddIp operation middleware
-func (sh *strictHandler) AddIp(w http.ResponseWriter, r *http.Request, id string) {
+func (sh *strictHandler) AddIp(w http.ResponseWriter, r *http.Request, ipPool IpPoolName) {
 	var request AddIpRequestObject
 
-	request.Id = id
+	request.IpPool = ipPool
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.AddIp(ctx, request.(AddIpRequestObject))
@@ -13119,6 +20084,30 @@ func (sh *strictHandler) GetMessage(w http.ResponseWriter, r *http.Request, id s
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetMessageResponseObject); ok {
 		if err := validResponse.VisitGetMessageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListNodes operation middleware
+func (sh *strictHandler) ListNodes(w http.ResponseWriter, r *http.Request) {
+	var request ListNodesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListNodes(ctx, request.(ListNodesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListNodes")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListNodesResponseObject); ok {
+		if err := validResponse.VisitListNodesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -13444,10 +20433,10 @@ func (sh *strictHandler) VerifyProviderAccess(w http.ResponseWriter, r *http.Req
 }
 
 // PauseQueue operation middleware
-func (sh *strictHandler) PauseQueue(w http.ResponseWriter, r *http.Request, provider string) {
+func (sh *strictHandler) PauseQueue(w http.ResponseWriter, r *http.Request, mailbox Mailbox) {
 	var request PauseQueueRequestObject
 
-	request.Provider = provider
+	request.Mailbox = mailbox
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.PauseQueue(ctx, request.(PauseQueueRequestObject))
@@ -13470,10 +20459,10 @@ func (sh *strictHandler) PauseQueue(w http.ResponseWriter, r *http.Request, prov
 }
 
 // ResumeQueue operation middleware
-func (sh *strictHandler) ResumeQueue(w http.ResponseWriter, r *http.Request, provider string) {
+func (sh *strictHandler) ResumeQueue(w http.ResponseWriter, r *http.Request, mailbox Mailbox) {
 	var request ResumeQueueRequestObject
 
-	request.Provider = provider
+	request.Mailbox = mailbox
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.ResumeQueue(ctx, request.(ResumeQueueRequestObject))
@@ -13496,10 +20485,10 @@ func (sh *strictHandler) ResumeQueue(w http.ResponseWriter, r *http.Request, pro
 }
 
 // RetryQueue operation middleware
-func (sh *strictHandler) RetryQueue(w http.ResponseWriter, r *http.Request, provider string) {
+func (sh *strictHandler) RetryQueue(w http.ResponseWriter, r *http.Request, mailbox Mailbox) {
 	var request RetryQueueRequestObject
 
-	request.Provider = provider
+	request.Mailbox = mailbox
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.RetryQueue(ctx, request.(RetryQueueRequestObject))

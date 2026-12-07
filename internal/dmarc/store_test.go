@@ -36,32 +36,30 @@ func TestStoreKeepsTheEvidenceOfForwarding(t *testing.T) {
 	if n, err := dmarc.Store(t.Context(), pool, reports, now); err != nil || n != 1 {
 		t.Fatalf("stored %d: %v", n, err)
 	}
-	rows, err := pool.Query(t.Context(), `SELECT host(source_ip), afluem_signed, receiver_forwarded, dkim_signatures::text, override_reasons::text FROM dmarc_records ORDER BY source_ip`)
+	rows, err := pool.Query(t.Context(), `SELECT host(source_ip), afluem_signed, receiver_forwarded, google_default_key FROM dmarc_records ORDER BY source_ip`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer rows.Close()
 	type row struct {
-		signed, forwarded   bool
-		signatures, reasons string
+		signed, forwarded, googleKey bool
 	}
 	got := map[string]row{}
 	for rows.Next() {
 		var ip string
 		var r row
-		if err := rows.Scan(&ip, &r.signed, &r.forwarded, &r.signatures, &r.reasons); err != nil {
+		if err := rows.Scan(&ip, &r.signed, &r.forwarded, &r.googleKey); err != nil {
 			t.Fatal(err)
 		}
 		got[ip] = r
 	}
-	if r := got["209.85.220.41"]; !r.signed || !r.forwarded ||
-		!strings.Contains(r.signatures, `"selector": "`+d.DkimSelector+`"`) || !strings.Contains(r.reasons, `"comment": "arc=pass"`) {
+	if r := got["209.85.220.41"]; !r.signed || !r.forwarded || r.googleKey {
 		t.Errorf("signed by the instance, ARC passed %+v", r)
 	}
-	if r := got["209.85.220.69"]; r.signed || r.forwarded || r.reasons != "[]" {
+	if r := got["209.85.220.69"]; r.signed || r.forwarded || r.googleKey {
 		t.Errorf("another selector, no reason %+v", r)
 	}
-	if r := got["203.0.113.9"]; r.signed || r.forwarded || !strings.Contains(r.signatures, "gappssmtp.com") {
+	if r := got["203.0.113.9"]; r.signed || r.forwarded || !r.googleKey {
 		t.Errorf("ARC failed, Google's default key %+v", r)
 	}
 }

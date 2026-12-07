@@ -90,7 +90,7 @@ func TestInstanceListenersAndCertificate(t *testing.T) {
 		}
 	}
 	see("submission", 587, 10*time.Second)
-	see("submissions", 465, 2*time.Minute)
+	see("smtp", 25, 2*time.Minute)
 
 	priv, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	notAfter := time.Now().Add(60 * 24 * time.Hour).Truncate(time.Second)
@@ -107,14 +107,14 @@ func TestInstanceListenersAndCertificate(t *testing.T) {
 
 	a.do(http.MethodGet, "/v1/settings/instance", "", http.StatusOK, &s)
 	want := []ListenerSettings{
-		{Name: ListenerSettingsNameSubmissions, Address: "0.0.0.0", Port: 465, Tls: ListenerSettingsTlsStarttlsRequired, Auth: ListenerSettingsAuthRequired, MaxMessageBytes: 40 << 20, State: ListenerStateStopped},
+		{Name: ListenerSettingsNameSmtp, Address: "0.0.0.0", Port: 25, Tls: ListenerSettingsTlsStarttlsRequired, Auth: ListenerSettingsAuthRequired, MaxMessageBytes: 40 << 20, State: ListenerStateStopped},
 		{Name: ListenerSettingsNameSubmission, Address: "0.0.0.0", Port: 587, Tls: ListenerSettingsTlsStarttlsRequired, Auth: ListenerSettingsAuthRequired, MaxMessageBytes: 40 << 20, State: ListenerStateListening},
 	}
 	if !reflect.DeepEqual(s.Listeners, want) {
 		t.Fatalf("listeners %+v", s.Listeners)
 	}
 	c := s.Certificate
-	if c == nil || c.Issuer != "mail.example.com" || !reflect.DeepEqual(c.Names, []string{"mail.example.com"}) || !c.NotAfter.Equal(notAfter) || c.Status != CheckStatusOk {
+	if c == nil || c.Issuer != "mail.example.com" || !reflect.DeepEqual(c.Names, []string{"mail.example.com"}) || !c.ExpiresAt.Equal(notAfter) || c.Status != CheckStatusOk {
 		t.Fatalf("certificate %+v", c)
 	}
 
@@ -147,7 +147,7 @@ func TestInstanceState(t *testing.T) {
 	a := &api{t: t, h: New(Deps{Pool: pool, Hostname: "mail.example.com"}), pool: pool}
 	var i Instance
 	a.do(http.MethodGet, "/v1/instance", "", http.StatusOK, &i)
-	if i.Hostname != "mail.example.com" || i.Version == "" || i.LatestVersion != nil || len(i.Listeners) != 0 ||
+	if i.Hostname != "mail.example.com" || i.Version == "" || len(i.Listeners) != 0 ||
 		i.Queue.Messages != 0 || i.Queue.OldestSeconds != 0 || i.Queue.Status != CheckStatusOk || i.Database.SizeBytes <= 0 {
 		t.Fatalf("an idle instance %+v", i)
 	}
@@ -164,8 +164,10 @@ func TestInstanceState(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := pool.Exec(t.Context(), `INSERT INTO mta_queue (recipient, recipient_domain, mail_from, sending_domain, pool_id, raw, mailbox, created_at)
-		SELECT r, split_part(r, '@', 2), 'b+x@bounce.example.com', 'example.com', id, '\x00', 'other', now() - interval '2 hours' FROM ip_pools, unnest(ARRAY['a@example.org', 'b@example.net']) r WHERE name = 'default'`); err != nil {
+	if _, err := pool.Exec(t.Context(), `WITH b AS (INSERT INTO mta_bodies (id, raw) VALUES (gen_random_uuid(), '\x00') RETURNING id)
+		INSERT INTO mta_queue (recipient, recipient_domain, mail_from, sending_domain, pool_id, body_id, mailbox, destination, created_at)
+		SELECT r, split_part(r, '@', 2), 'b+x@bounce.example.com', 'example.com', p.id, b.id, 'other', split_part(r, '@', 2), now() - interval '2 hours'
+		FROM ip_pools p, b, unnest(ARRAY['a@example.org', 'b@example.net']) r WHERE p.name = 'default'`); err != nil {
 		t.Fatal(err)
 	}
 	a.do(http.MethodGet, "/v1/instance", "", http.StatusOK, &i)

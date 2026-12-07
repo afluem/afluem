@@ -19,7 +19,7 @@ test("a definition answers the same rows every time, the past limit summed into 
   const q = {
     dataset: "deliveries",
     metrics: ["sent"],
-    dimensions: ["provider"],
+    dimensions: ["mailbox"],
     window: "7d" as const,
     limit: 2,
   };
@@ -46,7 +46,7 @@ test("the server's checks: metrics, dimensions, granularity", () => {
       {
         dataset: "deliveries",
         metrics: ["sent"],
-        dimensions: ["provider", "source", "ip_pool"],
+        dimensions: ["mailbox", "source", "ip_pool"],
         window: "7d",
       },
       NOW,
@@ -66,7 +66,7 @@ test("saved reports: built-ins first and read-only, the rest by name", () => {
       .slice(5),
   ).toEqual(["Bounces", "Gmail week"]);
   expect(updateReport(r.id, { shared: true }, NOW).shared).toBe(true);
-  expect(() => updateReport("builtin-tls-by-provider", { name: "x" }, NOW)).toThrow(
+  expect(() => updateReport("00000000-0000-7000-8000-000000000004", { name: "x" }, NOW)).toThrow(
     "a built-in report does not change",
   );
   deleteReport(r.id);
@@ -78,7 +78,7 @@ test("deliveries count the messages of the log, as the metric pages do", () => {
   const q = {
     dataset: "deliveries",
     metrics: ["sent", "delivered"],
-    dimensions: ["provider"],
+    dimensions: ["mailbox"],
     window: "24h" as const,
   };
   const r = queryReport(q, NOW, false, log);
@@ -86,10 +86,10 @@ test("deliveries count the messages of the log, as the metric pages do", () => {
   const end = Date.parse(r.end) / 1000;
   expect(r.totals.sent).toBe(select(log, start, end).length);
   expect(r.rows.reduce((n, row) => n + (row.values.sent ?? 0), 0)).toBe(r.totals.sent);
-  const gmail = r.rows.find((row) => row.dimensions.provider?.key === "gmail");
-  expect(gmail?.values.sent).toBe(select(log, start, end, { provider: ["gmail"] }).length);
-  const filtered = queryReport({ ...q, filters: { provider: ["gmail"] } }, NOW, false, log);
-  expect(filtered.rows.map((row) => row.dimensions.provider?.key)).toEqual(["gmail"]);
+  const gmail = r.rows.find((row) => row.dimensions.mailbox?.key === "gmail");
+  expect(gmail?.values.sent).toBe(select(log, start, end, { mailbox: ["gmail"] }).length);
+  const filtered = queryReport({ ...q, filters: { mailbox: ["gmail"] } }, NOW, false, log);
+  expect(filtered.rows.map((row) => row.dimensions.mailbox?.key)).toEqual(["gmail"]);
   const daily = queryReport(
     { ...q, dimensions: [], granularity: "day", window: "7d" },
     NOW,

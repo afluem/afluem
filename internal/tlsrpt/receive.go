@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/afluem/afluem/internal/store"
@@ -34,10 +33,6 @@ const (
 
 // ErrNoReport means the message carries no TLS report.
 var ErrNoReport = errors.New("tlsrpt: no TLS report in the message")
-
-// Address is where the instance takes the TLS reports about mail to its
-// own inbound.
-func Address(hostname string) string { return "tlsrpt@" + hostname }
 
 // Parse reads the reports a message carries (RFC 8460 section 5.3): as
 // its body or as attachments, each JSON or gzipped JSON.
@@ -180,7 +175,7 @@ func Store(ctx context.Context, pool *pgxpool.Pool, hostname string, known func(
 			}
 			id, err := q.InsertReceivedTLSReport(ctx, store.InsertReceivedTLSReportParams{
 				OrgName: r.OrganizationName, Contact: r.ContactInfo, ReportID: r.ReportID,
-				BeginAt: at(r.DateRange.Start), EndAt: at(r.DateRange.End), ReceivedAt: at(now),
+				BeginAt: store.Time(r.DateRange.Start), EndAt: store.Time(r.DateRange.End), ReceivedAt: store.Time(now),
 			})
 			if errors.Is(err, pgx.ErrNoRows) {
 				continue
@@ -238,5 +233,3 @@ func nonNil(f []Failure) []Failure {
 	}
 	return f
 }
-
-func at(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }

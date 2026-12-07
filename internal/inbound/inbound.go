@@ -13,79 +13,60 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"net"
-	"strconv"
 	"strings"
-	"time"
 
 	"github.com/afluem/bounce"
 	"github.com/emersion/go-smtp"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/afluem/afluem/internal/arf"
 	"github.com/afluem/afluem/internal/delivery"
-	"github.com/afluem/afluem/internal/dmarc"
-	"github.com/afluem/afluem/internal/domains"
-	"github.com/afluem/afluem/internal/ingest"
 	"github.com/afluem/afluem/internal/listeners"
-	"github.com/afluem/afluem/internal/mta"
-	"github.com/afluem/afluem/internal/store"
-	"github.com/afluem/afluem/internal/tlsrpt"
+	"github.com/afluem/afluem/internal/port"
 )
 
-// MaxMessageBytes is the largest message the listener takes.
+// MaxMessageBytes is the largest message the listener takes, and the
+// most of a DMARC or TLS report message it reads.
 const MaxMessageBytes = 10 << 20
+
+// MaxNotificationBytes is the most of a bounce or a feedback report the
+// listener reads: their report parts come first, so the rest, often a
+// copy of the original message, is received and discarded.
+const MaxNotificationBytes = 1 << 20
 
 // MaxRecipients is the most RCPT commands one message takes.
 const MaxRecipients = 10
 
 // Server takes inbound mail on one listener.
 type Server struct {
-	Pool *pgxpool.Pool
+	// Port finds the messages the bounces name and stores what the
+	// listener takes.
+	Port port.Inbound
 	// Hostname is the name the listener gives in its greeting.
 	Hostname string
 	// Certificate returns the certificate STARTTLS presents.
 	Certificate func(*tls.ClientHelloInfo) (*tls.Certificate, error)
 	Log         *slog.Logger
-	Now         func() time.Time
-	// Heartbeat is how often the listener records that it listens.
-	Heartbeat time.Duration
+	// Listening, when set, is called once the listener listens, to record
+	// it in the instance settings as Listener; it returns at once.
+	Listening func(ctx context.Context, l net.Listener)
 }
+
+// Listener describes the inbound listener in the instance settings.
+var Listener = listeners.Listener{Name: "smtp", TLS: "starttls_optional", Auth: "none", MaxMessageBytes: MaxMessageBytes}
 
 // Serve accepts connections on l until ctx ends.
 func (s *Server) Serve(ctx context.Context, l net.Listener) error {
-	srv := smtp.NewServer(backend{s})
-	srv.Domain = s.Hostname
-	srv.TLSConfig = &tls.Config{GetCertificate: s.Certificate, MinVersion: tls.VersionTLS12}
-	srv.MaxMessageBytes = MaxMessageBytes
-	srv.MaxRecipients = MaxRecipients
-	srv.ReadTimeout = 5 * time.Minute
-	srv.WriteTimeout = time.Minute
-	srv.ErrorLog = logger{s.Log}
-	stop := context.AfterFunc(ctx, func() {
-		_ = l.Close()
-		_ = srv.Close()
-	})
-	defer stop()
-	listeners.Beat(ctx, s.Pool, l, listeners.Listener{Name: "smtp", TLS: "starttls_optional", Auth: "none", MaxMessageBytes: MaxMessageBytes}, s.Heartbeat, s.Now, s.Log)
-	err := srv.Serve(l)
-	if ctx.Err() != nil || errors.Is(err, smtp.ErrServerClosed) {
-		return nil
+	srv := listeners.SMTP{Name: "inbound", Hostname: s.Hostname, Certificate: s.Certificate, MaxMessageBytes: MaxMessageBytes, MaxRecipients: MaxRecipients, Log: s.Log}
+	var listening func()
+	if s.Listening != nil {
+		listening = func() { s.Listening(ctx, l) }
 	}
-	return fmt.Errorf("inbound: %w", err)
+	return srv.Serve(ctx, l, backend{s}, listening)
 }
-
-type logger struct{ log *slog.Logger }
-
-func (l logger) Printf(format string, v ...any) {
-	l.log.Warn("inbound", "error", fmt.Sprintf(format, v...))
-}
-func (l logger) Println(v ...any) { l.log.Warn("inbound", "error", fmt.Sprint(v...)) }
 
 type backend struct{ s *Server }
 
@@ -93,7 +74,7 @@ func (b backend) NewSession(*smtp.Conn) (smtp.Session, error) { return &session{
 
 type session struct {
 	s        *Server
-	messages []store.Message
+	messages []port.Sent
 	dmarc    bool
 	feedback bool
 	tls      bool
@@ -118,13 +99,13 @@ func (s *session) Mail(string, *smtp.MailOptions) error {
 // return path of a message the instance sent from the same domain.
 func (s *session) Rcpt(to string, _ *smtp.RcptOptions) error {
 	switch addr := strings.TrimSpace(to); {
-	case strings.EqualFold(addr, domains.ReportAddress(s.s.Hostname)):
+	case strings.EqualFold(addr, port.DMARCAddress(s.s.Hostname)):
 		s.dmarc = true
 		return nil
 	case strings.EqualFold(addr, FeedbackAddress(s.s.Hostname)):
 		s.feedback = true
 		return nil
-	case strings.EqualFold(addr, tlsrpt.Address(s.s.Hostname)):
+	case strings.EqualFold(addr, port.TLSReportAddress(s.s.Hostname)):
 		s.tls = true
 		return nil
 	}
@@ -141,19 +122,12 @@ func (s *session) Rcpt(to string, _ *smtp.RcptOptions) error {
 }
 
 // sent is the message the instance sent with the return path addr.
-func (s *session) sent(addr string) (store.Message, bool, error) {
+func (s *session) sent(addr string) (port.Sent, bool, error) {
 	id, domain, ok := ReturnPath(addr)
 	if !ok {
-		return store.Message{}, false, nil
+		return port.Sent{}, false, nil
 	}
-	m, err := store.New(s.s.Pool).GetLocalMessage(context.Background(), id.String())
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !strings.EqualFold(deref(m.SendingDomain), domain)) {
-		return store.Message{}, false, nil
-	}
-	if err != nil {
-		return store.Message{}, false, err
-	}
-	return m, true, nil
+	return s.s.Port.Sent(context.Background(), id, domain)
 }
 
 // ReturnPath reads the message id and the sending domain from a VERP
@@ -174,13 +148,21 @@ func ReturnPath(addr string) (uuid.UUID, string, bool) {
 
 // Data accepts every message: one that is not a readable DSN or feedback
 // report, such as an automatic reply, is dropped, since its sender cannot
-// correct it.
+// correct it. It keeps MaxNotificationBytes of a message to a return path
+// or the feedback address, and MaxMessageBytes of one to a report address.
 func (s *session) Data(r io.Reader) error {
 	if len(s.messages) == 0 && !s.dmarc && !s.feedback && !s.tls {
 		return &smtp.SMTPError{Code: 503, EnhancedCode: smtp.EnhancedCode{5, 5, 1}, Message: "Send RCPT TO first"}
 	}
+	limit := int64(MaxNotificationBytes)
+	if s.dmarc || s.tls {
+		limit = MaxMessageBytes
+	}
 	var raw bytes.Buffer
-	if _, err := io.Copy(&raw, r); err != nil {
+	if _, err := io.Copy(&raw, io.LimitReader(r, limit)); err != nil {
+		return err
+	}
+	if _, err := io.Copy(io.Discard, r); err != nil {
 		return err
 	}
 	if s.dmarc {
@@ -238,21 +220,10 @@ func (s *session) complaint(rep *arf.Report) error {
 			s.s.Log.Info("inbound: dropped a feedback report about mail the instance did not send", "user_agent", rep.UserAgent)
 			return nil
 		}
-		messages = []store.Message{m}
+		messages = []port.Sent{m}
 	}
-	ctx := context.Background()
 	for _, m := range messages {
-		id := m.ProviderMessageID
-		err := pgx.BeginFunc(ctx, s.s.Pool, func(tx pgx.Tx) error {
-			_, err := ingest.StoreIn(ctx, tx, delivery.Event{
-				Key: "fbl:" + id, Source: mta.Source, ConnectionID: m.ConnectionID.String(), At: s.s.Now(),
-				ProviderMessageID: id, MessageID: id, Recipient: m.Recipient, Type: delivery.TypeComplained,
-				FeedbackType: rep.FeedbackType, Identity: deref(m.SendingDomain),
-				Mail: delivery.Mail{From: deref(m.FromAddress)},
-			})
-			return err
-		})
-		if err != nil {
+		if err := s.s.Port.Complaint(context.Background(), m, rep.FeedbackType); err != nil {
 			s.s.Log.Error("inbound: store the complaint", "error", err)
 			return errTry
 		}
@@ -263,37 +234,26 @@ func (s *session) complaint(rep *arf.Report) error {
 // reports stores the DMARC reports in raw; a message without a readable
 // report is dropped.
 func (s *session) reports(raw []byte) error {
-	reports, err := dmarc.Parse(bytes.NewReader(raw))
-	if err != nil {
-		s.s.Log.Info("inbound: dropped a message without a readable DMARC report", "error", err)
-		return nil
-	}
-	n, err := dmarc.Store(context.Background(), s.s.Pool, reports, s.s.Now())
-	if err != nil {
-		s.s.Log.Error("inbound: store the DMARC reports", "error", err)
-		return errTry
-	}
-	if n < len(reports) {
-		s.s.Log.Info("inbound: skipped DMARC reports about other domains or already stored", "skipped", len(reports)-n)
-	}
-	return nil
+	return s.handOver("DMARC", s.s.Port.DMARCReports, raw)
 }
 
 // tlsReports stores the TLS reports in raw about the instance's inbound; a
 // message without a readable report is dropped.
 func (s *session) tlsReports(raw []byte) error {
-	reports, err := tlsrpt.Parse(bytes.NewReader(raw))
-	if err != nil {
-		s.s.Log.Info("inbound: dropped a message without a readable TLS report", "error", err)
+	return s.handOver("TLS", s.s.Port.TLSReports, raw)
+}
+
+func (s *session) handOver(kind string, store func(context.Context, []byte) (int, int, error), raw []byte) error {
+	n, read, err := store(context.Background(), raw)
+	switch {
+	case errors.Is(err, port.ErrUnreadable):
+		s.s.Log.Info("inbound: dropped a message without a readable "+kind+" report", "error", err)
 		return nil
-	}
-	n, err := tlsrpt.Store(context.Background(), s.s.Pool, s.s.Hostname, domains.Known(s.s.Pool), reports, s.s.Now())
-	if err != nil {
-		s.s.Log.Error("inbound: store the TLS reports", "error", err)
+	case err != nil:
+		s.s.Log.Error("inbound: store the "+kind+" reports", "error", err)
 		return errTry
-	}
-	if n < len(reports) {
-		s.s.Log.Info("inbound: skipped TLS reports about other domains or already stored", "skipped", len(reports)-n)
+	case n < read:
+		s.s.Log.Info("inbound: skipped "+kind+" reports about other domains or already stored", "skipped", read-n)
 	}
 	return nil
 }
@@ -312,19 +272,9 @@ func recipientFor(dsn *bounce.DSN, recipient string) (bounce.Recipient, bool) {
 	return bounce.Recipient{}, false
 }
 
-func (s *session) store(m store.Message, rcpt bounce.Recipient) error {
+func (s *session) store(m port.Sent, rcpt bounce.Recipient) error {
 	reply, class := outcome(rcpt)
-	id := m.ProviderMessageID
-	ctx := context.Background()
-	return pgx.BeginFunc(ctx, s.s.Pool, func(tx pgx.Tx) error {
-		_, err := ingest.StoreIn(ctx, tx, delivery.Event{
-			Key: "dsn:" + id, Source: mta.Source, ConnectionID: m.ConnectionID.String(), At: s.s.Now(),
-			ProviderMessageID: id, MessageID: id, Recipient: m.Recipient, Type: delivery.TypeBounced,
-			Reply: reply, Classification: class, Identity: deref(m.SendingDomain),
-			Mail: delivery.Mail{From: deref(m.FromAddress)},
-		})
-		return err
-	})
+	return s.s.Port.Bounce(context.Background(), m, reply, class)
 }
 
 // outcome is the reply and the classification a DSN recipient reports.
@@ -339,25 +289,9 @@ func outcome(rcpt bounce.Recipient) (delivery.Reply, delivery.Classification) {
 	if !rcpt.Status.IsZero() {
 		reply.Enhanced = rcpt.Status.String()
 	}
-	res := rcpt.Classify()
-	class := delivery.Classification{
-		Failure: res.Failure, Category: res.Category, Retry: res.Retry, Suppression: res.Suppression,
-		Code: reply.Enhanced, RulesVersion: res.RulesVersion,
-	}
-	if class.Code == "" && reply.Code != 0 && res.Category != bounce.CategoryUnknown {
-		class.Code = strconv.Itoa(reply.Code)
-	}
-	return reply, class
+	return reply, delivery.Classify(rcpt.Classify(), reply.Enhanced, reply.Code)
 }
 
 func (s *session) Reset() { s.messages, s.dmarc, s.feedback, s.tls = nil, false, false, false }
 
 func (s *session) Logout() error { return nil }
-
-func deref[T any](p *T) T {
-	var zero T
-	if p == nil {
-		return zero
-	}
-	return *p
-}

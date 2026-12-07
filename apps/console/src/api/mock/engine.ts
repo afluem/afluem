@@ -2,8 +2,8 @@ import {
   GMAIL,
   INCIDENT_SECONDS,
   IPS,
-  M365,
   OTHER,
+  OUTLOOK,
   PROVIDERS,
   QUEUE_LIFETIME,
   R,
@@ -57,10 +57,10 @@ const pick = (weights: number[], r: number) => {
 
 const SOURCE_WEIGHTS = SOURCES.map((s) => s.weight);
 const PROVIDER_WEIGHTS = PROVIDERS.map((p) => p.weight);
-const SMTP_RELAY = SOURCES.findIndex((s) => s.id === "smtp_01");
+const SMTP_RELAY = SOURCES.findIndex((s) => s.id === "00000006-0000-7000-8000-0000000000a1");
 
 function deferralFor(provider: number, source: number, incident: boolean, r: number) {
-  if (provider === M365 && incident) return R.rateLimited;
+  if (provider === OUTLOOK && incident) return R.rateLimited;
   if (source === SMTP_RELAY && provider === GMAIL && r < 0.7) return R.auth4;
   if (provider === GMAIL) return r < 0.5 ? R.mailboxFull4 : R.rateLimited;
   if (provider === OTHER) return r < 0.8 ? R.greylisted : R.timeout;
@@ -116,7 +116,7 @@ function build(nowMs: number, empty: boolean): Log {
       const source = pick(SOURCE_WEIGHTS, r(2));
       const provider = pick(PROVIDER_WEIGHTS, r(3));
       const age = now - created;
-      const incident = provider === M365 && age < INCIDENT_SECONDS;
+      const incident = provider === OUTLOOK && age < INCIDENT_SECONDS;
       const p = PROVIDERS[provider];
       const deferP = incident ? 0.17 : (p?.deferBase ?? 0.02);
       const returnP = 0.004 * (SOURCES[source]?.returnFactor ?? 1);
@@ -186,7 +186,7 @@ export function logAt(now: Date, empty = false): Log {
 
 export interface Filters {
   source?: string[];
-  provider?: string[];
+  mailbox?: string[];
   sending_domain?: string[];
   ip_pool?: string[];
   ip?: string[];
@@ -207,7 +207,7 @@ export function ipOf(log: Log, i: number): string {
 /** The positions of the messages accepted in [from, to) that pass the filters. */
 export function select(log: Log, from: number, to: number, filters: Filters = {}): number[] {
   const sources = filters.source?.length ? new Set(filters.source) : null;
-  const providers = filters.provider?.length ? new Set(filters.provider) : null;
+  const mailboxes = filters.mailbox?.length ? new Set(filters.mailbox) : null;
   const domains = filters.sending_domain?.length ? new Set(filters.sending_domain) : null;
   const pools = filters.ip_pool?.length ? new Set(filters.ip_pool) : null;
   const ips = filters.ip?.length ? new Set(filters.ip) : null;
@@ -219,7 +219,7 @@ export function select(log: Log, from: number, to: number, filters: Filters = {}
     if (sources && !sources.has(source?.id ?? "")) continue;
     if (domains && !domains.has(source?.domain ?? "")) continue;
     if (pools && !pools.has(source?.pool ?? "")) continue;
-    if (providers && !providers.has(PROVIDERS[log.provider[i] ?? 0]?.id ?? "")) continue;
+    if (mailboxes && !mailboxes.has(PROVIDERS[log.provider[i] ?? 0]?.id ?? "")) continue;
     if (ips && !ips.has(ipOf(log, i))) continue;
     out.push(i);
   }

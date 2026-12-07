@@ -1,5 +1,12 @@
 import { ApiError } from "../errors.ts";
-import type { GetMessageQuery, MessageDetail, Session, TranscriptLine } from "../types.ts";
+import type {
+  EngagementEvent,
+  GetMessageQuery,
+  MessageDetail,
+  MessageEngagement,
+  Session,
+  TranscriptLine,
+} from "../types.ts";
 import { QUEUE_LIFETIME, R, REPLIES, SOURCES } from "./catalog.ts";
 import { DEFERRED, DELIVERED, ipOf, type Log, NONE, RETURNED } from "./engine.ts";
 import { findMessage, matchList, nextAttempt, toMessage, words } from "./messages.ts";
@@ -109,6 +116,78 @@ export function headersOf(h: {
   ];
 }
 
+const PERSON =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)";
+
+/** Opens and clicks of a delivered message from example.com, the domain that tracks both: an Apple Mail Privacy Protection fetch soon after delivery for some, then a person's opens and, for some, a click. */
+function engagementOf(
+  r: (salt: number) => number,
+  delivered: number,
+  domain: string,
+  now: number,
+): MessageEngagement | undefined {
+  if (r(120) > 0.6) return undefined;
+  let events: EngagementEvent[] = [];
+  if (r(121) < 0.35) {
+    events.push({
+      type: "opened",
+      occurred_at: isoMs(delivered + 4 + r(122) * 40),
+      user_agent: "Mozilla/5.0",
+      ip: "17.58.63.12",
+      machine: "apple_mpp",
+    });
+  }
+  const opened = delivered + 120 + r(123) * 5_400;
+  events.push({
+    type: "opened",
+    occurred_at: isoMs(opened),
+    user_agent: PERSON,
+    ip: "198.51.100.24",
+  });
+  if (r(124) < 0.45) {
+    events.push({
+      type: "clicked",
+      occurred_at: isoMs(opened + 20 + r(125) * 200),
+      url: `https://${domain}/account?ref=mail`,
+      link: 0,
+      user_agent: PERSON,
+      ip: "198.51.100.24",
+    });
+  }
+  if (r(126) < 0.3) {
+    events.push({
+      type: "opened",
+      occurred_at: isoMs(opened + 3_600 + r(127) * 30_000),
+      user_agent: PERSON,
+      ip: "198.51.100.24",
+    });
+  }
+  events = events.filter((e) => Date.parse(e.occurred_at) <= now * 1000);
+  if (events.length === 0) return undefined;
+  const people = events.filter((e) => !e.machine);
+  const firstOf = (type: EngagementEvent["type"]) =>
+    people.find((e) => e.type === type)?.occurred_at;
+  const openedAt = firstOf("opened");
+  const clickedAt = firstOf("clicked");
+  return {
+    opens: events.filter((e) => e.type === "opened").length,
+    clicks: events.filter((e) => e.type === "clicked").length,
+    ...(openedAt ? { opened_at: openedAt } : {}),
+    ...(clickedAt ? { clicked_at: clickedAt } : {}),
+    events: events.reverse(),
+  };
+}
+
+/** The opens and clicks of the message at i, the same on the list and on its page. */
+export function engagementAt(log: Log, i: number): MessageEngagement | undefined {
+  const sender = SOURCES[log.source[i] ?? 0]?.domain ?? "example.com";
+  const { finished } = schedule(log, i);
+  if (log.status[i] !== DELIVERED || finished === undefined || sender !== "example.com") return;
+  const r = (salt: number) =>
+    noise((log.created[i] ?? 0) * 13 + (log.cellIndex[i] ?? 0) * 7_919 + salt * 65_537);
+  return engagementOf(r, finished, sender, log.now);
+}
+
 const hasList = (query: GetMessageQuery) =>
   Object.values(query).some((v) => v !== undefined && (!Array.isArray(v) || v.length > 0));
 
@@ -116,7 +195,7 @@ const hasList = (query: GetMessageQuery) =>
 export function messageDetail(log: Log, id: string, query: GetMessageQuery): MessageDetail {
   const i = findMessage(log, id);
   if (i < 0) throw new ApiError(404, `No message ${id} in the last 14 days.`);
-  const message = toMessage(log, i);
+  const { engagement: _, ...message } = toMessage(log, i);
   const source = SOURCES[log.source[i] ?? 0];
   const { to } = words(log, i);
   const r = (salt: number) =>
@@ -176,7 +255,7 @@ export function messageDetail(log: Log, id: string, query: GetMessageQuery): Mes
   const messageId = `<${id.toLowerCase()}@${sender}>`;
   const detail: MessageDetail = {
     ...message,
-    message_id: messageId,
+    header_message_id: messageId,
     size_bytes: Math.round(8_000 + r(90) * 56_000),
     ip,
     dkim_domain: sender,
@@ -197,6 +276,8 @@ export function messageDetail(log: Log, id: string, query: GetMessageQuery): Mes
     }),
     sessions,
   };
+  const engagement = engagementAt(log, i);
+  if (engagement) detail.engagement = engagement;
   if (hasList(query)) {
     const { matched } = matchList(log, query);
     const at = matched.indexOf(i);

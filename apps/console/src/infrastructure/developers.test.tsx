@@ -15,7 +15,9 @@ test("the overview names the API, SMTP and MCP endpoints and the recent failures
   const failed = await screen.findByRole("list", { name: "Failed requests" });
   const rows = await within(failed).findAllByRole("link");
   expect(rows.length).toBeGreaterThan(0);
-  expect(rows[0]?.getAttribute("href")).toMatch(/^\/infrastructure\/developers\/logs\/req_/);
+  expect(rows[0]?.getAttribute("href")).toMatch(
+    /^\/infrastructure\/developers\/logs\/[0-9a-f]{8}-/,
+  );
 });
 
 test("the log lists requests of every source, filtered by the URL", async () => {
@@ -42,7 +44,7 @@ test("a request shows the exchange, its actor and the message it queued", async 
     `/infrastructure/messages/${message}`,
   );
   expect(screen.getByRole("link", { name: "All of this actor" }).getAttribute("href")).toContain(
-    "actor=key_01",
+    "actor=00000001-0000-7000-8000-0000000000a1",
   );
 });
 

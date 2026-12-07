@@ -15,8 +15,9 @@ import {
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { api, type MessageStatus, type TestSend } from "../api/index.ts";
-import { domainsQuery, instanceQuery, ipPoolsQuery } from "../queries.ts";
+import { api, type MessageDetail, type MessageStatus } from "../api/index.ts";
+import { domainsQuery, instanceQuery, ipPoolsQuery, messageQuery } from "../queries.ts";
+import { errorText } from "./copy.ts";
 import { receiptLines } from "./message.tsx";
 import { messageHref, STATUS_WORD } from "./messages-model.ts";
 
@@ -37,40 +38,51 @@ export function SendTestButton({ onOpen }: { onOpen: () => void }) {
   );
 }
 
-function Result({ to, result }: { to: string; result: TestSend }) {
-  const s = result.session;
+const WINDOW = { window: "24h" } as const;
+
+/** The first attempt has finished once the message has a session, or a final status. */
+const attempted = (m: MessageDetail | undefined) =>
+  Boolean(m && (m.sessions.length > 0 || m.status === "delivered" || m.status === "returned"));
+
+function Result({ to, message }: { to: string; message: MessageDetail }) {
+  const s = message.sessions.at(-1);
   const link = useLink();
   return (
     <>
       <Dialog.Title>{`Test to ${to}`}</Dialog.Title>
       <div className="af-verdict">
         <div>
-          <RubberStamp tone={TONE[result.status]} code={s.reply ? String(s.reply.code) : undefined}>
-            {STATUS_WORD[result.status]}
+          <RubberStamp
+            tone={TONE[message.status]}
+            code={s?.reply ? String(s.reply.code) : undefined}
+          >
+            {STATUS_WORD[message.status]}
           </RubberStamp>
           <KeyValue
             items={[
               {
                 label: "Message",
                 value: link({
-                  href: messageHref(result.message_id, { window: "24h" }),
+                  href: messageHref(message.id, WINDOW),
                   className: "af-link af-mono",
-                  children: result.message_id,
+                  children: message.id,
                 }),
               },
-              { label: "Took", value: `${s.duration_ms}ms`, mono: true },
+              ...(s ? [{ label: "Took", value: `${s.duration_ms}ms`, mono: true }] : []),
             ]}
           />
         </div>
-        <div className="af-tray">
-          <Receipt target={s.mx} lines={receiptLines(s)} />
-        </div>
+        {s ? (
+          <div className="af-tray">
+            <Receipt target={s.mx} lines={receiptLines(s)} />
+          </div>
+        ) : null}
       </div>
     </>
   );
 }
 
-/** Send test: one message to an address, and the receiver's answer with the whole session. */
+/** Send test: one message to an address, queued ahead of the rest, then the receiver's answer read from the message as the delivery node tries it. */
 export function SendTestDialog({
   open,
   onOpenChange,
@@ -98,7 +110,16 @@ export function SendTestDialog({
   const send = useMutation({
     mutationFn: () => api.sendTest({ to, from: chosenFrom, ip_pool: chosenPool }),
   });
-  const phase = send.isPending ? "sending" : send.data ? "result" : "form";
+  const messageId = send.data?.message_id ?? "";
+  const message = useQuery({
+    ...messageQuery(messageId, WINDOW),
+    enabled: messageId !== "",
+    placeholderData: undefined,
+    refetchInterval: (query) => (attempted(query.state.data) ? false : 1000),
+  });
+  const finished = attempted(message.data) ? message.data : undefined;
+  const phase =
+    send.isPending || (send.data && !finished) ? "sending" : finished ? "result" : "form";
   const first = useRef<HTMLInputElement>(null);
   const done = useRef<HTMLButtonElement>(null);
 
@@ -138,10 +159,10 @@ export function SendTestDialog({
         wide
         initialFocus={phase === "result" ? done : first}
       >
-        {phase === "result" && send.data ? (
+        {phase === "result" && finished ? (
           <>
             <Dialog.Body className="af-form">
-              <Result to={to} result={send.data} />
+              <Result to={to} message={finished} />
             </Dialog.Body>
             <Dialog.Footer>
               <Button onClick={() => send.reset()}>Send another</Button>
@@ -165,7 +186,7 @@ export function SendTestDialog({
               <Dialog.Title>Send test</Dialog.Title>
               {phase === "sending" ? (
                 <InTransit
-                  label={`Sending to ${to}`}
+                  label={send.isPending ? `Queuing to ${to}` : `Sending to ${to}`}
                   stage={
                     <>
                       <span className="af-c">C:</span> {stages[stage]}
@@ -176,7 +197,7 @@ export function SendTestDialog({
                 <>
                   {send.isError ? (
                     <Alert tone="fail" title="The test was not sent.">
-                      {send.error.message}
+                      {errorText(send.error)}
                     </Alert>
                   ) : null}
                   <Field label="To">
@@ -204,7 +225,7 @@ export function SendTestDialog({
                       onChange={(event) => setPool(event.currentTarget.value)}
                     >
                       {poolList.map((p) => (
-                        <option key={p.id} value={p.name}>
+                        <option key={p.name} value={p.name}>
                           {`${p.name}, ${p.ips.map((x) => x.address).join(", ")}`}
                         </option>
                       ))}

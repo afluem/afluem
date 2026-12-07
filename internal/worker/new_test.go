@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/prometheus/client_golang/prometheus"
-	"github.com/testcontainers/testcontainers-go"
-	"github.com/testcontainers/testcontainers-go/modules/postgres"
+
+	"github.com/afluem/afluem/internal/pgtest"
 
 	"github.com/afluem/afluem/internal/database"
 	"github.com/afluem/afluem/internal/ingest"
@@ -18,9 +18,6 @@ import (
 )
 
 func TestNewReadsActiveConnections(t *testing.T) {
-	if testing.Short() {
-		t.Skip("needs Docker")
-	}
 	dir := t.TempDir()
 	t.Setenv("AWS_CONFIG_FILE", filepath.Join(dir, "config"))
 	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", filepath.Join(dir, "credentials"))
@@ -28,16 +25,8 @@ func TestNewReadsActiveConnections(t *testing.T) {
 	t.Setenv("AWS_EC2_METADATA_DISABLED", "true")
 
 	ctx := context.Background()
-	pg, err := postgres.Run(ctx, "postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328", postgres.BasicWaitStrategies())
-	testcontainers.CleanupContainer(t, pg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	url, err := pg.ConnectionString(ctx, "sslmode=disable")
-	if err != nil {
-		t.Fatal(err)
-	}
-	pool, err := database.Open(ctx, url)
+	url := pgtest.URL(t)
+	pool, err := database.Open(ctx, url, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

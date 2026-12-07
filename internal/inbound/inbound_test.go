@@ -2,6 +2,7 @@ package inbound_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"errors"
 	"log/slog"
@@ -21,9 +22,11 @@ import (
 	"github.com/afluem/afluem/internal/delivery"
 	"github.com/afluem/afluem/internal/dmarc/dmarctest"
 	"github.com/afluem/afluem/internal/domains"
+	"github.com/afluem/afluem/internal/handoff"
 	"github.com/afluem/afluem/internal/inbound"
 	"github.com/afluem/afluem/internal/ingest"
-	"github.com/afluem/afluem/internal/mta"
+	"github.com/afluem/afluem/internal/listeners/beat"
+	"github.com/afluem/afluem/internal/queue"
 	"github.com/afluem/afluem/internal/secrets"
 	"github.com/afluem/afluem/internal/tlsrpt"
 )
@@ -64,7 +67,13 @@ func start(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &inbound.Server{Pool: pool, Hostname: "mail.example.com", Log: slog.New(slog.DiscardHandler), Now: time.Now, Heartbeat: time.Minute}
+	log := slog.New(slog.DiscardHandler)
+	s := &inbound.Server{
+		Port: &handoff.Store{Pool: pool, Hostname: "mail.example.com", Now: time.Now}, Hostname: "mail.example.com", Log: log,
+		Listening: func(ctx context.Context, l net.Listener) {
+			beat.Beat(ctx, pool, l, inbound.Listener, time.Minute, time.Now, log)
+		},
+	}
 	done := make(chan error, 1)
 	go func() { done <- s.Serve(t.Context(), l) }()
 	t.Cleanup(func() {
@@ -75,18 +84,18 @@ func start(t *testing.T) *fixture {
 	return &fixture{t: t, pool: pool, addr: l.Addr().String()}
 }
 
-func (f *fixture) enqueue(to ...string) []mta.Queued {
+func (f *fixture) enqueue(to ...string) []queue.Queued {
 	f.t.Helper()
 	box, _ := secrets.New(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32)))
-	e := &mta.Enqueuer{Pool: f.pool, Secrets: box, Now: time.Now}
-	q, err := e.Enqueue(f.t.Context(), mta.Message{Raw: []byte("From: billing@example.com\r\nTo: " + to[0] + "\r\nSubject: Invoice\r\n\r\nHi.\r\n"), To: to, Origin: mta.Origin{Type: "test", ID: "test"}})
+	e := &queue.Enqueuer{Pool: f.pool, Secrets: box, Now: time.Now}
+	q, err := e.Enqueue(f.t.Context(), queue.Message{Raw: []byte("From: billing@example.com\r\nTo: " + to[0] + "\r\nSubject: Invoice\r\n\r\nHi.\r\n"), To: to, Origin: queue.Origin{Type: "test", ID: "test"}})
 	if err != nil {
 		f.t.Fatal(err)
 	}
 	return q
 }
 
-func (f *fixture) delivered(q mta.Queued) {
+func (f *fixture) delivered(q queue.Queued) {
 	f.t.Helper()
 	var conn string
 	if err := f.pool.QueryRow(f.t.Context(), `SELECT connection_id::text FROM messages WHERE id = $1`, q.MessageID).Scan(&conn); err != nil {
@@ -95,7 +104,7 @@ func (f *fixture) delivered(q mta.Queued) {
 	id := q.ID
 	err := pgx.BeginFunc(f.t.Context(), f.pool, func(tx pgx.Tx) error {
 		_, err := ingest.StoreIn(f.t.Context(), tx, delivery.Event{
-			Key: "delivered:" + id, Source: mta.Source, ConnectionID: conn, At: time.Now(),
+			Key: "delivered:" + id, Source: queue.Source, ConnectionID: conn, At: time.Now(),
 			ProviderMessageID: id, MessageID: id, Recipient: q.Recipient, Type: delivery.TypeDelivered, Reply: delivery.Reply{Code: 250},
 		})
 		return err
@@ -169,7 +178,7 @@ Diagnostic-Code: smtp; ` + diagnostic + `
 `
 }
 
-func (f *fixture) message(q mta.Queued) (state string, reply int, enhanced string) {
+func (f *fixture) message(q queue.Queued) (state string, reply int, enhanced string) {
 	f.t.Helper()
 	var r *int32
 	var e *string
@@ -185,7 +194,7 @@ func (f *fixture) message(q mta.Queued) (state string, reply int, enhanced strin
 	return state, reply, enhanced
 }
 
-func returnPath(q mta.Queued) string { return "b+" + q.ID + "@bounce.example.com" }
+func returnPath(q queue.Queued) string { return "b+" + q.ID + "@bounce.example.com" }
 
 func TestInboundStoresAsyncBounces(t *testing.T) {
 	f := start(t)
@@ -216,7 +225,6 @@ func TestInboundStoresAsyncBounces(t *testing.T) {
 		"postmaster@example.com",
 		"b+" + uuid.NewString() + "@bounce.example.com",
 		"b+" + ana.ID + "@bounce.other.example",
-		"b+" + ana.MessageID + "@bounce.example.com",
 	} {
 		if n := code(c.Rcpt(rcpt, nil)); n != 550 {
 			t.Errorf("RCPT %s: %d", rcpt, n)
@@ -224,6 +232,7 @@ func TestInboundStoresAsyncBounces(t *testing.T) {
 	}
 
 	hard := dsn("ana@example.org", "failed", "5.1.1", "550 5.1.1 <ana@example.org>: Recipient address rejected: User unknown")
+	hard = strings.Replace(hard, "--B--\n", "--B\nContent-Type: message/rfc822\n\nSubject: Receipt\n\n"+strings.Repeat(strings.Repeat("x", 76)+"\n", 2*inbound.MaxNotificationBytes/77)+"\n--B--\n", 1)
 	for range 2 {
 		if err := f.send(returnPath(ana), hard); err != nil {
 			t.Fatal(err)
@@ -233,12 +242,12 @@ func TestInboundStoresAsyncBounces(t *testing.T) {
 		t.Fatalf("ana after the DSN: %s %d %s", state, reply, enhanced)
 	}
 	var events int
-	var remote, text string
-	if err := f.pool.QueryRow(t.Context(), `SELECT count(*), max(remote_mta), max(reply_text) FROM delivery_events WHERE provider_message_id = $1 AND type = 'bounced'`, ana.ID).Scan(&events, &remote, &text); err != nil {
+	var text string
+	if err := f.pool.QueryRow(t.Context(), `SELECT count(*), max(reply_text) FROM delivery_events WHERE provider_message_id = $1 AND type = 'bounced'`, ana.ID).Scan(&events, &text); err != nil {
 		t.Fatal(err)
 	}
-	if events != 1 || remote != "store.example.org" || !strings.Contains(text, "User unknown") {
-		t.Fatalf("bounce events %d %q %q", events, remote, text)
+	if events != 1 || !strings.Contains(text, "User unknown") {
+		t.Fatalf("bounce events %d %q", events, text)
 	}
 	var reason, source string
 	if err := f.pool.QueryRow(t.Context(), `SELECT reason, source FROM suppression_records WHERE recipient = 'ana@example.org' AND revoked_at IS NULL`).Scan(&reason, &source); err != nil || reason != "hard_bounce" || source != "dsn:5.1.1" {
@@ -358,7 +367,7 @@ func TestInboundStoresComplaints(t *testing.T) {
 	if err := f.send(returnPath(bob), arftest.Report("abuse", "", "", "")); err != nil {
 		t.Fatalf("a report to the return path: %v", err)
 	}
-	for _, m := range []mta.Queued{ana, bob} {
+	for _, m := range []queue.Queued{ana, bob} {
 		if state, _, _ := f.message(m); state != "complained" {
 			t.Errorf("%s: %s", m.Recipient, state)
 		}

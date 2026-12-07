@@ -2,12 +2,8 @@ package httpapi
 
 import (
 	"context"
-	"crypto/sha256"
-	"crypto/subtle"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -15,29 +11,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
-
-	"github.com/afluem/afluem/internal/auth"
+	"github.com/afluem/afluem/internal/oauth"
 	"github.com/afluem/afluem/internal/store"
 )
 
-const (
-	// AccessTokenPrefix starts every OAuth access token, so /mcp tells it
-	// from an API key.
-	AccessTokenPrefix = "aflo_"
-	// ConsentPath is the console page where a person allows or denies a
-	// client.
-	ConsentPath = "/authorize"
-
-	// RefreshTokenPrefix starts every OAuth refresh token.
-	RefreshTokenPrefix = "aflr_"
-
-	oauthCodeLifetime    = 10 * time.Minute
-	oauthAccessLifetime  = time.Hour
-	oauthRefreshLifetime = 30 * 24 * time.Hour
-)
+// ConsentPath is the console page where a person allows or denies a
+// client.
+const ConsentPath = "/authorize"
 
 // pkceChallenge is a base64url SHA-256 (RFC 7636 section 4.2).
 var pkceChallenge = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
@@ -61,21 +41,15 @@ type authRequest struct {
 // registered answers the client of an authorization request whose
 // redirect URI it registered (a loopback one on any port); anything else
 // must never be redirected to.
-func registered(ctx context.Context, q *store.Queries, clientID, redirectURI string) (store.OauthClient, error) {
+func (s Server) registered(ctx context.Context, clientID, redirectURI string) (store.OauthClient, error) {
 	if clientID == "" || redirectURI == "" {
 		return store.OauthClient{}, badRequest("client_id and redirect_uri are required")
 	}
-	c, err := q.GetOAuthClient(ctx, clientID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return store.OauthClient{}, badRequest("this client is not registered with the instance")
+	c, err := oauth.Client(ctx, s.pool, clientID, redirectURI)
+	if errors.Is(err, oauth.ErrUnknownClient) || errors.Is(err, oauth.ErrRedirect) {
+		return store.OauthClient{}, badRequest(err.Error()[len("oauth: "):])
 	}
-	if err != nil {
-		return store.OauthClient{}, fmt.Errorf("oauth client: %w", err)
-	}
-	if !redirectMatches(c.RedirectUris, redirectURI) {
-		return store.OauthClient{}, badRequest("this redirect URI is not registered for the client")
-	}
-	return c, nil
+	return c, err
 }
 
 // check answers the error to redirect with for a request of a registered
@@ -125,9 +99,13 @@ func OAuth(d Deps) http.Handler {
 	srv, log := newServer(d)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/oauth/authorize", srv.authorize)
-	mux.HandleFunc("/oauth/token", func(w http.ResponseWriter, r *http.Request) { srv.token(w, r, log) })
-	mux.HandleFunc("/oauth/revoke", func(w http.ResponseWriter, r *http.Request) { srv.revoke(w, r, log) })
-	mux.HandleFunc("/oauth/register", func(w http.ResponseWriter, r *http.Request) { srv.register(w, r, log) })
+	mux.HandleFunc("/oauth/token", srv.oauthLimited("oauth_token", func(w http.ResponseWriter, r *http.Request) { srv.token(w, r, log) }))
+	mux.HandleFunc("/oauth/revoke", func(w http.ResponseWriter, r *http.Request) {
+		if limitBody(w, r, BodyLimit) {
+			srv.revoke(w, r, log)
+		}
+	})
+	mux.HandleFunc("/oauth/register", srv.oauthLimited("oauth_register", func(w http.ResponseWriter, r *http.Request) { srv.register(w, r, log) }))
 	return mux
 }
 
@@ -146,7 +124,7 @@ func (s Server) authorize(w http.ResponseWriter, r *http.Request) {
 		clientID: p.Get("client_id"), redirectURI: p.Get("redirect_uri"), challenge: p.Get("code_challenge"),
 		method: p.Get("code_challenge_method"), scope: p.Get("scope"), resource: p.Get("resource"), state: p.Get("state"),
 	}
-	if _, err := registered(r.Context(), store.New(s.pool), req.clientID, req.redirectURI); err != nil {
+	if _, err := s.registered(r.Context(), req.clientID, req.redirectURI); err != nil {
 		var bad badRequest
 		if !errors.As(err, &bad) {
 			http.Error(w, "authorization unavailable", http.StatusInternalServerError)
@@ -179,7 +157,7 @@ func (s Server) authorize(w http.ResponseWriter, r *http.Request) {
 // GetOAuthConsent answers the client of an authorization request for the
 // consent page.
 func (s Server) GetOAuthConsent(ctx context.Context, req GetOAuthConsentRequestObject) (GetOAuthConsentResponseObject, error) {
-	c, err := registered(ctx, store.New(s.pool), req.Params.ClientId, req.Params.RedirectUri)
+	c, err := s.registered(ctx, req.Params.ClientId, req.Params.RedirectUri)
 	if err != nil {
 		return nil, err
 	}
@@ -193,13 +171,12 @@ func (s Server) AnswerOAuthConsent(ctx context.Context, req AnswerOAuthConsentRe
 	if b == nil {
 		return nil, badRequest("a body is required")
 	}
-	q := store.New(s.pool)
-	if _, err := registered(ctx, q, b.ClientId, b.RedirectUri); err != nil {
+	if _, err := s.registered(ctx, b.ClientId, b.RedirectUri); err != nil {
 		return nil, err
 	}
 	r := authRequest{
 		clientID: b.ClientId, redirectURI: b.RedirectUri, challenge: b.CodeChallenge, method: string(b.CodeChallengeMethod),
-		scope: deref(b.Scope), resource: deref(b.Resource), state: deref(b.State),
+		scope: store.Deref(b.Scope), resource: store.Deref(b.Resource), state: store.Deref(b.State),
 	}
 	issuer := origin(s.instance.PublicURL)
 	answer := func(params url.Values) AnswerOAuthConsentResponseObject {
@@ -213,20 +190,9 @@ func (s Server) AnswerOAuthConsent(ctx context.Context, req AnswerOAuthConsentRe
 	if !b.Allow {
 		return answer(oauthError{"access_denied", "the person denied access"}.params()), nil
 	}
-	user := sessionUser(ctx)
-	code, hash, err := auth.NewToken()
+	code, err := oauth.IssueCode(ctx, s.pool, r.clientID, sessionUser(ctx).ID, r.redirectURI, r.challenge, MCPScope, time.Now())
 	if err != nil {
-		return nil, fmt.Errorf("oauth consent: %w", err)
-	}
-	now := time.Now()
-	if err := q.DeleteExpiredOAuthCodes(ctx, ts(now)); err != nil {
-		return nil, fmt.Errorf("oauth consent: %w", err)
-	}
-	if err := q.InsertOAuthCode(ctx, store.InsertOAuthCodeParams{
-		CodeHash: hash, ClientID: r.clientID, UserID: user.ID, RedirectUri: r.redirectURI,
-		CodeChallenge: r.challenge, Scope: MCPScope, ExpiresAt: ts(now.Add(oauthCodeLifetime)),
-	}); err != nil {
-		return nil, fmt.Errorf("oauth consent: %w", err)
+		return nil, err
 	}
 	return answer(url.Values{"code": {code}}), nil
 }
@@ -297,7 +263,7 @@ func (s Server) token(w http.ResponseWriter, r *http.Request, log *slog.Logger) 
 		return
 	}
 	var (
-		answer tokenAnswer
+		tokens oauth.Tokens
 		err    error
 	)
 	now := time.Now()
@@ -308,7 +274,7 @@ func (s Server) token(w http.ResponseWriter, r *http.Request, log *slog.Logger) 
 			writeOAuthError(w, oauthError{"invalid_request", "code, redirect_uri and a code_verifier of 43 to 128 characters are required"})
 			return
 		}
-		answer, err = s.exchange(r.Context(), code, f.Get("client_id"), redirectURI, verifier, now)
+		tokens, err = oauth.Exchange(r.Context(), s.pool, code, f.Get("client_id"), redirectURI, verifier, now)
 	case "refresh_token":
 		if f.Get("refresh_token") == "" {
 			writeOAuthError(w, oauthError{"invalid_request", "refresh_token is required"})
@@ -318,14 +284,13 @@ func (s Server) token(w http.ResponseWriter, r *http.Request, log *slog.Logger) 
 			writeOAuthError(w, oauthError{"invalid_scope", "the only scope is mcp"})
 			return
 		}
-		answer, err = s.refresh(r.Context(), f.Get("refresh_token"), f.Get("client_id"), now)
+		tokens, err = oauth.Refresh(r.Context(), s.pool, f.Get("refresh_token"), f.Get("client_id"), now)
 	default:
 		writeOAuthError(w, oauthError{"unsupported_grant_type", "grant_type must be authorization_code or refresh_token"})
 		return
 	}
-	var e oauthError
-	if errors.As(err, &e) {
-		writeOAuthError(w, e)
+	if errors.Is(err, oauth.ErrInvalidCode) || errors.Is(err, oauth.ErrInvalidRefresh) {
+		writeOAuthError(w, oauthError{"invalid_grant", err.Error()[len("oauth: "):]})
 		return
 	}
 	if err != nil {
@@ -333,108 +298,10 @@ func (s Server) token(w http.ResponseWriter, r *http.Request, log *slog.Logger) 
 		writeOAuth(w, http.StatusInternalServerError, map[string]string{"error": "server_error"})
 		return
 	}
-	writeOAuth(w, http.StatusOK, answer)
-}
-
-// exchange turns a code into the first tokens of a grant, after checking
-// the client, the redirect URI and the PKCE verifier. The code is deleted
-// as it is read, before those checks, so a failed exchange also uses it
-// up. The grant replaces any other of the same client and person.
-func (s Server) exchange(ctx context.Context, code, clientID, redirectURI, verifier string, now time.Time) (tokenAnswer, error) {
-	invalid := oauthError{"invalid_grant", "the code is unknown, used, expired or was issued for another client, redirect URI or verifier"}
-	c, err := store.New(s.pool).TakeOAuthCode(ctx, auth.TokenHash(code))
-	if errors.Is(err, pgx.ErrNoRows) {
-		return tokenAnswer{}, invalid
-	}
-	if err != nil {
-		return tokenAnswer{}, err
-	}
-	sum := sha256.Sum256([]byte(verifier))
-	challenge := base64.RawURLEncoding.EncodeToString(sum[:])
-	if !c.ExpiresAt.Time.After(now) || c.ClientID != clientID || c.RedirectUri != redirectURI ||
-		subtle.ConstantTimeCompare([]byte(challenge), []byte(c.CodeChallenge)) != 1 {
-		return tokenAnswer{}, invalid
-	}
-	var answer tokenAnswer
-	err = inTx(ctx, s.pool, func(q *store.Queries) error {
-		if err := q.RevokeOAuthGrantsOf(ctx, store.RevokeOAuthGrantsOfParams{ClientID: c.ClientID, UserID: c.UserID, At: ts(now)}); err != nil {
-			return err
-		}
-		if err := q.DeleteRevokedOAuthTokens(ctx, ts(now)); err != nil {
-			return err
-		}
-		g, err := q.InsertOAuthGrant(ctx, store.InsertOAuthGrantParams{ClientID: c.ClientID, UserID: c.UserID, Scope: c.Scope, CreatedAt: ts(now)})
-		if err != nil {
-			return err
-		}
-		answer, err = issue(ctx, q, g.ID, g.Scope, now)
-		return err
+	writeOAuth(w, http.StatusOK, tokenAnswer{
+		AccessToken: tokens.Access, TokenType: "Bearer", ExpiresIn: int(oauth.AccessLifetime / time.Second),
+		RefreshToken: tokens.Refresh, Scope: tokens.Scope,
 	})
-	return answer, err
-}
-
-// refresh rotates a refresh token: the one sent is marked used and a new
-// pair is issued. A refresh token sent a second time means it leaked, so
-// the whole grant is revoked (OAuth 2.0 Security BCP, section 4.14.2).
-func (s Server) refresh(ctx context.Context, refreshToken, clientID string, now time.Time) (tokenAnswer, error) {
-	invalid := oauthError{"invalid_grant", "the refresh token is unknown, used, expired, revoked or was issued for another client"}
-	var (
-		answer tokenAnswer
-		reused bool
-	)
-	err := inTx(ctx, s.pool, func(q *store.Queries) error {
-		t, err := q.GetOAuthRefreshForUpdate(ctx, auth.TokenHash(refreshToken))
-		if errors.Is(err, pgx.ErrNoRows) {
-			return invalid
-		}
-		if err != nil {
-			return err
-		}
-		if t.ClientID != clientID || t.RevokedAt.Valid || !t.ExpiresAt.Time.After(now) {
-			return invalid
-		}
-		if t.UsedAt.Valid {
-			reused = true
-			if err := q.RevokeOAuthGrant(ctx, store.RevokeOAuthGrantParams{ID: t.GrantID, At: ts(now)}); err != nil {
-				return err
-			}
-			return q.DeleteRevokedOAuthTokens(ctx, ts(now))
-		}
-		if err := q.MarkOAuthTokenUsed(ctx, store.MarkOAuthTokenUsedParams{TokenHash: auth.TokenHash(refreshToken), At: ts(now)}); err != nil {
-			return err
-		}
-		answer, err = issue(ctx, q, t.GrantID, t.Scope, now)
-		return err
-	})
-	if err == nil && reused {
-		return tokenAnswer{}, invalid
-	}
-	return answer, err
-}
-
-// issue stores a new access token and refresh token of a grant, by hash.
-func issue(ctx context.Context, q *store.Queries, grant pgtype.UUID, scope string, now time.Time) (tokenAnswer, error) {
-	access, _, err := auth.NewToken()
-	if err != nil {
-		return tokenAnswer{}, err
-	}
-	refresh, _, err := auth.NewToken()
-	if err != nil {
-		return tokenAnswer{}, err
-	}
-	a := tokenAnswer{
-		AccessToken: AccessTokenPrefix + access, TokenType: "Bearer", ExpiresIn: int(oauthAccessLifetime / time.Second),
-		RefreshToken: RefreshTokenPrefix + refresh, Scope: scope,
-	}
-	for _, t := range []store.InsertOAuthTokenParams{
-		{TokenHash: auth.TokenHash(a.AccessToken), GrantID: grant, Kind: "access", ExpiresAt: ts(now.Add(oauthAccessLifetime))},
-		{TokenHash: auth.TokenHash(a.RefreshToken), GrantID: grant, Kind: "refresh", ExpiresAt: ts(now.Add(oauthRefreshLifetime))},
-	} {
-		if err := q.InsertOAuthToken(ctx, t); err != nil {
-			return tokenAnswer{}, err
-		}
-	}
-	return a, nil
 }
 
 // revoke ends the grant of an access or refresh token (RFC 7009): both
@@ -449,26 +316,9 @@ func (s Server) revoke(w http.ResponseWriter, r *http.Request, log *slog.Logger)
 		writeOAuthError(w, oauthError{"invalid_request", "token is required"})
 		return
 	}
-	err := inTx(r.Context(), s.pool, func(q *store.Queries) error {
-		g, err := q.GetOAuthTokenGrant(r.Context(), auth.TokenHash(token))
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		if g.ClientID != f.Get("client_id") {
-			return oauthError{"invalid_client", "the token was issued to another client"}
-		}
-		now := time.Now()
-		if err := q.RevokeOAuthGrant(r.Context(), store.RevokeOAuthGrantParams{ID: g.GrantID, At: ts(now)}); err != nil {
-			return err
-		}
-		return q.DeleteRevokedOAuthTokens(r.Context(), ts(now))
-	})
-	var e oauthError
-	if errors.As(err, &e) {
-		writeOAuthError(w, e)
+	err := oauth.Revoke(r.Context(), s.pool, token, f.Get("client_id"), time.Now())
+	if errors.Is(err, oauth.ErrOtherClient) {
+		writeOAuthError(w, oauthError{"invalid_client", err.Error()[len("oauth: "):]})
 		return
 	}
 	if err != nil {
@@ -478,17 +328,4 @@ func (s Server) revoke(w http.ResponseWriter, r *http.Request, log *slog.Logger)
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK)
-}
-
-// inTx runs f in one transaction and commits when it returns nil.
-func inTx(ctx context.Context, pool *pgxpool.Pool, f func(*store.Queries) error) error {
-	tx, err := pool.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if err := f(store.New(tx)); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
 }

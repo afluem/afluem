@@ -11,7 +11,11 @@ or when and why it was disabled.
 ## Add an endpoint
 
 **Add endpoint** takes an `https` URL and the events, `message.*` by
-default. The signing secret shows once; keep it to verify each request.
+default, which takes every message event. `message.opened` and
+`message.clicked` arrive only for domains with
+[open and click tracking](/docs/guides/tracking/) on, and
+`message.unsubscribed` only from a provider connection's events. Adding,
+disabling, enabling, redelivering and removing are admin changes. The signing secret shows once; keep it to verify each request.
 The URL cannot point to localhost or a private network unless the
 instance allows it (`AFLUEM_WEBHOOK_ALLOW_PRIVATE`). An instance holds at
 most 20 endpoints.

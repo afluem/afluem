@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/net/publicsuffix"
 
+	"github.com/afluem/afluem/internal/port"
 	"github.com/afluem/afluem/internal/secrets"
 	"github.com/afluem/afluem/internal/store"
 )
@@ -36,6 +37,10 @@ const (
 	KindDKIM       = "dkim"
 	KindDMARC      = "dmarc"
 	KindReturnPath = "return_path"
+	// KindTracking points the tracking host, <subdomain>.<domain>, at the
+	// instance's track host (TrackHost); a domain needs it only while
+	// open or click tracking is on.
+	KindTracking = "tracking"
 	// KindDMARCReport authorizes the instance, in its own DNS zone, to
 	// receive the domain's DMARC reports (RFC 7489 section 7.1); a domain
 	// in the same organizational domain as the instance needs none.
@@ -54,10 +59,7 @@ const (
 )
 
 // Kinds lists them in order.
-var Kinds = []string{KindSPF, KindDKIM, KindDMARC, KindReturnPath, KindMTASTS, KindMTASTSHost, KindTLSRPT, KindDMARCReport}
-
-// ReportAddress is the address DMARC aggregate reports go to.
-func ReportAddress(hostname string) string { return "dmarc@" + hostname }
+var Kinds = []string{KindSPF, KindDKIM, KindDMARC, KindReturnPath, KindTracking, KindMTASTS, KindMTASTSHost, KindTLSRPT, KindDMARCReport}
 
 // States of a checked record.
 const (
@@ -94,17 +96,49 @@ func Expected(d store.Domain, hostname string) []Record {
 	out := []Record{
 		{KindSPF, "TXT", "@", "v=spf1 include:_spf." + hostname + " -all"},
 		{KindDKIM, "TXT", d.DkimSelector + "._domainkey", "v=DKIM1; k=rsa; p=" + d.DkimPublicKey},
-		{KindDMARC, "TXT", "_dmarc", "v=DMARC1; p=none; rua=mailto:" + ReportAddress(hostname)},
+		{KindDMARC, "TXT", "_dmarc", "v=DMARC1; p=none; rua=mailto:" + port.DMARCAddress(hostname)},
 		{KindReturnPath, "CNAME", "bounce", hostname},
+	}
+	if Tracking(d) {
+		out = append(out, Record{KindTracking, "CNAME", d.TrackingSubdomain, TrackHost(hostname)})
+	}
+	out = append(out, []Record{
 		{KindMTASTS, "CNAME", "_mta-sts.bounce", "_mta-sts." + hostname},
 		{KindMTASTSHost, "CNAME", "mta-sts.bounce", hostname},
 		{KindTLSRPT, "CNAME", "_smtp._tls.bounce", "_smtp._tls." + hostname},
-	}
+	}...)
 	if !sameOrganization(d.Name, hostname) {
 		out = append(out, Record{KindDMARCReport, "TXT", d.Name + "._report._dmarc." + hostname + ".", "v=DMARC1"})
 	}
 	return out
 }
+
+// ErrSubdomain means a tracking subdomain is not one DNS label.
+var ErrSubdomain = errors.New("domains: the tracking subdomain must be one DNS label of letters, digits and hyphens, such as click")
+
+var labelPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+// NormalizeSubdomain lowercases a tracking subdomain, or returns
+// ErrSubdomain.
+func NormalizeSubdomain(label string) (string, error) {
+	l := strings.ToLower(strings.TrimSpace(label))
+	if !labelPattern.MatchString(l) {
+		return "", ErrSubdomain
+	}
+	return l, nil
+}
+
+// Tracking reports whether d tracks opens or clicks.
+func Tracking(d store.Domain) bool { return d.OpenTracking || d.ClickTracking }
+
+// TrackingHost is the host of d's tracked links and open pixel,
+// <subdomain>.<domain>.
+func TrackingHost(d store.Domain) string { return d.TrackingSubdomain + "." + d.Name }
+
+// TrackHost is the instance's track host, track.<hostname>, which
+// every tracking host is a CNAME to; the operator points it at the track
+// role.
+func TrackHost(hostname string) string { return "track." + hostname }
 
 // sameOrganization says whether a and b share their organizational
 // domain, the registered domain under a public suffix.
@@ -375,25 +409,6 @@ type Checker struct {
 	Log      *slog.Logger
 	Interval time.Duration
 	Now      func() time.Time
-}
-
-// Run checks until ctx is done. Without a hostname there is nothing to
-// check against, so it waits.
-func (c *Checker) Run(ctx context.Context) error {
-	t := time.NewTicker(time.Minute)
-	defer t.Stop()
-	for {
-		if c.Hostname != "" {
-			if err := c.Once(ctx); err != nil {
-				c.Log.WarnContext(ctx, "domain check failed", "error", err)
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-t.C:
-		}
-	}
 }
 
 // Once checks up to 50 domains that are due.

@@ -16,7 +16,8 @@ fix. An empty pool offers Delete.
 **Add IP** asks only for the pool. The instance then:
 
 1. allocates the address ([Amazon EC2](/docs/self-hosting/amazon-ec2/)),
-2. sets its reverse DNS (PTR) to the instance's host name,
+2. names it under the instance host name (`o1.mail.example.com`) and
+   sets its reverse DNS (PTR) to that name, which it also gives in HELO,
 3. adds it to the instance's SPF record, which you publish
    ([Instance settings](/docs/console/settings/instance/#spf-record)),
 4. checks the blocklists,
@@ -32,16 +33,29 @@ Its page opens so you can follow them.
 - **Move** makes an address send for another pool from its next message.
 - **New pool** creates an empty pool that Add IP, Adopt IP or Move fills.
 
+Add, adopt, move, replace, pause and the pool actions are admin
+changes; a member reads the page without them.
+
+## Delivery nodes
+
+The nodes that deliver mail (`GET /v1/nodes`), each with whether it is
+live, its last beat once it stopped, how many addresses it owns and the
+settings it sends with: its batch, the shared rate, its sessions per
+mailbox and per other domain. A node owns the addresses on its network
+interface; an address sends only while its node is live. A move, a
+pause or a test send that finds no live node answers `no_live_node`.
+
 ## An address
 
-An address opens with its state, an alert while it is paused, the
-provisioning steps or its 24-hour metrics, then:
+An address opens with its state, the node that owns it, an alert while
+it is paused or its node is stopped, the provisioning steps or its
+24-hour metrics, then:
 
 - **Warm-up**: the progress, today against the daily limit, the end date
   and the last days.
 - **Reputation and DNS**: the blocklists, the PTR and the HELO name, open
   when one needs a fix.
-- **Providers**: what each receiving provider did with its mail.
+- **By mailbox**: what each mailbox did with its mail.
 - **Messages**: the messages sent from it.
 
 ## Warm-up

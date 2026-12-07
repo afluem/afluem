@@ -1,15 +1,32 @@
-import { EmptyState, LinkList, PageHeader, Section, Status } from "@afluem/react";
+import {
+  type Column,
+  DataTable,
+  EmptyState,
+  LinkList,
+  PageHeader,
+  Section,
+  Status,
+} from "@afluem/react";
 import { useQuery } from "@tanstack/react-query";
 import { CloudOff, Flame, LoaderCircle, Pause, Server } from "lucide-react";
 import type { ReactNode } from "react";
-import type { IpAddress, IpPool } from "../api/index.ts";
-import { ipPoolsQuery } from "../queries.ts";
+import type { IpAddress, IpPool, Node } from "../api/index.ts";
+import { ipPoolsQuery, nodesQuery, useAdmin } from "../queries.ts";
 import { useTitle } from "../title.ts";
 import { ApiRequestButton } from "./api-request.tsx";
 import { read, write } from "./api-requests.ts";
 import { failure } from "./copy.ts";
 import { DeletePool, NewPool } from "./ip-actions.tsx";
-import { deletable, ipLine, ipPath, ipState, ipsSummary, poolLine } from "./ips-model.ts";
+import {
+  deletable,
+  ipLine,
+  ipPath,
+  ipState,
+  ipsSummary,
+  nodeSettingsLine,
+  poolLine,
+} from "./ips-model.ts";
+import { stamp } from "./messages-model.ts";
 import { formatCount } from "./metric-model.ts";
 import { AddIp, AdoptIp } from "./setup-actions.tsx";
 
@@ -30,6 +47,7 @@ export function IpStatus({ ip }: { ip: IpAddress }) {
 }
 
 function Pool({ pool }: { pool: IpPool }) {
+  const admin = useAdmin();
   const sent = pool.ips.reduce((n, ip) => n + ip.sent_24h, 0);
   return (
     <Section
@@ -42,7 +60,7 @@ function Pool({ pool }: { pool: IpPool }) {
           icon={<Server size={16} aria-hidden />}
           title="No addresses in this pool."
           description="Add, adopt or move an address into it."
-          action={deletable(pool) ? <DeletePool pool={pool} /> : undefined}
+          action={admin && deletable(pool) ? <DeletePool pool={pool} /> : undefined}
         />
       ) : (
         <LinkList
@@ -61,10 +79,70 @@ function Pool({ pool }: { pool: IpPool }) {
   );
 }
 
+const NODE_COLUMNS: Column<Node>[] = [
+  { id: "node", header: "Node", width: 120, mono: true, cell: (n) => n.id },
+  {
+    id: "state",
+    header: "State",
+    width: 200,
+    cell: (n) =>
+      n.live ? (
+        <Status status="ok">Live</Status>
+      ) : (
+        <Status status={n.addresses > 0 ? "fail" : "unknown"}>
+          {`Last seen ${stamp(n.last_seen_at).slice(0, 11)} UTC`}
+        </Status>
+      ),
+  },
+  {
+    id: "addresses",
+    header: "Addresses",
+    width: 100,
+    align: "end",
+    mono: true,
+    cell: (n) => formatCount(n.addresses),
+  },
+  { id: "settings", header: "Settings", width: 420, cell: (n) => nodeSettingsLine(n) },
+];
+
+/** The delivery nodes: each owns the addresses on its network interface and sends from them. */
+function Nodes() {
+  const nodes = useQuery(nodesQuery());
+  const data = nodes.data?.data;
+  return (
+    <Section
+      title="Delivery nodes"
+      description="Each node owns the addresses on its network interface. An address sends only while its node is live."
+    >
+      {nodes.isError && !data ? (
+        <EmptyState
+          icon={<CloudOff size={16} aria-hidden />}
+          title="The delivery nodes did not load."
+          description={failure(nodes.error)}
+        />
+      ) : data && data.length === 0 ? (
+        <EmptyState
+          icon={<Server size={16} aria-hidden />}
+          title="No delivery node has started."
+          description="A process started with delivery in AFLUEM_MODES appears here once it beats."
+        />
+      ) : (
+        <DataTable
+          label="Delivery nodes"
+          columns={NODE_COLUMNS}
+          rows={data ?? []}
+          rowKey={(n) => n.id}
+        />
+      )}
+    </Section>
+  );
+}
+
 /** The pools the instance sends through, each with its addresses; each address opens its page. */
 export function Ips({ onAdded }: { onAdded?: (address: string) => void } = {}) {
   const pools = useQuery(ipPoolsQuery());
   const data = pools.data?.data;
+  const admin = useAdmin();
 
   useTitle("IPs and pools");
 
@@ -76,10 +154,16 @@ export function Ips({ onAdded }: { onAdded?: (address: string) => void } = {}) {
         description={data ? ipsSummary(data) : " "}
         actions={
           <>
-            <ApiRequestButton requests={[read("/v1/ip-pools"), write("POST", "/v1/ip-pools")]} />
-            <NewPool />
-            <AdoptIp onAdopted={onAdded} />
-            <AddIp onAdded={onAdded} />
+            <ApiRequestButton
+              requests={[read("/v1/ip-pools"), read("/v1/nodes"), write("POST", "/v1/ip-pools")]}
+            />
+            {admin ? (
+              <>
+                <NewPool />
+                <AdoptIp onAdopted={onAdded} />
+                <AddIp onAdded={onAdded} />
+              </>
+            ) : null}
           </>
         }
       />
@@ -90,10 +174,11 @@ export function Ips({ onAdded }: { onAdded?: (address: string) => void } = {}) {
           description={failure(pools.error)}
         />
       ) : data ? (
-        data.map((pool) => <Pool key={pool.id} pool={pool} />)
+        data.map((pool) => <Pool key={pool.name} pool={pool} />)
       ) : (
         <LinkList label="IPs" aria-busy rows={[]} />
       )}
+      <Nodes />
     </>
   );
 }

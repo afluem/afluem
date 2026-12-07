@@ -44,11 +44,25 @@ with the value to publish and what DNS returned.
 - **Return-Path**: a CNAME that brings bounces back to the instance.
   Without it, bounces are lost and addresses that bounce keep getting
   mail.
+- **Tracking**: while opens or clicks are tracked, a CNAME from the
+  tracking subdomain (`click` by default) to the instance's tracking
+  host. Missing, it only warns: mail goes out untracked.
 
 **Inbound security and reports**
 
 - **MTA-STS**: tells senders to require TLS to your inbound.
 - **TLS reports**: where senders send their TLS reports.
+
+## Open and click tracking
+
+Off for a new domain. **Track opens** adds an invisible image to the
+HTML part; **Track clicks** sends each link through the tracking host,
+which redirects to it. Each switch applies at once. **Tracking
+subdomain** is the host links and the image load from, such as
+`click.example.com`; **Save** moves it, and the new host waits for its
+CNAME. The state reads Off, Waiting for DNS (mail goes out untracked
+until the Tracking record matches) or Active. See
+[Open and click tracking](/docs/guides/tracking/).
 
 ## Check DNS
 

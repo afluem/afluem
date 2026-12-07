@@ -15,7 +15,12 @@ test("lists the connected clients newest first, one page at a time", () => {
 
 test("disconnect removes the client, and an unknown one is 404", () => {
   resetMcpClients();
-  disconnectMcpClient("mcp_02");
-  expect(listMcpClients({}).data.map((c) => c.id)).toEqual(["mcp_03", "mcp_01"]);
-  expect(() => disconnectMcpClient("mcp_02")).toThrow("no MCP client mcp_02");
+  disconnectMcpClient("00000002-0000-7000-8000-0000000000c1");
+  expect(listMcpClients({}).data.map((c) => c.id)).toEqual([
+    "00000003-0000-7000-8000-0000000000c1",
+    "00000001-0000-7000-8000-0000000000c1",
+  ]);
+  expect(() => disconnectMcpClient("00000002-0000-7000-8000-0000000000c1")).toThrow(
+    "no MCP client 00000002-0000-7000-8000-0000000000c1",
+  );
 });

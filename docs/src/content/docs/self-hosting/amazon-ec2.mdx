@@ -3,21 +3,22 @@ title: Amazon EC2
 description: What an EC2 instance needs so Afluem can give itself sending addresses.
 ---
 
-Afluem delivers mail itself, from Elastic IPs on the instance it runs on.
-Add IP on a pool gives the instance a new sending address. Afluem first
-records the address, then adds a secondary private address to the
-instance's network interface, allocates an Elastic IP tagged
+Afluem delivers mail itself, from Elastic IPs on the EC2 instances that
+run its `delivery` role, the delivery nodes. Add IP on a pool gives a new
+sending address to the live delivery node with the fewest addresses
+(409 when no delivery node runs). Afluem first records the address, then
+adds a secondary private address to that node's network interface, allocates an Elastic IP tagged
 `afluem=sending` and `afluem-ip=<the address's ID>`, and associates the
 two, recording each result as it returns. If a step fails, the steps
 before it are undone and the record is deleted. The address then
-provisions in the worker. First it is checked against DNS blocklists:
+provisions in the `jobs` role. First it is checked against DNS blocklists:
 Spamhaus ZEN when `AFLUEM_SPAMHAUS_DQS_KEY` is set, then SpamCop,
 Barracuda and PSBL. Spamhaus answers no data to queries from Amazon's
 resolvers, so without a Data Query Service key it is skipped. A listed
 address waits, and Replace on the address releases it and allocates
 another in its pool. Replace works only before the reverse DNS is
 requested: Amazon EC2 does not release an Elastic IP that has reverse
-DNS, and the instance role cannot remove it. A list that answers with an
+DNS, and the EC2 instance role cannot remove it. A list that answers with an
 error code is asked again a minute later. Then the address gets its own name, `o<n>.<hostname>`, such
 as `o1.mail.example.com`: the name of its reverse DNS and the name it
 gives in HELO. Once that name's A record is the address, Afluem asks
@@ -42,7 +43,7 @@ terms in it.
 
 ## Warm-up
 
-Mailbox providers distrust a new address that sends a large volume at
+Mailboxes distrust a new address that sends a large volume at
 once, so a new address warms up: once its blocklist check, its
 reverse DNS and the SPF record pass, it may send at most a set number of messages on each
 UTC day, counted from the day the warm-up starts. When every address of
@@ -65,39 +66,40 @@ commas. The default is the generic schedule of Twilio SendGrid:
 | 8 | 40,000 | 17 | 4,000,000 |
 | 9 | 70,000 | | |
 
-Every 5 minutes the worker compares the Elastic IPs tagged
-`afluem=sending` and the secondary addresses of the interface with its
+Every 5 minutes the `jobs` role compares the Elastic IPs tagged
+`afluem=sending` and the secondary addresses of every live delivery node's interface with its
 records. An Elastic IP that a crash left out of its record, found by its
 `afluem-ip` tag, is recorded; anything else that does not match becomes
 a finding: an Elastic IP no record knows, a recorded one that is gone, an
 association that was lost, or a private address no record uses. The
-worker never releases or unassigns anything.
+`jobs` role never releases or unassigns anything.
 
 ## Provider limits
 
 The instance delivers at most `AFLUEM_SEND_MX_RATE` messages a second
-to MX hosts, 100 by default, over every worker, with a burst of one
+to MX hosts, 300 by default, over every delivery node, with a burst of one
 second; 0 sets no limit.
 
 Afluem keeps the sessions it opens and sends the next message to the
 same host over them, up to a number of messages per session. Sessions
-and their limits are kept per path: one sending address and one mailbox
-provider, which Afluem recognizes by its MX hosts (Google, Yahoo and
+and their limits are kept per path: one sending address and one mailbox,
+which Afluem recognizes by its MX hosts (Google, Yahoo and
 AOL, Outlook.com, Microsoft 365, Apple iCloud, Comcast, GMX and WEB.DE,
 Orange), so a Google Workspace domain shares the path to Google with
 gmail.com, and any other recipient is its MX hosts. A path starts at 5
 sessions and adds one after as many clean deliveries as its limit, up to
-the provider's ceiling (2 for Orange, 25 for Comcast, 5 for an unknown
+the mailbox's ceiling (2 for Orange, 25 for Comcast, 5 for an unknown
 host); a refused connection or a busy greeting takes one away. The
-limits hold per MTA process; the chart and the compose file run one.
+limits hold per process, and each address sends only from the delivery
+node that owns it, so they hold per address across nodes.
 
-When a provider answers that the instance sends too fast (Gmail 4.7.28,
+When a mailbox answers that the instance sends too fast (Gmail 4.7.28,
 Yahoo `[TSS04]`, Outlook.com 4.7.650, Orange `OFR_999`), Afluem pauses
 that path: 10 minutes for Gmail, as Google documents, an hour for
 Outlook.com, two hours for Yahoo and Orange. Then it restarts the path
 at one session and grows it again. Mail to the path waits in the queue
 meanwhile without using up a retry, and expires like any other past
-`AFLUEM_SEND_GIVE_UP_AFTER`. A test send does not wait.
+`AFLUEM_SEND_GIVE_UP_AFTER`. A test send waits too.
 
 ## Adopt an address you already have
 
@@ -108,27 +110,27 @@ no sending address records and says which can be adopted and why the
 others cannot.
 
 1. Tag the Elastic IP `afluem=sending` with your own credentials. The
-   instance role acts only on tagged addresses and cannot tag one it did
+   EC2 instance role acts only on tagged addresses and cannot tag one it did
    not allocate.
 
    ```bash
    aws ec2 create-tags --resources eipalloc-0123456789abcdef0 --tags Key=afluem,Value=sending
    ```
 
-2. Disassociate it if it is associated with another instance.
+2. Disassociate it if it is associated with another EC2 instance.
 3. Choose it and a pool in Adopt IP, or call
-   `POST /v1/ip-pools/{id}/adopt` with its allocation ID, and
+   `POST /v1/ip-pools/{ip_pool}/adopt` with its allocation ID, and
    `"warmed": true` when it already sends its full volume, so it skips
    the warm-up. Afluem associates it with a new secondary private
-   address of the instance, or keeps the association when it is already
-   on the instance.
+   address of the delivery node's EC2 instance, or keeps the association
+   when it is already there.
 
 An adopted address keeps the reverse DNS it has: that name becomes its
 HELO name, and the reverse DNS step only confirms that DNS answers both
 ways, so the name's A record must return the address. Without reverse
 DNS, it gets an `o<n>` name like a new address. It is checked against
 the blocklists like a new address. Afluem never releases an adopted
-address, and Replace refuses it. If its tag is removed, the worker
+address, and Replace refuses it. If its tag is removed, the `jobs` role
 reports it as gone, since the role can no longer act on it.
 
 ## Pools
@@ -145,11 +147,11 @@ Pools change only Afluem's records, not Amazon EC2:
   pool sends from its other addresses; Resume sends from it again.
   Provisioning goes on while it is paused.
 
-## The instance role
+## The EC2 instance role
 
-The instance profile's role needs these actions, each limited to the
-instance's network interface or to Elastic IPs tagged `afluem=sending`.
-Replace `REGION`, `ACCOUNT` and `ENI` with the instance's Region, account
+The EC2 instance profile's role needs these actions, each limited to the
+EC2 instance's network interface or to Elastic IPs tagged `afluem=sending`.
+Replace `REGION`, `ACCOUNT` and `ENI` with the EC2 instance's Region, account
 and network interface ID.
 
 ```json
@@ -205,19 +207,29 @@ The `Describe` actions do not support resource-level permissions, so they
 take `*`; `ec2:DescribeAddresses` lists every Elastic IP of the Region so
 that untagged ones can be discovered.
 
-Afluem reads the instance's network interface and region from
-the instance metadata (IMDSv2); set `AFLUEM_EC2_NETWORK_INTERFACE` to use
-another interface. When Afluem runs in a container on the instance, raise
+A delivery node reads its EC2 instance's network interface and region
+from the instance metadata (IMDSv2); set `AFLUEM_EC2_NETWORK_INTERFACE` to use
+another interface, such as a dedicated one on a Kubernetes node
+([Amazon EKS](/docs/self-hosting/kubernetes/#amazon-eks)). With several
+delivery nodes, list each node's interface in the first statement's
+`Resource`. The `edge` and `jobs` roles call the same EC2 actions, so
+they need the same policy. When Afluem runs in a container on the EC2 instance, raise
 the metadata hop limit to 2 so the container reaches it.
 
 ## Before the first address
 
-- Set `AFLUEM_HOSTNAME` to the instance's name, such as `mail.example.com`.
+- Set `AFLUEM_HOSTNAME` to the instance host name, such as `mail.example.com`.
   Each address is named under it, `o1.mail.example.com` and on.
 - Set `AFLUEM_SPAMHAUS_DQS_KEY` to a Spamhaus Data Query Service key so
   new addresses are checked against Spamhaus ZEN.
 - Ask AWS to remove the port 25 restriction on the account, with the
   request form for email sending. Without it, mail to port 25 times out.
+- Open ports 25, 80 and 443 to the internet in the delivery node's
+  security group, and nothing else from it. The admin port
+  (`AFLUEM_ADMIN_ADDR`, 9090), which serves `/metrics`, `/healthz` and
+  `/readyz`, listens on the node's address when the node runs on the
+  host's network, as the Helm chart's delivery pods do: the security
+  group must not open it, except to the address of the metrics scraper.
 - Publish an A record for each address's name as the address shows it,
   such as `o1.mail.example.com -> 203.0.113.11`. Amazon EC2 sets an
   Elastic IP's reverse DNS only when that A record names it, so the

@@ -14,23 +14,29 @@ import (
 const claimWebhookDeliveries = `-- name: ClaimWebhookDeliveries :many
 UPDATE webhook_deliveries d SET state = 'sending', next_attempt_at = now() + make_interval(secs => $1::float8)
 WHERE d.id IN (
-    SELECT x.id FROM webhook_deliveries x JOIN webhooks w ON w.id = x.webhook_id
-    WHERE x.state = 'queued' AND x.next_attempt_at <= $2::timestamptz AND w.disabled_at IS NULL
+    SELECT x.id FROM webhook_deliveries x
+    WHERE x.webhook_id = $2 AND x.state = 'queued' AND x.next_attempt_at <= $3::timestamptz
     ORDER BY x.next_attempt_at
-    LIMIT $3
-    FOR UPDATE OF x SKIP LOCKED
+    LIMIT $4
+    FOR UPDATE SKIP LOCKED
 )
 RETURNING d.id, d.webhook_id, d.event_id, d.event_type, d.message_id, d.payload, d.state, d.attempts, d.next_attempt_at, d.response_code, d.duration_ms, d.expires_at, d.created_at
 `
 
 type ClaimWebhookDeliveriesParams struct {
 	LeaseSeconds float64
+	WebhookID    pgtype.UUID
 	Now          pgtype.Timestamptz
 	Max          int32
 }
 
 func (q *Queries) ClaimWebhookDeliveries(ctx context.Context, arg ClaimWebhookDeliveriesParams) ([]WebhookDelivery, error) {
-	rows, err := q.db.Query(ctx, claimWebhookDeliveries, arg.LeaseSeconds, arg.Now, arg.Max)
+	rows, err := q.db.Query(ctx, claimWebhookDeliveries,
+		arg.LeaseSeconds,
+		arg.WebhookID,
+		arg.Now,
+		arg.Max,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -95,12 +101,17 @@ func (q *Queries) CountWebhookDeliveries(ctx context.Context, arg CountWebhookDe
 
 const deleteOldWebhookDeliveries = `-- name: DeleteOldWebhookDeliveries :execrows
 DELETE FROM webhook_deliveries WHERE id IN (
-    SELECT x.id FROM webhook_deliveries x WHERE x.created_at < $1::timestamptz LIMIT 1000
+    SELECT x.id FROM webhook_deliveries x WHERE x.created_at < $1::timestamptz LIMIT $2
 )
 `
 
-func (q *Queries) DeleteOldWebhookDeliveries(ctx context.Context, before pgtype.Timestamptz) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteOldWebhookDeliveries, before)
+type DeleteOldWebhookDeliveriesParams struct {
+	Before pgtype.Timestamptz
+	Max    int32
+}
+
+func (q *Queries) DeleteOldWebhookDeliveries(ctx context.Context, arg DeleteOldWebhookDeliveriesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteOldWebhookDeliveries, arg.Before, arg.Max)
 	if err != nil {
 		return 0, err
 	}
@@ -140,48 +151,38 @@ func (q *Queries) ExpireWebhookDeliveries(ctx context.Context, now pgtype.Timest
 }
 
 const fanOutWebhookEvent = `-- name: FanOutWebhookEvent :execrows
-WITH ev AS (
-    SELECT e.id FROM delivery_events e WHERE e.connection_id = $6 AND e.key = $7
-), m AS (
-    SELECT x.id FROM messages x
-    WHERE x.connection_id = $6 AND x.provider_message_id = $8 AND x.recipient = $9
-)
 INSERT INTO webhook_deliveries (webhook_id, event_id, event_type, message_id, payload, next_attempt_at, expires_at, created_at)
-SELECT w.id, ev.id, $1::text, m.id,
+SELECT w.id, $1::bigint, $2::text, $3::uuid,
     jsonb_build_object(
-        'type', $1::text,
-        'timestamp', $2::timestamptz,
-        'data', $3::jsonb || jsonb_build_object('event_id', ev.id::text, 'message_id', m.id)
+        'type', $2::text,
+        'timestamp', $4::timestamptz,
+        'data', $5::jsonb || jsonb_build_object('event_id', $1::bigint::text, 'message_id', $3::uuid)
     ),
-    $4::timestamptz, $5::timestamptz, $4::timestamptz
-FROM webhooks w CROSS JOIN ev LEFT JOIN m ON true
-WHERE w.disabled_at IS NULL AND w.events && ARRAY['message.*', $1::text]
+    $6::timestamptz, $7::timestamptz, $6::timestamptz
+FROM webhooks w
+WHERE w.disabled_at IS NULL AND w.events && ARRAY['message.*', $2::text]
 ON CONFLICT (webhook_id, event_id) DO NOTHING
 `
 
 type FanOutWebhookEventParams struct {
-	EventType         string
-	OccurredAt        pgtype.Timestamptz
-	Data              []byte
-	Now               pgtype.Timestamptz
-	ExpiresAt         pgtype.Timestamptz
-	ConnectionID      pgtype.UUID
-	Key               string
-	ProviderMessageID string
-	Recipient         string
+	EventID    int64
+	EventType  string
+	MessageID  pgtype.UUID
+	OccurredAt pgtype.Timestamptz
+	Data       []byte
+	Now        pgtype.Timestamptz
+	ExpiresAt  pgtype.Timestamptz
 }
 
 func (q *Queries) FanOutWebhookEvent(ctx context.Context, arg FanOutWebhookEventParams) (int64, error) {
 	result, err := q.db.Exec(ctx, fanOutWebhookEvent,
+		arg.EventID,
 		arg.EventType,
+		arg.MessageID,
 		arg.OccurredAt,
 		arg.Data,
 		arg.Now,
 		arg.ExpiresAt,
-		arg.ConnectionID,
-		arg.Key,
-		arg.ProviderMessageID,
-		arg.Recipient,
 	)
 	if err != nil {
 		return 0, err
@@ -305,6 +306,30 @@ func (q *Queries) InsertWebhookAttempt(ctx context.Context, arg InsertWebhookAtt
 		arg.ResponseBody,
 	)
 	return err
+}
+
+const listDeliveringWebhooks = `-- name: ListDeliveringWebhooks :many
+SELECT id FROM webhooks WHERE disabled_at IS NULL ORDER BY id
+`
+
+func (q *Queries) ListDeliveringWebhooks(ctx context.Context) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listDeliveringWebhooks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listWebhookAttempts = `-- name: ListWebhookAttempts :many

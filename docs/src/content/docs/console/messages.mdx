@@ -6,12 +6,17 @@ description: Every message the instance sent, its status and each delivery attem
 ## The list
 
 One row per recipient: the address, the subject, the reply of a message
-not delivered, its status and when. The count above the list stops at
+not delivered, its opens and clicks once it has any, its status and
+when. The count above the list stops at
 10,000 and then reads `10,000+`.
 
-Search by address, subject or reply; the matches are marked in each row.
-The range and the filters (provider, sending domain, source, IP pool)
-are in the URL, so a filtered list can be shared. [Metrics](/docs/console/metrics/)
+Search takes one term: the start of the recipient address or of the
+subject, in any case, or a whole message id, provider message id or
+`Message-ID` header. A word from the middle of a subject finds nothing;
+type the subject from its start. The matches are marked in each row.
+**Engagement** keeps the messages opened or clicked, counted from
+[tracking](/docs/guides/tracking/). The range and the filters (status,
+source, engagement, mailbox, sending domain, IP pool, IP) are in the URL, so a filtered list can be shared. [Metrics](/docs/console/metrics/)
 opens this list with its own range and filters.
 
 `J` and `K` move through the rows. `Space` opens the focused message
@@ -32,10 +37,13 @@ A message opens with an alert when it is deferred (linking its
 provider's queue) or returned, then when it was accepted, its attempts,
 and when it ended or tries next. Below:
 
-- **Steps**: what happened, in order.
+- **Steps**: what happened, in order, with each open and click after
+  Delivered when its domain [tracks them](/docs/guides/tracking/); an
+  open by Apple Mail Privacy Protection or a click by a link scanner is
+  named as such.
 - **Sessions**: the receipt of each SMTP session with the receiving
   server, the last one open while the message is not delivered.
-- **Facts**: the source, the IP pool and IP, the provider.
+- **Facts**: the source, the IP pool and IP, the mailbox.
 - **Headers**: the headers as sent, on the Headers tab.
 
 The list the message came from stays in the URL, so `J` and `K` open the

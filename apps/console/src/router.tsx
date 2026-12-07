@@ -32,6 +32,7 @@ import { CONSENT_PATH, parseConsentSearch, takeReturn } from "./auth/consent-mod
 import { ConsentPage } from "./auth/consent-page.tsx";
 import { DOCS } from "./docs.ts";
 import { DocsFooter } from "./docs-footer.tsx";
+import { errorText } from "./infrastructure/copy.ts";
 import { Deferred } from "./infrastructure/deferred.tsx";
 import { Delivered } from "./infrastructure/delivered.tsx";
 import { Developers, RequestLogPage, RequestLogs } from "./infrastructure/developers.tsx";
@@ -331,7 +332,7 @@ function SignedIn() {
         <EmptyState
           icon={<CloudOff size={16} aria-hidden />}
           title="The console could not reach the API."
-          description={me.error.message}
+          description={errorText(me.error)}
         />
       </main>
     );
@@ -626,10 +627,10 @@ const domain = createRoute({
 
 const queue = createRoute({
   getParentRoute: () => root,
-  path: `${QUEUES_PATH}/$provider`,
+  path: `${QUEUES_PATH}/$mailbox`,
   component: function QueueRoute() {
-    const { provider } = queue.useParams();
-    return <QueuePage provider={provider} />;
+    const { mailbox } = queue.useParams();
+    return <QueuePage mailbox={mailbox} />;
   },
 });
 

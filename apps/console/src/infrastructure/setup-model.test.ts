@@ -8,7 +8,7 @@ const settings = (spf: "ok" | "warn", value = ""): InstanceSettings =>
     certificate: {
       names: ["mail.example.com"],
       issuer: "Example CA",
-      not_after: "2026-12-28T00:00:00Z",
+      expires_at: "2026-12-28T00:00:00Z",
       status: "ok",
     },
     spf: { host: "_spf.mail.example.com", value, status: spf },
@@ -17,11 +17,18 @@ const settings = (spf: "ok" | "warn", value = ""): InstanceSettings =>
 const ip = (address: string, state: IpAddress["state"]): IpAddress =>
   ({ address, state, ptr_state: "matches", sent_24h: 0 }) as IpAddress;
 
-const pool = (...ips: IpAddress[]): IpPool => ({ id: "pool_1", name: "default", sources: [], ips });
+const pool = (...ips: IpAddress[]): IpPool => ({ name: "default", sources: [], ips });
 
 const domain = (name: string, status: Domain["status"]): Domain => ({
   id: `dom_${name}`,
   name,
+  tracking: {
+    opens: false,
+    clicks: false,
+    subdomain: "click",
+    host: `click.${name}`,
+    state: "off",
+  },
   status,
   records: [],
   created_at: "2026-12-01T00:00:00Z",

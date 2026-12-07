@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -67,23 +68,7 @@ func TestParsePolicy(t *testing.T) {
 	}
 }
 
-func TestMatches(t *testing.T) {
-	p := &mtasts.Policy{MX: []string{"mx1.example.org", "*.Mail.example.org"}}
-	for host, want := range map[string]bool{
-		"mx1.example.org": true, "MX1.example.org.": true, "a.mail.example.org": true,
-		"mail.example.org": false, "a.b.mail.example.org": false, "mx2.example.org": false, "mx1.example.org.evil": false,
-	} {
-		if got := p.Matches(host); got != want {
-			t.Errorf("%s: %v, want %v", host, got, want)
-		}
-	}
-	k := &mtasts.Policy{MX: []string{"key.example.org"}}
-	if k.Matches("\u212Aey.example.org") {
-		t.Error("a Kelvin sign matches the K of a policy name")
-	}
-	if (&mtasts.Policy{MX: []string{"\u212Aey.example.org"}}).Matches("key.example.org") {
-		t.Error("an ASCII host matches a pattern that only folds to it under Unicode")
-	}
+func TestANilPolicyIsNotEnforced(t *testing.T) {
 	var none *mtasts.Policy
 	if none.Enforced() {
 		t.Error("a nil policy is enforced")
@@ -188,7 +173,7 @@ func TestLookup(t *testing.T) {
 
 	r.set("one")
 	s.serve(http.StatusOK, "text/plain; charset=utf-8", enforce)
-	if got := lookup(); !got.Enforced() || got.ID != "one" || !got.Matches("mx.example.org") || s.count() != 1 {
+	if got := lookup(); !got.Enforced() || got.ID != "one" || !slices.Contains(got.MX, "mx.example.org") || s.count() != 1 {
 		t.Fatalf("first fetch: %+v, %d fetches", got, s.count())
 	}
 	if s.hosts[0] != "mta-sts.example.org:443/.well-known/mta-sts.txt" {

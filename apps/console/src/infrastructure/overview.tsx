@@ -63,7 +63,7 @@ import {
 } from "./overview-model.ts";
 import { placeholder } from "./placeholder.tsx";
 import { QUEUES_PATH, QueueStatus, queuePath } from "./queues.tsx";
-import { providerLine } from "./queues-model.ts";
+import { mailboxLine } from "./queues-model.ts";
 import { SendTestButton, SendTestDialog } from "./send-test.tsx";
 import { SetupChecklist, useSetup } from "./setup.tsx";
 import { webhookPath } from "./webhooks-model.ts";
@@ -92,7 +92,7 @@ const PENDING_METRICS: MetricModel[] = [
 function findingHref(f: Finding): string | undefined {
   if (f.subject.type === "domain") return domainPath(f.subject.id);
   if (f.subject.type === "ip") return ipPath(f.subject.name);
-  if (f.subject.type === "provider") return queuePath(f.subject.id);
+  if (f.subject.type === "mailbox") return queuePath(f.subject.id);
   if (f.subject.type === "webhook") return webhookPath(f.subject.id);
   if (f.subject.type === "connection") return providerPath(f.subject.id);
   return undefined;
@@ -250,9 +250,9 @@ export function Overview({ window, onWindowChange }: OverviewProps) {
     q.isPlaceholderData || q.isPending;
   const findingList = findingData?.data ?? [];
   const status = findingData && snapshot ? mailStatus(findingList, snapshot) : undefined;
-  const queueRows = snapshot?.providers ?? [];
-  const delivering = findingList.filter((f) => f.subject.type === "provider");
-  const setup = findingList.filter((f) => f.subject.type !== "provider");
+  const queueRows = snapshot?.mailboxes ?? [];
+  const delivering = findingList.filter((f) => f.subject.type === "mailbox");
+  const setup = findingList.filter((f) => f.subject.type !== "mailbox");
   const linked = setup.filter((f) => findingHref(f));
   const unlinked = setup.filter((f) => !findingHref(f));
   const sourceRows = sources.data?.data ?? [];
@@ -372,8 +372,8 @@ export function Overview({ window, onWindowChange }: OverviewProps) {
         )}
       </Section>
       <Section
-        title="Providers"
-        description="What waits for each receiving provider, and whether its queue moves."
+        title="Mailboxes"
+        description="What waits for each mailbox, and whether its queue moves."
         aria-busy={queue.isPending}
       >
         {snapshot && queueRows.length === 0 ? (
@@ -384,12 +384,12 @@ export function Overview({ window, onWindowChange }: OverviewProps) {
           />
         ) : (
           <LinkList
-            label="Providers"
+            label="Mailboxes"
             rows={queueRows.map((row) => ({
-              id: row.provider.id,
-              href: queuePath(row.provider.id),
-              title: row.provider.label,
-              detail: providerLine(row, snapshot?.age_buckets ?? []),
+              id: row.mailbox.id,
+              href: queuePath(row.mailbox.id),
+              title: row.mailbox.label,
+              detail: mailboxLine(row, snapshot?.age_buckets ?? []),
               end: <QueueStatus row={row} />,
             }))}
             footer={

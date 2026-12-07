@@ -76,7 +76,7 @@ test("Connect a provider goes from access to the first event, one step at a time
 
 test("Disconnect stays disabled until the account ID matches, then removes the connection", async () => {
   const onNavigate = vi.fn();
-  wrap(<ProviderPage id="prv_01" onNavigate={onNavigate} />);
+  wrap(<ProviderPage id="00000001-0000-7000-8000-0000000000b1" onNavigate={onNavigate} />);
   await screen.findByRole("heading", { level: 1, name: "Amazon SES, 123456789012" });
   expect(screen.queryByRole("button", { name: "Set up sending" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
@@ -94,7 +94,7 @@ test("Disconnect stays disabled until the account ID matches, then removes the c
 });
 
 test("Verify now adds a passing run to the permission checks", async () => {
-  wrap(<ProviderPage id="prv_01" onNavigate={() => {}} />);
+  wrap(<ProviderPage id="00000001-0000-7000-8000-0000000000b1" onNavigate={() => {}} />);
   await screen.findByText("ses:GetConfigurationSetEventDestinations denied");
   const before = screen.getAllByText("8 of 8 passed").length;
   fireEvent.click(screen.getByRole("button", { name: "Verify now" }));

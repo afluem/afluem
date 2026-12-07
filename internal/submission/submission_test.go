@@ -28,7 +28,7 @@ import (
 	"github.com/afluem/afluem/internal/apikeys"
 	"github.com/afluem/afluem/internal/connection/connectiontest"
 	"github.com/afluem/afluem/internal/domains"
-	"github.com/afluem/afluem/internal/mta"
+	"github.com/afluem/afluem/internal/queue"
 	"github.com/afluem/afluem/internal/requestlog"
 	"github.com/afluem/afluem/internal/secrets"
 	"github.com/afluem/afluem/internal/store"
@@ -53,7 +53,7 @@ func start(t *testing.T) *listener {
 	if _, err := domains.Add(t.Context(), pool, box, "example.com", "mail.example.com"); err != nil {
 		t.Fatal(err)
 	}
-	key, token, err := apikeys.Create(t.Context(), store.New(pool), "billing", time.Now())
+	key, token, err := apikeys.Create(t.Context(), pool, "billing", pgtype.UUID{}, nil, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,17 +73,13 @@ func start(t *testing.T) *listener {
 	roots := x509.NewCertPool()
 	roots.AddCert(parsed)
 	cert := &tls.Certificate{Certificate: [][]byte{der}, PrivateKey: priv}
-	parts := &requestlog.Partitions{Pool: pool, Log: slog.New(slog.DiscardHandler), Retention: 21 * 24 * time.Hour, Now: time.Now}
-	if err := parts.Once(t.Context()); err != nil {
-		t.Fatal(err)
-	}
 	requests := requestlog.NewRecorder(pool, slog.New(slog.DiscardHandler), 64)
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := &submission.Server{
-		Pool: pool, Enqueuer: &mta.Enqueuer{Pool: pool, Secrets: box, Now: time.Now}, Hostname: "mail.example.com",
+		Pool: pool, Enqueuer: &queue.Enqueuer{Pool: pool, Secrets: box, Now: time.Now}, Hostname: "mail.example.com",
 		Certificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return cert, nil },
 		Log:         slog.New(slog.DiscardHandler), Now: time.Now, Heartbeat: time.Minute, Requests: requests,
 	}
@@ -357,8 +353,34 @@ FROM request_logs WHERE source = 'smtp' AND method = 'SMTP' AND path = 'submissi
 		t.Errorf("RCPT: %+v", g)
 	}
 	if g := got[3]; g.op != "DATA" || g.status != 250 || g.actor != "billing" || len(g.messages) != 1 ||
-		!strings.Contains(g.body, "RCPT TO:<a@example.org>\nDATA\nFrom: billing@example.com") || strings.Contains(g.body, l.token) {
+		!strings.HasSuffix(g.body, "RCPT TO:<a@example.org>\nDATA") || strings.Contains(g.body, l.token) {
 		t.Errorf("DATA: %+v", g)
+	}
+}
+
+func TestSendBodiesKeepTheSubmittedMessage(t *testing.T) {
+	for _, keep := range []bool{false, true} {
+		l := start(t)
+		l.requests.SendBodies = keep
+		c := l.dial(true)
+		if err := c.Auth(sasl.NewPlainClient("", "afluem", l.token)); err != nil {
+			t.Fatal(err)
+		}
+		if err := l.send(c, "billing@example.com", "a@example.org"); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.Quit(); err != nil {
+			t.Fatal(err)
+		}
+		l.requests.Flush(t.Context())
+		var body string
+		var cut bool
+		if err := l.pool.QueryRow(t.Context(), `SELECT coalesce(request_body, ''), request_truncated FROM request_logs WHERE source = 'smtp' AND operation = 'DATA'`).Scan(&body, &cut); err != nil {
+			t.Fatal(err)
+		}
+		if kept := strings.Contains(body, "DATA\nFrom: billing@example.com"); kept != keep || cut == keep {
+			t.Errorf("SendBodies %v: body %q cut %v", keep, body, cut)
+		}
 	}
 }
 

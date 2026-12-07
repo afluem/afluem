@@ -4,6 +4,7 @@ import starlightLinksValidator from "starlight-links-validator";
 import starlightOpenAPI, { openAPISidebarGroups } from "starlight-openapi";
 
 export default defineConfig({
+  site: "https://docs.afluem.com",
   base: "/docs",
   trailingSlash: "always",
   image: { service: passthroughImageService() },
@@ -24,16 +25,18 @@ export default defineConfig({
         starlightLinksValidator({ errorOnLocalLinks: false, exclude: ["/docs/api-reference/", "/docs/api-reference/**"] }),
       ],
       sidebar: [
-        { label: "Get started", items: ["index", "quickstart"] },
-        { label: "Guides", items: ["guides/send-email", "guides/smtp", "guides/errors"] },
+        { label: "Get started", items: ["index", "quickstart", "glossary"] },
+        { label: "Guides", items: ["guides/send-email", "guides/smtp", "guides/tracking", "guides/errors"] },
         {
           label: "Self-hosting",
           items: [
             "self-hosting/configuration",
             "self-hosting/kubernetes",
+            "self-hosting/aws-terraform",
             "self-hosting/amazon-ec2",
             "self-hosting/amazon-ses",
             "self-hosting/upgrading",
+            "self-hosting/backup",
             "self-hosting/architecture",
           ],
         },

@@ -1,6 +1,7 @@
 import { ApiError } from "../errors.ts";
 import type { DmarcWindow, ListTlsReportsQuery, TlsReport, TlsReportList } from "../types.ts";
-import { iso } from "./wire.ts";
+import { hashText } from "./random.ts";
+import { checkLimit, iso, pageOf, uuidOf } from "./wire.ts";
 
 const DAY = 86_400;
 
@@ -21,7 +22,7 @@ function report(org: Org, ago: number, today: number): TlsReport {
   const begin = today - ago * DAY;
   const failed = org.name === "google.com" && ago === EXPIRED_DAY ? 4 : 0;
   return {
-    id: `tlr_${org.name.split(".")[0]}_${ago}`,
+    id: uuidOf(hashText(org.name), 0x7100 + ago),
     org_name: org.name,
     contact: `smtp-tls-reporting@${org.name}`,
     report_id: `${iso(begin).slice(0, 10)}_${org.name}`,
@@ -64,9 +65,7 @@ export function listTlsReports(
   if (query.window !== undefined && query.window !== "7d" && query.window !== "30d") {
     throw new ApiError(400, "window must be one of 7d, 30d");
   }
-  if (query.limit !== undefined && (query.limit < 1 || query.limit > 500)) {
-    throw new ApiError(400, "limit must be between 1 and 500");
-  }
+  checkLimit(query.limit);
   const window: DmarcWindow = query.window ?? "7d";
   const from = now - (window === "30d" ? 30 : 7) * DAY;
   const today = now - (now % DAY);
@@ -77,5 +76,12 @@ export function listTlsReports(
       if (Date.parse(r.end) / 1000 > from) data.push(r);
     }
   }
-  return { window, from: iso(from), data: data.slice(0, query.limit ?? 100) };
+  const page = pageOf(data, query, (r) => r);
+  return {
+    window,
+    from: iso(from),
+    data: page.data,
+    has_more: page.has_more,
+    ...(page.next_cursor ? { next_cursor: page.next_cursor } : {}),
+  };
 }

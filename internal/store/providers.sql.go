@@ -298,7 +298,7 @@ func (q *Queries) LastProviderEventAt(ctx context.Context, arg LastProviderEvent
 }
 
 const latestDeliveryEvents = `-- name: LatestDeliveryEvents :many
-SELECT id, connection_id, key, source, type, provider_message_id, recipient, occurred_at, received_at, reply_code, reply_enhanced, reply_text, remote_mta, bounce_type, bounce_subtype, feedback_type, failure, category, retry, suppression, classification_code, rules_version, region, identity, configuration_set FROM delivery_events
+SELECT id, message_id, connection_id, key, source, type, provider_message_id, recipient, occurred_at, received_at, reply_code, reply_enhanced, reply_text, bounce_type, feedback_type, failure, category, retry, suppression, rules_version, region, identity, configuration_set FROM delivery_events
 WHERE connection_id = $1
 ORDER BY id DESC
 LIMIT $2
@@ -320,6 +320,7 @@ func (q *Queries) LatestDeliveryEvents(ctx context.Context, arg LatestDeliveryEv
 		var i DeliveryEvent
 		if err := rows.Scan(
 			&i.ID,
+			&i.MessageID,
 			&i.ConnectionID,
 			&i.Key,
 			&i.Source,
@@ -331,15 +332,12 @@ func (q *Queries) LatestDeliveryEvents(ctx context.Context, arg LatestDeliveryEv
 			&i.ReplyCode,
 			&i.ReplyEnhanced,
 			&i.ReplyText,
-			&i.RemoteMta,
 			&i.BounceType,
-			&i.BounceSubtype,
 			&i.FeedbackType,
 			&i.Failure,
 			&i.Category,
 			&i.Retry,
 			&i.Suppression,
-			&i.ClassificationCode,
 			&i.RulesVersion,
 			&i.Region,
 			&i.Identity,

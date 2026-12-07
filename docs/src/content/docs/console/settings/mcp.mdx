@@ -33,9 +33,20 @@ authorization. **Deny** sends it back with `access_denied`. A client
 that the instance does not know, or an address it did not register, is
 refused on that page and never redirected to.
 
-An agent reads the instance and makes the reversible changes as the
-person who allowed it. No tool sends mail, and the MCP server takes no
-API key: keys are for `POST /v1/emails` and SMTP.
+An agent reads the instance as the person who allowed it, with the
+same filters and checks as `/v1`. Its tools change only this: add a
+domain (`add_domain`), add and remove a suppression
+(`add_suppression`, `remove_suppression`), pause, resume and retry a
+mailbox's queue (`pause_queue`, `resume_queue`, `retry_queue`), and
+pause and resume a sending address (`pause_ip`, `resume_ip`). Each
+pause, resume and suppression is undone by its opposite tool, and a
+retry only moves the next try forward; a domain stays, since the API
+has no operation that removes one. These are admin changes: for a
+member the tools answer `admin_required`. A tool that fails returns the
+`status`, `code` and `detail` that `/v1` answers, as
+[Errors](/docs/guides/errors/#mcp-tools) describes. No tool sends mail,
+and the MCP server takes no API key: keys are for `POST /v1/emails` and
+SMTP.
 
 ## Server
 

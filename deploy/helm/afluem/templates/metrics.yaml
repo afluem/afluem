@@ -1,0 +1,44 @@
+{{- if .Values.metrics.serviceMonitor.enabled }}
+{{- range $component := list "edge" "jobs" "delivery" "track" }}
+{{- $role := index $.Values $component }}
+{{- if $role.enabled }}
+{{- $ctx := dict "root" $ "component" $component }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "afluem.name" (list $ (printf "%s-metrics" $component)) }}
+  labels:
+    {{- include "afluem.labels" $ctx | nindent 4 }}
+    afluem.com/metrics: "true"
+spec:
+  clusterIP: None
+  selector:
+    {{- include "afluem.selector" $ctx | nindent 4 }}
+  ports:
+    - name: admin
+      port: {{ eq $component "delivery" | ternary $.Values.delivery.adminPort 9090 }}
+      targetPort: admin
+{{- end }}
+{{- end }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "afluem.fullname" . }}
+  labels:
+    {{- include "afluem.labels" (dict "root" . "component" "metrics") | nindent 4 }}
+    {{- with .Values.metrics.serviceMonitor.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ .Chart.Name }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      afluem.com/metrics: "true"
+  endpoints:
+    - port: admin
+      path: /metrics
+      interval: {{ .Values.metrics.serviceMonitor.interval }}
+{{- end }}

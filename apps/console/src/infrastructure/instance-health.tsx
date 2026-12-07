@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { CircleArrowUp } from "lucide-react";
 import type { CheckStatus, ListenerState } from "../api/index.ts";
 import { instanceQuery } from "../queries.ts";
 import { megabytes } from "../settings/settings-model.ts";
@@ -49,12 +48,6 @@ export function InstanceHealth() {
           <span>{megabytes(database.size_bytes)}</span>
         </li>
       </ul>
-      {data.latest_version ? (
-        <span className="af-health-update">
-          <CircleArrowUp size={16} aria-hidden />
-          {data.latest_version} available
-        </span>
-      ) : null}
     </div>
   );
 }

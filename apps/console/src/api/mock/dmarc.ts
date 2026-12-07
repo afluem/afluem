@@ -15,7 +15,7 @@ import type {
   ListDmarcSourcesQuery,
 } from "../types.ts";
 import { hashText, noise } from "./random.ts";
-import { iso } from "./wire.ts";
+import { checkLimit, iso, pageOf, uuidOf } from "./wire.ts";
 
 const DAY = 86_400;
 
@@ -39,7 +39,7 @@ interface Sender {
 /** Who sends as the mock's domains: the instance's addresses, a provider the owner set up, one set up wrong, a forwarder, and spoofers. example.org publishes no DMARC record, so no report names it. */
 const SENDERS: Sender[] = [
   {
-    domainId: "dom_01",
+    domainId: "00000001-0000-7000-8000-0000000000d0",
     domain: "example.com",
     ip: "198.51.100.20",
     ours: true,
@@ -52,7 +52,7 @@ const SENDERS: Sender[] = [
     fix: "instance",
   },
   {
-    domainId: "dom_01",
+    domainId: "00000001-0000-7000-8000-0000000000d0",
     domain: "example.com",
     ip: "198.51.100.21",
     ours: true,
@@ -65,7 +65,7 @@ const SENDERS: Sender[] = [
     fix: "instance",
   },
   {
-    domainId: "dom_01",
+    domainId: "00000001-0000-7000-8000-0000000000d0",
     domain: "example.com",
     ip: "209.85.220.41",
     ours: false,
@@ -79,7 +79,7 @@ const SENDERS: Sender[] = [
     fix: "workspace_dkim",
   },
   {
-    domainId: "dom_01",
+    domainId: "00000001-0000-7000-8000-0000000000d0",
     domain: "example.com",
     ip: "192.0.2.60",
     ours: false,
@@ -93,7 +93,7 @@ const SENDERS: Sender[] = [
     fix: "sender",
   },
   {
-    domainId: "dom_01",
+    domainId: "00000001-0000-7000-8000-0000000000d0",
     domain: "example.com",
     ip: "209.85.220.69",
     ours: false,
@@ -106,7 +106,7 @@ const SENDERS: Sender[] = [
     failing: "forwarded",
   },
   {
-    domainId: "dom_01",
+    domainId: "00000001-0000-7000-8000-0000000000d0",
     domain: "example.com",
     ip: "203.0.113.66",
     ours: false,
@@ -116,7 +116,7 @@ const SENDERS: Sender[] = [
     failing: "threat",
   },
   {
-    domainId: "dom_03",
+    domainId: "00000003-0000-7000-8000-0000000000d0",
     domain: "example.net",
     ip: "198.51.100.23",
     ours: true,
@@ -129,7 +129,7 @@ const SENDERS: Sender[] = [
     fix: "instance",
   },
   {
-    domainId: "dom_03",
+    domainId: "00000003-0000-7000-8000-0000000000d0",
     domain: "example.net",
     ip: "192.0.2.150",
     ours: false,
@@ -178,19 +178,16 @@ function rows(now: number): Row[] {
   return out;
 }
 
-function filter(query: { window?: DmarcWindow; domain?: string; limit?: number }, now: number) {
+function filter(query: { window?: DmarcWindow; domain?: string }, now: number) {
   if (query.window !== undefined && query.window !== "7d" && query.window !== "30d") {
     throw new ApiError(400, "window must be one of 7d, 30d");
-  }
-  if (query.limit !== undefined && (query.limit < 1 || query.limit > 500)) {
-    throw new ApiError(400, "limit must be between 1 and 500");
   }
   const window: DmarcWindow = query.window ?? "7d";
   const from = now - (window === "30d" ? 30 : 7) * DAY;
   const kept = rows(now).filter(
     (r) => r.end > from && (query.domain === undefined || r.sender.domainId === query.domain),
   );
-  return { window, from, kept, limit: query.limit ?? 100 };
+  return { window, from, kept };
 }
 
 const CLASSES: DmarcClass[] = ["compliant", "forwarded", "noncompliant", "threat"];
@@ -210,7 +207,8 @@ export function listDmarcSources(
   now: number,
   fresh: boolean,
 ): DmarcSourceList {
-  const { window, from, kept, limit } = filter(query, now);
+  const { window, from, kept } = filter(query, now);
+  checkLimit(query.limit);
   if (query.class !== undefined && !CLASSES.includes(query.class)) {
     throw new ApiError(400, "class must be one of compliant, forwarded, noncompliant, threat");
   }
@@ -234,7 +232,7 @@ export function listDmarcSources(
       quarantined: 0,
       rejected: 0,
       reporters: 0,
-      last_seen: "",
+      last_seen_at: "",
       orgs: new Set<string>(),
       seen: 0,
     };
@@ -260,10 +258,24 @@ export function listDmarcSources(
         b.messages - a.messages ||
         a.domain.localeCompare(b.domain) ||
         a.source_ip.localeCompare(b.source_ip),
-    )
-    .slice(0, limit)
-    .map(({ orgs, seen, ...s }) => ({ ...s, reporters: orgs.size, last_seen: iso(seen) }));
-  return { window, from: iso(from), totals, data };
+    );
+  const {
+    data: page,
+    has_more,
+    next_cursor,
+  } = pageOf(data, query, ({ orgs, seen, ...s }) => ({
+    ...s,
+    reporters: orgs.size,
+    last_seen_at: iso(seen),
+  }));
+  return {
+    window,
+    from: iso(from),
+    totals,
+    data: page,
+    has_more,
+    ...(next_cursor ? { next_cursor } : {}),
+  };
 }
 
 export function getDmarcSeries(
@@ -288,12 +300,13 @@ export function listDmarcReports(
   now: number,
   fresh: boolean,
 ): DmarcReportList {
-  const { window, from, kept, limit } = filter(query, now);
+  const { window, from, kept } = filter(query, now);
+  checkLimit(query.limit);
   const by = new Map<string, DmarcReport>();
   for (const r of fresh ? [] : kept) {
     const id = `${r.org.name}|${r.sender.domainId}|${r.end}`;
     const report = by.get(id) ?? {
-      id: `dmr_${hashText(id).toString(36)}`,
+      id: uuidOf(hashText(id), 0xdd),
       domain_id: r.sender.domainId,
       domain: r.sender.domain,
       org_name: r.org.name,
@@ -310,8 +323,9 @@ export function listDmarcReports(
     report.passed += r.passed;
     by.set(id, report);
   }
-  const data = [...by.values()]
-    .sort((a, b) => b.end.localeCompare(a.end) || a.org_name.localeCompare(b.org_name))
-    .slice(0, limit);
-  return { window, from: iso(from), data };
+  const sorted = [...by.values()].sort(
+    (a, b) => b.end.localeCompare(a.end) || a.org_name.localeCompare(b.org_name),
+  );
+  const { data, has_more, next_cursor } = pageOf(sorted, query, (r) => r);
+  return { window, from: iso(from), data, has_more, ...(next_cursor ? { next_cursor } : {}) };
 }

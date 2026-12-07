@@ -18,7 +18,13 @@ import {
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Clock, CloudOff, Inbox, RefreshCw, Search } from "lucide-react";
 import { useState } from "react";
-import { MESSAGE_STATUSES, type Message, STATS_WINDOWS, type StatsWindow } from "../api/index.ts";
+import {
+  ENGAGEMENT_TYPES,
+  MESSAGE_STATUSES,
+  type Message,
+  STATS_WINDOWS,
+  type StatsWindow,
+} from "../api/index.ts";
 import {
   messagesQuery,
   metricsQuery,
@@ -32,6 +38,8 @@ import { read } from "./api-requests.ts";
 import { failure } from "./copy.ts";
 import {
   changeMessagesSearch,
+  ENGAGEMENT_WORD,
+  engagementLine,
   listQuery,
   type MessagesSearch,
   messageHref,
@@ -65,11 +73,13 @@ function MessageEnd({ m, window }: { m: Message; window: StatsWindow }) {
 
 function MessageLine({ m, window, q }: { m: Message; window: StatsWindow; q?: string }) {
   const code = m.status !== "delivered" && m.last_reply ? replyCode(m.last_reply) : undefined;
+  const engaged = engagementLine(m.engagement);
   return (
     <>
       <span className="af-mono mr-2 sm:hidden">{messageTime(m.created_at, window)}</span>
       <Highlight text={m.subject || "(no subject)"} query={q} />
       {code ? <span className="af-mono ml-2 text-ink">{code}</span> : null}
+      {engaged ? <span>{`, ${engaged}`}</span> : null}
     </>
   );
 }
@@ -114,7 +124,10 @@ function MessagePeek({ m, href, onClose }: { m?: Message; href: string; onClose:
                 value: m.last_reply ? replyCode(m.last_reply) : "-",
                 mono: true,
               },
-              { label: "Provider", value: m.provider.label },
+              { label: "Mailbox", value: m.mailbox.label },
+              ...(engagementLine(m.engagement)
+                ? [{ label: "Engagement", value: engagementLine(m.engagement) }]
+                : []),
               ...(m.source ? [{ label: "Source", value: m.source.name }] : []),
             ]}
           />
@@ -135,7 +148,19 @@ export interface MessagesProps {
 }
 
 export function Messages({ search, onSearchChange }: MessagesProps) {
-  const { window, q, status, source, provider, sending_domain, ip_pool, ip, start, end } = search;
+  const {
+    window,
+    q,
+    status,
+    source,
+    mailbox,
+    sending_domain,
+    ip_pool,
+    ip,
+    engagement,
+    start,
+    end,
+  } = search;
   const range = start && end ? { start, end } : { window };
   const wanted = search.page ?? 1;
   const go = (changes: Partial<MessagesSearch>) =>
@@ -143,11 +168,11 @@ export function Messages({ search, onSearchChange }: MessagesProps) {
 
   const list = useInfiniteQuery(messagesQuery(listQuery(search)));
   const sources = useQuery(sourceStatsQuery(window));
-  const providers = useQuery(
-    metricsQuery({ ...range, metrics: ["sent"], group_by: "provider", limit: 20 }, false),
+  const mailboxes = useQuery(
+    metricsQuery({ ...range, metrics: ["sent"], group_by: "mailbox", limit: 20 }, false),
   );
-  const providerName = (id: string) =>
-    providers.data?.rows.find((r) => r.key?.id === id)?.key?.label ?? id;
+  const mailboxName = (id: string) =>
+    mailboxes.data?.rows.find((r) => r.key?.id === id)?.key?.label ?? id;
   const { data, isPlaceholderData } = list;
   const { rows, total, more } = useWantedPages(list, wanted);
 
@@ -156,7 +181,9 @@ export function Messages({ search, onSearchChange }: MessagesProps) {
 
   useTitle("Messages");
 
-  const filtered = Boolean(q || status || source || provider || sending_domain || ip_pool || ip);
+  const filtered = Boolean(
+    q || status || source || mailbox || sending_domain || ip_pool || ip || engagement,
+  );
   const header = (
     <PageHeader
       crumbs="Infrastructure"
@@ -196,7 +223,7 @@ export function Messages({ search, onSearchChange }: MessagesProps) {
   const sourceName = (id: string) =>
     sources.data?.data.find((s) => s.source.id === id)?.source.name ?? id;
   const extra = [
-    { key: "provider", label: "Provider", values: provider },
+    { key: "mailbox", label: "Mailbox", values: mailbox },
     { key: "sending_domain", label: "Sending domain", values: sending_domain },
     { key: "ip_pool", label: "IP pool", values: ip_pool },
     { key: "ip", label: "IP", values: ip },
@@ -258,12 +285,30 @@ export function Messages({ search, onSearchChange }: MessagesProps) {
             </Menu.Popup>
           </Menu.Root>
         )}
+        {engagement ? (
+          <FilterChip
+            label="Engagement"
+            value={engagement.map((e) => ENGAGEMENT_WORD[e]).join(" or ")}
+            onRemove={() => go({ engagement: undefined })}
+          />
+        ) : (
+          <Menu.Root>
+            <Menu.Trigger render={<FilterChip label="Engagement" />} />
+            <Menu.Popup align="start">
+              {ENGAGEMENT_TYPES.map((e) => (
+                <Menu.Item key={e} onClick={() => go({ engagement: [e] })}>
+                  {ENGAGEMENT_WORD[e]}
+                </Menu.Item>
+              ))}
+            </Menu.Popup>
+          </Menu.Root>
+        )}
         {extra.map((f) =>
           f.values ? (
             <FilterChip
               key={f.key}
               label={f.label}
-              value={(f.key === "provider" ? f.values.map(providerName) : f.values).join(" or ")}
+              value={(f.key === "mailbox" ? f.values.map(mailboxName) : f.values).join(" or ")}
               onRemove={() => go({ [f.key]: undefined })}
             />
           ) : null,
@@ -289,10 +334,11 @@ export function Messages({ search, onSearchChange }: MessagesProps) {
                     q: undefined,
                     status: undefined,
                     source: undefined,
-                    provider: undefined,
+                    mailbox: undefined,
                     sending_domain: undefined,
                     ip_pool: undefined,
                     ip: undefined,
+                    engagement: undefined,
                   })
                 }
               >

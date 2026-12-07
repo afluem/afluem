@@ -54,3 +54,62 @@ func TestKeyAndNoKey(t *testing.T) {
 		t.Errorf("seal without a key: %v", err)
 	}
 }
+
+func key(b byte) string { return base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{b}, 32)) }
+
+func TestARingOpensWhatItsOlderKeysSealed(t *testing.T) {
+	old, err := New(key(7))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealed, err := old.Seal([]byte("dkim"), "example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rotated, err := New(key(9) + "," + key(7))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plain, err := rotated.Open(sealed, "example.com"); err != nil || string(plain) != "dkim" {
+		t.Fatalf("open under the previous key: %q %v", plain, err)
+	}
+	if rotated.Current(sealed) || !old.Current(sealed) {
+		t.Fatal("Current does not tell the key that sealed the value")
+	}
+	again, err := rotated.Reseal(sealed, "example.com")
+	if err != nil || !rotated.Current(again) {
+		t.Fatalf("reseal: %v", err)
+	}
+	if same, _ := rotated.Reseal(again, "example.com"); !bytes.Equal(same, again) {
+		t.Error("a current value was sealed again")
+	}
+	if _, err := old.Open(again, "example.com"); err == nil {
+		t.Error("the previous key opened a value the new key sealed")
+	}
+	next, _ := New(key(9))
+	if plain, err := next.Open(again, "example.com"); err != nil || string(plain) != "dkim" {
+		t.Fatalf("open after the previous key left the ring: %q %v", plain, err)
+	}
+}
+
+func TestALegacyValueOpensAndReseals(t *testing.T) {
+	box, _ := New(key(9) + "," + key(7))
+	legacyBox, _ := New(key(7))
+	sealed, _ := legacyBox.Seal([]byte("secret"), "l")
+	legacyValue := append([]byte{legacy}, sealed[2:]...)
+	if plain, err := box.Open(legacyValue, "l"); err != nil || string(plain) != "secret" {
+		t.Fatalf("legacy open: %q %v", plain, err)
+	}
+	if box.Current(legacyValue) {
+		t.Fatal("a legacy value is current")
+	}
+}
+
+func TestRingRefusesARepeatedKey(t *testing.T) {
+	if _, err := New(key(7) + "," + key(7)); err == nil {
+		t.Fatal("a repeated key was accepted")
+	}
+	if _, err := New(key(7) + ",short"); err == nil {
+		t.Fatal("a bad second key was accepted")
+	}
+}

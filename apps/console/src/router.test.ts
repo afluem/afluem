@@ -44,7 +44,9 @@ test("the settings offer no Brand", () => {
 test("Connect a provider and a connection mark Providers in the settings nav", () => {
   expect(settingsPageOf("/settings/providers")).toBe("providers");
   expect(settingsPageOf("/settings/providers/connect")).toBe("providers");
-  expect(settingsPageOf("/settings/providers/prv_01")).toBe("providers");
+  expect(settingsPageOf("/settings/providers/00000001-0000-7000-8000-0000000000b1")).toBe(
+    "providers",
+  );
   expect(settingsPageOf("/settings/sending-limits")).toBe("sending-limits");
   expect(parseConnectSearch({ access: "manual" })).toEqual({ access: "manual" });
   expect(parseConnectSearch({ access: "terraform" })).toEqual({});

@@ -1,5 +1,11 @@
 import type { StatusKind } from "@afluem/react";
-import type { DomainStatus, RecordKind, RecordState } from "../api/index.ts";
+import type {
+  DomainDetail,
+  DomainStatus,
+  DomainTrackingState,
+  RecordKind,
+  RecordState,
+} from "../api/index.ts";
 
 export const DOMAINS_PATH = "/infrastructure/domains";
 
@@ -113,4 +119,27 @@ export function domainsSummary(statuses: DomainStatus[]) {
   return fix > 0
     ? `${statuses.length} ${word}, ${fix} ${fix === 1 ? "needs" : "need"} a fix`
     : `${statuses.length} ${word}`;
+}
+
+/** The word and tone of each tracking state. */
+export const TRACKING_STATE: Record<
+  DomainTrackingState,
+  { word: string; kind: "ok" | "warn" | "info" }
+> = {
+  off: { word: "Off", kind: "info" },
+  pending: { word: "Waiting for DNS", kind: "warn" },
+  active: { word: "Active", kind: "ok" },
+};
+
+/** What tracking does now for the domain, and what to do next. */
+export function trackingNote(d: DomainDetail): string {
+  const t = d.tracking;
+  switch (t.state) {
+    case "off":
+      return "Mail goes out as written. Turn on opens or clicks, then publish the Tracking CNAME it asks for.";
+    case "pending":
+      return `Mail goes out untracked until ${t.host} is a CNAME to the instance's track host. Publish the Tracking record, then check DNS.`;
+    case "active":
+      return `Links and the image load from https://${t.host}. Opens and clicks show on each message and in Reports, and reach the message.opened and message.clicked webhooks.`;
+  }
 }

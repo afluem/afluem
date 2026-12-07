@@ -71,16 +71,16 @@ const Deliveries = "deliveries"
 
 // Granularities of the time split; GranularityNone sums the range.
 const (
-	GranularityNone   = ""
-	Granularity5m     = "5m"
-	GranularityHour   = "hour"
-	GranularityDay    = "day"
-	GranularityWeek   = "week"
-	GranularityMonth  = "month"
-	DimensionProvider = "provider"
-	DimensionDomain   = "sending_domain"
-	DimensionSource   = "source"
-	DimensionPool     = "ip_pool"
+	GranularityNone  = ""
+	Granularity5m    = "5m"
+	GranularityHour  = "hour"
+	GranularityDay   = "day"
+	GranularityWeek  = "week"
+	GranularityMonth = "month"
+	DimensionMailbox = "mailbox"
+	DimensionDomain  = "sending_domain"
+	DimensionSource  = "source"
+	DimensionPool    = "ip_pool"
 )
 
 // Catalog lists the datasets a report can read.
@@ -91,13 +91,13 @@ func Catalog() []Dataset {
 		Description: "Delivery events of every message, counted at the time each happened: " +
 			"acceptances, deliveries, deferrals, returns and complaints, with latency, attempts and TLS.",
 		Dimensions: []Field{
-			dimension(DimensionProvider, "Provider", "Mailbox provider of the recipient, such as gmail; other for every domain not known."),
+			dimension(DimensionMailbox, "Mailbox", "Mailbox of the recipient, such as gmail; other for every domain not known."),
 			dimension(DimensionDomain, "Sending domain", "Domain the message was sent from."),
 			dimension(DimensionSource, "Source", "API key, test send or account email that handed the message in; empty for mail Afluem did not queue."),
 			dimension(DimensionPool, "IP pool", "IP pool the message was sent from; empty for mail Afluem did not queue."),
 		},
 		Metrics: deliveryMetrics,
-	}, replyDataset, ipDataset, dmarcDataset, tlsDataset, requestDataset}
+	}, replyDataset, ipDataset, dmarcDataset, tlsDataset, requestDataset, engagementDataset}
 }
 
 // Granularities lists the time splits the dataset takes, finest first.

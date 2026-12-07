@@ -24,6 +24,7 @@ import (
 	"github.com/afluem/afluem/internal/connection/connectiontest"
 	"github.com/afluem/afluem/internal/delivery"
 	"github.com/afluem/afluem/internal/ingest"
+	"github.com/afluem/afluem/internal/retention"
 	"github.com/afluem/afluem/internal/secrets"
 	"github.com/afluem/afluem/internal/store"
 	"github.com/afluem/afluem/internal/webhooks"
@@ -122,7 +123,7 @@ func newHarness(t *testing.T) *harness {
 		t.Fatal(err)
 	}
 	h := &harness{t: t, pool: pool, box: box, conn: conn.String(), now: time.Now().UTC().Add(2 * time.Second).Truncate(time.Second), ep: newEndpoint(t)}
-	h.sender = &webhooks.Sender{Pool: pool, Secrets: box, Client: h.ep.srv.Client(), Log: slog.New(slog.DiscardHandler), Batch: 10, Concurrency: 2, Lease: time.Minute, Now: func() time.Time { return h.now }}
+	h.sender = &webhooks.Sender{Pool: pool, Secrets: box, Client: h.ep.srv.Client(), Log: slog.New(slog.DiscardHandler), PerEndpoint: 10, Concurrency: 2, Lease: time.Minute, Now: func() time.Time { return h.now }}
 	return h
 }
 
@@ -325,8 +326,11 @@ func TestStalledAndExpiredDeliveries(t *testing.T) {
 	if h.once() != 0 || h.deliveries()[1].State != "failed" {
 		t.Fatal("an expired delivery was sent")
 	}
-	h.now = h.now.Add(73 * time.Hour)
-	h.once()
+	keep := &retention.Retention{Pool: h.pool, Messages: 720 * time.Hour, Reports: 720 * time.Hour, RequestLogs: 504 * time.Hour,
+		Now: func() time.Time { return h.now.Add(73 * time.Hour) }}
+	if _, err := keep.Once(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	if len(h.deliveries()) != 0 {
 		t.Fatal("old deliveries stay")
 	}

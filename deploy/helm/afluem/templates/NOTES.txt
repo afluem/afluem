@@ -1,0 +1,23 @@
+Afluem {{ printf "v%s" .Chart.AppVersion }} runs these roles in {{ .Release.Namespace }}:
+{{- if .Values.edge.enabled }}
+- edge: the API, the console and the docs on Service {{ include "afluem.name" (list . "edge") }}, port {{ .Values.edge.service.port }}.
+{{- end }}
+{{- if .Values.jobs.enabled }}
+- jobs: the background loops, {{ .Values.jobs.replicas }} replicas.
+{{- end }}
+{{- range .Values.delivery.nodes }}
+{{- if $.Values.delivery.enabled }}
+- delivery node {{ .name }}: on the host labeled {{ $.Values.delivery.nodeLabel }}={{ .name }}, ports 25, 80 and 443.
+{{- end }}
+{{- end }}
+{{- if .Values.track.enabled }}
+- track: open and click tracking on Service {{ include "afluem.name" (list . "track") }}.
+{{- end }}
+
+Open the console:
+  kubectl --namespace {{ .Release.Namespace }} port-forward service/{{ include "afluem.name" (list . "edge") }} 8080:{{ .Values.edge.service.port }}
+and visit http://localhost:8080. The first account to sign up becomes the admin.
+{{- if not .Values.secretKey.existingSecret }}
+
+Adding a sending domain needs secretKey.existingSecret: https://docs.afluem.com/docs/self-hosting/kubernetes/
+{{- end }}

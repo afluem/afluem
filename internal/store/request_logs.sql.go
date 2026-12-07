@@ -90,7 +90,8 @@ func (q *Queries) CountRequestLogs(ctx context.Context, arg CountRequestLogsPara
 }
 
 const getRequestLog = `-- name: GetRequestLog :one
-SELECT id, at, source, method, path, operation, status, duration_ms, actor_type, actor_id, actor_name, on_behalf_of, ip, user_agent, query, message_ids, request_headers, request_body, request_truncated, response_headers, response_body, response_truncated, grant_id FROM request_logs WHERE at = $1 AND id = $2
+SELECT id, at, source, method, path, operation, status, duration_ms, actor_type, actor_id, actor_name, on_behalf_of, ip, user_agent, query, message_ids, request_headers, request_body, request_truncated, response_headers, response_body, response_truncated, grant_id FROM request_logs
+WHERE at >= $1::timestamptz AND at < $1::timestamptz + interval '1 millisecond' AND id = $2
 `
 
 type GetRequestLogParams struct {

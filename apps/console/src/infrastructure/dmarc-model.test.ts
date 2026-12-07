@@ -17,7 +17,7 @@ import {
 } from "./dmarc-model.ts";
 
 const source = (over: Partial<DmarcSource>): DmarcSource => ({
-  domain_id: "dom_01",
+  domain_id: "00000001-0000-7000-8000-0000000000d0",
   domain: "example.com",
   source_ip: "198.51.100.20",
   ours: true,
@@ -30,22 +30,33 @@ const source = (over: Partial<DmarcSource>): DmarcSource => ({
   quarantined: 0,
   rejected: 0,
   reporters: 2,
-  last_seen: "2026-11-30T00:00:00Z",
+  last_seen_at: "2026-11-30T00:00:00Z",
   ...over,
 });
 
 test("the URL keeps a 30-day window and a domain, and drops the defaults", () => {
-  expect(parseDmarcSearch({ window: "30d", domain: " dom_01 " })).toEqual({
+  expect(
+    parseDmarcSearch({ window: "30d", domain: " 00000001-0000-7000-8000-0000000000d0 " }),
+  ).toEqual({
     window: "30d",
-    domain: "dom_01",
+    domain: "00000001-0000-7000-8000-0000000000d0",
   });
   expect(parseDmarcSearch({ window: "7d", domain: "" })).toEqual({});
   expect(parseDmarcSearch({ window: "1h" })).toEqual({});
-  expect(changeDmarcSearch({ window: "30d", domain: "dom_01" }, { window: "7d" })).toEqual({
-    domain: "dom_01",
+  expect(
+    changeDmarcSearch(
+      { window: "30d", domain: "00000001-0000-7000-8000-0000000000d0" },
+      { window: "7d" },
+    ),
+  ).toEqual({
+    domain: "00000001-0000-7000-8000-0000000000d0",
   });
-  expect(changeDmarcSearch({ domain: "dom_01" }, { domain: undefined })).toEqual({});
-  expect(dmarcHref({ domain: "dom_01" })).toBe("/infrastructure/dmarc?domain=dom_01");
+  expect(
+    changeDmarcSearch({ domain: "00000001-0000-7000-8000-0000000000d0" }, { domain: undefined }),
+  ).toEqual({});
+  expect(dmarcHref({ domain: "00000001-0000-7000-8000-0000000000d0" })).toBe(
+    "/infrastructure/dmarc?domain=00000001-0000-7000-8000-0000000000d0",
+  );
 });
 
 test("the URL keeps the tab and the view, and drops their defaults", () => {
@@ -89,7 +100,7 @@ test("sources group by domain into the instance, each known sender and each unkn
       messages: 20,
     }),
     source({
-      domain_id: "dom_03",
+      domain_id: "00000003-0000-7000-8000-0000000000d0",
       domain: "example.net",
       source_ip: "209.85.220.42",
       ours: false,
@@ -187,11 +198,20 @@ test("a domain at p=none with failing senders is named with them, the most faili
     }),
   ]);
   const reports = [
-    report("dom_01", "example.com", "none", "2026-11-30T00:00:00Z"),
-    report("dom_01", "example.com", "quarantine", "2026-11-29T00:00:00Z"),
+    report("00000001-0000-7000-8000-0000000000d0", "example.com", "none", "2026-11-30T00:00:00Z"),
+    report(
+      "00000001-0000-7000-8000-0000000000d0",
+      "example.com",
+      "quarantine",
+      "2026-11-29T00:00:00Z",
+    ),
   ];
   expect(unprotected(groups, reports)).toEqual([
-    { domainId: "dom_01", domain: "example.com", failing: ["203.0.113.66", "Google"] },
+    {
+      domainId: "00000001-0000-7000-8000-0000000000d0",
+      domain: "example.com",
+      failing: ["203.0.113.66", "Google"],
+    },
   ]);
   expect(unprotected(groups, [reports[1] as (typeof reports)[number]])).toEqual([]);
 });

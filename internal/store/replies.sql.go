@@ -79,27 +79,19 @@ func (q *Queries) AddReplyRollup(ctx context.Context, arg AddReplyRollupParams) 
 const deferredWithCategory = `-- name: DeferredWithCategory :one
 SELECT EXISTS (
     SELECT 1 FROM delivery_events
-    WHERE connection_id = $1 AND provider_message_id = $2 AND recipient = $3
-        AND type = 'deferred' AND category = $4::text AND occurred_at <= $5::timestamptz
+    WHERE message_id = $1
+        AND type = 'deferred' AND category = $2::text AND occurred_at <= $3::timestamptz
 )
 `
 
 type DeferredWithCategoryParams struct {
-	ConnectionID      pgtype.UUID
-	ProviderMessageID string
-	Recipient         string
-	Category          string
-	Before            pgtype.Timestamptz
+	MessageID pgtype.UUID
+	Category  string
+	Before    pgtype.Timestamptz
 }
 
 func (q *Queries) DeferredWithCategory(ctx context.Context, arg DeferredWithCategoryParams) (bool, error) {
-	row := q.db.QueryRow(ctx, deferredWithCategory,
-		arg.ConnectionID,
-		arg.ProviderMessageID,
-		arg.Recipient,
-		arg.Category,
-		arg.Before,
-	)
+	row := q.db.QueryRow(ctx, deferredWithCategory, arg.MessageID, arg.Category, arg.Before)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
@@ -108,25 +100,23 @@ func (q *Queries) DeferredWithCategory(ctx context.Context, arg DeferredWithCate
 const lateDeferredBounce = `-- name: LateDeferredBounce :one
 SELECT b.reply_code::integer AS code, COALESCE(b.reply_enhanced, '')::text AS enhanced, b.occurred_at, COALESCE(b.identity, '')::text AS identity
 FROM delivery_events b
-WHERE b.connection_id = $1 AND b.provider_message_id = $2 AND b.recipient = $3
+WHERE b.message_id = $1
     AND b.type IN ('bounced', 'rejected') AND b.reply_code IS NOT NULL
-    AND b.category = $4::text AND b.occurred_at >= $5::timestamptz
+    AND b.category = $2::text AND b.occurred_at >= $3::timestamptz
     AND NOT EXISTS (
         SELECT 1 FROM delivery_events d
-        WHERE d.connection_id = b.connection_id AND d.provider_message_id = b.provider_message_id AND d.recipient = b.recipient
-            AND d.type = 'deferred' AND d.category = $4::text AND d.key <> $6::text
+        WHERE d.message_id = b.message_id
+            AND d.type = 'deferred' AND d.category = $2::text AND d.key <> $4::text
     )
 ORDER BY b.occurred_at
 LIMIT 1
 `
 
 type LateDeferredBounceParams struct {
-	ConnectionID      pgtype.UUID
-	ProviderMessageID string
-	Recipient         string
-	Category          string
-	DeferredAt        pgtype.Timestamptz
-	Key               string
+	MessageID  pgtype.UUID
+	Category   string
+	DeferredAt pgtype.Timestamptz
+	Key        string
 }
 
 type LateDeferredBounceRow struct {
@@ -138,9 +128,7 @@ type LateDeferredBounceRow struct {
 
 func (q *Queries) LateDeferredBounce(ctx context.Context, arg LateDeferredBounceParams) (LateDeferredBounceRow, error) {
 	row := q.db.QueryRow(ctx, lateDeferredBounce,
-		arg.ConnectionID,
-		arg.ProviderMessageID,
-		arg.Recipient,
+		arg.MessageID,
 		arg.Category,
 		arg.DeferredAt,
 		arg.Key,
